@@ -812,13 +812,23 @@ export function AppView({ app }: { app: HarnessAppApi }) {
         </div>
       </div>}
       {searchPreview && (
-        <SearchPreviewModal
-          target={searchPreview}
-          onClose={() => setSearchPreview(null)}
-          onOpenThread={(id) => { setSearchPreview(null); setSettingsOpen(false); void openThread(id); }}
-          onOpenSettings={(page) => { setSearchPreview(null); setSettingsPage(page as SettingsPage); }}
-          onCopyThreadId={(id) => { void copyThreadReferenceId({ id }); }}
-        />
+        /* ⛔⛔ 11-29 用户实测「预览全文弹窗在下面」：SearchPreviewModal 本身只是个卡片
+           （.search-preview-modal 无 position / 无遮罩）⇒ 它按文档流渲染在 AppView 末尾，
+           所以贴在页面底部、不居中、点外面也关不掉。
+           ⇒ 与「记忆全文」预览同一口径：套 modal-backdrop(400) + agent-ask-backdrop(950)
+           （950 才压得住设置弹窗本身，见 17-visual-cards.css 的层级注记）。 */
+        <div
+          className="modal-backdrop agent-ask-backdrop"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchPreview(null); }}
+        >
+          <SearchPreviewModal
+            target={searchPreview}
+            onClose={() => setSearchPreview(null)}
+            onOpenThread={(id) => { setSearchPreview(null); setSettingsOpen(false); void openThread(id); }}
+            onOpenSettings={(page) => { setSearchPreview(null); setSettingsPage(page as SettingsPage); }}
+            onCopyThreadId={(id) => { void copyThreadReferenceId({ id }); }}
+          />
+        </div>
       )}
       <AppViewSettingsSheet app={app} />
       {/* 群聊（10-05）：独立板块的全屏壳，开关在板块自己的 store 里 */}
