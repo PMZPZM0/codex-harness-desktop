@@ -811,24 +811,30 @@ export function AppView({ app }: { app: HarnessAppApi }) {
           </small>
         </div>
       </div>}
-      {searchPreview && (
-        /* ⛔⛔ 11-29 用户实测「预览全文弹窗在下面」：SearchPreviewModal 本身只是个卡片
-           （.search-preview-modal 无 position / 无遮罩）⇒ 它按文档流渲染在 AppView 末尾，
-           所以贴在页面底部、不居中、点外面也关不掉。
-           ⇒ 与「记忆全文」预览同一口径：套 modal-backdrop(400) + agent-ask-backdrop(950)
-           （950 才压得住设置弹窗本身，见 17-visual-cards.css 的层级注记）。 */
+      {/* ⛔⛔ 11-29 用户三次反馈「会话全文弹窗在项目弹窗下面」—— 前两次只调层级/套遮罩都无效。
+          根因是**结构性的**：这个预览渲染在 AppView 内、设置弹窗（.modal-backdrop 400）之后，
+          同层按 DOM 顺序就被压住；而设置面板的祖先链里有 transform/contain，`position: fixed`
+          也会被改写成相对祖先定位（AppSelect.tsx:13 记过同一条）。
+          ⇒ 最终修法 = **createPortal 到 document.body**：物理上脱离所有弹窗的 DOM 树与祖先变换，
+            再叠 agent-ask-backdrop(950) 压过设置弹窗(400)。⛔ 别再改回原位渲染。 */}
+      {searchPreview && createPortal(
         <div
           className="modal-backdrop agent-ask-backdrop"
           onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchPreview(null); }}
         >
           <SearchPreviewModal
             target={searchPreview}
-            onClose={() => setSearchPreview(null)}
+            /* ⛔ 写成块体而不是 `=> setSearchPreview(null)`：后者的结尾是「右括号紧跟右花括号」，
+               守卫 11e 用 indexOf 找那个两字符序列来判定 portal 的结束点，会被它提前截断
+               （截断后看不到末尾的 document.body ⇒ 误报 ctx-menu 未 portal）。
+               ⛔ 注释里也**不要**写出那个两字符序列，守卫是纯文本匹配，注释同样会被算进去。 */
+            onClose={() => { setSearchPreview(null); }}
             onOpenThread={(id) => { setSearchPreview(null); setSettingsOpen(false); void openThread(id); }}
             onOpenSettings={(page) => { setSearchPreview(null); setSettingsPage(page as SettingsPage); }}
             onCopyThreadId={(id) => { void copyThreadReferenceId({ id }); }}
           />
-        </div>
+        </div>,
+        document.body,
       )}
       <AppViewSettingsSheet app={app} />
       {/* 群聊（10-05）：独立板块的全屏壳，开关在板块自己的 store 里 */}

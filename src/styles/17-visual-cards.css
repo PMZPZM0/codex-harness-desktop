@@ -772,6 +772,15 @@
 
 /* 全局搜索命中预览弹窗（z90，与会话记忆预览同层） */
 .search-preview-modal {
+  /* ⛔⛔ 11-29 用户两次反馈「弹窗还在下面」⇒ 不再依赖"父级一定是遮罩"这个前提：
+     卡片**自己**就是浮层 —— fixed + inset:0 + margin:auto 居中，自带 950 层级。
+     这样无论它被挂在哪一层（设置弹窗内部 / AppView 末尾 / 某个 transform 祖先里），
+     都必定浮在最上面并居中；外层 modal-backdrop 只负责暗罩与「点外面关」。 */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 950;
+  height: fit-content;
   border: 1px solid var(--line);
   background: var(--bg);
   width: min(880px, calc(100vw - 80px));
