@@ -21,7 +21,7 @@ export type SkillPackDef = {
   /** 装完能干什么、和本应用哪些功能配套（用户点名要写） */
   companion: string;
   /** 分类：界面按它分组（像「Craft 全家桶」那样）；也是「浏览器自动化」这类功能归口 */
-  category: "工程流程" | "安全审计" | "图表与可视化" | "网页设计" | "前端动效" | "生活指南" | "浏览器自动化" | "视频与内容" | "电商视觉";
+  category: "工程流程" | "安全审计" | "图表与可视化" | "网页设计" | "前端动效" | "生活指南" | "浏览器自动化" | "视频与内容" | "电商视觉" | "中医";
   /** 包内技能名（= 仓库里的目录名）：装完逐个可见，便于「按需停用」而不是整包关 */
   skills?: string[];
   /** 配套专家 / 专家团：装了包之后，这些专家做对应任务会自动用上 */
@@ -74,6 +74,27 @@ export const SKILL_PACKS: SkillPackDef[] = [
     description: "循证生活手册：省钱、防病、法律红线、医保社保",
     companion: "配套：知识库 + 长期记忆",
     category: "生活指南",
+  },
+  {
+    /* 上游核实（2026-11-29）：GitHub Tespera/nihaisha-skill，**MulanPSL-2.0（可商用）**，
+       许可证文件在仓库根；仓库根即技能（SKILL.md + corpus/ + clinical/ + persona/），无子目录包。
+       9 star、1.6 MB、最近推送 2026-11-17。
+       ⛔ 同期还有两个更热门的（JuneYaooo 2.3k★ / jangviktor-web 4.3k★，内容更全），
+          但**两个仓库都没有 LICENSE 文件** ⇒ 默认「保留所有权利」，不可进精选包
+          （与 ARCHITECTURE-RULES §12/§294 的许可红线冲突）。要收录得等上游补许可。
+       ⛔ 中医内容的边界写在 notice 里，卡片原样展示 —— 这是第三方内容，不许改成"诊断建议"。 */
+    id: "nihaisha",
+    version: "2026-11-17",
+    name: "倪海厦 · 经方中医",
+    repo: "Tespera/nihaisha-skill",
+    license: "MulanPSL-2.0",
+    licenseUrl: "https://github.com/Tespera/nihaisha-skill/blob/main/LICENSE",
+    size: "约 1.6 MB",
+    description: "倪师讲伤寒论 / 金匮 / 内经 / 本草 / 针灸的白话课，按条文与方证查",
+    companion: "配套：长期记忆 + 知识库（医案与方证结论可沉淀成条目）+ 中医专家",
+    category: "中医",
+    experts: ["中医专家"],
+    notice: "课程学习与中医理论整理用途：⛔ 不做个人诊断、不给处方或剂量建议；身体不适请就医。",
   },
   {
     /* 上游核实：GitHub Leonxlnx/taste-skill（MIT），主打单技能 design-taste-frontend；

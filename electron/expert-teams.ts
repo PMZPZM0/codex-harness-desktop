@@ -12,5 +12,7 @@ export { reverseEngineeringExpert } from "./expert-teams/16-reverse-engineering-
 export { SKILLS_PATH_MARK, skillsPathBlock, readSkillsPath, syncSkillsPath, syncSkillsPathInTeam } from "./expert-teams/05-skills-path";
 export { buildTeamSystemPrompt, buildTeamTools, buildTeamPhaseTool, buildTeamPlanTool, buildTeamStatusTool, memberRosterLines } from "./expert-teams/06-team-tools";
 export { buildDefaultExpertTeams } from "./expert-teams/07-team-default";
+/* 11-29：中医专家（每次启动确保存在，老用户也能拿到）。 */
+export { buildTcmExpert } from "./expert-teams/20-tcm-expert";
 
 
