@@ -117,8 +117,13 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .msg.assistant{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(35,35,31,.04)}
 .msg.assistant.streaming{border-color:#e8b34b;box-shadow:0 1px 2px rgba(232,179,75,.12)}
 .msg.system{align-self:center;background:#efefec;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:999px}
-/* 11-30：过程区独立滚动 —— 长任务里步骤会很多，限高 + 内部滚动，新步骤只滚这里，不再顶走正文。 */
-.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box;max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
+/* 11-30：过程区独立滚动 —— 长任务里步骤会很多，限高 + 内部滚动，新步骤只滚这里，不再顶走正文。
+   ⛔⛔ 11-30 用户实测「这展开压根看不到」：一开始把 max-height/overflow 直接写在 .run-steps 上，
+   折叠态（details 只显示 summary）也被算进这个滚动容器里 ⇒ 整条被压成一条扁片。
+   ⇒ 上限**只给两种形态各自加**：运行中的 div 限 32vh，结束后的 details **仅展开时**限 40vh。 */
+.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box}
+div.run-steps{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
+details.run-steps[open]{max-height:40vh;overflow-y:auto;overscroll-behavior:contain}
 .run-steps summary{cursor:pointer;list-style:none;color:var(--muted)}
 .run-steps summary::-webkit-details-marker{display:none}
 .run-steps summary::before{content:"▸ "}
