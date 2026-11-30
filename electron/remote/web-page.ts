@@ -117,17 +117,15 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .msg.assistant{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(35,35,31,.04)}
 .msg.assistant.streaming{border-color:#e8b34b;box-shadow:0 1px 2px rgba(232,179,75,.12)}
 .msg.system{align-self:center;background:#efefec;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:999px}
-/* 11-30：过程区独立滚动 —— 长任务里步骤会很多，限高 + 内部滚动，新步骤只滚这里，不再顶走正文。
-   ⛔⛔ 11-30 用户实测「这展开压根看不到」：一开始把 max-height/overflow 直接写在 .run-steps 上，
-   折叠态（details 只显示 summary）也被算进这个滚动容器里 ⇒ 整条被压成一条扁片。
-   ⇒ 上限**只给两种形态各自加**：运行中的 div 限 32vh，结束后的 details **仅展开时**限 40vh。 */
-.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box;min-height:34px}
-div.run-steps{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
-details.run-steps[open]{max-height:40vh;overflow-y:auto;overscroll-behavior:contain}
-.run-steps summary{cursor:pointer;list-style:none;color:var(--muted);display:block;min-height:20px;line-height:20px}
-.run-steps summary::-webkit-details-marker{display:none}
-.run-steps summary::before{content:"▸ "}
-.run-steps[open] summary::before{content:"▾ "}
+/* 11-30：过程区改成自定义展开块（不用原生 details）。
+   ⛔ 原生 details 在手机 WebView 里多次出现「展开后内容高度塌成 0」；
+   自定义 head/body 默认展开、随消息流自然撑高，不再限高裁切。 */
+.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;box-sizing:border-box;min-height:34px;overflow:visible}
+.run-head{display:block;width:100%;margin:0;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:20px;text-align:left;padding:7px 10px;min-height:34px;box-sizing:border-box;cursor:pointer}
+.run-head::before{content:"▾ "}
+.run-head[aria-expanded="false"]::before{content:"▸ "}
+.run-body{padding:0 10px 8px;display:block}
+.run-body[hidden]{display:none}
 /* P1-1（11-30）：步骤分类图标；⛔ 11-30 用户实测「展开什么都看不见」——
    原先用 display:-webkit-box + -webkit-line-clamp + overflow:hidden 做两行截断，
    在 details[open]（overflow-y:auto）里高度直接塌成 0 ⇒ 展开后一片空白。
@@ -751,6 +749,31 @@ function updateThreadLabel(name) {
 async function newThread(boss) {
   return startSession(Boolean(boss));
 }
+/* 把运行中的步骤容器收成可折叠块；默认展开，避免手机 WebView 的 details 内容塌高。 */
+function foldRunSteps(box, suffix) {
+  const count = box.children.length;
+  const hasThink = Boolean(box.querySelector(".think .think-text"));
+  const card = document.createElement("div");
+  card.className = "run-steps";
+  const head = document.createElement("button");
+  head.type = "button";
+  head.className = "run-head";
+  head.setAttribute("aria-expanded", "true");
+  head.textContent = "运行过程 · " + count + " 步" + (hasThink ? " · 含思考" : "") + (suffix || "");
+  const body = document.createElement("div");
+  body.className = "run-body";
+  while (box.firstChild) body.appendChild(box.firstChild);
+  head.onclick = function () {
+    const open = head.getAttribute("aria-expanded") !== "false";
+    head.setAttribute("aria-expanded", open ? "false" : "true");
+    body.hidden = open;
+  };
+  card.appendChild(head);
+  card.appendChild(body);
+  box.replaceWith(card);
+  return card;
+}
+
 async function loadMessages() {
   if (!currentThreadId) return;
   void refreshQueue();   // 切会话时排队条跟着换（引擎队列是按会话分的）
@@ -774,14 +797,7 @@ async function loadMessages() {
       const box = processBox;
       processBox = null;
       if (box.children.length < 2) { box.remove(); return; }
-      const details = document.createElement("details");
-      details.className = "run-steps";
-      const sum = document.createElement("summary");
-      const hasThink = Boolean(box.querySelector(".think .think-text"));
-      sum.textContent = "运行过程 · " + box.children.length + " 步" + (hasThink ? " · 含思考" : "");
-      details.appendChild(sum);
-      while (box.firstChild) details.appendChild(box.firstChild);
-      box.replaceWith(details);
+      foldRunSteps(box, "");
     };
     for (const m of msgs) {
       if (m.role === "think" || m.role === "step") {
@@ -2630,16 +2646,9 @@ async function pollLoop() {
            短问答白白多一行灰条，纯碍眼。⇒ **少于 2 步直接丢掉整块**（内容没有信息量）。
            ⛔ 历史回放的同一处（loadMessages 里的 processBox）用同一阈值，否则重开会话又冒出来。 */
         if (stepBox && stepBox.children.length >= 2) {
-          const box = document.createElement("details");
-          box.className = "run-steps";
-          const sum = document.createElement("summary");
-          const hasThink = Boolean(stepBox.querySelector(".think .think-text"));
           /* P1-4（11-30）：加耗时 —— 长任务结束后一眼看到这一轮花了多久（<3 秒不写，短问答别啰嗦）。 */
           const spentMs = phaseState && phaseState.startedAt ? Date.now() - Number(phaseState.startedAt) : 0;
-          sum.textContent = "运行过程 · " + stepBox.children.length + " 步" + (hasThink ? " · 含思考" : "") + (spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "");
-          box.appendChild(sum);
-          while (stepBox.firstChild) box.appendChild(stepBox.firstChild);
-          stepBox.replaceWith(box);
+          foldRunSteps(stepBox, spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "");
         }
         stepBox = null;
         currentOutputEl = null;
