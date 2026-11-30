@@ -119,6 +119,11 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .msg.system{align-self:center;background:#efefec;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:999px}
 /* 11-30：过程区不搬 DOM：步骤仍是原节点，只在最前面插标题按钮；收起只切一个 class。
    ⛔ 不用原生 details、也不把步骤搬进 body —— 手机 WebView 里这两种都会把内容高度搞成 0。 */
+/* ⛔ 11-30：实测容器高 34px、子节点 220px 却溢出到回答下面 —— flex 列默认 flex-shrink:1 把它压扁。
+   flex:0 0 auto 让它按内容撑高；同一坑对普通消息/思考条也一起堵住。 */
+#msglist > .msg,
+#msglist > .run-steps,
+#msglist > .thinking-indicator { flex:0 0 auto; }
 .run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;box-sizing:border-box;min-height:34px;padding:0 0 8px;overflow:visible}
 .run-head{display:block;width:100%;margin:0;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:20px;text-align:left;padding:7px 10px;min-height:34px;box-sizing:border-box;cursor:pointer}
 .run-head::before{content:"▾ "}
@@ -435,7 +440,7 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
 <div id="phasebar" hidden></div>
 <div id="msglist"></div>
 <!-- 页面构建标记（11-30）：用户多次反馈「改了没变化」，靠它一眼分辨手机加载的是新页面还是缓存的旧页。 -->
-<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r4</div>
+<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r5</div>
 <div id="goalbar" hidden></div>
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
@@ -1121,7 +1126,7 @@ function tickDiagTag() {
     const h = Math.round(node.getBoundingClientRect().height);
     if (h < 22) bad.push(node.tagName.toLowerCase() + "." + String(node.className || "-") + " h" + h);
   });
-  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r4";
+  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r5";
 }
 setInterval(tickDiagTag, 2000);
 
