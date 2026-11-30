@@ -1811,8 +1811,8 @@ console.log(C.bold("\n【16】统一内置 provider id（新会话一律绑 harn
     );
     (apkOk(() => androidSrc.includes("^/t/([A-Za-z0-9_-]{8,24})(?:/|$)") && androidSrc.includes("adoptRelayPrefix")
       && androidSrc.includes("chm_dev") && androidSrc.includes("VERSION_NAME") && androidSrc.includes('"offline".equals')
-      && readFileSync(join(ROOT, "android", "app", "build.gradle"), "utf8").includes('versionName "0.1.18"')) ? ok : fail)(
-      "【139e】APK 0.1.18：扫码保留 /t/<设备ID> 前缀 + 配对后从 chm_dev 补前缀（重启直接走 /t 自动登录）"
+      && /versionName "0\.1\.(1[89]|2[0-9])"/.test(readFileSync(join(ROOT, "android", "app", "build.gradle"), "utf8"))) ? ok : fail)(
+      "【139e】APK 0.1.18+：扫码保留 /t/<设备ID> 前缀 + 配对后从 chm_dev 补前缀（重启直接走 /t 自动登录）"
     );
     /* ⛔ 11-14 用户令「堵死加固」：根配对不能再广播 —— 假隧道收不到码，也就抢不走配对。 */
     (tunnelSrc.includes("setPairCode") && tunnelSrc.includes('"pair-code"') && relaySrc.includes("setPairCode(") ? ok : fail)(
