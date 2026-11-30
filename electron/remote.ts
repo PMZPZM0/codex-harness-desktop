@@ -1118,7 +1118,10 @@ export class RemoteControlService {
     if (!phase) return;
     this.phaseTracker.prune();
     const signature = `${phase.kind}:${phase.steps}:${phase.endedAt ? 1 : 0}`;
-    if (this.phaseSent.get(event.threadId) === signature) return;
+    /* ⛔ 结束态不走变化节流：上一轮同样步数的 idle 签名会与这一轮相同（如都跑了 5 步），
+       一旦被吞，老手机页顶部的「正在生成回复」就永远挂着（页面只能靠这条 idle 收条）。 */
+    const terminal = phase.kind === "idle" || phase.kind === "error";
+    if (!terminal && this.phaseSent.get(event.threadId) === signature) return;
     if (this.phaseSent.size > 200) this.phaseSent.clear();
     this.phaseSent.set(event.threadId, signature);
     const phaseEvent = { threadId: event.threadId, kind: "phase", text: phase.label, data: phase };

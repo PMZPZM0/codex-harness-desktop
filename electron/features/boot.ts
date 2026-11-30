@@ -1201,19 +1201,22 @@ export async function bootApp() {
             }
           }
         }
-        if (!internalThreads.has(String(p?.threadId))) {
+        /* ⛔ 结束事件常不带 threadId（部分供应商形态）：必须用 eventThreadId 兜底，
+           否则 done 的 threadId 为空会被手机页过滤掉 ⇒ 顶部「正在生成回复」永久挂着。 */
+        const doneThreadId = String(p?.threadId ?? eventThreadId(p) ?? "");
+        if (doneThreadId && !internalThreads.has(doneThreadId)) {
           /* 最后一道兜底：有些供应商连单条的 item/completed 都不发，整轮的 items 里却齐全。
              在 done **之前**把没发过的思考补上（done 一到手机就把运行块折叠了）。 */
           for (const item of p?.turn?.items ?? []) {
             if (item?.type !== "reasoning") continue;
-            const key = `${p.threadId}:${turnIdOf(p)}:${String(item?.id ?? "")}`;
+            const key = `${doneThreadId}:${turnIdOf(p)}:${String(item?.id ?? "")}`;
             if (remoteThinkStreamed.has(key)) continue;
             const text = reasoningItemText(item);
             if (!text) continue;
             remoteThinkStreamed.add(key);
-            for (const forward of remoteEventForwarders) forward({ threadId: p.threadId, kind: "think", text });
+            for (const forward of remoteEventForwarders) forward({ threadId: doneThreadId, kind: "think", text });
           }
-          for (const forward of remoteEventForwarders) forward({ threadId: p?.threadId, kind: "done", text: "" });
+          for (const forward of remoteEventForwarders) forward({ threadId: doneThreadId, kind: "done", text: "" });
         }
         /* 引擎真压缩的宿主侦测（10-07）：当前引擎的压缩不发 item 事件（item 只落 rollout，
            且自动压缩是**内联**在用户回合里完成的）——这里每个回合结束时增量扫 rollout 新增段、

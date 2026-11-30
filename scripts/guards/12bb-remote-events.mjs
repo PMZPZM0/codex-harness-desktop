@@ -79,5 +79,16 @@ ok(/if \(data\.dropped\) \{[\s\S]{0,200}?loadMessages\(\)/.test(pageSrc),
 ok(/typeof data\.lastSeq === "number" \? data\.lastSeq : \(data\.now \|\| Date\.now\(\)\)/.test(pageSrc),
   "客户端优先用 lastSeq，老服务端（只有 now）仍能跑 —— 前后端可分别升级");
 
+/* ── 阶段条收尾（11-30 用户实测「答完顶部还挂着正在生成回复」）──────────────── */
+ok(/const terminal = phase\.kind === "idle" \|\| phase\.kind === "error"/.test(remoteSrc)
+  && /if \(!terminal && this\.phaseSent\.get\(event\.threadId\) === signature\) return;/.test(remoteSrc),
+  "结束态（idle/error）不走变化节流 —— 两轮步数相同会把 idle 吞掉，老页面顶部永远挂着「正在生成回复」");
+const bootSrc = stripComments(read("electron/features/boot.ts"));
+ok(/const doneThreadId = String\(p\?\.threadId \?\? eventThreadId\(p\) \?\? ""\)/.test(bootSrc)
+  && /forward\(\{ threadId: doneThreadId, kind: "done", text: "" \}\)/.test(bootSrc),
+  "turn/completed 的 done 用 eventThreadId 兜底（⛔ 空 threadId 会被手机页过滤 ⇒ 阶段条不收）");
+ok(/function setRunning\(on\) \{[\s\S]{0,700}?if \(!turnRunning\) applyPhase\(null\);/.test(pageSrc),
+  "手机页回合结束（setRunning(false)）必须收掉阶段条");
+
 console.log(fails ? `\n【remote-events】失败 ${fails} 项` : `\n【remote-events】通过 ${checks} 项`);
 process.exit(fails ? 1 : 0);
