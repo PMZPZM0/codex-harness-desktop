@@ -319,6 +319,18 @@ public class MainActivity extends AppCompatActivity {
             if (scriptAt >= 0) html = html.substring(0, scriptAt) + inject + html.substring(scriptAt);
             web.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", baseUrl);
             web.postDelayed(() -> injectPairSecret(prefix == null ? "" : prefix), 500);
+            /* 保险丝：静态壳脚本没跑起来（页面空白）就回退电脑端页 —— 宁可多一次网络请求，
+               ⛔ 也不让用户对着白屏。只在本页仍可见、仍在对话页时生效（断开/回配对页后不许把页面拽回来）。 */
+            web.postDelayed(() -> {
+                if (setupPinned || web == null || web.getVisibility() != View.VISIBLE) return;
+                String current = web.getUrl();
+                if (current == null || !current.startsWith("http")) return;
+                web.evaluateJavascript("(typeof window.__remoteBack === 'function') ? '1' : '0'", value -> {
+                    if (!"\"1\"".equals(value) && !setupPinned && web != null && web.getVisibility() == View.VISIBLE) {
+                        web.loadUrl(baseUrl + "/r/mobile");
+                    }
+                });
+            }, 4000);
         } catch (Exception error) {
             web.loadUrl(baseUrl + "/r/mobile");
         }
