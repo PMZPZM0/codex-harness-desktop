@@ -428,6 +428,8 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
 </div>
 <div id="phasebar" hidden></div>
 <div id="msglist"></div>
+<!-- 页面构建标记（11-30）：用户多次反馈「改了没变化」，靠它一眼分辨手机加载的是新页面还是缓存的旧页。 -->
+<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-1024</div>
 <div id="goalbar" hidden></div>
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
