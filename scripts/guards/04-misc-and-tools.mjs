@@ -1191,6 +1191,7 @@ console.log(C.bold("\n【16】统一内置 provider id（新会话一律绑 harn
     const jsLink = md.renderMarkdownHtml("[x](javascript:alert(1))");
     const okLink = md.renderMarkdownHtml("[站点](https://example.com)");
     const fence = md.renderMarkdownHtml("```js\nconst a = 1;\n```");
+    const voice = md.renderMarkdownHtml("```voice\n潘总，这是语音摘要\n```");
     const table = md.renderMarkdownHtml("| a | b |\n| --- | --- |\n| 1 | 2 |");
     const list = md.renderMarkdownHtml("- 一\n- 二");
     const heading = md.renderMarkdownHtml("## 标题");
@@ -1200,11 +1201,12 @@ console.log(C.bold("\n【16】统一内置 provider id（新会话一律绑 harn
       && !jsLink.includes("<a ")
       && okLink.includes('href="https://example.com"')
       && fence.includes('<pre class="md-pre"') && fence.includes("const a = 1;")
+      && !voice.includes("潘总") && !voice.includes("md-pre")
       && table.includes("<table>") && (table.match(/<td>/g) || []).length === 2
       && (list.match(/<li>/g) || []).length === 2
       && heading.includes("md-h2")
       ? ok : fail)(
-      "【139b】Markdown 真跑：粗体 / 行内代码转义 / 围栏 / 表格 / 列表 / 标题，且原始 HTML 与 javascript: 链接都被挡"
+      "【139b】Markdown 真跑：粗体 / 行内代码转义 / 围栏 / 表格 / 列表 / 标题；voice 语音块不渲染；原始 HTML 与 javascript: 链接都被挡"
     );
   }
   const bootSrc = readFileSync(join(ROOT, "electron", "features", "boot.ts"), "utf8");

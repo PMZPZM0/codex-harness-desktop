@@ -56,6 +56,8 @@ export function renderMarkdownHtml(input) {
       index += 1;
       while (index < lines.length && !isFence(lines[index])) { body.push(lines[index]); index += 1; }
       index += 1;
+      /* ```voice 是给 TTS 的语音摘要，不是聊天正文；手机上渲染成灰块会与答案重复。 */
+      if (/^voice$/i.test(lang)) continue;
       out.push(`<pre class="md-pre"${lang ? ` data-lang="${esc(lang)}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`);
       continue;
     }

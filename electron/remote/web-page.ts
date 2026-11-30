@@ -124,7 +124,7 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box;min-height:34px}
 div.run-steps{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
 details.run-steps[open]{max-height:40vh;overflow-y:auto;overscroll-behavior:contain}
-.run-steps summary{cursor:pointer;list-style:none;color:var(--muted)}
+.run-steps summary{cursor:pointer;list-style:none;color:var(--muted);display:block;min-height:20px;line-height:20px}
 .run-steps summary::-webkit-details-marker{display:none}
 .run-steps summary::before{content:"▸ "}
 .run-steps[open] summary::before{content:"▾ "}
