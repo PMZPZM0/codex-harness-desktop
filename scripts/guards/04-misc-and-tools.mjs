@@ -1989,8 +1989,12 @@ console.log(C.bold("\n【16】统一内置 provider id（新会话一律绑 harn
     (apkOk(() => androidSrc.includes("startConnect(code == null") && androidSrc.includes('"/api/pair"') && androidSrc.includes("pollApproval") && !androidSrc.includes("openChat(")) ? ok : fail)(
       "【139e】配对在 App 内一次完成：手输码保留 + 直接 POST /api/pair 并轮询批准（⛔ 不再打开网页配对页）"
     );
-    (apkOk(() => androidSrc.includes("for (int attempt = 0; attempt < 3") && androidSrc.includes("removeIf") && androidSrc.includes("postDelayed(() -> web.loadUrl")) ? ok : fail)(
-      "【139e】冷启动自动登录要重试（中转未就绪不许让人白输码）+ Cookie 去重 + 进页前等一拍"
+    (apkOk(() => androidSrc.includes("for (int attempt = 0; attempt < 3") && androidSrc.includes("removeIf")
+      && androidSrc.includes("postDelayed(this::loadChatPage")
+      && androidSrc.includes('readAsset("mobile/index.html")')
+      && androidSrc.includes("loadDataWithBaseURL")
+      && androidSrc.includes('web.loadUrl(baseUrl + "/r/mobile")')) ? ok : fail)(
+      "【139e】冷启动自动登录要重试（中转未就绪不许让人白输码）+ Cookie 去重 + 进页前等一拍 + 内置静态壳（资源缺失回退远程页）"
     );
     ((function(){ try { const ui=readFileSync(join(ROOT, "src/features/app-view/AppView/04-remote-approval.tsx"), "utf8"); return ui.includes("pullCode") && ui.includes("remotePairState") && ui.includes("setRemoteQr"); } catch(e) { return false; } })() ? ok : fail)(
       "【139e】弹窗里的配对码 / 二维码要跟着后台轮换自动换新（否则用户照旧码输，永远过期）"

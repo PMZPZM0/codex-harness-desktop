@@ -44,12 +44,12 @@ import com.journeyapps.barcodescanner.ScanContract;
 import com.journeyapps.barcodescanner.ScanOptions;
 
 /**
- * 手机远控的安卓壳：一个 WebView 加载电脑端生成的手机页面（/r/mobile）。
+ * 手机远控的安卓壳：优先加载 APK 内置静态手机页，连不上/资源缺失时回退电脑端 /r/mobile。
  *
  * ⛔ 服务器地址**内置在 flavor 里**（BuildConfig.BASE_URL）：装完只要输 6 位连接码。
  *    Codex Harness 版连 remote.ppz123.asia；PPcode 版连 ppcode.pptoken.cc:18443。
  * ⛔ 扫码保留：扫到的整条链接会覆盖内置地址（换域名/临时调试都还能用）。
- * ⛔ 这里不重写界面：会话列表 / 对话 / 自动登录 / 流式全部由电脑端那一页提供。
+ * ⛔ 界面逻辑在 APK 静态页里；引擎与数据仍由电脑端提供。
  * ⛔ 只允许 https：本机 usesCleartextTraffic=false。
  */
 public class MainActivity extends AppCompatActivity {
@@ -202,19 +202,12 @@ public class MainActivity extends AppCompatActivity {
                 web.setVisibility(View.VISIBLE);
                 /* 把设备秘密同步给页面：万一 cookie 被清，页面自己的 autoLogin 还能救回来
                    （前缀 = /t/<设备ID>；没有中转前缀时为空串） */
-                try {
-                    String secret = savedSecret();
-                    int at = url.indexOf("/t/");
-                    int chat = url.indexOf("/r/");
-                    if (!secret.isEmpty() && at >= 0 && chat > at) {
-                        String prefix = url.substring(at, chat);
-                        String js = "try{localStorage.setItem('chm-pair-secret'+"
-                                + JSONObject.quote(prefix) + "," + JSONObject.quote(secret) + ");"
-                                + "localStorage.setItem('chm-pair-device'+" + JSONObject.quote(prefix) + ","
-                                + JSONObject.quote(deviceId()) + ");}catch(e){}";
-                        view.evaluateJavascript(js, null);
-                    }
-                } catch (Exception ignored) { /* 注入失败不影响使用 */ }
+                int at = url.indexOf("/t/");
+                if (at >= 0) {
+                    int chat = url.indexOf("/r/", at);
+                    String prefix = url.substring(at, chat > at ? chat : url.length()).split("[?#]")[0];
+                    injectPairSecret(prefix);
+                }
             }
 
             @Override
@@ -302,10 +295,59 @@ public class MainActivity extends AppCompatActivity {
         prefs().edit().putBoolean(KEY_CONNECTED, true).apply();
         setup.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        /* ⛔ 直接开 /r/mobile：根路径会 302 一次，没必要。
-           延迟一拍再加载：刚 setCookie 的凭据要确保已进 WebView 的 cookie store，
-           否则首帧可能 401 → 又回到配对页（审查发现）。 */
-        web.postDelayed(() -> web.loadUrl(baseUrl + "/r/mobile"), 150);
+        /* ⛔ 延迟一拍再加载：刚 setCookie 的凭据要确保已进 WebView 的 cookie store，
+           否则首帧可能 401 → 又回到配对页（审查发现）。
+           先试 APK 内置静态壳；资源缺失才回退电脑端 /r/mobile。 */
+        web.postDelayed(this::loadChatPage, 150);
+    }
+
+    /** 优先加载 APK 内置静态手机页；运行时注入 API 前缀与品牌。失败回退远程页。 */
+    private void loadChatPage() {
+        String html = readAsset("mobile/index.html");
+        if (html.isEmpty()) {
+            web.loadUrl(baseUrl + "/r/mobile");
+            return;
+        }
+        try {
+            String prefix = Uri.parse(baseUrl).getPath();
+            JSONObject config = new JSONObject();
+            config.put("pathPrefix", prefix == null ? "" : prefix);
+            config.put("brandName", getPackageName().startsWith("com.ppcode") ? "PPcode" : "Codex Harness");
+            config.put("code", "");
+            String inject = "<script>window.__REMOTE_CONFIG__=" + config.toString() + ";</script>";
+            int scriptAt = html.indexOf("<script>");
+            if (scriptAt >= 0) html = html.substring(0, scriptAt) + inject + html.substring(scriptAt);
+            web.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", baseUrl);
+            web.postDelayed(() -> injectPairSecret(prefix == null ? "" : prefix), 500);
+        } catch (Exception error) {
+            web.loadUrl(baseUrl + "/r/mobile");
+        }
+    }
+
+    /** 把设备秘密写进页面的 localStorage 兜底（cookie 被清时页面还能自动登录）。 */
+    private void injectPairSecret(String prefix) {
+        try {
+            String secret = savedSecret();
+            if (secret.isEmpty() || prefix == null || prefix.isEmpty()) return;
+            String js = "try{localStorage.setItem('chm-pair-secret'+"
+                    + JSONObject.quote(prefix) + "," + JSONObject.quote(secret) + ");"
+                    + "localStorage.setItem('chm-pair-device'+" + JSONObject.quote(prefix) + ","
+                    + JSONObject.quote(deviceId()) + ");}catch(e){}";
+            web.evaluateJavascript(js, null);
+        } catch (Exception ignored) { /* 注入失败不影响使用 */ }
+    }
+
+    /** 读取 APK assets；读取失败返回空串，由调用方回退远程页。 */
+    private String readAsset(String name) {
+        StringBuilder out = new StringBuilder();
+        try (InputStream input = getAssets().open(name);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) out.append(line).append('\n');
+        } catch (Exception error) {
+            return "";
+        }
+        return out.toString();
     }
 
     /** 二维码里的 #code=123456（有就自动配对，没有就让用户手输） */

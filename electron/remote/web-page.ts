@@ -464,11 +464,13 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
   <div class="panel-body" id="panel-body"></div>
 </div>
 <script>
-const code = ${JSON.stringify(code)};
+/* APK 内置静态壳会在加载前注入 window.__REMOTE_CONFIG__（pathPrefix / brandName / brandIcon / code）。 */
+const RUNTIME = (window.__REMOTE_CONFIG__ && typeof window.__REMOTE_CONFIG__ === "object") ? window.__REMOTE_CONFIG__ : {};
+const code = RUNTIME.code || ${JSON.stringify(code)};
 // 品牌面（⛔ 各仓自有：桌面版 Codex Harness / PPcode 仓 PPcode；首页与标题都读它）
-const BRAND = ${JSON.stringify(brandName)};
+const BRAND = RUNTIME.brandName || ${JSON.stringify(brandName)};
 /* 首页图标：本仓自己的应用图标（data URI）。⛔ 各仓图标不许互相串（品牌面差异，见 AGENTS.md） */
-const BRAND_ICON = ${JSON.stringify(brandIcon)};
+const BRAND_ICON = RUNTIME.brandIcon || ${JSON.stringify(brandIcon)};
 /* iPhone/iPad 走 Safari「添加到主屏幕」的独立窗口；Android APK 入口在 iOS 上隐藏。 */
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 if (IS_IOS) {
@@ -541,8 +543,11 @@ document.addEventListener("click", function (event) {
     }
   } catch (e) { /* 非 App 环境 */ }
 })();
-/* 中转前缀（10-29）：经 /t/<设备ID> 访问时给所有接口加上前缀；直连（局域网/旧固定地址）时为空串 */
-const PATH_PREFIX = (function(){ const p = location.pathname; const i = p.indexOf("/r/"); return i > 0 ? p.slice(0, i) : ""; })();
+/* 中转前缀（10-29）：经 /t/<设备ID> 访问时给所有接口加上前缀；直连（局域网/旧固定地址）时为空串。
+   APK 静态壳用 loadDataWithBaseURL 加载，location 不可靠，优先用原生注入的 pathPrefix。 */
+const PATH_PREFIX = (RUNTIME.pathPrefix != null)
+  ? String(RUNTIME.pathPrefix)
+  : (function(){ const p = location.pathname; const i = p.indexOf("/r/"); return i > 0 ? p.slice(0, i) : ""; })();
 const apiUrl = (path) => PATH_PREFIX + path;
 /* 事件走 HTTP 轮询；原来那条 WebSocket 从未挂处理器（死代码），中转路径下也没有 WS，直接去掉 */
 let rpcSeq = 0;

@@ -34,7 +34,8 @@
     "memory:audit": "node scripts/memory-audit.mjs",
     "memory:recall": "node scripts/memory-recall.mjs",
     "verify:runtime": "node scripts/verify-runtime.mjs",
-    "pack:skillset": "node scripts/skillset-pack.mjs"
+    "pack:skillset": "node scripts/skillset-pack.mjs",
+    "gen:mobile": "npm run build:electron && node scripts/gen-mobile-assets.mjs"
   },
   "dependencies": {
     "@google/model-viewer": "^4.4.0",
