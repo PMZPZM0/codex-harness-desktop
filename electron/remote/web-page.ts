@@ -117,15 +117,24 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .msg.assistant{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(35,35,31,.04)}
 .msg.assistant.streaming{border-color:#e8b34b;box-shadow:0 1px 2px rgba(232,179,75,.12)}
 .msg.system{align-self:center;background:#efefec;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:999px}
-/* 11-30：过程区改成自定义展开块（不用原生 details）。
-   ⛔ 原生 details 在手机 WebView 里多次出现「展开后内容高度塌成 0」；
-   自定义 head/body 默认展开、随消息流自然撑高，不再限高裁切。 */
-.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;box-sizing:border-box;min-height:34px;overflow:visible}
+/* 11-30：过程区不搬 DOM：步骤仍是原节点，只在最前面插标题按钮；收起只切一个 class。
+   ⛔ 不用原生 details、也不把步骤搬进 body —— 手机 WebView 里这两种都会把内容高度搞成 0。 */
+.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;box-sizing:border-box;min-height:34px;padding:0 0 8px;overflow:visible}
 .run-head{display:block;width:100%;margin:0;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:20px;text-align:left;padding:7px 10px;min-height:34px;box-sizing:border-box;cursor:pointer}
 .run-head::before{content:"▾ "}
 .run-head[aria-expanded="false"]::before{content:"▸ "}
-.run-body{padding:0 10px 8px;display:block}
-.run-body[hidden]{display:none}
+.run-steps > .step,
+.run-steps > .think,
+.run-steps > .step-files,
+.run-steps > .step-more,
+.run-steps > .step-out-wrap,
+.run-steps > .ask-card { margin-left:10px; margin-right:10px; }
+.run-steps.is-collapsed > .step,
+.run-steps.is-collapsed > .think,
+.run-steps.is-collapsed > .step-files,
+.run-steps.is-collapsed > .step-more,
+.run-steps.is-collapsed > .step-out-wrap,
+.run-steps.is-collapsed > .ask-card { display:none; }
 /* P1-1（11-30）：步骤分类图标；⛔ 11-30 用户实测「展开什么都看不见」——
    原先用 display:-webkit-box + -webkit-line-clamp + overflow:hidden 做两行截断，
    在 details[open]（overflow-y:auto）里高度直接塌成 0 ⇒ 展开后一片空白。
@@ -426,7 +435,7 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
 <div id="phasebar" hidden></div>
 <div id="msglist"></div>
 <!-- 页面构建标记（11-30）：用户多次反馈「改了没变化」，靠它一眼分辨手机加载的是新页面还是缓存的旧页。 -->
-<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r3</div>
+<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r4</div>
 <div id="goalbar" hidden></div>
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
@@ -749,29 +758,23 @@ function updateThreadLabel(name) {
 async function newThread(boss) {
   return startSession(Boolean(boss));
 }
-/* 把运行中的步骤容器收成可折叠块；默认展开，避免手机 WebView 的 details 内容塌高。 */
+/* 在现有步骤前面插标题按钮，不搬任何步骤节点；默认展开，点标题只切 class。 */
 function foldRunSteps(box, suffix) {
   const count = box.children.length;
   const hasThink = Boolean(box.querySelector(".think .think-text"));
-  const card = document.createElement("div");
-  card.className = "run-steps";
   const head = document.createElement("button");
   head.type = "button";
   head.className = "run-head";
   head.setAttribute("aria-expanded", "true");
   head.textContent = "运行过程 · " + count + " 步" + (hasThink ? " · 含思考" : "") + (suffix || "");
-  const body = document.createElement("div");
-  body.className = "run-body";
-  while (box.firstChild) body.appendChild(box.firstChild);
   head.onclick = function () {
     const open = head.getAttribute("aria-expanded") !== "false";
     head.setAttribute("aria-expanded", open ? "false" : "true");
-    body.hidden = open;
+    box.classList.toggle("is-collapsed", open);
   };
-  card.appendChild(head);
-  card.appendChild(body);
-  box.replaceWith(card);
-  return card;
+  box.classList.remove("is-collapsed");
+  box.insertBefore(head, box.firstChild);
+  return box;
 }
 
 async function loadMessages() {
@@ -1118,7 +1121,7 @@ function tickDiagTag() {
     const h = Math.round(node.getBoundingClientRect().height);
     if (h < 22) bad.push(node.tagName.toLowerCase() + "." + String(node.className || "-") + " h" + h);
   });
-  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r3";
+  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r4";
 }
 setInterval(tickDiagTag, 2000);
 
