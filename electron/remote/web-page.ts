@@ -121,7 +121,7 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
    ⛔⛔ 11-30 用户实测「这展开压根看不到」：一开始把 max-height/overflow 直接写在 .run-steps 上，
    折叠态（details 只显示 summary）也被算进这个滚动容器里 ⇒ 整条被压成一条扁片。
    ⇒ 上限**只给两种形态各自加**：运行中的 div 限 32vh，结束后的 details **仅展开时**限 40vh。 */
-.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box}
+.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box;min-height:34px}
 div.run-steps{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
 details.run-steps[open]{max-height:40vh;overflow-y:auto;overscroll-behavior:contain}
 .run-steps summary{cursor:pointer;list-style:none;color:var(--muted)}
@@ -173,7 +173,7 @@ body.screen-landscape .screen-bar{position:fixed;left:50%;bottom:16px;transform:
 body.screen-landscape .screen-bar .qbtn{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.22)}
 body.screen-landscape .screen-bar .qbtn.primary{background:#e5484d;border-color:#e5484d;color:#fff;box-shadow:0 4px 12px rgb(229 72 77 / 35%)}
 #queuebar .qbtn.primary{color:var(--accent);border-color:color-mix(in srgb, var(--accent) 35%, #fff)}
-#queue{flex:0 0 auto;width:auto;margin:0;height:44px;padding:0 14px;font-size:13px;font-weight:600;color:var(--muted);background:#f2f2ef;border:1px solid var(--line);border-radius:14px}
+#queue{flex:0 0 auto;width:auto;margin:0;height:44px;padding:0 10px;font-size:12.5px;font-weight:600;color:var(--muted);background:#f2f2ef;border:1px solid var(--line);border-radius:14px}
 html[data-theme="dark"] #queuebar{background:#161b22}
 html[data-theme="dark"] #queuebar .qbtn{background:#1b2029}
 html[data-theme="dark"] #queue{background:#1b2029;color:var(--ink)}
@@ -236,11 +236,10 @@ html[data-theme="dark"] #queue{background:#1b2029;color:var(--ink)}
 .thinking-indicator{align-self:flex-start;display:flex;align-items:center;gap:6px;padding:6px 4px;color:var(--muted);font-size:12px}
 .thinking-indicator .dot{width:6px;height:6px;background:#e8b34b;border-radius:50%;animation:throb 1.2s infinite}
 @keyframes throb{0%,100%{opacity:.4;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
-/* 11-30 用户实测「排队与停止挤一排、按键超出屏幕」：改两行 —— 输入框独占第一行，三键在第二行等分。
-   ⛔ 三键必须 grid 1fr 等分：手机上 44px 是触控下限，靠缩字号挤一行必然溢出。 */
-#inputbar{flex:0 0 auto;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#fff;border-top:1px solid var(--line);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-#actionbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#actionbar button{height:44px;margin:0;width:100%}
+/* 11-30：**恢复成一行**（用户：「最开始折叠展开都是正常的，这种按键布局丑死了」）。
+   之前改两行是我的错 —— 原来的三键一行是对的，真正的问题是**尺寸太大挤不下**，
+   所以这里只压尺寸、不改结构：#plus 44→38、排队/发送 padding 收窄、字号 14→13。 */
+#inputbar{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:8px 10px;background:#fff;border-top:1px solid var(--line);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 /* 失败重试条（11-30） */
 .retry-bar{display:flex;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;background:#fdf3f2;border:1px solid #f0c9c4;border-radius:10px;font-size:12.5px;color:#8a4b3f}
 .retry-bar span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -255,7 +254,7 @@ html[data-theme="dark"] .retry-bar{background:#2a1d1b;border-color:#5a3a34;color
 html[data-theme="dark"] #phasebar{background:#161b22}
 #cmd{flex:1;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:15px;background:#fafaf8;color:var(--ink);outline:none}
 #cmd:focus{border-color:var(--accent);background:#fff}
-#send{flex:0 0 auto;width:auto;margin:0;height:44px;padding:0 18px;font-size:14px;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:14px}
+#send{flex:0 0 auto;width:auto;margin:0;height:44px;padding:0 14px;font-size:13.5px;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:14px}
 #send:active{opacity:.85}
 #send.stop{background:#c0392b}
 .confirm-card{margin:40vh auto 0;max-width:340px;text-align:center}
@@ -434,7 +433,7 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
 <div id="queuebar" hidden></div>
-<div id="inputbar"><input id="cmd" placeholder="输入消息，发送给 Codex"><div id="actionbar"><button id="plus" onclick="openSheet()">＋</button><button id="queue" onclick="queueSend()" hidden>排队</button><button id="send" onclick="handleSend()">发送</button></div></div>
+<div id="inputbar"><button id="plus" onclick="openSheet()">＋</button><input id="cmd" placeholder="输入消息，发送给 Codex"><button id="queue" onclick="queueSend()" hidden>排队</button><button id="send" onclick="handleSend()">发送</button></div>
 <!-- 占位：构建时替换成 src/lib/mobile-markdown.mjs 的源码 -->
 <script>/*__MOBILE_MARKDOWN__*/</script>
 <input type="file" id="file-pick" accept="image/*" multiple>
@@ -774,7 +773,7 @@ async function loadMessages() {
       if (!processBox) return;
       const box = processBox;
       processBox = null;
-      if (!box.children.length) { box.remove(); return; }
+      if (box.children.length < 2) { box.remove(); return; }
       const details = document.createElement("details");
       details.className = "run-steps";
       const sum = document.createElement("summary");
@@ -1091,6 +1090,22 @@ function showRetryBar(reason) {
   list.appendChild(bar);
   list.scrollTop = list.scrollHeight;
 }
+/* 自适应诊断（11-30）：用户多次反馈「改了没变化」，但页面确实是新的（左下角有标记）。
+   ⇒ 与其继续猜那条扁条是什么元素，不如让页面**自己报**：每 2 秒扫一遍 .run-steps，
+   发现高度 < 22px（正常折叠态约 26px、展开态更高）就把它的 tag + class + 高度写进左下角标记。
+   ⛔ 只在异常时改写，正常时显示构建号 —— 不影响正常阅读，也不需要用户做任何操作。 */
+function tickDiagTag() {
+  const tag = document.getElementById("buildtag");
+  if (!tag) return;
+  const bad = [];
+  list.querySelectorAll(".run-steps").forEach(function (node) {
+    const h = Math.round(node.getBoundingClientRect().height);
+    if (h < 22) bad.push(node.tagName.toLowerCase() + "." + String(node.className || "-") + " h" + h);
+  });
+  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-1024";
+}
+setInterval(tickDiagTag, 2000);
+
 function showThinking() {
   if (list.querySelector(".thinking-indicator")) return;
   const div = document.createElement("div");
@@ -2611,7 +2626,10 @@ async function pollLoop() {
           stepBox.querySelectorAll(".ask-card").forEach((node) => node.remove());
         }
         // 步骤收成「运行过程 · N 步」，点开可看
-        if (stepBox && stepBox.children.length) {
+        /* ⛔ 11-30 用户实测：只有 1 步（含思考）时也铺一条「运行过程 · 1 步 · 含思考」，
+           短问答白白多一行灰条，纯碍眼。⇒ **少于 2 步直接丢掉整块**（内容没有信息量）。
+           ⛔ 历史回放的同一处（loadMessages 里的 processBox）用同一阈值，否则重开会话又冒出来。 */
+        if (stepBox && stepBox.children.length >= 2) {
           const box = document.createElement("details");
           box.className = "run-steps";
           const sum = document.createElement("summary");
