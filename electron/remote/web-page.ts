@@ -1003,35 +1003,50 @@ function fmtElapsed(ms) {
   const m = Math.floor(total / 60);
   return m > 0 ? (m + "分" + (total % 60) + "秒") : (total + "秒");
 }
+/* 阶段条结构只建一次（⛔ 不在每秒的 tick 里重建）：
+   原实现每秒 innerHTML 重建三个 span —— 会重启动画（圆点每秒闪一下）、白做一遍 HTML 解析，
+   而且 innerHTML 在模板串里还要跨两层转义。这里改成 createElement 建一次、之后只改 textContent。 */
+function ensurePhaseBarNodes(bar) {
+  /* ⛔ 用 childElementCount 而不是 firstChild：HTML 里的空白文本节点也算 firstChild，
+     那样会误判成"已建好"，后续 querySelector 全返回 null、阶段条变成空白。 */
+  if (bar.childElementCount >= 3) return;
+  const classes = ["ph-dot", "ph-label", "ph-meta"];
+  for (let i = 0; i < classes.length; i += 1) {
+    const node = document.createElement("span");
+    node.className = classes[i];
+    bar.appendChild(node);
+  }
+}
 function renderPhaseBar() {
   const bar = document.getElementById("phasebar");
   if (!bar) return;
   if (!phaseState || phaseState.kind === "idle") { bar.hidden = true; return; }
   bar.hidden = false;
+  ensurePhaseBarNodes(bar);
   const elapsed = phaseState.endedAt
     ? (Number(phaseState.endedAt) - Number(phaseState.startedAt || phaseState.endedAt))
     : (Date.now() - Number(phaseState.startedAt || Date.now()));
-  const parts = [];
-  parts.push("<span class=\\"ph-dot\\"></span>");
-  parts.push("<span class=\\"ph-label\\"></span>");
-  parts.push("<span class=\\"ph-meta\\"></span>");
-  bar.innerHTML = parts.join("");
-  bar.querySelector(".ph-label").textContent = String(phaseState.label || "运行中") + (phaseState.kind === "error" ? "" : "…");
+  const labelEl = bar.querySelector(".ph-label");
+  const metaEl = bar.querySelector(".ph-meta");
+  const dotEl = bar.querySelector(".ph-dot");
+  const isError = phaseState.kind === "error";
+  if (labelEl) labelEl.textContent = String(phaseState.label || "运行中") + (isError ? "" : "…");
   const meta = [];
   if (phaseState.steps) meta.push("第 " + phaseState.steps + " 步");
   if (usageTokens > 0) meta.push((usageTokens >= 1000 ? (Math.round(usageTokens / 100) / 10) + "k" : String(usageTokens)) + " tokens");
   meta.push(fmtElapsed(elapsed));
-  bar.querySelector(".ph-meta").textContent = meta.join(" · ");
-  if (phaseState.kind === "error") {
-    const dot = bar.querySelector(".ph-dot");
-    if (dot) { dot.style.background = "#d9534f"; dot.style.animation = "none"; }
+  if (metaEl) metaEl.textContent = meta.join(" · ");
+  if (dotEl) {
+    dotEl.style.background = isError ? "#d9534f" : "";
+    dotEl.style.animation = isError ? "none" : "";
   }
 }
 function applyPhase(data) {
   phaseState = data || null;
   renderPhaseBar();
   if (phaseTimer) return;
-  phaseTimer = setInterval(renderPhaseBar, 1000);
+  /* 页面在后台时跳过一次刷新（手机锁屏 / 切走时别白跑定时器） */
+  phaseTimer = setInterval(function () { if (!document.hidden) renderPhaseBar(); }, 1000);
 }
 /* ── 失败出口（11-30）：出错后给「重试上一条」—— 现在只能整条重发，长任务里很烦 ──
    ⛔ 只把上一条用户消息**填回输入框**，不自动发：自动重发会在用户没看屏幕时又跑一遍。 */
