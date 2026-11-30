@@ -1161,13 +1161,17 @@ export async function bootApp() {
           : /^(completed|succeeded|success)$/i.test(status) ? "命令完成"
           : /^(failed|error)$/i.test(status) ? "命令失败"
           : "";
-        if (text && !internalThreads.has(String(p?.threadId ?? ""))) for (const forward of remoteEventForwarders) forward({ threadId: p.threadId, kind: "step", text });
+        /* ⛔ 步骤事件也可能不带 threadId（工具 item 偶发）：用 eventThreadId 兜底，
+           否则手机页按会话过滤掉 = 手机上永远看不到「工具」那一行。 */
+        const cmdThread = String(p?.threadId ?? eventThreadId(p) ?? "");
+        if (text && cmdThread && !internalThreads.has(cmdThread)) for (const forward of remoteEventForwarders) forward({ threadId: cmdThread, kind: "step", text });
       } else if (event.method === "item/started" || event.method === "item/completed") {
         /* 手机端「运行步骤」：与桌面对话框同一批 item 事件 —— 命令 / 文件变更 / 工具 / 搜索 / 思考，
            手机只会看到被打平的一行行短标签（桌面的折叠区同理，只是形态更细）。 */
         const step = remoteStepOf(p?.item, event.method === "item/started" ? "started" : "completed");
-        if (step && !internalThreads.has(String(p?.threadId ?? ""))) {
-          for (const forward of remoteEventForwarders) forward({ threadId: p.threadId, kind: "step", text: step });
+        const stepThread = String(p?.threadId ?? eventThreadId(p) ?? "");
+        if (step && stepThread && !internalThreads.has(stepThread)) {
+          for (const forward of remoteEventForwarders) forward({ threadId: stepThread, kind: "step", text: step });
         }
       } else if (event.method === "thread/tokenUsage/updated") {
         /* P1-3（11-30）：本轮 token 用量发到手机（阶段条上显示），取值顺序与 delegate-registry 同一口径

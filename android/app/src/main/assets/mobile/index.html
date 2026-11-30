@@ -849,9 +849,20 @@ function syncRunHeader(box, suffix) {
   return head;
 }
 
-function foldRunSteps(box, suffix) {
-  syncRunHeader(box, suffix);
+/* 收口：更新标题；collapse=true 时自动折叠（回合结束/历史回放都用折叠态，运行中保持展开）。 */
+function foldRunSteps(box, suffix, collapse) {
+  const head = syncRunHeader(box, suffix);
+  if (head && collapse) {
+    head.setAttribute("aria-expanded", "false");
+    box.classList.add("is-collapsed");
+  }
   return box;
+}
+/* 盒子里的「内容步数」：⛔ 标题按钮也是子节点，直接数 children 会把它算成一步（1 步也折叠、短问答删不掉）。 */
+function runContentCount(box) {
+  let count = 0;
+  for (const child of box.children) if (!(child.classList && child.classList.contains("run-head"))) count += 1;
+  return count;
 }
 
 async function loadMessages() {
@@ -876,8 +887,8 @@ async function loadMessages() {
       if (!processBox) return;
       const box = processBox;
       processBox = null;
-      if (box.children.length < 2) { box.remove(); return; }
-      foldRunSteps(box, "");
+      if (runContentCount(box) < 2) { box.remove(); return; }
+      foldRunSteps(box, "", true);
     };
     for (const m of msgs) {
       if (m.role === "think" || m.role === "step") {
@@ -2733,10 +2744,13 @@ async function pollLoop() {
         /* ⛔ 11-30 用户实测：只有 1 步（含思考）时也铺一条「运行过程 · 1 步 · 含思考」，
            短问答白白多一行灰条，纯碍眼。⇒ **少于 2 步直接丢掉整块**（内容没有信息量）。
            ⛔ 历史回放的同一处（loadMessages 里的 processBox）用同一阈值，否则重开会话又冒出来。 */
-        if (stepBox && stepBox.children.length >= 2) {
+        if (stepBox && runContentCount(stepBox) >= 2) {
           /* P1-4（11-30）：加耗时 —— 长任务结束后一眼看到这一轮花了多久（<3 秒不写，短问答别啰嗦）。 */
           const spentMs = phaseState && phaseState.startedAt ? Date.now() - Number(phaseState.startedAt) : 0;
-          foldRunSteps(stepBox, spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "");
+          foldRunSteps(stepBox, spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "", true);
+        } else if (stepBox) {
+          /* 只有一条（例如单段思考）：整块删掉，别在答案上方留一行灰条 */
+          stepBox.remove();
         }
         stepBox = null;
         currentOutputEl = null;
