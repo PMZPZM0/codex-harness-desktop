@@ -90,11 +90,13 @@ ok(/const doneThreadId = String\(p\?\.threadId \?\? eventThreadId\(p\) \?\? ""\)
 ok(/function setRunning\(on\) \{[\s\S]{0,700}?if \(!turnRunning\) applyPhase\(null\);/.test(pageSrc),
   "手机页回合结束（setRunning(false)）必须收掉阶段条");
 ok(/function foldRunSteps\(box, suffix, collapse\)[\s\S]{0,260}?box\.classList\.add\("is-collapsed"\)/.test(pageSrc)
-  && /foldRunSteps\(stepBox, spentMs > 3000[\s\S]{0,120}?, true\)/.test(pageSrc),
+  && /foldRunSteps\(stepBox, runSpentSuffix\(\), true\)/.test(pageSrc),
   "答完运行过程自动折叠（思考/工具收成「运行过程 · N 步」，点开可看）");
 ok(/function runContentCount\(box\)[\s\S]{0,220}?run-head/.test(pageSrc)
   && /runContentCount\(stepBox\) >= 2/.test(pageSrc),
   "步数按内容节点算（标题按钮不算一步 —— ⛔ 否则单段思考永远删不掉）");
+ok(/if \(!el\) \{[\s\S]{0,320}?foldRunSteps\(stepBox, runSpentSuffix\(\), true\);[\s\S]{0,80}?stepBox = null;/.test(pageSrc),
+  "汇总答复开始时立刻折叠运行过程（与桌面同节奏；后续步骤另起一块，塞进折叠盒会看不见）");
 
 console.log(fails ? `\n【remote-events】失败 ${fails} 项` : `\n【remote-events】通过 ${checks} 项`);
 process.exit(fails ? 1 : 0);

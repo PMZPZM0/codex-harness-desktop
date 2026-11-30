@@ -864,6 +864,11 @@ function runContentCount(box) {
   for (const child of box.children) if (!(child.classList && child.classList.contains("run-head"))) count += 1;
   return count;
 }
+/* 过程标题的耗时后缀（<3 秒不写，短问答别啰嗦）。 */
+function runSpentSuffix() {
+  const spentMs = phaseState && phaseState.startedAt ? Date.now() - Number(phaseState.startedAt) : 0;
+  return spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "";
+}
 
 async function loadMessages() {
   if (!currentThreadId) return;
@@ -2522,7 +2527,15 @@ async function pollLoop() {
         hideThinking();
         setRunning(true);
         let el = list.querySelector(".streaming");
-        if (!el) el = push("assistant", "", "assistant streaming");
+        if (!el) {
+          /* 汇总答复开始：把上面的运行过程收拢成一条（与桌面同节奏）。
+             ⛔ 之后再有步骤会另起一块，不往已折叠的盒子里塞 —— 否则新步骤看不见。 */
+          if (stepBox && runContentCount(stepBox) >= 2) {
+            foldRunSteps(stepBox, runSpentSuffix(), true);
+            stepBox = null;
+          }
+          el = push("assistant", "", "assistant streaming");
+        }
         // 流式：每次把累计文本重新渲染（聊天量级下开销可忽略，换来边流边排版）
         el._mdText = (el._mdText || "") + event.text;
         el.innerHTML = renderMarkdownHtml(el._mdText);
@@ -2746,8 +2759,7 @@ async function pollLoop() {
            ⛔ 历史回放的同一处（loadMessages 里的 processBox）用同一阈值，否则重开会话又冒出来。 */
         if (stepBox && runContentCount(stepBox) >= 2) {
           /* P1-4（11-30）：加耗时 —— 长任务结束后一眼看到这一轮花了多久（<3 秒不写，短问答别啰嗦）。 */
-          const spentMs = phaseState && phaseState.startedAt ? Date.now() - Number(phaseState.startedAt) : 0;
-          foldRunSteps(stepBox, spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "", true);
+          foldRunSteps(stepBox, runSpentSuffix(), true);
         } else if (stepBox) {
           /* 只有一条（例如单段思考）：整块删掉，别在答案上方留一行灰条 */
           stepBox.remove();

@@ -45,7 +45,7 @@ relay-gateway.mjs（服务器 127.0.0.1:18700，systemd: relay-gateway）
   ⚠️ 该版本与 0.1.17 同一签名（debug 自用签名），可覆盖安装。
 - **0.1.19 / 0.1.20（11-30，本地构建，未发 Release）**：`0.1.19` = 第 1 步静态壳
   （APK 内置 `assets/mobile/index.html` + `__REMOTE_CONFIG__` 注入 + 白屏自动回退 `/r/mobile`）；
-  `0.1.20` = 答完自动折叠运行过程 + 工具步骤 threadId 兜底。
+  `0.1.20` = 答完自动折叠运行过程 + 工具步骤 threadId 兜底；`0.1.21` = 汇总答复一开始就折叠过程（与桌面同节奏）。
   ⛔ 线上 `/apk` 与桌面端下载常量仍指向 0.1.18；发光前不要改 `REMOTE_APK_RELEASE` / sha 表。
 - **0.1.17（11-17）**：`mobile-remote-v0.1.17` 已发布到两个仓的 Release；网关默认 `APK_URL` 指向它，`/apk` 命中本地缓存直接回。
   `RELAY_APK_LOCAL` 保留为应急直发（服务器上放好文件即可，不必等 Release）；桌面端 `/apk` 在中转在线时**优先从网关 `/apk` 取**（仍按 sha256 校验），GitHub 镜像链兜底。
