@@ -440,7 +440,7 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
 <div id="phasebar" hidden></div>
 <div id="msglist"></div>
 <!-- 页面构建标记（11-30）：用户多次反馈「改了没变化」，靠它一眼分辨手机加载的是新页面还是缓存的旧页。 -->
-<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r5</div>
+<div id="buildtag" style="position:fixed;left:4px;bottom:2px;font-size:9px;line-height:1;opacity:.35;pointer-events:none;z-index:5">页 1130-r6</div>
 <div id="goalbar" hidden></div>
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
@@ -763,22 +763,31 @@ function updateThreadLabel(name) {
 async function newThread(boss) {
   return startSession(Boolean(boss));
 }
-/* 在现有步骤前面插标题按钮，不搬任何步骤节点；默认展开，点标题只切 class。 */
-function foldRunSteps(box, suffix) {
-  const count = box.children.length;
+/* 运行中/结束后共用：确保标题按钮存在，并按当前步骤数更新；不搬任何步骤节点。 */
+function syncRunHeader(box, suffix) {
+  if (!box) return null;
+  let head = null;
+  for (const child of box.children) if (child.classList && child.classList.contains("run-head")) { head = child; break; }
+  if (!head) {
+    head = document.createElement("button");
+    head.type = "button";
+    head.className = "run-head";
+    head.setAttribute("aria-expanded", "true");
+    head.onclick = function () {
+      const open = head.getAttribute("aria-expanded") !== "false";
+      head.setAttribute("aria-expanded", open ? "false" : "true");
+      box.classList.toggle("is-collapsed", open);
+    };
+    box.insertBefore(head, box.firstChild);
+  }
+  const count = [...box.children].filter((child) => child !== head).length;
   const hasThink = Boolean(box.querySelector(".think .think-text"));
-  const head = document.createElement("button");
-  head.type = "button";
-  head.className = "run-head";
-  head.setAttribute("aria-expanded", "true");
   head.textContent = "运行过程 · " + count + " 步" + (hasThink ? " · 含思考" : "") + (suffix || "");
-  head.onclick = function () {
-    const open = head.getAttribute("aria-expanded") !== "false";
-    head.setAttribute("aria-expanded", open ? "false" : "true");
-    box.classList.toggle("is-collapsed", open);
-  };
-  box.classList.remove("is-collapsed");
-  box.insertBefore(head, box.firstChild);
+  return head;
+}
+
+function foldRunSteps(box, suffix) {
+  syncRunHeader(box, suffix);
   return box;
 }
 
@@ -927,6 +936,8 @@ function setRunning(on) {
   if (queueBtn) queueBtn.hidden = !turnRunning;
   const status = document.getElementById("status");
   if (status) status.textContent = turnRunning ? "● 运行中" : "● 在线";
+  /* 回合结束必须收掉阶段条；旧实现只 setRunning(false)，顶部会一直挂着「正在生成回复…」。 */
+  if (!turnRunning) applyPhase(null);
   // 运行态切换 = 队列可能刚变（回合结束会自动启动队头 / 新一轮开始）
   setTimeout(() => void refreshQueue(), 300);
 }
@@ -1126,7 +1137,7 @@ function tickDiagTag() {
     const h = Math.round(node.getBoundingClientRect().height);
     if (h < 22) bad.push(node.tagName.toLowerCase() + "." + String(node.className || "-") + " h" + h);
   });
-  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r5";
+  tag.textContent = bad.length ? ("扁: " + bad[0]) : "页 1130-r6";
 }
 setInterval(tickDiagTag, 2000);
 
@@ -2450,6 +2461,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         /* ⛔ 10-31 审查：不能用 lastElementChild.textContent 判重 —— 命令步骤后面紧跟的是
            「输出」details（文本完全不同）⇒ 判重恒假、重复事件会再铺一行。改记在 stepBox 上。 */
@@ -2485,6 +2497,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         if (!currentOutputEl) {
           const wrap = document.createElement("details");
@@ -2520,6 +2533,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         if (!filesEl || !stepBox.contains(filesEl)) {
           filesEl = document.createElement("div");
@@ -2550,6 +2564,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         const notice = document.createElement("div");
         notice.className = "step step-notice step-wait";
@@ -2564,6 +2579,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         const askData = event.data || {};
         const card = document.createElement("div");
@@ -2607,6 +2623,7 @@ async function pollLoop() {
           stepBox = document.createElement("div");
           stepBox.className = "run-steps";
           list.appendChild(stepBox);
+          syncRunHeader(stepBox);
         }
         let thinkEl = stepBox.querySelector(".think");
         if (!thinkEl) {
@@ -2671,6 +2688,7 @@ async function pollLoop() {
           push("user", event.text);
         }
       }
+      if (stepBox) syncRunHeader(stepBox);
     }
     document.getElementById("status").textContent = "● 在线";
   } catch { document.getElementById("status").textContent = "重连中…"; }
