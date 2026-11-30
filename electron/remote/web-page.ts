@@ -123,7 +123,11 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .run-steps summary::-webkit-details-marker{display:none}
 .run-steps summary::before{content:"▸ "}
 .run-steps[open] summary::before{content:"▾ "}
-.run-steps .step{padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* P1-1（11-30）：步骤分类图标 + 允许两行 —— 原来 nowrap 一行截断，长命令根本看不出在跑什么 */
+.run-steps .step{padding:2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.run-steps .step-command::before{content:"⌘ ";color:#7a6cd8}
+.run-steps .step-tool::before{content:"⚙ ";color:#3f8f6b}
+.run-steps .step-search::before{content:"🔍 ";color:#c08a2e}
 .run-steps .step-files{white-space:pre-line;word-break:break-all;max-height:120px;overflow:auto}
 .run-steps .step-notice{color:#8a6d1f;background:#fdf6e0;border-radius:6px;padding:3px 6px;white-space:normal;overflow:visible;text-overflow:clip}
 .run-steps .step-wait{color:#8a4b00;background:#fff2d8;border:1px solid #f0c674;border-radius:8px;padding:8px 10px;font-weight:600;display:block;white-space:normal;overflow:visible;line-height:1.5}
@@ -992,6 +996,8 @@ async function stopTurn() {
    ⛔ 本页是 TS 模板串：JS 侧一律用 + 拼接，别写模板字符串。 */
 let phaseState = null;
 let phaseTimer = null;
+/* P1-3：本轮 token 用量（主进程 thread/tokenUsage/updated 的 last 桶，与桌面页脚同一口径） */
+let usageTokens = 0;
 function fmtElapsed(ms) {
   const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
   const m = Math.floor(total / 60);
@@ -1013,6 +1019,7 @@ function renderPhaseBar() {
   bar.querySelector(".ph-label").textContent = String(phaseState.label || "运行中") + (phaseState.kind === "error" ? "" : "…");
   const meta = [];
   if (phaseState.steps) meta.push("第 " + phaseState.steps + " 步");
+  if (usageTokens > 0) meta.push((usageTokens >= 1000 ? (Math.round(usageTokens / 100) / 10) + "k" : String(usageTokens)) + " tokens");
   meta.push(fmtElapsed(elapsed));
   bar.querySelector(".ph-meta").textContent = meta.join(" · ");
   if (phaseState.kind === "error") {
@@ -2379,7 +2386,10 @@ async function pollLoop() {
         if (stepBox.dataset.lastStep !== event.text) {
           stepBox.dataset.lastStep = event.text;
           const line = document.createElement("div");
-          line.className = "step";
+          /* P1-1（11-30）：按前缀分类，CSS 用 ::before 给图标 —— 命令/工具/搜索一眼可分
+             （前缀与 electron/remote-step.ts 同源，改那边要同步这里）。 */
+          const stepHead = String(event.text || "").slice(0, 1);
+          line.className = "step" + (stepHead === "命" ? " step-command" : stepHead === "工" ? " step-tool" : stepHead === "搜" ? " step-search" : "");
           line.textContent = event.text;
           stepBox.appendChild(line);
           if (event.text.indexOf("命令") === 0) {
@@ -2543,6 +2553,10 @@ async function pollLoop() {
       } else if (event.kind === "running") {
         /* 电脑端发起的回合：手机同步成「运行中」，按钮变「停止」，否则用户既看不到在跑、也停不了 */
         if (!turnRunning) { setRunning(true); showThinking(); }
+      } else if (event.kind === "usage") {
+        /* P1-3（11-30）：本轮 token 用量 —— 只显示，不参与任何判断 */
+        const used = Number(event.data && event.data.tokens) || 0;
+        if (used > 0) usageTokens = used;
       } else if (event.kind === "phase") {
         /* 阶段条（11-30）：主进程推断好的阶段，本页只显示 */
         applyPhase(event.data || null);
@@ -2571,7 +2585,9 @@ async function pollLoop() {
           box.className = "run-steps";
           const sum = document.createElement("summary");
           const hasThink = Boolean(stepBox.querySelector(".think .think-text"));
-          sum.textContent = "运行过程 · " + stepBox.children.length + " 步" + (hasThink ? " · 含思考" : "");
+          /* P1-4（11-30）：加耗时 —— 长任务结束后一眼看到这一轮花了多久（<3 秒不写，短问答别啰嗦）。 */
+          const spentMs = phaseState && phaseState.startedAt ? Date.now() - Number(phaseState.startedAt) : 0;
+          sum.textContent = "运行过程 · " + stepBox.children.length + " 步" + (hasThink ? " · 含思考" : "") + (spentMs > 3000 ? " · 用时 " + fmtElapsed(spentMs) : "");
           box.appendChild(sum);
           while (stepBox.firstChild) box.appendChild(stepBox.firstChild);
           stepBox.replaceWith(box);

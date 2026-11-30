@@ -1169,6 +1169,16 @@ export async function bootApp() {
         if (step && !internalThreads.has(String(p?.threadId ?? ""))) {
           for (const forward of remoteEventForwarders) forward({ threadId: p.threadId, kind: "step", text: step });
         }
+      } else if (event.method === "thread/tokenUsage/updated") {
+        /* P1-3（11-30）：本轮 token 用量发到手机（阶段条上显示），取值顺序与 delegate-registry 同一口径
+           （last / lastTokenUsage / last_token_usage / info.last_token_usage）—— 引擎几个版本字段名不同。 */
+        const rawUsage = p?.tokenUsage;
+        const bucket = rawUsage?.last ?? rawUsage?.lastTokenUsage ?? rawUsage?.last_token_usage ?? rawUsage?.info?.last_token_usage ?? null;
+        const inTok = Number(bucket?.input_tokens ?? bucket?.inputTokens ?? 0) || 0;
+        const outTok = Number(bucket?.output_tokens ?? bucket?.outputTokens ?? 0) || 0;
+        if (inTok + outTok > 0 && !internalThreads.has(String(p?.threadId ?? ""))) {
+          for (const forward of remoteEventForwarders) forward({ threadId: p.threadId, kind: "usage", text: "", data: { tokens: inTok + outTok } });
+        }
       } else if (event.method === "turn/started" || event.method === "turn/begin") {
         /* 回合开始（无论从电脑端还是手机端发起）：手机同步「运行中」，否则电脑端在跑时
            手机还显示「发送」，既看不到状态也按不了停止（10-31 用户实测）。 */
