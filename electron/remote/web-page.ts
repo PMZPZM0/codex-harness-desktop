@@ -117,7 +117,8 @@ header .status{width:8px;height:8px;flex:none;margin-left:8px;border-radius:50%;
 .msg.assistant{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(35,35,31,.04)}
 .msg.assistant.streaming{border-color:#e8b34b;box-shadow:0 1px 2px rgba(232,179,75,.12)}
 .msg.system{align-self:center;background:#efefec;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:999px}
-.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box}
+/* 11-30：过程区独立滚动 —— 长任务里步骤会很多，限高 + 内部滚动，新步骤只滚这里，不再顶走正文。 */
+.run-steps{align-self:flex-start;max-width:84%;font-size:12px;color:var(--muted);background:#f1f1ee;border:1px solid #e6e6e2;border-radius:12px;padding:6px 10px;box-sizing:border-box;max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
 .run-steps summary{cursor:pointer;list-style:none;color:var(--muted)}
 .run-steps summary::-webkit-details-marker{display:none}
 .run-steps summary::before{content:"▸ "}
@@ -223,7 +224,23 @@ html[data-theme="dark"] #queue{background:#1b2029;color:var(--ink)}
 .thinking-indicator{align-self:flex-start;display:flex;align-items:center;gap:6px;padding:6px 4px;color:var(--muted);font-size:12px}
 .thinking-indicator .dot{width:6px;height:6px;background:#e8b34b;border-radius:50%;animation:throb 1.2s infinite}
 @keyframes throb{0%,100%{opacity:.4;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
-#inputbar{flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-top:1px solid var(--line);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+/* 11-30 用户实测「排队与停止挤一排、按键超出屏幕」：改两行 —— 输入框独占第一行，三键在第二行等分。
+   ⛔ 三键必须 grid 1fr 等分：手机上 44px 是触控下限，靠缩字号挤一行必然溢出。 */
+#inputbar{flex:0 0 auto;display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:#fff;border-top:1px solid var(--line);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#actionbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#actionbar button{height:44px;margin:0;width:100%}
+/* 失败重试条（11-30） */
+.retry-bar{display:flex;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;background:#fdf3f2;border:1px solid #f0c9c4;border-radius:10px;font-size:12.5px;color:#8a4b3f}
+.retry-bar span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.retry-bar button{flex:0 0 auto;height:32px;padding:0 12px;font-size:12px;font-weight:600;color:#a33a2b;background:#fff;border:1px solid #e3b3ac;border-radius:999px}
+.retry-bar .retry-close{width:32px;padding:0;border:0;background:none;color:#a33a2b;font-size:16px}
+html[data-theme="dark"] .retry-bar{background:#2a1d1b;border-color:#5a3a34;color:#e2b3aa}
+/* 阶段条（11-30）：长任务里「现在在干什么」常驻可见，不随消息滚动走。 */
+#phasebar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 12px;background:#f7f9ff;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink)}
+#phasebar .ph-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:throb 1.2s infinite;flex:0 0 auto}
+#phasebar .ph-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#phasebar .ph-meta{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}
+html[data-theme="dark"] #phasebar{background:#161b22}
 #cmd{flex:1;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:15px;background:#fafaf8;color:var(--ink);outline:none}
 #cmd:focus{border-color:var(--accent);background:#fff}
 #send{flex:0 0 auto;width:auto;margin:0;height:44px;padding:0 18px;font-size:14px;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:14px}
@@ -397,12 +414,13 @@ html[data-theme="dark"] .thinking-indicator{color:#9aa3ad}
   <div class="home-tabs"><button class="home-tab on" data-tab="normal" onclick="switchHome('normal')">普通会话</button><button class="home-tab" data-tab="hub" onclick="switchHome('hub')">👑 中枢会话</button></div>
   <div class="home-body" id="home-body"></div>
 </div>
+<div id="phasebar" hidden></div>
 <div id="msglist"></div>
 <div id="goalbar" hidden></div>
 <div id="taskbar" hidden></div>
 <div id="imgs"></div>
 <div id="queuebar" hidden></div>
-<div id="inputbar"><button id="plus" onclick="openSheet()">＋</button><input id="cmd" placeholder="输入消息，发送给 Codex"><button id="queue" onclick="queueSend()" hidden>排队</button><button id="send" onclick="handleSend()">发送</button></div>
+<div id="inputbar"><input id="cmd" placeholder="输入消息，发送给 Codex"><div id="actionbar"><button id="plus" onclick="openSheet()">＋</button><button id="queue" onclick="queueSend()" hidden>排队</button><button id="send" onclick="handleSend()">发送</button></div></div>
 <!-- 占位：构建时替换成 src/lib/mobile-markdown.mjs 的源码 -->
 <script>/*__MOBILE_MARKDOWN__*/</script>
 <input type="file" id="file-pick" accept="image/*" multiple>
@@ -967,6 +985,73 @@ async function stopTurn() {
     setRunning(false);
     push("system", "停止失败：" + error.message);
   }
+}
+/* ── 阶段条（11-30）：长任务里「现在在干什么」常驻可见 ─────────────────────
+   数据来自主进程的 kind="phase" 事件（阶段推断在 electron/remote/remote-phase.ts，
+   ⛔ 这里只做显示，不再自己判断阶段，避免两端各写一套映射）。
+   ⛔ 本页是 TS 模板串：JS 侧一律用 + 拼接，别写模板字符串。 */
+let phaseState = null;
+let phaseTimer = null;
+function fmtElapsed(ms) {
+  const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  const m = Math.floor(total / 60);
+  return m > 0 ? (m + "分" + (total % 60) + "秒") : (total + "秒");
+}
+function renderPhaseBar() {
+  const bar = document.getElementById("phasebar");
+  if (!bar) return;
+  if (!phaseState || phaseState.kind === "idle") { bar.hidden = true; return; }
+  bar.hidden = false;
+  const elapsed = phaseState.endedAt
+    ? (Number(phaseState.endedAt) - Number(phaseState.startedAt || phaseState.endedAt))
+    : (Date.now() - Number(phaseState.startedAt || Date.now()));
+  const parts = [];
+  parts.push("<span class=\\"ph-dot\\"></span>");
+  parts.push("<span class=\\"ph-label\\"></span>");
+  parts.push("<span class=\\"ph-meta\\"></span>");
+  bar.innerHTML = parts.join("");
+  bar.querySelector(".ph-label").textContent = String(phaseState.label || "运行中") + (phaseState.kind === "error" ? "" : "…");
+  const meta = [];
+  if (phaseState.steps) meta.push("第 " + phaseState.steps + " 步");
+  meta.push(fmtElapsed(elapsed));
+  bar.querySelector(".ph-meta").textContent = meta.join(" · ");
+  if (phaseState.kind === "error") {
+    const dot = bar.querySelector(".ph-dot");
+    if (dot) { dot.style.background = "#d9534f"; dot.style.animation = "none"; }
+  }
+}
+function applyPhase(data) {
+  phaseState = data || null;
+  renderPhaseBar();
+  if (phaseTimer) return;
+  phaseTimer = setInterval(renderPhaseBar, 1000);
+}
+/* ── 失败出口（11-30）：出错后给「重试上一条」—— 现在只能整条重发，长任务里很烦 ──
+   ⛔ 只把上一条用户消息**填回输入框**，不自动发：自动重发会在用户没看屏幕时又跑一遍。 */
+function retryLastMessage() {
+  const nodes = list.querySelectorAll(".msg.user");
+  const last = nodes.length ? nodes[nodes.length - 1] : null;
+  const input = document.getElementById("cmd");
+  if (!last || !input) { push("system", "没有可重试的消息"); return; }
+  input.value = String(last.textContent || "").trim();
+  input.focus();
+}
+function showRetryBar(reason) {
+  document.querySelectorAll(".retry-bar").forEach(function (node) { node.remove(); });
+  const bar = document.createElement("div");
+  bar.className = "retry-bar";
+  const text = document.createElement("span");
+  text.textContent = String(reason || "运行出错").slice(0, 120);
+  const btn = document.createElement("button");
+  btn.textContent = "重试上一条";
+  btn.onclick = function () { bar.remove(); retryLastMessage(); };
+  const close = document.createElement("button");
+  close.textContent = "×";
+  close.className = "retry-close";
+  close.onclick = function () { bar.remove(); };
+  bar.appendChild(text); bar.appendChild(btn); bar.appendChild(close);
+  list.appendChild(bar);
+  list.scrollTop = list.scrollHeight;
 }
 function showThinking() {
   if (list.querySelector(".thinking-indicator")) return;
@@ -2458,11 +2543,15 @@ async function pollLoop() {
       } else if (event.kind === "running") {
         /* 电脑端发起的回合：手机同步成「运行中」，按钮变「停止」，否则用户既看不到在跑、也停不了 */
         if (!turnRunning) { setRunning(true); showThinking(); }
+      } else if (event.kind === "phase") {
+        /* 阶段条（11-30）：主进程推断好的阶段，本页只显示 */
+        applyPhase(event.data || null);
       } else if (event.kind === "error") {
         /* 失败/被停的明确反馈：旧实现只发 done，手机端看起来什么都没发生 */
         hideThinking();
         setRunning(false);
         push("system", String(event.text || "运行出错"));
+        showRetryBar(event.text);
       } else if (event.kind === "done") {
         hideThinking();
         setRunning(false);

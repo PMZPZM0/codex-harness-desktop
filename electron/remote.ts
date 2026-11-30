@@ -16,6 +16,8 @@ import { createScreenLease } from "./remote-screen-lease";
 import { clickRemoteScreen, editRemoteText, pressRemoteKey, scrollRemoteScreen, type RemoteKey, type ScreenBounds } from "./remote-input";
 import { signPairBody } from "./relay-pair-sign";
 import { isPairingLocked, onPairingLockChange } from "./remote-pairing-lock";
+/* 11-30：手机端「现在在干什么」——阶段推断（纯函数，见 remote-phase.ts 头注）。 */
+import { PhaseTracker } from "./remote/remote-phase";
 
 /** 手机安装包所在的 Release tag（⛔ 不是桌面版安装包的 v* 发布，别混用） */
 const REMOTE_APK_RELEASE = "mobile-remote-v0.1.18";
@@ -1110,6 +1112,19 @@ export class RemoteControlService {
     this.pollBuffer.push(event);
     const payload = JSON.stringify({ type: "thread-event", ...event });
     for (const device of this.devices.values()) this.send(device, payload);
+    /* ⛔ 11-30：阶段事件**跟在原事件之后单独广播**，不并进 event —— 老手机页不认 kind="phase" 会自动忽略，
+       不必为兼容改事件契约。只在「阶段或步数变了」时发，避免每个 delta 都灌一条。 */
+    const phase = this.phaseTracker.apply(event);
+    if (!phase) return;
+    this.phaseTracker.prune();
+    const signature = `${phase.kind}:${phase.steps}:${phase.endedAt ? 1 : 0}`;
+    if (this.phaseSent.get(event.threadId) === signature) return;
+    if (this.phaseSent.size > 200) this.phaseSent.clear();
+    this.phaseSent.set(event.threadId, signature);
+    const phaseEvent = { threadId: event.threadId, kind: "phase", text: phase.label, data: phase };
+    this.pollBuffer.push(phaseEvent);
+    const phasePayload = JSON.stringify({ type: "thread-event", ...phaseEvent });
+    for (const device of this.devices.values()) this.send(device, phasePayload);
   }
 
   /** 轮询增量：游标之后的事件 + 最新游标（seq 语义见 remote-event-buffer.ts） */
@@ -1117,6 +1132,10 @@ export class RemoteControlService {
     return this.pollBuffer.since(since);
   }
   private pollBuffer = createEventBuffer(400);
+  /** 每线程的运行阶段（手机端阶段条的来源）；阶段变化时额外广播一条 kind="phase"。 */
+  private phaseTracker = new PhaseTracker();
+  /** 已广播过的阶段签名（tid:kind:steps），用来做「只在变化时发」的节流。 */
+  private phaseSent = new Map<string, string>();
 
   /* ── 手机看屏（11-06 P1；11-27 可点击）────────────────────────────────────
      画面出方向是 JPEG；输入只允许在租约有效期内点击当前截图的显示器（见 /api/screen/click）。
