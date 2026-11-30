@@ -128,8 +128,11 @@ details.run-steps[open]{max-height:40vh;overflow-y:auto;overscroll-behavior:cont
 .run-steps summary::-webkit-details-marker{display:none}
 .run-steps summary::before{content:"▸ "}
 .run-steps[open] summary::before{content:"▾ "}
-/* P1-1（11-30）：步骤分类图标 + 允许两行 —— 原来 nowrap 一行截断，长命令根本看不出在跑什么 */
-.run-steps .step{padding:2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+/* P1-1（11-30）：步骤分类图标；⛔ 11-30 用户实测「展开什么都看不见」——
+   原先用 display:-webkit-box + -webkit-line-clamp + overflow:hidden 做两行截断，
+   在 details[open]（overflow-y:auto）里高度直接塌成 0 ⇒ 展开后一片空白。
+   改成自然换行（多行可见），不做截断：显示得全比省空间重要。 */
+.run-steps .step{padding:2px 0;line-height:1.55;word-break:break-word}
 .run-steps .step-command::before{content:"⌘ ";color:#7a6cd8}
 .run-steps .step-tool::before{content:"⚙ ";color:#3f8f6b}
 .run-steps .step-search::before{content:"🔍 ";color:#c08a2e}
@@ -924,13 +927,19 @@ function renderQueue() {
   const bar = document.getElementById("queuebar");
   if (!bar) return;
   bar.innerHTML = "";
-  if (!queueItems.length) { bar.hidden = true; return; }
+  /* ⛔ 11-30 用户实测「下面这里还重复」：引擎 thread/queue/list 里可能还留着**已经开始执行**的条目，
+     于是同一条内容在消息流里一个气泡、在排队条里又一行。这里按文本与消息流里的用户气泡比对，
+     已在消息流出现过的不再重复显示 —— 只留真正还没发出去的。 */
+  const alreadySent = new Set();
+  list.querySelectorAll(".msg.user").forEach((node) => alreadySent.add(String(node.textContent || "").trim()));
+  const pending = queueItems.filter((item) => !alreadySent.has(String(item.text || "").trim()));
+  if (!pending.length) { bar.hidden = true; return; }
   bar.hidden = false;
   const head = document.createElement("div");
   head.className = "qrow qhead";
-  head.textContent = "排队 " + queueItems.length + " 条（当前任务结束后自动发送）";
+  head.textContent = "排队 " + pending.length + " 条（当前任务结束后自动发送）";
   bar.appendChild(head);
-  for (const item of queueItems) {
+  for (const item of pending) {
     const row = document.createElement("div");
     row.className = "qrow";
     const text = document.createElement("span");
