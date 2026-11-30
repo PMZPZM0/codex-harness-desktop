@@ -97,6 +97,8 @@ ok(/function runContentCount\(box\)[\s\S]{0,220}?run-head/.test(pageSrc)
   "步数按内容节点算（标题按钮不算一步 —— ⛔ 否则单段思考永远删不掉）");
 ok(/if \(!el\) \{[\s\S]{0,320}?foldRunSteps\(stepBox, runSpentSuffix\(\), true\);[\s\S]{0,80}?stepBox = null;/.test(pageSrc),
   "汇总答复开始时立刻折叠运行过程（与桌面同节奏；后续步骤另起一块，塞进折叠盒会看不见）");
+ok(/const thinkStick = thinkEl\.scrollHeight - thinkEl\.scrollTop - thinkEl\.clientHeight < 40;[\s\S]{0,160}?if \(thinkStick\) thinkEl\.scrollTop = thinkEl\.scrollHeight;/.test(pageSrc),
+  "思考块内容增长时贴底跟随（用户上滑看历史时不抢滚动条）");
 
 console.log(fails ? `\n【remote-events】失败 ${fails} 项` : `\n【remote-events】通过 ${checks} 项`);
 process.exit(fails ? 1 : 0);

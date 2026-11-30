@@ -2722,7 +2722,11 @@ async function pollLoop() {
           thinkEl.appendChild(body);
           stepBox.appendChild(thinkEl);
         }
+        /* 思考块自己有滚动条（max-height 220）：内容增长时默认停在顶部，用户看到的永远是开头。
+           贴底时才跟随（用户主动上滑就让他看历史，别抢滚动条）。 */
+        const thinkStick = thinkEl.scrollHeight - thinkEl.scrollTop - thinkEl.clientHeight < 40;
         thinkEl.querySelector(".think-text").textContent += event.text;
+        if (thinkStick) thinkEl.scrollTop = thinkEl.scrollHeight;
         list.scrollTop = list.scrollHeight;
       } else if (event.kind === "running") {
         /* 电脑端发起的回合：手机同步成「运行中」，按钮变「停止」，否则用户既看不到在跑、也停不了 */
