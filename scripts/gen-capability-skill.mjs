@@ -30,6 +30,7 @@ const DOMAIN_DESCRIPTIONS = {
   "monitor": "任务监控（右栏「监控」页，10-30）：按会话读每轮的技能 / MCP / 插件使用与本轮产物，以及本会话模型产出的「自我改进建议」。建议可编辑、可重生成，一键「进化」会带 self-review 技能直接发回对话。⛔ 全部按 threadId 隔离，一个会话看不到另一个会话的记录",
   "session-alias": "会话笔名与上下级（10-31）：每个会话自动分配一个两字笔名（主会话对外是「XX主管」，用户是总经理），被调度会话知道自己的上级主管；用户可改笔名（两字中文、全局不重名），改完主进程广播，子会话那边的上级身份随之更新。⛔ 职级与笔名是展示层与指令层共用的同一份真相源",
   "feishu-cli": "飞书官方 CLI（@larksuite/cli）：安装（约 51MB，npm 国内镜像）、飞书应用配置（config init）、用户登录授权（device flow）与命令执行；安装/登录在「设置 → 开发工具 → 飞书 CLI」完成，Codex 通过 feishu_cli 工具调用",
+  "cli-tools": "CrossDesk 远程桌面 CLI（@chunkdash/crossdesk-cli，npm，约 40MB）与抖音开放 CLI（douyin-open-cli，官方 install.ps1，约 20MB）：安装都在「设置 → 开发工具」按需下载；Codex 通过 crossdesk_cli / douyin_cli 工具调用（参数数组直传，⛔ 不过 shell）。抖音需在卡片扫码登录（auth login --begin / --complete）",
   "filee": "Filee 文件转换（KnifeLemon/Filee，MIT）：244 种格式本地离线互转（图片/PDF/Office/电子书/音视频/归档/CAD/3D，不需要 Office 或 LibreOffice）；安装（约 151MB，GitHub release 镜像序 + SHA256 校验）在「设置 → 开发工具 → Filee 文件转换」，Codex 通过 filee_convert 工具调用（--json 结构化回执）",
   "apkstart": "ApkStart 安卓运行器（RoutineMiku/apkstart，MIT，仅 Windows 10/11 x64）：本机安卓模拟器，装 APK 后以独立窗口运行；安装（约 119MB，GitHub release 镜像序 + SHA256 校验）在「设置 → 开发工具 → ApkStart 安卓运行器」，首次启动由它自己下载约 1GB Android 运行时。Codex 通过 apkstart 工具做 status / install / launch / screenshot / logcat / adb 测试",
   "openmaic": "OpenMAIC 互动课堂（THU-MAIC/OpenMAIC，MIT，本机 Windows）：多智能体互动课堂（AI 老师/同学 + 幻灯片 / 测验 / 互动模拟 / PBL）；源码 + pnpm + 便携 PostgreSQL 按需下载并本机构建（约 1.3GB 下载 / 5GB 安装后），服务只监听 127.0.0.1。模型 Key 由用户在网页设置里配置。Codex 通过 openmaic 工具做 status / start / stop / open / generate / job（生成异步，job 轮询拿课堂链接）",

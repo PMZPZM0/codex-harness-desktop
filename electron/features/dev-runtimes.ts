@@ -26,7 +26,7 @@ import { findMoeKoeExe } from "../moekoe";
 // 自动化工具链状态：nuphus-mcp（桌面）；浏览器自动化主通道是外部 Ego Lite。
 // 静态检测安装目录与缓存，不 spawn 进程，打开设置页即时返回。
 
-type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
+type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "crossdesk" | "douyin-cli" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
 // bundled：随包内置（zip / 预解压目录是来源，不是联网下载）。界面显示「内置」徽标；
 // 缺失时允许「修复安装」（从随包 zip 重新解压），但不允许卸载（删了没有可靠重取途径）。
 // hidden：**不在「开发工具」页出卡**（它有自己的专用卡片），但注册成正式工具项 ⇒
@@ -61,6 +61,13 @@ const devRuntimeSpecs: Record<DevRuntimeId, DevRuntimeSpec> = {
   // 配套内置专家「洞见 · 逆向工程专家」（requiresTool="rea"，未装时整队隐藏 —— readExpertTeams 口径）。
   // 飞书官方 CLI（10-29，@larksuite/cli，MIT）：把飞书开放平台 API 变成命令行；50MB+ ⇒ 按需安装。
   //  登录是官方 device flow（auth login --no-wait）；配套 Codex 工具 feishu_cli（见 features/feishu-cli-ipc.ts）。
+  // CrossDesk 远程桌面 CLI（12-08，kunkundi/crossdesk，GPL-3.0）：npm 包 @chunkdash/crossdesk-cli，
+  // 连接远端设备并给 Codex 提供 crossdesk_cli 工具。含平台原生包约 40MB ⇒ 按需下载，不随包。
+  //  官方要求保留 npm 的可选依赖（平台包），runNpmInstall 不带 --omit=optional，正好满足。
+  crossdesk: { name: "CrossDesk 远程桌面 CLI", description: "开源跨平台远程桌面（kunkundi/crossdesk，GPL-3.0）的命令行：用 9 位设备 ID 连接远端并让 Codex 操作；给 Codex 提供 crossdesk_cli 工具。doctor 可自检本机环境", size: "约 40 MB（含平台原生包）", marker: "npm-global\\node_modules\\@chunkdash\\crossdesk-cli\\package.json" },
+  // 抖音开放 CLI（12-08，抖音官方 douyin-open-cli，实验性）：官方 install.ps1 自带 SHA256 校验，
+  // 经 -BinDir/-SkillsDir 装进应用 tools 目录（不碰用户 PATH）。以只读命令为主，写入需 --yes 确认。
+  "douyin-cli": { name: "抖音开放 CLI", description: "抖音开放平台官方 CLI（douyin-open-cli）：扫码登录后查视频 / 账号 / 收藏、解析文案；给 Codex 提供 douyin_cli 工具。写入命令需你显式确认 --yes", size: "约 20 MB", marker: "douyin-open-cli\\bin\\douyin-open-cli.exe" },
   "feishu-cli": { name: "飞书 CLI", description: "飞书官方命令行工具（@larksuite/cli，MIT）：200+ 命令覆盖消息、云文档、多维表格、日历、任务、邮件等；给 Codex 提供 feishu_cli 工具，可代你操作飞书。装完在「飞书 CLI」卡里完成应用配置与登录", size: "约 51 MB", marker: "npm-global\\node_modules\\@larksuite\\cli\\bin\\lark-cli.exe" },
   // Filee 文件转换（10-30，KnifeLemon/Filee，MIT，.NET 10）：本地转换 244 种格式（图片/PDF/Office/电子书/
   //  音视频/归档…），完全离线、不上传。CLI = 便携包根部的 filee-cli.exe（10-30 实测 --json 结构化输出、
@@ -199,6 +206,8 @@ function cleanupRuntimeTempFiles(id: string): void {
 const IS_MAC = process.platform === "darwin";
 const DARWIN_MARKERS: Partial<Record<DevRuntimeId, string>> = {
   "feishu-cli": "npm-global/lib/node_modules/@larksuite/cli/bin/lark-cli",
+  crossdesk: "npm-global/lib/node_modules/@chunkdash/crossdesk-cli/package.json",
+  "douyin-cli": "douyin-open-cli/bin/douyin-open-cli",
   // Filee mac 便携包（osx-*.tar.gz）解压后 filee-cli 在根部（无 .exe 后缀）；与 win 同目录布局
   filee: "filee/filee-cli",
   python: "python/bin/python3",

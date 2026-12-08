@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（124 个能力域 / 728 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（125 个能力域 / 733 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -59,6 +59,10 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 ### feishu-cli（6 通道）
 飞书官方 CLI（@larksuite/cli）：安装（约 51MB，npm 国内镜像）、飞书应用配置（config init）、用户登录授权（device flow）与命令执行；安装/登录在「设置 → 开发工具 → 飞书 CLI」完成，Codex 通过 feishu_cli 工具调用
 通道：feishu-cli:status, feishu-cli:setup-start, feishu-cli:login-start, feishu-cli:logout, feishu-cli:cancel, feishu-cli:run
+
+### cli-tools（5 通道）
+CrossDesk 远程桌面 CLI（@chunkdash/crossdesk-cli，npm，约 40MB）与抖音开放 CLI（douyin-open-cli，官方 install.ps1，约 20MB）：安装都在「设置 → 开发工具」按需下载；Codex 通过 crossdesk_cli / douyin_cli 工具调用（参数数组直传，⛔ 不过 shell）。抖音需在卡片扫码登录（auth login --begin / --complete）
+通道：cli-tools:status, cli-tools:run, cli-tools:douyin-login-begin, cli-tools:douyin-login-complete, cli-tools:douyin-logout
 
 ### filee（2 通道）
 Filee 文件转换（KnifeLemon/Filee，MIT）：244 种格式本地离线互转（图片/PDF/Office/电子书/音视频/归档/CAD/3D，不需要 Office 或 LibreOffice）；安装（约 151MB，GitHub release 镜像序 + SHA256 校验）在「设置 → 开发工具 → Filee 文件转换」，Codex 通过 filee_convert 工具调用（--json 结构化回执）

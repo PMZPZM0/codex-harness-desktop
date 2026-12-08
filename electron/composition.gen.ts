@@ -118,6 +118,7 @@ import { whatsNewFeature as feat_whatsnew } from "./features/whats-new-ipc";
 import { workLogsFeature as feat_work_logs } from "./features/work-logs";
 import { shortcutsFeature as feat_shortcuts } from "./features/shortcuts-ipc";
 import { feishuCliFeature as feat_feishu_cli } from "./features/feishu-cli-ipc";
+import { cliToolsFeature as feat_cli_tools } from "./features/cli-tools-ipc";
 import { fileeFeature as feat_filee } from "./features/filee-ipc";
 import { apkStartFeature as feat_apkstart } from "./features/apkstart-ipc";
 import { openMaicFeature as feat_openmaic } from "./features/openmaic-ipc";
@@ -254,6 +255,7 @@ export const ENABLED: EnabledDomain[] = [
   { id: "work-logs", plugin: feat_work_logs as Plugin<unknown>, config: null },
   { id: "shortcuts", plugin: feat_shortcuts as Plugin<unknown>, config: null },
   { id: "feishu-cli", plugin: feat_feishu_cli as Plugin<unknown>, config: null },
+  { id: "cli-tools", plugin: feat_cli_tools as Plugin<unknown>, config: null },
   { id: "filee", plugin: feat_filee as Plugin<unknown>, config: null },
   { id: "apkstart", plugin: feat_apkstart as Plugin<unknown>, config: null },
   { id: "openmaic", plugin: feat_openmaic as Plugin<unknown>, config: null },

@@ -857,6 +857,16 @@ interface Window {
     feishuCliRun(input: { args: string[]; cwd?: string }): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>;
     /* 创建/绑定飞书应用：后台跑 lark-cli config init --new，返回授权链接 */
     feishuCliSetupStart(): Promise<{ ok: boolean; url?: string; error?: string }>;
+    /* CrossDesk / 抖音 CLI 安装与登录状态 */
+    cliToolsStatus(id: "crossdesk" | "douyin-cli"): Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>;
+    /* Codex 工具 crossdesk_cli / douyin_cli 的执行端：参数数组直传（⛔ 不过 shell） */
+    cliToolsRun(input: { id: "crossdesk" | "douyin-cli"; args: string[] }): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>;
+    /* 抖音扫码登录第一步：auth login --begin 返回二维码 PNG 路径 */
+    cliToolsDouyinLoginBegin(): Promise<{ ok: boolean; output: string; error: string }>;
+    /* 抖音扫码登录第二步：用户扫码后 auth login --complete 落地 */
+    cliToolsDouyinLoginComplete(): Promise<{ ok: boolean; output: string; error: string }>;
+    /* 抖音退出登录（auth logout） */
+    cliToolsDouyinLogout(): Promise<{ ok: boolean; error: string }>;
     /* 10-29 飞书官方 CLI（@larksuite/cli）状态：是否安装 / 是否配置应用 / 是否已登录 */
     feishuCliStatus(): Promise<{ installed: boolean; path: string; version: string; configured: boolean; loggedIn: boolean; appId: string; user: string; detail: string; error: string }>;
     feishuConnect(appId: string, appSecret: string): Promise<{ ok: boolean; name?: string; error?: string }>;

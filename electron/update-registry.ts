@@ -198,6 +198,17 @@ export const COMPONENT_SPECS: readonly ComponentSpec[] = [
     dynamic: false,
   },
   {
+    id: "crossdesk",
+    kind: "npm-tool",
+    label: "CrossDesk CLI（@chunkdash/crossdesk-cli）",
+    group: "工具",
+    pkg: "@chunkdash/crossdesk-cli",
+    channel: "npm",
+    mirror: true,
+    reason: "npm 包，走 npmmirror",
+    dynamic: false,
+  },
+  {
     id: "feishu-cli",
     kind: "npm-tool",
     label: "飞书 CLI（@larksuite/cli）",

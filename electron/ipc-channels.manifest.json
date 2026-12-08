@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-11-24T19:51:49.076Z",
-  "count": 728,
+  "count": 733,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -2313,6 +2313,56 @@
       "invokeArgs": "",
       "cast": null,
       "note": "创建/绑定飞书应用：后台跑 lark-cli config init --new，返回授权链接"
+    },
+    {
+      "name": "cliToolsStatus",
+      "channel": "cli-tools:status",
+      "paramsImpl": "id: any",
+      "paramsDecl": "id: \"crossdesk\" | \"douyin-cli\"",
+      "returns": "Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "CrossDesk / 抖音 CLI 安装与登录状态"
+    },
+    {
+      "name": "cliToolsRun",
+      "channel": "cli-tools:run",
+      "paramsImpl": "input: unknown",
+      "paramsDecl": "input: { id: \"crossdesk\" | \"douyin-cli\"; args: string[] }",
+      "returns": "Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "Codex 工具 crossdesk_cli / douyin_cli 的执行端：参数数组直传（⛔ 不过 shell）"
+    },
+    {
+      "name": "cliToolsDouyinLoginBegin",
+      "channel": "cli-tools:douyin-login-begin",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ ok: boolean; output: string; error: string }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "抖音扫码登录第一步：auth login --begin 返回二维码 PNG 路径"
+    },
+    {
+      "name": "cliToolsDouyinLoginComplete",
+      "channel": "cli-tools:douyin-login-complete",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ ok: boolean; output: string; error: string }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "抖音扫码登录第二步：用户扫码后 auth login --complete 落地"
+    },
+    {
+      "name": "cliToolsDouyinLogout",
+      "channel": "cli-tools:douyin-logout",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ ok: boolean; error: string }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "抖音退出登录（auth logout）"
     },
     {
       "name": "feishuCliStatus",

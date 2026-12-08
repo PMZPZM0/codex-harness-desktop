@@ -84,7 +84,7 @@ export function handleEventRouter2(bag: Bag, event: any): boolean {
                  —— ⛔ 不复制任何执行逻辑（复制 = 两份实现必然漂移），也不把这些 schema 重新塞回工具面。
                  ⛔ 集合只放**有专属分支**的工具名；主进程能力（scheduler_* / knowledge_* …）由网关自己转发，别列进来。 */
               const RENDER_GATEWAY_TOOLS = new Set([
-                "photocraft", "frontend_get_doc", "frontend_apply_doc", "filee_convert", "feishu_cli",
+                "photocraft", "frontend_get_doc", "frontend_apply_doc", "filee_convert", "feishu_cli", "crossdesk_cli", "douyin_cli",
                 "rpa_save", "rpa_run", "rpa_schedule", "connector_search", "connector_install",
                 "apkstart", "husk", "openmaic", "laya_judge", "image_edit", "image_info",
               ]);
@@ -507,6 +507,15 @@ ${st.hint}`);
                   contentItems: [{ type: "inputText", text: childrenText }],
                   success: true,
                 });
+              } else if (event.params?.tool === "crossdesk_cli" || event.params?.tool === "douyin_cli") {
+                /* CrossDesk / 抖音 CLI（12-08）：参数数组直传，⛔ 不过 shell；未装时主进程回明确安装指引。 */
+                const cliId = event.params.tool === "crossdesk_cli" ? "crossdesk" : "douyin-cli";
+                const cliArgs = Array.isArray(args.args) ? args.args.map(String) : [];
+                const cliResult: any = await window.codex.cliToolsRun({ id: cliId, args: cliArgs });
+                const cliText = cliResult?.ok
+                  ? (String(cliResult.stdout || "").trim() || "（命令执行成功，无输出）")
+                  : "调用失败（退出码 " + (cliResult?.code ?? "?") + "）：" + (cliResult?.error || cliResult?.stderr || cliResult?.stdout || "未知错误");
+                await toolCallRespond.send(event.id!, { contentItems: [{ type: "inputText", text: cliText }], success: Boolean(cliResult?.ok) });
               } else if (event.params?.tool === "feishu_cli") {
                 /* 飞书官方 CLI（10-29）：参数数组直传，⛔ 不过 shell；未安装/未登录时主进程回可执行的下一步。 */
                 const feishuArgs = Array.isArray(args.args) ? args.args.map(String) : [];

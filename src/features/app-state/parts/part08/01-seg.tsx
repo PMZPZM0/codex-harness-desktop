@@ -663,7 +663,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
           + "⛔ 图像：`image_generate` / `image_view` 是独立工具（直接按名字调）；`image_edit`（改图）/ `image_info`（尺寸元信息）走本网关："
           + "name=\"image_edit\" / name=\"image_info\"。"
           + "⛔ 下面这些**也走本网关**（schema 不常驻，只为省首回合 token）：photocraft / frontend_get_doc / frontend_apply_doc / "
-          + "filee_convert / feishu_cli / rpa_save / rpa_run / rpa_schedule / connector_search / connector_install / "
+          + "filee_convert / feishu_cli / crossdesk_cli / douyin_cli / rpa_save / rpa_run / rpa_schedule / connector_search / connector_install / "
           + "apkstart / husk / openmaic / laya_judge —— 参数拿不准先 name=\"list\"。"
           + "⛔ 若你直接调用某个内置能力名（而不是走本工具）却报 unsupported call，说明**本会话的工具面是旧的**"
           + "（创建于能力网关之前）—— 直接告诉用户「这个任务需要新建一个才能用」，不要重试、不要换个名字再试。",
@@ -695,6 +695,18 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         inputSchema: { type: "object", properties: {
           args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 calendar +agenda 或 im +messages-send --chat-id oc_xxx --text hi" },
           cwd: { type: "string", description: "可选执行目录（上传本地文件时传文件所在目录）" },
+        }, required: ["args"] } },
+      /* CrossDesk / 抖音 CLI（12-08）：安装/登录在「设置 → 开发工具」；这里只把参数数组交给主进程。
+         ⛔ 口径同 feishu_cli：无条件注册；未装时执行端回「去哪里装」，模型不要反复重试。 */
+      { type: "function", name: "crossdesk_cli",
+        description: "CrossDesk 远程桌面 CLI（kunkundi/crossdesk，GPL-3.0）：用 9 位设备 ID 连接远端电脑并查看/操作。常用：`doctor --json`（自检）、`<设备ID>`（连接，默认只读、静音）。装/更新在「设置 → 开发工具 → CrossDesk 远程桌面 CLI」。",
+        inputSchema: { type: "object", properties: {
+          args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"doctor\", \"--json\"] 或 [\"123456789\"]" },
+        }, required: ["args"] } },
+      { type: "function", name: "douyin_cli",
+        description: "抖音开放平台官方 CLI（douyin-open-cli）：扫码登录后查视频 / 账号 / 收藏、解析文案。装/登录在「设置 → 开发工具 → 抖音开放 CLI」。写入命令需用户确认并传 --yes；不确定参数先跑 `-h`。",
+        inputSchema: { type: "object", properties: {
+          args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"video\", \"list\", \"--count\", \"10\"] 或 [\"auth\", \"status\"]" },
         }, required: ["args"] } },
       /* Filee 文件转换（10-30，KnifeLemon/Filee，MIT）：本地 244 种格式离线互转。
          ⛔ 口径同 feishu_cli：无条件注册（dynamicTools 只在 thread/start / resume 生效，带条件 = 中途变化不生效）；

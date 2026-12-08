@@ -779,6 +779,13 @@
       "config": null
     },
     {
+      "id": "cli-tools",
+      "enabled": true,
+      "file": "features/cli-tools-ipc.ts",
+      "export": "cliToolsFeature",
+      "config": null
+    },
+    {
       "id": "filee",
       "enabled": true,
       "file": "features/filee-ipc.ts",

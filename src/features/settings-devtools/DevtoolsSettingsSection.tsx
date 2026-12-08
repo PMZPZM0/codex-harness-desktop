@@ -83,6 +83,7 @@ import { LayaCard } from "./LayaCard";
 import { OpenfilmCard } from "../openfilm";
 import { MoeKoeCard } from "./MoeKoeCard";
 import { FeishuCliCard } from "./FeishuCliCard";
+import { CliToolCard } from "./CliToolCard";
 import { OrenCutCard } from "./OrenCutCard";
 import { FrontendDesignCard } from "./FrontendDesignCard";
 import { FileeCard } from "./FileeCard";
@@ -99,7 +100,7 @@ export type DevtoolsSettingsSectionProps = {
   onOpenExperts?: (expert: string, tool: string) => void; downloadSource?: any; setNotice: any; devRuntimes: any; runtimeInstalling: any; runtimeUninstalling: any; runtimePercent: any; runtimeStage: any; runtimeSpeed: any; runtimeProgress: any; installDevRuntime: any; uninstallDevRuntime: any; cancelDevRuntime: any; runtimeModal: any; setRuntimeModal: any; };
 
 /** 一级卡片的 key —— 也是弹窗的开关值（同时只开一个）。 */
-type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
+type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "crossdesk" | "douyin-cli" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
 
 type CardSpec = { key: DevtoolsCardKey; icon: ReactNode; title: string; desc: string; stat: string; group?: RuntimeGroup };
 
@@ -117,6 +118,8 @@ const CARD_EXPERT: Record<string, string> = {
   "apkstart": "掌控",
   "husk": "掌控",
   "feishu-cli": "通译",
+  crossdesk: "掌控",
+  "douyin-cli": "文枢",
   "frontend-design": "执矩",
   "filee": "通译",
   "skill-packs": "通译",
@@ -222,6 +225,8 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
     { key: "phone", icon: <Smartphone size={15} />, title: "手机控制", desc: "让 Codex 直接操作手机：看屏幕、点按、打字、读日志", stat: "Android（adb）· iPhone 需 mac" },
     { key: "laya", icon: <Brain size={15} />, title: "Laya 智能判断", desc: "思考等级「自动」档的本地决策端（Python）", stat: "本地 · 可选安装" },
     { key: "feishu-cli", icon: <Bot size={15} />, title: "飞书 CLI", desc: "官方命令行（@larksuite/cli）：让 Codex 代你操作飞书", stat: "按需安装 · 需登录一次" },
+    { key: "crossdesk", icon: <Boxes size={15} />, title: "CrossDesk 远程桌面 CLI", desc: "开源跨平台远控（kunkundi/crossdesk）：9 位设备 ID 连接远端，Codex 可调用", stat: "按需下载 · 不随包" },
+    { key: "douyin-cli", icon: <Music2 size={15} />, title: "抖音开放 CLI", desc: "抖音官方 CLI：扫码登录后查视频 / 账号 / 收藏、解析文案", stat: "按需下载 · 需扫码登录" },
     { key: "frontend-design", icon: <LayoutTemplate size={15} />, title: "前端与设计", desc: "组件库（Uiverse）· 前端画布（m3e-canvas）· AI 画布工作流", stat: "内置 · 可检查上游更新" },
     { key: "filee", icon: <Files size={15} />, title: "Filee 文件转换", desc: "244 种格式本地离线互转（图片/PDF/Office/电子书/音视频/归档），不需要 Office", stat: "按需安装 · 完全离线 · 可卸载" },
     { key: "apkstart", icon: <Gamepad2 size={15} />, title: "ApkStart 安卓运行器", desc: "本机运行 Android 应用：装 APK、独立窗口运行，Codex 可截图/读日志/adb 测试", stat: "按需安装 · 仅 Windows · 首启下运行时" },
@@ -404,6 +409,24 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
       {openCard === "feishu-cli" && activeOtherCard && (
         <SettingsDialog title={activeOtherCard.title} icon={<Bot size={15} />} hint="安装 → 配置应用 → 登录（官方 device flow）" size="md" onClose={() => setOpenCard(null)}>
           <FeishuCliCard setNotice={setNotice} installDevRuntime={installDevRuntime} runtimeInstalling={runtimeInstalling} uninstallDevRuntime={uninstallDevRuntime} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} cancelDevRuntime={cancelDevRuntime} />
+        </SettingsDialog>
+      )}
+      {openCard === "crossdesk" && activeOtherCard && (
+        <SettingsDialog title={activeOtherCard.title} icon={<Boxes size={15} />} hint="安装 → 用 9 位设备 ID 连接（CLI / MCP）" size="md" onClose={() => setOpenCard(null)}>
+          <CliToolCard id="crossdesk" title="CrossDesk" size="约 40 MB" caps={[
+            { title: "远程连接", desc: "9 位设备 ID + 密码连接远端桌面" },
+            { title: "Agent 操作", desc: "Codex 通过 crossdesk_cli 查看 / 操作远端" },
+            { title: "自检", desc: "doctor --json 检查本机环境" },
+          ]} installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
+        </SettingsDialog>
+      )}
+      {openCard === "douyin-cli" && activeOtherCard && (
+        <SettingsDialog title={activeOtherCard.title} icon={<Music2 size={15} />} hint="安装 → 扫码登录（官方 install.ps1 + SHA256 校验）" size="md" onClose={() => setOpenCard(null)}>
+          <CliToolCard id="douyin-cli" title="抖音开放 CLI" size="约 20 MB" login caps={[
+            { title: "视频", desc: "列表 / 详情 / 文案解析" },
+            { title: "账号与收藏", desc: "查自己的作品与收藏" },
+            { title: "合规直连", desc: "官方 OpenAPI，非浏览器模拟" },
+          ]} installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
         </SettingsDialog>
       )}
       {openCard === "frontend-design" && activeOtherCard && (
