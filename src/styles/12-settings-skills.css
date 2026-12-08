@@ -1928,8 +1928,21 @@ textarea:focus, input:focus, [contenteditable]:focus { outline-color: var(--gree
   color: var(--faint); font-size: 10.5px; line-height: 1.6;
 }
 .feishu-cli-notes code { font-size: 10px; padding: 0 4px; border-radius: 4px; background: var(--panel-2, rgba(0, 0, 0, 0.05)); }
+
+/* ── 抖音扫码登录（12-08）：二维码必须**直接可见**，只给临时路径文本 = 用户以为登录没弹出来。
+   图片走 harness-image 协议（渲染层 imageDisplaySrc），白底是二维码可扫的硬性要求，不跟主题走。 ── */
+.douyin-qr-panel {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+}
+.douyin-qr-panel img { width: 132px; height: 132px; flex: none; object-fit: contain; background: #fff; border-radius: 8px; }
+.douyin-qr-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.douyin-qr-copy strong { color: var(--text); font-size: 12px; font-weight: 600; }
+.douyin-qr-copy small { color: var(--muted); font-size: 10.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.douyin-qr-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 @media (max-width: 640px) {
   .feishu-cli-cap-grid { grid-template-columns: minmax(0, 1fr); }
+  .douyin-qr-panel { flex-wrap: wrap; }
 }
 
 /* ── Craft 全家桶（11-16）：层级 2 的 App 网格 + 层级 3 的详情文案 ── */

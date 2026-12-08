@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
 import { copyTextToClipboard } from "../../lib/clipboard";
+import { imageDisplaySrc } from "../../lib/image-src.mjs";
 import { RuntimeUpdateRow } from "./RuntimeUpdateRow";
 
 type Status = { installed: boolean; version: string; loggedIn: boolean; detail: string; error: string };
@@ -83,7 +84,7 @@ const CLI_TOOL_COPY: Record<"crossdesk" | "douyin-cli", ToolCopy> = {
     notes: [
       "本版本只开放只读命令（视频 / 账号 / 收藏），写入类能力尚未提供 —— 卡片里不假装有。",
       "登录票据只存在本机；「退出登录」只清本机票据，平台侧授权要到抖音后台解除。",
-      "Windows 不支持 self update，升级请在本卡「更新」行重跑官方安装器（会保留登录状态）。",
+      "本版本没有在线更新通道（官方 install.ps1 不支持 self update）；需要升级时点「卸载」再「安装」，重新跑官方安装器拿最新版。",
     ],
   },
 } satisfies Record<"crossdesk" | "douyin-cli", ToolCopy>;
@@ -127,6 +128,8 @@ export function CliToolCard(props: {
   const installing = runtimeInstalling === id && !uninstalling;
   /* 别的工具在装时不许并发点（与运行时列表同口径：一次只跑一个安装）。 */
   const otherBusy = Boolean(runtimeInstalling) && !installing;
+  /* 二维码 PNG 直接走 harness-image 协议显示 —— ⛔ 只给一行路径文本 = 用户看不到码，像没弹登录。 */
+  const qrSrc = /\.(png|jpe?g|webp|gif|bmp)$/i.test(qr.trim()) ? imageDisplaySrc(qr) : "";
 
   const refresh = useCallback(async () => {
     try { setStatus((await window.codex.cliToolsStatus(id)) as Status); } catch (err: any) { setError(String(err?.message ?? err)); }
@@ -148,7 +151,10 @@ export function CliToolCard(props: {
         let path = "";
         try { path = String(JSON.parse(String(result.output || "")).data?.qr_image_path ?? ""); } catch { /* 非 JSON 就用原文 */ }
         setQr(path || String(result.output || "").slice(0, 400));
-        setNotice?.("已生成抖音登录二维码", path ? `二维码图片：${path}，扫码后在手机确认` : "按终端输出里的二维码扫码后在手机确认");
+        /* ⛔ --begin 是**非阻塞**的：拿到二维码路径就把 busy 清掉。
+           原来一直挂着 busy="login" ⇒ 「我扫完了」按钮永远禁用并显示「等待确认」（12-08 实测截图）。 */
+        setBusy("");
+        setNotice?.("已生成抖音登录二维码", path ? "二维码已显示在下方，用抖音 App 扫码后在手机确认" : "按终端输出里的二维码扫码后在手机确认");
       } else { setError(String(result?.error ?? "没有拿到二维码")); setBusy(""); }
     } catch (err: any) { setError(String(err?.message ?? err)); setBusy(""); }
   };
@@ -157,8 +163,9 @@ export function CliToolCard(props: {
     try {
       const result: any = await window.codex.cliToolsDouyinLoginComplete();
       if (!result?.ok) setError(String(result?.error ?? "扫码还未确认，稍后再试"));
-      else setNotice?.("抖音登录成功", "可以回到会话里让我调用 douyin_cli 了");
-      setQr("");
+      else { setNotice?.("抖音登录成功", "可以回到会话里让我调用 douyin_cli 了"); setQr(""); }
+      /* ⛔ 只在成功时清码：提前点「我扫完了」会收到「还未确认」，此时码还在有效期内，
+         清掉就等于把唯一的登录入口弄没了（12-08 代码审查发现）。 */
     } finally { setBusy(""); void refresh(); }
   };
   const logout = async () => {
@@ -204,7 +211,10 @@ export function CliToolCard(props: {
           </div>
         </div>
 
-        <RuntimeUpdateRow id={id} installed={Boolean(status?.installed)} hint="检查并安装最新版；登录状态与配置保留" runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} cancelDevRuntime={cancelDevRuntime} onUpdated={refresh} />
+        {/* 抖音：官方 install.ps1 不支持 self update，runtime:update-check 会回「该工具不支持在线更新」红字 ⇒ 不出这一行。 */}
+        {id !== "douyin-cli" ? (
+          <RuntimeUpdateRow id={id} installed={Boolean(status?.installed)} hint="检查并安装最新版；登录状态与配置保留" runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} cancelDevRuntime={cancelDevRuntime} onUpdated={refresh} />
+        ) : null}
 
         {mcp ? (
           <div className={`runtime-row ${mcp.installed ? "installed" : "missing"} ${mcp.installing ? "busy" : ""}`}>
@@ -255,7 +265,21 @@ export function CliToolCard(props: {
         ) : null}
       </div>
 
-      {qr ? <p className="settings-card-hint"><AlertTriangle size={13} /> 二维码：<code>{qr}</code>（手机抖音扫完后点「我扫完了」）</p> : null}
+      {qr ? (
+        <div className="douyin-qr-panel">
+          {qrSrc ? <img src={qrSrc} alt="抖音登录二维码" /> : null}
+          <div className="douyin-qr-copy">
+            <strong>{qrSrc ? "用抖音 App 扫这个码" : "二维码输出"}</strong>
+            <small>{qrSrc ? "扫码后在手机上确认授权，再回到这里点「我扫完了」。码有时效，过期请重新生成。" : qr}</small>
+            {qrSrc ? (
+              <div className="douyin-qr-actions">
+                <button type="button" className="runtime-install" disabled={Boolean(busy)} onClick={() => void startLogin()}>重新生成</button>
+                <button type="button" className="runtime-install" onClick={() => void window.codex.revealInFolder(qr)}>在文件夹里显示</button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {error ? <p className="settings-card-hint" style={{ color: "var(--danger, #c0392b)" }}><AlertTriangle size={13} /> {error}</p> : null}
 
       <section className="feishu-cli-guide">
