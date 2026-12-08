@@ -413,21 +413,24 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
       )}
       {openCard === "crossdesk" && activeOtherCard && (
         <SettingsDialog title={activeOtherCard.title} icon={<Boxes size={15} />} hint="安装 → 用 9 位设备 ID 连接（CLI / MCP）" size="md" onClose={() => setOpenCard(null)}>
-          <div className="runtime-row"><span className="runtime-copy"><strong>CrossDesk MCP（面板）</strong><small>装完 Codex 可用 MCP 工具操作远端；面板在浏览器打开，需重启应用注册</small></span><div className="runtime-actions"><button type="button" className="secondary-setting runtime-install" onClick={() => installDevRuntime("crossdesk-mcp")}>安装 MCP</button></div></div>
-          <CliToolCard id="crossdesk" title="CrossDesk" size="约 40 MB" caps={[
-            { title: "远程连接", desc: "9 位设备 ID + 密码连接远端桌面" },
-            { title: "Agent 操作", desc: "Codex 通过 crossdesk_cli 查看 / 操作远端" },
-            { title: "自检", desc: "doctor --json 检查本机环境" },
-          ]} installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
+          {/* MCP 行由卡片内部渲染（与安装 / 更新同一条 .feishu-cli-list）——
+              ⛔ 别在外面裸放一个 runtime-row：它是 grid，缺 icon 会把文案压成 22px 一列（12-08 实测）。 */}
+          <CliToolCard id="crossdesk" title="CrossDesk" size="约 40 MB"
+            mcp={{
+              installed: Boolean(runtimes.find((row) => row.id === "crossdesk-mcp")?.installed),
+              installing: runtimeInstalling === "crossdesk-mcp" && runtimeUninstalling !== "crossdesk-mcp",
+              uninstalling: runtimeUninstalling === "crossdesk-mcp",
+              blocked: Boolean(runtimeInstalling) && runtimeInstalling !== "crossdesk-mcp",
+              onInstall: () => installDevRuntime?.("crossdesk-mcp"),
+              onUninstall: () => void uninstallDevRuntime?.("crossdesk-mcp"),
+            }}
+            installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
         </SettingsDialog>
       )}
       {openCard === "douyin-cli" && activeOtherCard && (
         <SettingsDialog title={activeOtherCard.title} icon={<Music2 size={15} />} hint="安装 → 扫码登录（官方 install.ps1 + SHA256 校验）" size="md" onClose={() => setOpenCard(null)}>
-          <CliToolCard id="douyin-cli" title="抖音开放 CLI" size="约 20 MB" login caps={[
-            { title: "视频", desc: "列表 / 详情 / 文案解析" },
-            { title: "账号与收藏", desc: "查自己的作品与收藏" },
-            { title: "合规直连", desc: "官方 OpenAPI，非浏览器模拟" },
-          ]} installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
+          <CliToolCard id="douyin-cli" title="抖音开放 CLI" size="约 20 MB" login
+            installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
         </SettingsDialog>
       )}
       {openCard === "frontend-design" && activeOtherCard && (

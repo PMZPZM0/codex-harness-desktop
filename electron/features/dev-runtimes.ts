@@ -68,7 +68,8 @@ const devRuntimeSpecs: Record<DevRuntimeId, DevRuntimeSpec> = {
   // 抖音开放 CLI（12-08，抖音官方 douyin-open-cli，实验性）：官方 install.ps1 自带 SHA256 校验，
   // 经 -BinDir/-SkillsDir 装进应用 tools 目录（不碰用户 PATH）。以只读命令为主，写入需 --yes 确认。
   // CrossDesk MCP（12-08）：@chunkdash/crossdesk-mcp，给 Codex 一个跨设备远控 MCP（面板在浏览器打开）。
-  "crossdesk-mcp": { name: "CrossDesk MCP", description: "CrossDesk 的 MCP 服务（@chunkdash/crossdesk-mcp）：让 Codex 通过 MCP 工具连接 / 操作远端电脑，面板在浏览器打开；和 CrossDesk CLI 功能重叠，但给模型的是标准 MCP 工具", size: "约 12 MB", marker: "npm-global\\node_modules\\@chunkdash\\crossdesk-mcp\\dist\\main.js" },
+  // hidden ⇒ 不在「其它按需下载」里重复出卡；它的安装/卸载行由 CrossDesk 专用卡片渲染（12-08 用户截图：同一项画了两遍）。
+  "crossdesk-mcp": { name: "CrossDesk MCP", description: "CrossDesk 的 MCP 服务（@chunkdash/crossdesk-mcp）：让 Codex 通过 MCP 工具连接 / 操作远端电脑，面板在浏览器打开；和 CrossDesk CLI 功能重叠，但给模型的是标准 MCP 工具", size: "约 12 MB", marker: "npm-global\\node_modules\\@chunkdash\\crossdesk-mcp\\dist\\main.js", hidden: true },
   "douyin-cli": { name: "抖音开放 CLI", description: "抖音开放平台官方 CLI（douyin-open-cli）：扫码登录后查视频 / 账号 / 收藏、解析文案；给 Codex 提供 douyin_cli 工具。写入命令需你显式确认 --yes", size: "约 20 MB", marker: "douyin-open-cli\\bin\\douyin-open-cli.exe" },
   "feishu-cli": { name: "飞书 CLI", description: "飞书官方命令行工具（@larksuite/cli，MIT）：200+ 命令覆盖消息、云文档、多维表格、日历、任务、邮件等；给 Codex 提供 feishu_cli 工具，可代你操作飞书。装完在「飞书 CLI」卡里完成应用配置与登录", size: "约 51 MB", marker: "npm-global\\node_modules\\@larksuite\\cli\\bin\\lark-cli.exe" },
   // Filee 文件转换（10-30，KnifeLemon/Filee，MIT，.NET 10）：本地转换 244 种格式（图片/PDF/Office/电子书/
