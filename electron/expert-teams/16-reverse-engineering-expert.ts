@@ -53,6 +53,7 @@ export const reverseEngineeringExpert = (mk: (partial: any) => ExpertTeamConfig)
 - 写最小可跑的验证（能演示行为等价），跑给用户看；复刻中如需回看目标实现，随时回 REA 补证据。`,
     requiresTool: "rea",
     lead: {
+      id: "dongjian",
       name: "洞见",
       profession: { zh: "逆向分析", en: "Reverse Engineering" },
       description: "带证据链逆向拆解应用实现，讲明白并在你的项目里复刻",

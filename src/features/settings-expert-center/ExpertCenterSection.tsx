@@ -133,9 +133,25 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
   };
   // 专家中心：全部专家按领域分类陈列，点卡先看预览，再从预览进单人会话；
   // 内置团队按 EXPERT_CATEGORY_DEFS 归类，自定义团队落「更多专家」。
-  const expertCards = expertTeams.flatMap((team: any) => [team.lead, ...team.members].map((member) => ({ team, member, isLead: member.id === team.lead.id })));
-  const groups = EXPERT_CATEGORY_DEFS.map(({ title, blurb, icon, teamIds }: any) => ({ title, blurb, icon, cards: expertCards.filter((c: any) => teamIds.includes(c.team.teamId)) })).filter((g: any) => g.cards.length);
-  const known = new Set(EXPERT_CATEGORY_DEFS.flatMap((d: any) => d.teamIds));
+  /* ⛔ 12-08 白屏复发防线：坏存档曾把 team.lead 写成 undefined（tcm-expert），
+     `[team.lead, ...team.members]` 读 `.id` 直接崩。这里按「能渲染多少算多少」过滤无效项，
+     ⛔ 不假设 lead / members 一定存在。 */
+  const teamsSafe = Array.isArray(expertTeams) ? expertTeams : [];
+  const expertCards = teamsSafe.flatMap((team: any) => {
+    const pool = [team?.lead, ...(Array.isArray(team?.members) ? team.members : [])]
+      .filter((m) => m && typeof m === "object");
+    return pool.map((member) => ({ team, member, isLead: member.id != null && member.id === team?.lead?.id }));
+  });
+  const categoryDefs = Array.isArray(EXPERT_CATEGORY_DEFS) ? EXPERT_CATEGORY_DEFS : [];
+  const groups = categoryDefs
+    .map(({ title, blurb, icon, teamIds }: any) => ({
+      title,
+      blurb,
+      icon,
+      cards: expertCards.filter((c: any) => Array.isArray(teamIds) && teamIds.includes(c.team.teamId)),
+    }))
+    .filter((g: any) => g.cards.length);
+  const known = new Set(categoryDefs.flatMap((d: any) => (Array.isArray(d?.teamIds) ? d.teamIds : [])));
   const rest = expertCards.filter((c: any) => !known.has(c.team.teamId));
   if (rest.length) groups.push({ title: "更多专家", blurb: "自定义团队与外部导入的专家", icon: Users, cards: rest });
   const preview = expertCards.find((c: any) => `${c.team.teamId}:${c.member.id}` === previewKey) ?? null;
@@ -191,7 +207,7 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
               seed={member.id || member.name}
               name={member.name}
               tag={isLead ? "主理人" : undefined}
-              line={member.profession.zh || team.displayName.zh}
+              line={member.profession?.zh || team.displayName?.zh || ""}
               lead={isLead}
               disabled={expertTeamMemberDirect === `${team.teamId}:${member.id}`}
               onClick={() => setPreviewKey(`${team.teamId}:${member.id}`)}
@@ -207,7 +223,7 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
         title={preview.member.name}
         size="sm"
         icon={<AgentAvatar kind="expert" seed={preview.member.id || preview.member.name} size={24} lead={preview.isLead} />}
-        hint={preview.member.profession.zh || preview.team.displayName.zh}
+        hint={preview.member.profession?.zh || preview.team.displayName?.zh || ""}
         onClose={() => setPreviewKey("")}
       >
         <div className="agent-preview">
@@ -215,7 +231,7 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
             <AgentAvatar kind="expert" seed={preview.member.id || preview.member.name} size={72} lead={preview.isLead} />
             <div>
               <strong>{preview.member.name}{preview.isLead && <i className="expert-lead-badge">主理人</i>}</strong>
-              <p>{preview.member.description || preview.member.profession.zh || "这位专家还没有写介绍。"}</p>
+              <p>{preview.member.description || preview.member.profession?.zh || "这位专家还没有写介绍。"}</p>
               {(() => {
                 /* 11-18 用户令：专家要「技能齐全、专业工具齐全」⇒ 卡上直接给数量与清单，缺了看得见。
                    ⛔ 数据只认主进程读好并补好的 team.tools / team.skills（前端不再自己一份）。 */
@@ -296,9 +312,9 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
           <div className="agent-preview-section">
             <span className="agent-preview-label">所属团队</span>
             <div className="agent-preview-meta">
-              <span><Users size={11} />{preview.team.displayName.zh}</span>
+              <span><Users size={11} />{preview.team.displayName?.zh}</span>
               <span>{preview.isLead ? "主理人" : "成员"}</span>
-              <span>{preview.team.members.length + 1} 人</span>
+              <span>{(preview.team.members?.length ?? 0) + 1} 人</span>
             </div>
           </div>
           <div className="agent-preview-actions">

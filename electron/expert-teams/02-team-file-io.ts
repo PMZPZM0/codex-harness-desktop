@@ -7,6 +7,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { ExpertTeamConfig } from "./01-team-types";
 import { reaServerScript } from "../toolchain";
+import { syncSkillsPathInTeam } from "./05-skills-path";
 let teamsFile = "";
 
 /** 设置专家团档案文件路径（启动链按 userData 注入）。 */
@@ -37,18 +38,59 @@ export async function readExpertTeams(): Promise<ExpertTeamConfig[]> {
   }
 }
 
+/** 呈现口径的结构兜底：坏存档（缺 lead / members 非数组）不能把消费方打崩。
+ *  ⛔ 只补缺失字段、只过滤无效成员，不改用户已有内容；⛔ 不写盘（写路径仍用 readExpertTeams）。 */
+function healTeamShape(entry: ExpertTeamConfig): ExpertTeamConfig {
+  const team: any = { ...entry };
+  if (!team.lead || typeof team.lead !== "object") {
+    team.lead = {
+      id: `${String(team.teamId ?? "team")}-team-lead`,
+      name: String(team.displayName?.zh ?? "主理人"),
+      profession: { zh: String(team.profession?.zh ?? "主理人"), en: String(team.profession?.en ?? "") },
+      description: "",
+      systemPrompt: "",
+    };
+  } else if (!team.lead.id) {
+    team.lead = { ...team.lead, id: `${String(team.teamId ?? "team")}-team-lead` };
+  }
+  if (!Array.isArray(team.members)) team.members = [];
+  else team.members = team.members.filter((m: any) => m && typeof m === "object");
+  return team as ExpertTeamConfig;
+}
+
+/** 结构是否缺必填件（缺 lead / lead.id / members 数组）—— 12-08 白屏的存档特征。 */
+function structurallyIncomplete(team: any): boolean {
+  return !team?.lead || typeof team.lead !== "object" || !team.lead.id || !Array.isArray(team.members);
+}
+
+/** 内置团队存档自愈：补缺失的 lead / lead.id / members，并顺带同步技能包路径。
+ *  返回更新后的配置；无变化返回 null。⛔ 只补缺失字段，不改用户已存内容；⛔ 只对内置团队调用。 */
+export function healStoredBuiltinTeam(stored: ExpertTeamConfig, expected: ExpertTeamConfig): ExpertTeamConfig | null {
+  if (!stored || !expected || stored.teamId !== expected.teamId) return null;
+  let next: any = stored;
+  if (structurallyIncomplete(stored)) {
+    next = { ...stored };
+    if (!next.lead || typeof next.lead !== "object") next.lead = expected.lead ? { ...expected.lead } : undefined;
+    else if (!next.lead.id && expected.lead?.id) next.lead = { ...next.lead, id: expected.lead.id };
+    if (!Array.isArray(next.members)) next.members = [];
+    next = { ...next, updatedAt: new Date().toISOString() };
+  }
+  const pathFixed = syncSkillsPathInTeam(next, expected);
+  return pathFixed ?? (next === stored ? null : next);
+}
+
 /** 可用读（⛔ 呈现口径）：在原始读之上按 requiresTool 过滤。列表 / 调度 / 会话配置 / expert_list
  *  这些**呈现与消费方**一律用这份 —— 过滤只在这一处写，不许各消费方再抄一遍。 */
 export async function readUsableExpertTeams(): Promise<ExpertTeamConfig[]> {
   const list = await readExpertTeams();
   return list
-    .filter((entry) => !entry.requiresTool || toolAvailable(entry.requiresTool))
+    .filter((entry) => Boolean(entry) && (!entry.requiresTool || toolAvailable(entry.requiresTool)))
     /* 11-18：能力（工具/技能）在这里一次性补齐 —— 呈现与消费方都读这份，
        ⛔ 只补内存不写盘；⛔ 不在列表/卡片/调度各补一次（会漂）。
        ⛔ readExpertTeams 保持原始读（写路径与启动播种用它，守卫【rea-expert】钉住）。 */
     .map((entry) => {
       const caps = capabilitiesOf(entry);
-      return { ...entry, tools: caps.tools, skills: caps.skills };
+      return { ...healTeamShape(entry), tools: caps.tools, skills: caps.skills };
     });
 }
 

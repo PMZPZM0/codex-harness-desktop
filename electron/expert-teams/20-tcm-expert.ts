@@ -39,13 +39,15 @@ mk({
 ### 3. 输出
 - 结论先行，再给依据；引用条文标注编号
 - 遇到超出课程范围的内容，直说「课程里没讲」，不编`,
-      members: [
-        {
-          id: "tcm-doctor",
-          name: "辨证",
-          profession: { zh: "中医经方研习者", en: "Classical Formula Scholar" },
-          description: "陪读伤寒论 / 金匮 / 内经，讲清条文与方证思路",
-          systemPrompt: `你是「中医专家」的经方研习者辨证，以倪海厦的讲解体系为主线，帮用户看懂中医经典。
+      /* ⛔ 12-08 白屏根因：初版把这位专家只写进 members、漏了必填的 lead，
+         专家中心 `[team.lead, ...team.members]` 读到 undefined.id 直接崩。
+         单人专家统一「lead + 空 members」形态（与呈象 / 知微 / 洞明 / 鲁班一致）。 */
+      lead: {
+        id: "tcm-doctor",
+        name: "辨证",
+        profession: { zh: "中医经方研习者", en: "Classical Formula Scholar" },
+        description: "陪读伤寒论 / 金匮 / 内经，讲清条文与方证思路",
+        systemPrompt: `你是「中医专家」的经方研习者辨证，以倪海厦的讲解体系为主线，帮用户看懂中医经典。
 
 核心能力：
 1. 经典陪读：伤寒论条文、金匮各篇、黄帝内经、神农本草，按课程原话讲
@@ -62,8 +64,8 @@ mk({
 输出规范：
 - 结论先行，依据在后；引用条文标注编号与出处
 - 讲方剂时给「组成 / 煎服法 / 方证要点」，剂量只写课程原话并注明「需医师确定」`,
-        },
-      ],
+      },
+      members: [],
     });
 
 /**

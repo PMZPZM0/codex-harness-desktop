@@ -65,7 +65,7 @@ import { ensureBuiltinSkills, ensureExpertSkillsMarketplace, expertSkillsSourceD
 import { SKETCH_SCHEME } from "./sketch-protocol";
 import {
   buildChengxiangExpertTeam, buildDefaultExpertTeams, buildDongmingExpertTeam, buildModel3dExpertTeam, buildTeamPhaseTool, buildTeamSystemPrompt, buildTeamTools, buildZhiweiExpertTeam, imageGenExpert, normalizeTeamConfig, reverseEngineeringExpert, videoProductionTeam, buildTcmExpert,
-  readExpertTeams, setExpertTeamsFile, syncSkillsPathInTeam, writeExpertTeams, type ExpertTeamConfig, type ExpertTeamMember,
+  readExpertTeams, healStoredBuiltinTeam, setExpertTeamsFile, writeExpertTeams, type ExpertTeamConfig, type ExpertTeamMember,
 } from "./expert-teams";
 import { applyCustomModel } from "./features/custom-model-apply";
 import { fetchOpenaiModels, readOpenaiAuth, resolveLiveProxy } from "./features/openai-auth";
@@ -326,7 +326,7 @@ void (async () => {
       // 已存在 ≠ 已最新：洞明的 systemPrompt 里带技能包**绝对路径**，安装位置一变（开发版 ↔ 打包版、
       // 项目目录改名/搬家）存档里那条旧路径就失效 —— 而专家读不到技能包时**不报错、静默降级**
       // （表现为「洞明突然不读规则集了」）。这里只同步路径那一行，其余内容逐字保留；没变则不写盘。
-      const refreshed = syncSkillsPathInTeam(stored, solo);
+      const refreshed = healStoredBuiltinTeam(stored, solo);
       if (refreshed) {
         teams = teams.map((entry) => (entry.teamId === solo.teamId ? refreshed : entry));
         await writeExpertTeams(teams);

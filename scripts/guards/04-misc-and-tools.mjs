@@ -574,9 +574,14 @@ console.log(C.bold("\n【16】统一内置 provider id（新会话一律绑 harn
     et.syncSkillsPathInTeam(et.buildZhiweiExpertTeam(), et.buildDongmingExpertTeam(NEW)) === null
       ? ok("teamId 不匹配时不动手（不会把洞明的路径写到别的专家上）")
       : fail("teamId 校验缺失 —— 可能误改其它专家配置");
-    /syncSkillsPathInTeam\(stored, solo\)/.test(mainSrc6)
-      ? ok("启动 ensure 已接入路径同步（已存在 ≠ 已最新）")
-      : fail("main.ts 没接入 syncSkillsPathInTeam —— 安装位置一变，洞明静默读不到技能包");
+    /healStoredBuiltinTeam\(stored, solo\)/.test(mainSrc6) && typeof et.healStoredBuiltinTeam === "function"
+      ? ok("启动 ensure 已接入 healStoredBuiltinTeam（结构自愈 + 路径同步，已存在 ≠ 已最新）")
+      : fail("main.ts 没接入 healStoredBuiltinTeam —— 安装位置一变洞明静默读不到技能包；缺 lead 的坏存档也修不回来");
+    const brokenLead = { ...et.buildZhiweiExpertTeam(), lead: undefined };
+    const repaired = et.healStoredBuiltinTeam(brokenLead, et.buildZhiweiExpertTeam());
+    repaired && repaired.lead && repaired.lead.id
+      ? ok("结构自愈真跑：缺 lead 的存档被补回（12-08 专家中心白屏的复发防线）")
+      : fail("结构自愈失效：缺 lead 的存档仍原样返回 —— 专家中心会再次白屏");
   }
 
   /* ══ 【230】造梦师技能内置（09-30 用户：「zy-cinematic-realism 这个技能很火，给专家安排上 +
