@@ -59,7 +59,7 @@ export const HOST_TOOL_CATALOG: readonly string[] = [
   "skill_search", "skill_install", "find_skills", "mcp_tools", "mcp_call", "laya_judge", "image_generate", "image_view", "image_edit", "image_info",
   "media_search", "media_detail", "media_preview", "photocraft", "frontend_get_doc", "frontend_apply_doc",
   "ui_component_search", "ui_component_get", "design_md", "github_trending",
-  "connector_search", "connector_install", "feishu_cli", "crossdesk_cli", "douyin_cli", "filee_convert", "openmaic", "apkstart", "husk",
+  "connector_search", "connector_install", "feishu_cli", "crossdesk_cli", "douyin_cli", "open_in_codex", "filee_convert", "openmaic", "apkstart", "husk",
   "rpa_save", "rpa_run", "rpa_schedule",
   "openfilm_status", "openfilm_make_film", "openfilm_check", "openfilm_render", "openfilm_get", "openfilm_skill",
   /* 11-24：幻灯片推到侧栏实时预览（模型只给内容，版式由宿主渲染）。 */

@@ -708,6 +708,17 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         inputSchema: { type: "object", properties: {
           args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"video\", \"list\", \"--count\", \"10\"] 或 [\"auth\", \"status\"]" },
         }, required: ["args"] } },
+      /* 宿主浏览器打开（12-08）：CrossDesk MCP 的 browserNextStep 要求模型用「open_in_codex」
+         把 browser_launch_url 在右侧内置浏览器打开（MCP 自己不启动浏览器）。 */
+      { type: "function", name: "open_in_codex",
+        description: "在应用右侧内置浏览器打开一个 URL。CrossDesk MCP 让你打开 browser_launch_url 时用这个：target={type:'browser', url, placement:'right'}。⛔ 不要 fetch / 读取返回的 launcher 内容（含一次性配对凭据）。",
+        inputSchema: { type: "object", properties: {
+          target: { type: "object", properties: {
+            type: { type: "string", description: "固定 browser" },
+            url: { type: "string", description: "要打开的地址（含一次性配对 token，别转述给用户）" },
+            placement: { type: "string", description: "固定 right（右侧内置浏览器）" },
+          }, required: ["url"] },
+        }, required: ["target"] } },
       /* Filee 文件转换（10-30，KnifeLemon/Filee，MIT）：本地 244 种格式离线互转。
          ⛔ 口径同 feishu_cli：无条件注册（dynamicTools 只在 thread/start / resume 生效，带条件 = 中途变化不生效）；
            未安装时执行端回「去哪里装」的指引，模型不要反复重试。
