@@ -381,6 +381,11 @@ export function reaServerScript() {
   return npmPackagePath("rea-agents", "dist", "mcp", "main.js") ? script : "";
 }
 
+/** CrossDesk 远程桌面 MCP（12-08）：npm 包 @chunkdash/crossdesk-mcp 的 stdio 入口；未装返回空串。 */
+export function crossdeskMcpServer() {
+  return npmPackagePath("@chunkdash/crossdesk-mcp", "dist", "main.js");
+}
+
 /**
  * npm 包按需安装用的国内镜像 registry（nuphus / rea 等按需更新的包）。
  * 用 registry.npmmirror.com（淘宝 npm 镜像）而不是 gh 代理：npm 元数据 + tarball 都在同源镜像上，

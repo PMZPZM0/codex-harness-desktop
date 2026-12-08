@@ -413,6 +413,7 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
       )}
       {openCard === "crossdesk" && activeOtherCard && (
         <SettingsDialog title={activeOtherCard.title} icon={<Boxes size={15} />} hint="安装 → 用 9 位设备 ID 连接（CLI / MCP）" size="md" onClose={() => setOpenCard(null)}>
+          <div className="runtime-row"><span className="runtime-copy"><strong>CrossDesk MCP（面板）</strong><small>装完 Codex 可用 MCP 工具操作远端；面板在浏览器打开，需重启应用注册</small></span><div className="runtime-actions"><button type="button" className="secondary-setting runtime-install" onClick={() => installDevRuntime("crossdesk-mcp")}>安装 MCP</button></div></div>
           <CliToolCard id="crossdesk" title="CrossDesk" size="约 40 MB" caps={[
             { title: "远程连接", desc: "9 位设备 ID + 密码连接远端桌面" },
             { title: "Agent 操作", desc: "Codex 通过 crossdesk_cli 查看 / 操作远端" },

@@ -17,7 +17,7 @@ import { injectMcpToolRules, injectSectionExtras, tomlBareKey, writeTextFileAtom
 import { buildDevInstructions, developerInstructionsLine } from "../developer-instructions";
 import { PHOTOCRAFT_MCP_SERVER, photocraftMcpSection } from "../photocraft";
 import { craftAppMcpPlan } from "../artcraft";
-import { augmentedPath, bundledNode, bundledPython, agentDesktopLauncher, computerUseLauncher, harnessUiaServer, nuphusBinary, reaServerScript } from "../toolchain";
+import { augmentedPath, bundledNode, bundledPython, agentDesktopLauncher, computerUseLauncher, harnessUiaServer, nuphusBinary, reaServerScript, crossdeskMcpServer } from "../toolchain";
 import type { CustomModelFile } from "../features/custom-model-types";
 import { collectSessionProviderIds } from "../features/provider-sessions";
 import { connectorEnv, connectorToml, mcpToolRulesOf } from "../main/04-connector-config";
@@ -56,7 +56,7 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
   // harness-dispatch（09-16 调度 MCP）同样是 harness 自己生成的段：不进保留清单，
   // 否则「保留旧段 +新生成段」会在 config.toml 里写出重复的 [mcp_servers.harness-dispatch]，
   // MCP 服务器起不来（实测：模型看不到任何 mcp__ 工具）。
-  const ownedMcpServers = new Set(["nuphus", "harness-dispatch", HARNESS_UIA_MCP_SERVER, COMPUTER_USE_MCP_SERVER, AGENT_DESKTOP_MCP_SERVER, "rea", PHOTOCRAFT_MCP_SERVER, ...craftPlan.servers, ...craftPlan.previous, ...connectors.map((connector) => safeConnectorId(connector.id))]);
+  const ownedMcpServers = new Set(["nuphus", "harness-dispatch", HARNESS_UIA_MCP_SERVER, COMPUTER_USE_MCP_SERVER, AGENT_DESKTOP_MCP_SERVER, "rea", "crossdesk", PHOTOCRAFT_MCP_SERVER, ...craftPlan.servers, ...craftPlan.previous, ...connectors.map((connector) => safeConnectorId(connector.id))]);
   /* ⛔ 11-15：PhotoCraft 段由 harness 生成；旧版本误把它记成「用户手工段」并缓存了 toml 快照，
      卸载后还会被原样拼回 ⇒ 先清掉这条覆盖记录，再读保留清单。
      11-16 同理：每个 Craft App 的段也由 harness 生成（按安装状态增删）。 */
@@ -398,6 +398,21 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
         `args = ["${escapeToml(script)}", "mcp"]`,
         "startup_timeout_sec = 30",
         ...(keepNativeMcp("rea") ? [] : ["enabled = false"]),
+        "",
+      ];
+    })(),
+    // CrossDesk 远程桌面 MCP（12-08）：npm @chunkdash/crossdesk-mcp；面板用系统浏览器（自研宿主未实现 host 启动），
+    // Codex 通过 MCP 工具连接 / 操作远端。未装 = 整段不写（与 rea 同一条纪律）。
+    ...(() => {
+      const script = crossdeskMcpServer();
+      const node = bundledNode();
+      if (!script || !node || !mcpOverrideEnabled(mcpOverrides, "crossdesk")) return [];
+      return [
+        "[mcp_servers.crossdesk]",
+        `command = "${escapeToml(node)}"`,
+        `args = ["${escapeToml(script)}", "serve", "--stdio", "--panel=browser", "--browser-launch=system"]`,
+        "startup_timeout_sec = 30",
+        ...(keepNativeMcp("crossdesk") ? [] : ["enabled = false"]),
         "",
       ];
     })(),

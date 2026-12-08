@@ -116,6 +116,7 @@ const FALLBACK_STEPS: Partial<Record<DevRuntimeId, string>> = {
   "husk-tipa": "在 Husk 卡片选择 TrollStore 版本，通过内置镜像下载并校验 TIPA。不要用 IPA 替代，仅供兼容设备手动安装。",
   "feishu-cli": "在飞书 CLI 卡片通过应用的 npm 安装器获取 @larksuite/cli（镜像与官方版本对照）。完成后由我登录授权。",
   crossdesk: "在 CrossDesk 卡片安装 @chunkdash/crossdesk-cli（npm 国内镜像优先，保留平台可选依赖）；装完用 9 位设备 ID 连接，doctor --json 可自检。",
+  "crossdesk-mcp": "在 CrossDesk 卡片安装 MCP 包（@chunkdash/crossdesk-mcp）；装完重启应用，引擎会注册 [mcp_servers.crossdesk]。",
   "douyin-cli": "在抖音开放 CLI 卡片运行官方安装器（install.ps1 自带 SHA256 校验）；装完点登录，用抖音扫码授权。",
   nuphus: "通过桌面自动化卡片恢复随包自动化资源；缺少归档时请提示我检查应用安装包。",
   rea: "从开发工具页安装应用固定的兼容版本，使用配置的 npm 镜像，必要时回落官方源，不自行改装 latest。",
@@ -398,6 +399,7 @@ const NPM_PACKAGE_ARTIFACTS: Partial<Record<DevRuntimeId, { dirs: string[]; shim
 const NPM_ALLOW_SCRIPTS: Partial<Record<string, string[]>> = {
   "feishu-cli": ["@larksuite/cli"],
   crossdesk: ["@chunkdash/crossdesk-cli"],
+  "crossdesk-mcp": ["@chunkdash/crossdesk-mcp"],
   playwright: ["playwright"],
 };
 
@@ -1018,6 +1020,7 @@ const UPDATEABLE_TOOLS: Record<string, { pkg: string; label: string; platforms?:
   rea: { pkg: "rea-agents", label: "REA 逆向分析", pin: REA_PINNED_VERSION },
   "feishu-cli": { pkg: "@larksuite/cli", label: "飞书 CLI" },
   crossdesk: { pkg: "@chunkdash/crossdesk-cli", label: "CrossDesk CLI" },
+  "crossdesk-mcp": { pkg: "@chunkdash/crossdesk-mcp", label: "CrossDesk MCP" },
   /* 11-21：Playwright 纳入可更新（脚本化/批量那条通道）。⛔ 不进后台自动更新：
      autoUpdateItems 的 toolKeys 没给它键，只有控制台的手动「更新」会动它
      （npm 包 + Chromium 二进制约 300MB，不许无人值守重下）。 */
@@ -1669,6 +1672,12 @@ export const runtimeFeature = defineFeature<null>({
           let crossdeskVersion = "latest";
           try { crossdeskVersion = (await fetchRegistryLatest("@chunkdash/crossdesk-cli", downloadSource)).version; } catch { /* 离线兜底 */ }
           await runNpmInstall(id, `@chunkdash/crossdesk-cli@${crossdeskVersion}`, "CrossDesk CLI", downloadSource, NPM_ALLOW_SCRIPTS.crossdesk);
+        } else if (id === "crossdesk-mcp") {
+          /* CrossDesk MCP（12-08）：npm @chunkdash/crossdesk-mcp；装完由 custom-model-apply 注册 [mcp_servers.crossdesk]。 */
+          let mcpVersion = "latest";
+          try { mcpVersion = (await fetchRegistryLatest("@chunkdash/crossdesk-mcp", downloadSource)).version; } catch { /* 离线兜底 */ }
+          await runNpmInstall(id, `@chunkdash/crossdesk-mcp@${mcpVersion}`, "CrossDesk MCP", downloadSource, NPM_ALLOW_SCRIPTS["crossdesk-mcp"]);
+          await restartServerWhenIdle(id);
         } else if (id === "douyin-cli") {
           /* 抖音开放 CLI（12-08）：官方 install.ps1 自带 SHA256 校验；-BinDir/-SkillsDir 装进 tools 目录。 */
           const { installDouyinCli } = await import("./cli-tools-install");
