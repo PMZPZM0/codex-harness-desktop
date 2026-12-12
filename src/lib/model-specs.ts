@@ -32,6 +32,15 @@
  *  · MiniMax M3.1 Flash（10-19）：官方模型卡（1M / 文本·图像·视频 / 五档思考；输出上限未公布 ⇒ 不填）
  *  · 小米 MiMo-V2.5 / Meta Muse Spark：官方发布信息（1M；全模态）
  *
+ * 12-12 增量（本次发版）：GPT-6.3 Astra（12-11，Vertex 模型卡：1,050,000 / 128,000 / 文本·图像）、
+ *  GPT-6.2 Astra·Sol·Cyber（11-17 / 12-01，1.05M / 128K）；Gemini 4 Neon·Hydrogen·Carbon
+ *  （11-18 / 11-12 / 11-10，1,048,576；Neon 长输出 1M、Hydrogen/Carbon 单请求 65,536）；
+ *  Claude Fable 5.2 / Mythos 5.2（11-09，1M / 128K / 文本·图像·PDF）；GLM-5.4（11-23，1M / 128K，
+ *  原生图像·视频·文件输入，reasoning_effort low·high·max）；MiniMax M4（12-03，2.74T MoE，1M，
+ *  输出上限未公布 ⇒ 不填）；Qwen4-35B-A3B（12-04，35B/3B 激活，1M，多模态，输出上限未公布）；
+ *  DeepSeek V4.1-Flash-Economy（10-20，与标准版同权重，价格更低）。
+ *  ⛔ 未发布的不收录（GLM-5.5 仅"预计年底"、DeepSeek V4.2/V5 官方已否认 ⇒ 不写）。
+ *
  * 维护约定：**只收录有据可查的**。拿不准就不加 —— 漏加只是用户手填一次，错加会把
  * 错误的模态/额度带进引擎（比不填更糟）。用户可用 `userData/model-specs.json` 覆盖（见文件尾）。
  */
@@ -63,6 +72,16 @@ type SpecRule = {
 
 const RULES: SpecRule[] = [
   // ── OpenAI ─────────────────────────────────────────────────────────────
+  /* 12-12 补充：GPT-6.3 Astra（12-11）/ GPT-6.2（11-17，Astra·Sol；12-01 增 Cyber）。
+     ⛔ 顺序必须 6.3 → 6.2 → 6.1 → 6，否则被家族规则抢走（历史事故：6.1 曾落到 /gpt-6/）。
+     6.3 规格取 Google Vertex 模型卡与 Venice 文档：上下文 1,050,000（输入上限 922,000）/ 输出 128,000 /
+     文本·图像输入；音频与视频理解走 Responses API 的专用工具，不当作 inputTypes 的常规输入。 */
+  { match: /gpt-6\.3/, vendor: "OpenAI", family: "GPT-6.3（Astra）",
+    ids: ["gpt-6.3-astra"],
+    spec: { contextWindow: 1_050_000, maxOutputTokens: 128_000, efforts: ["low", "medium", "high", "xhigh", "max"], inputTypes: VIS, outputTypes: OUT_TXT } },
+  { match: /gpt-6\.2/, vendor: "OpenAI", family: "GPT-6.2（Astra / Sol / Cyber）",
+    ids: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-cyber"],
+    spec: { contextWindow: 1_050_000, maxOutputTokens: 128_000, efforts: ["low", "medium", "high", "xhigh", "max"], inputTypes: VIS, outputTypes: OUT_TXT } },
   /* 11-08 补充：GPT-6.1 家族（⛔ 必须排在 /gpt-6/ 之前，否则被旧规则抢走）。
      Sol 09-29 发布、Terra 10-26；两者 1.05M / 128K / 视觉。 */
   { match: /gpt-6\.1/, vendor: "OpenAI", family: "GPT-6.1（Sol / Terra）",
@@ -84,12 +103,23 @@ const RULES: SpecRule[] = [
 
   // ── Anthropic（1M / 128K；Fable 5 与 Opus 4.8 起视觉）────────────────────
   // ⛔ 11-08：claude-sonnet-4-5（官方 2026-11-30 停用）及 Claude 4 更早家族已移除。
+  /* 12-12 补充：Fable 5.2 / Mythos 5.2（11-09）—— 1M / 128K（Google Cloud 模型卡实测值）；
+     输入 文本·图像·PDF；自适应思考（无离散档位）⇒ efforts 留空走低中高兜底。 */
   { match: /claude-(fable|mythos)|claude-opus-4[-._]?8|claude-opus-5|claude-sonnet-5/,
-    vendor: "Anthropic", family: "Claude 新旗舰（Fable 5 / Opus 4.8 / Opus 5 / Opus 5.5 / Sonnet 5.5）",
-    ids: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-opus-4-8", "claude-mythos-5", "claude-opus-5"],
+    vendor: "Anthropic", family: "Claude 新旗舰（Fable 5.2 / Mythos 5.2 / Opus 5.5 / Sonnet 5.5）",
+    ids: ["claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-opus-4-8", "claude-mythos-5", "claude-opus-5"],
     spec: { contextWindow: 1_000_000, maxOutputTokens: 128_000, efforts: [], inputTypes: VIS, outputTypes: OUT_TXT } },
 
   // ── Google（官方：1,048,576 / 65,536；文本·图像·音频·视频；四档思考）─────
+  /* 12-12 补充：Gemini 4 Neon（11-18）/ Hydrogen（11-12）/ Carbon（11-10）——
+     统一 1,048,576 输入 + 输出；Neon/Argon 支持长输出（续写至 1M），Hydrogen/Carbon 单请求上限 65,536。
+     ⛔ 必须排在 /gemini-4/（Argon）与通用 /gemini/ 之前。 */
+  { match: /gemini-4[.-]neon/, vendor: "Google", family: "Gemini 4（Neon）",
+    ids: ["gemini-4-neon"],
+    spec: { contextWindow: 1_048_576, maxOutputTokens: 1_048_576, efforts: ["low", "medium", "high", "xhigh"], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
+  { match: /gemini-4[.-](hydrogen|carbon)/, vendor: "Google", family: "Gemini 4（Hydrogen / Carbon）",
+    ids: ["gemini-4-hydrogen", "gemini-4-carbon"],
+    spec: { contextWindow: 1_048_576, maxOutputTokens: 65_536, efforts: ["low", "medium", "high", "xhigh"], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
   /* 11-08 补充：Gemini 4 Argon（10-13，Gemini 4 系列首款）——
      1M 上下文 + 长解码（单次输出上限 100 万）、思考 low/medium/high；⛔ 排在 /gemini/ 通用规则前。 */
   { match: /gemini-4/,
@@ -107,7 +137,7 @@ const RULES: SpecRule[] = [
   //   2026-07-24 起 deepseek-chat / deepseek-reasoner 两个老名已下线 —— 下面 ids 只留现行官方名，
   //   旧名仍能被 match 命中（老配置在升级前就已落库，不影响）。
   { match: /deepseek-(v4\.1|flash|v4-flash|chat|reasoner)/, vendor: "DeepSeek", family: "DeepSeek V4.1 Flash（1017，多模态）",
-    ids: ["deepseek-flash", "deepseek-v4.1-flash"],
+    ids: ["deepseek-flash", "deepseek-v4.1-flash", "deepseek-v4.1-flash-economy"],
     spec: { contextWindow: 1_048_576, maxOutputTokens: 393_216, efforts: ["low", "high", "max"], inputTypes: VIS, outputTypes: OUT_TXT } },
   // V4-Pro-0813：官方仍在售、独立计费，且官方明确**无视觉**。
   { match: /deepseek/, vendor: "DeepSeek", family: "DeepSeek V4 Pro（纯文本）",
@@ -129,6 +159,11 @@ const RULES: SpecRule[] = [
   /* ⛔ 11-08：Kimi K2 与更早的 moonshot-v1 系列已下架（K3 起接替）⇒ 旧规则删除。 */
 
   // ── 智谱 GLM（5.3 纯文本；**只有 5.3-Flash 是原生多模态**）──────────────
+  /* 12-12 补充：GLM-5.4（11-23 上线，12-02 API 全量）—— 官方文档：1M / 128K，
+     原生图像·视频·文件输入，reasoning_effort low·high·max（思考强制开启）。 */
+  { match: /glm-5\.4/, vendor: "智谱 AI", family: "GLM-5.4（原生多模态）",
+    ids: ["glm-5.4"],
+    spec: { contextWindow: 1_000_000, maxOutputTokens: 131_072, efforts: ["low", "high", "max"], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
   { match: /glm-5\.3[-_.]?flash/, vendor: "智谱 AI", family: "GLM-5.3-Flash（多模态）",
     ids: ["glm-5.3-flash"],
     spec: { contextWindow: 1_048_576, maxOutputTokens: 131_072, efforts: [], inputTypes: VIS, outputTypes: OUT_TXT } },
@@ -141,6 +176,11 @@ const RULES: SpecRule[] = [
   /* ⛔ 11-08：GLM-4.x（4.7 / 4.6 / 4-Plus）已下架，旧规则删除。 */
 
   // ── 通义千问（Qwen3.8-Max 图+视频；长文 qwen-long 10M）──────────────────
+  /* 12-12 补充：Qwen4-35B-A3B（12-04，Apache 2.0 开源）—— 35B 总参 / 约 3B 激活，
+     原生多模态 + 1M 上下文；官方未公布输出上限 ⇒ ⛔ 不填 maxOutputTokens。 */
+  { match: /qwen4/, vendor: "阿里", family: "Qwen4（35B-A3B 开源）",
+    ids: ["qwen4-35b-a3b"],
+    spec: { contextWindow: 1_048_576, efforts: [], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
   { match: /qwen3?[.\-]?(vl|omni)/, vendor: "阿里", family: "Qwen 视觉 / 全模态",
     ids: ["qwen3-vl-plus", "qwen3-vl-max", "qwen3.5-omni-plus"],
     spec: { contextWindow: 262_144, maxOutputTokens: 32_768, efforts: [], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
@@ -171,6 +211,11 @@ const RULES: SpecRule[] = [
     spec: { contextWindow: 131_072, maxOutputTokens: 32_768, efforts: [], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
 
   // ── MiniMax（M3 原生图像+视频；H 系为视频生成线）────────────────────────
+  /* 12-12 补充：MiniMax M4（12-03，原生多模态旗舰）—— 2.74T 总参 / 660 亿激活，
+     1M 上下文；官方未公布输出上限与思考档位 ⇒ 只填确定值。⛔ 排在 M3 系列之前。 */
+  { match: /minimax-m4|(^|[^a-z0-9])m4(-|$)/, vendor: "MiniMax", family: "MiniMax M4（原生多模态）",
+    ids: ["minimax-m4"],
+    spec: { contextWindow: 1_048_576, efforts: [], inputTypes: VISVIDEO, outputTypes: OUT_TXT } },
   /* 11-08 补充：M3.1 Flash（10-19，多模态编程 / 1M / 文本·图像·视频 / 五档思考）。
      官方未公布输出上限 ⇒ ⛔ 不填 maxOutputTokens（拿不准不编）。排在 /minimax-m3|m3/ 前。 */
   { match: /minimax-m3\.1|m3\.1/, vendor: "MiniMax", family: "MiniMax M3.1 Flash（多模态）",
