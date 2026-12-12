@@ -43,6 +43,18 @@ export type WhatsNewEntry = {
 /** 全部版本的要点，**最新在最前**（弹窗按数组顺序展示）。 */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    version: "0.0.85",
+    date: "2026-12-12",
+    items: [
+      { t: "专家中心不再白屏", d: "中医专家团队缺主理人导致的空白页已修好；旧配置在启动时自动补全，不用手动重建。" },
+      { t: "CrossDesk 远程桌面", d: "开发工具里按需装 CLI / MCP，Codex 能连远端电脑；面板落在右栏，实时看它在远端做什么。" },
+      { t: "抖音开放 CLI", d: "按需安装、扫码登录后查作品 / 收藏 / 文案；登录二维码直接显示在卡片里，扫完点一下即可。" },
+      { t: "开发工具卡直达右栏", d: "组件库、前端画布、AI 画布三张卡点一下就展开右栏对应页，不再点了没反应。" },
+      { t: "模型库更新", d: "新增 GPT-6.3 / GPT-6.2、Gemini 4 Neon·Hydrogen·Carbon、Claude Fable 5.2、GLM-5.4、MiniMax M4、Qwen4。" },
+      { t: "引擎与依赖升级", d: "Codex 引擎升到 0.177.3，Electron 44.12.2；随包工具与常用依赖同步到最新稳定版。" },
+    ],
+  },
+  {
     version: "0.0.84",
     date: "2026-12-03",
     items: [
