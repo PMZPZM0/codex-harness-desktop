@@ -219,7 +219,7 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
   toolCards.push({ key: "tools-health", icon: <Activity size={15} />, title: "工具自检与清单", desc: "逐个验证已装工具能不能真跑；工具清单可整段复制给 Codex", stat: "点开逐个验证" });
 
   const moekoeRuntime = runtimes.find((row) => row.id === "moekoe");
-  const otherCards: CardSpec[] = [
+  const allOtherCards: CardSpec[] = [
     { key: "skill-packs", icon: <PackageOpen size={15} />, title: "精选技能包", desc: "第三方技能：工程流程 / 图表设计 / 循证生活指南，装到本地技能目录", stat: skillPackStat },
     { key: "moekoe", icon: <Music2 size={15} />, title: "MoeKoe 音乐", desc: "外部酷狗客户端：Codex 通过 6521 API 搜歌/播放", stat: runtimeInstalling === "moekoe" ? "安装中…" : moekoeRuntime?.installed ? "已安装 · 可从 Codex 调用" : "未安装 · 点开安装" },
     { key: "phone", icon: <Smartphone size={15} />, title: "手机控制", desc: "让 Codex 直接操作手机：看屏幕、点按、打字、读日志", stat: "Android（adb）· iPhone 需 mac" },
@@ -239,6 +239,11 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
     { key: "domains", icon: <Boxes size={15} />, title: "功能域", desc: "启用 / 停用功能板块（停用下次启动生效）", stat: "声明式插槽 · 可被插件替换" },
     { key: "plugins", icon: <Puzzle size={15} />, title: "声明式插件", desc: "只用 JSON 往插槽挂内容、调已有通道，无代码", stat: "放好即生效 · 无需重启" },
   ];
+  /* 抖音官方安装器只有 Windows 版（install.ps1）⇒ mac 上不出这张卡，点了必然失败。
+     ⛔ 后端 `installDouyinCli` 另有同名平台门控兜底（双保险，别只做 UI 隐藏）。
+     ⛔ preload 暴露了 platform，但生成类型没带它（与 MoeKoeCard 同口径收窄，别加 `any`）。 */
+  const hostPlatform = (window.codex as { platform?: string })?.platform;
+  const otherCards = hostPlatform === "darwin" ? allOtherCards.filter((card) => card.key !== "douyin-cli") : allOtherCards;
   const activeGroup = openCard ? groupOfCardKey(openCard) : undefined;
   const activeToolCard = toolCards.find((card) => card.key === openCard);
   const activeOtherCard = otherCards.find((card) => card.key === openCard);

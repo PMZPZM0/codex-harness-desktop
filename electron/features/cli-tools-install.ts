@@ -17,6 +17,9 @@ const INSTALL_PS1 = "https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cl
 
 /** 装/更新抖音官方 CLI，返回二进制绝对路径。⛔ 失败抛错（外层 recordInstallFailure 落盘）。 */
 export async function installDouyinCli(onStage?: (message: string) => void): Promise<string> {
+  /* ⛔ 官方只发 Windows 安装器（install.ps1）⇒ mac 上直接给明确指引，别让 spawn powershell.exe 报 ENOENT。
+     UI 侧同轮已隐藏这张卡（DevtoolsSettingsSection），这里是对模型/手动调用方的兜底。 */
+  if (process.platform !== "win32") throw new Error("抖音开放 CLI 的官方安装器只提供 Windows 版；macOS 请在终端按官方文档手动安装，装好后本卡仍能识别与登录。");
   const binDir = path.join(writeToolsRoot(), "douyin-open-cli", "bin");
   const skillsDir = path.join(codexHome || writeToolsRoot(), "skills");
   await fs.mkdir(binDir, { recursive: true });
