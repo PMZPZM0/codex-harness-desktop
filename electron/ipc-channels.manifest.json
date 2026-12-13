@@ -2318,21 +2318,21 @@
       "name": "cliToolsStatus",
       "channel": "cli-tools:status",
       "paramsImpl": "id: any",
-      "paramsDecl": "id: \"crossdesk\" | \"douyin-cli\"",
+      "paramsDecl": "id: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\"",
       "returns": "Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>",
       "invokeArgs": "id",
       "cast": null,
-      "note": "CrossDesk / 抖音 CLI 安装与登录状态"
+      "note": "CrossDesk / 抖音 / Sculta / Blender 的安装与登录状态"
     },
     {
       "name": "cliToolsRun",
       "channel": "cli-tools:run",
       "paramsImpl": "input: unknown",
-      "paramsDecl": "input: { id: \"crossdesk\" | \"douyin-cli\"; args: string[] }",
+      "paramsDecl": "input: { id: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\"; args: string[] }",
       "returns": "Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "Codex 工具 crossdesk_cli / douyin_cli 的执行端：参数数组直传（⛔ 不过 shell）"
+      "note": "Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli 的执行端：参数数组直传（⛔ 不过 shell）"
     },
     {
       "name": "cliToolsDouyinLoginBegin",

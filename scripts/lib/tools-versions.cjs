@@ -35,6 +35,18 @@ const TOOLS_VERSIONS = {
   filee: "2.2.0",
   /** ponytail 写代码模式插件（首启自动种入） */
   ponytail: "v5.3.3",
+  /**
+   * Sculta（wrong-nebula/sculta，GPL-3.0-or-later）：AI 代理用的纯 Rust 无头 3D 建模引擎。
+   * npm 包 sculta-3d 同时带 CLI（sculta）与 MCP（sculta-mcp），跨平台走 WASM ⇒ 不按平台取原生包。
+   * 离线兜底版本；在线安装/更新会先用 dist-tags 查最新（镜像优先、官方回落）。
+   */
+  sculta: "0.4.6",
+  /**
+   * Blender（Blender Foundation，GPL）：离线兜底的发行版本号（x.y.z）。
+   * 安装器会先解析同系列目录里的最高补丁版（5.3.x；Intel mac 固定 4.5.x），拿不到才用这里的值。
+   * ⛔ 改这里之前先确认镜像上真的有该版本资产（blender-<ver>-<platform> 命名）。
+   */
+  blender: "5.3.1",
 };
 
 module.exports = { TOOLS_VERSIONS };

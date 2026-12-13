@@ -1,5 +1,5 @@
 /**
- * CrossDesk / 抖音开放 CLI 的宿主接线（12-08）。
+ * CrossDesk / 抖音 / Sculta / Blender 的宿主接线（12-08，12-13 扩到 3D 建模两项）。
  *
  * 为什么单独一个域：安装/卸载复用「开发工具」的 runtime 链；这里只做**状态 / 运行 / 抖音登录**。
  * ⛔ 命令一律参数数组 spawn，不拼 shell（模型传入的 args 是外部输入）。
@@ -10,19 +10,38 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
-import { bundledNode, writeToolsRoot } from "../toolchain";
+import { bundledNode, npmPackagePath, writeToolsRoot } from "../toolchain";
+import { blenderBinary } from "./blender-install";
 
 const MAX_OUTPUT = 20_000;
-type CliId = "crossdesk" | "douyin-cli";
+type CliId = "crossdesk" | "douyin-cli" | "sculta" | "blender";
 
-/** 可执行入口：抖音是官方 exe；CrossDesk 用内置 Node 跑 npm 包的 bin 入口（Windows 的 .cmd 不能直接 spawn）。 */
+/** 未装时的指路文案（每条都指向真实卡片位置，模型照读就能让用户找到）。 */
+const NOT_INSTALLED: Record<CliId, string> = {
+  "douyin-cli": "抖音 CLI 还没安装：请到「设置 → 开发工具 → 抖音开放 CLI」点安装",
+  crossdesk: "CrossDesk CLI 还没安装：请到「设置 → 开发工具 → CrossDesk」点安装",
+  sculta: "Sculta 还没安装：请到「设置 → 开发工具 → 3D 建模 → Sculta」点安装",
+  blender: "Blender 还没安装：请到「设置 → 开发工具 → 3D 建模 → Blender」点安装",
+};
+
+/** 可执行入口：抖音是官方 exe；Blender 是便携目录里的本体；
+ *  CrossDesk / Sculta 用内置 Node 跑 npm 包的 bin 入口（Windows 的 .cmd 不能直接 spawn）。 */
 function entryOf(id: CliId): { command: string; prefix: string[] } | null {
-  const root = writeToolsRoot();
   if (id === "douyin-cli") {
-    const exe = path.join(root, "douyin-open-cli", "bin", process.platform === "win32" ? "douyin-open-cli.exe" : "douyin-open-cli");
+    const exe = path.join(writeToolsRoot(), "douyin-open-cli", "bin", process.platform === "win32" ? "douyin-open-cli.exe" : "douyin-open-cli");
     return fs.existsSync(exe) ? { command: exe, prefix: [] } : null;
   }
-  const pkgDir = path.join(root, "npm-global", process.platform === "win32" ? "node_modules" : "lib/node_modules", "@chunkdash", "crossdesk-cli");
+  if (id === "blender") {
+    const exe = blenderBinary();
+    return exe ? { command: exe, prefix: [] } : null;
+  }
+  if (id === "sculta") {
+    /* Sculta（12-13）：包内 bin/sculta.mjs；⛔ 走 node 直跑，不依赖 npm 生成的 shim。 */
+    const script = npmPackagePath("sculta-3d", "bin", "sculta.mjs");
+    const node = bundledNode();
+    return script && node ? { command: node, prefix: [script] } : null;
+  }
+  const pkgDir = path.join(writeToolsRoot(), "npm-global", process.platform === "win32" ? "node_modules" : "lib/node_modules", "@chunkdash", "crossdesk-cli");
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
     const bin = typeof pkg.bin === "string" ? pkg.bin : Object.values(pkg.bin ?? {})[0];
@@ -35,7 +54,7 @@ function entryOf(id: CliId): { command: string; prefix: string[] } | null {
 /** 参数数组直传；超时杀进程；输出截断。 */
 function exec(id: CliId, args: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
   const entry = entryOf(id);
-  if (!entry) return Promise.reject(new Error(id === "douyin-cli" ? "抖音 CLI 还没安装：请到「设置 → 开发工具 → 抖音开放 CLI」点安装" : "CrossDesk CLI 还没安装：请到「设置 → 开发工具 → CrossDesk」点安装"));
+  if (!entry) return Promise.reject(new Error(NOT_INSTALLED[id]));
   return new Promise((resolve, reject) => {
     const child = spawn(entry.command, [...entry.prefix, ...args], { windowsHide: true, env: { ...process.env, NO_COLOR: "1" } });
     let stdout = "";
@@ -53,8 +72,12 @@ async function statusOf(id: CliId) {
   const base = { installed: Boolean(entryOf(id)), version: "", loggedIn: false, detail: "", error: "" };
   if (!base.installed) return base;
   try {
-    const version = await exec(id, ["--version"], 15_000);
-    base.version = String(version.stdout || version.stderr).trim().split(/\s+/).pop() ?? "";
+    /* 版本命令各家不同：Sculta 是 `version` 子命令；Blender / CrossDesk / 抖音用 `--version`。 */
+    const version = await exec(id, id === "sculta" ? ["version"] : ["--version"], 20_000);
+    const text = String(version.stdout || version.stderr).trim();
+    base.version = id === "blender"
+      ? (text.match(/Blender\s+([0-9][0-9A-Za-z.\-]*)/)?.[1] ?? text.split(/\s+/).pop() ?? "")
+      : (text.split(/\s+/).pop() ?? "");
   } catch (error: any) { base.error = String(error?.message ?? error); }
   if (id === "douyin-cli") {
     try {
@@ -76,13 +99,16 @@ export const cliToolsFeature = defineFeature<null>({
     ipcHost.handle("cli-tools:status", async (_event, id: CliId) => statusOf(id));
 
     ipcHost.handle("cli-tools:run", async (_event, input: { id: CliId; args?: unknown[] }) => {
-      const id = input?.id === "crossdesk" ? "crossdesk" : input?.id === "douyin-cli" ? "douyin-cli" : null;
+      const allowed: CliId[] = ["crossdesk", "douyin-cli", "sculta", "blender"];
+      const id = allowed.includes(input?.id) ? input.id : null;
       if (!id) return { ok: false, error: "未知 CLI", code: -1, stdout: "", stderr: "" };
       const args = Array.isArray(input?.args) ? input.args.map((arg) => String(arg ?? "")) : [];
       if (!args.length) return { ok: false, error: "args 不能为空", code: -1, stdout: "", stderr: "" };
       if (args.length > 64 || args.some((arg) => arg.length > 2000)) return { ok: false, error: "参数过多或过长", code: -1, stdout: "", stderr: "" };
+      /* Blender 无头渲染可能跑几分钟（Cycles 采样 + 编码），给 10 分钟；其余 90 秒足够。 */
+      const timeoutMs = id === "blender" ? 600_000 : 90_000;
       try {
-        const result = await exec(id, args, 90_000);
+        const result = await exec(id, args, timeoutMs);
         return { ok: result.code === 0, code: result.code, stdout: result.stdout, stderr: result.stderr, ...(result.code === 0 ? {} : { error: (result.stderr || result.stdout).trim().slice(0, 800) }) };
       } catch (error: any) {
         return { ok: false, error: String(error?.message ?? error), code: -1, stdout: "", stderr: "" };

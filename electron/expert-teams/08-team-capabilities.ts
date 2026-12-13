@@ -81,8 +81,10 @@ export const TEAM_CAPABILITIES: Record<string, TeamCapability> = {
     skills: ["visualization-guide", "frontend-design"],
   },
   鲁班: {
-    tools: [],
-    skills: ["3d-modeling"],
+    /* 12-13：3D 建模两项工具都可按需安装（Sculta 参数化 / Blender 场景与渲染），
+       各自配一份同名技能；3d-modeling 仍是总手册（选型 + Lux3D + 电商规范）。 */
+    tools: ["sculta", "blender"],
+    skills: ["3d-modeling", "sculta", "blender"],
   },
   /* ── F 逆向与质量 ───────────────────────────────────────────── */
   洞见: {

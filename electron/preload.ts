@@ -457,9 +457,9 @@ contextBridge.exposeInMainWorld("codex", {
   feishuCliRun: (input: unknown) => __ipc("feishu-cli:run", 1, [input]),
   /* 创建/绑定飞书应用：后台跑 lark-cli config init --new，返回授权链接 */
   feishuCliSetupStart: () => __ipc("feishu-cli:setup-start", 0, []),
-  /* CrossDesk / 抖音 CLI 安装与登录状态 */
+  /* CrossDesk / 抖音 / Sculta / Blender 的安装与登录状态 */
   cliToolsStatus: (id: any) => __ipc("cli-tools:status", 1, [id]),
-  /* Codex 工具 crossdesk_cli / douyin_cli 的执行端：参数数组直传（⛔ 不过 shell） */
+  /* Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli 的执行端：参数数组直传（⛔ 不过 shell） */
   cliToolsRun: (input: unknown) => __ipc("cli-tools:run", 1, [input]),
   /* 抖音扫码登录第一步：auth login --begin 返回二维码 PNG 路径 */
   cliToolsDouyinLoginBegin: () => __ipc("cli-tools:douyin-login-begin", 0, []),

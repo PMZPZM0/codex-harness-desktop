@@ -73,7 +73,9 @@ const SKILL_ZH_NOTES: Record<string, string> = {
   /* ── 内置技能（electron/builtin-skills.ts；09-30 用户：「内置技能都加上中文注释」。
       与 electron/builtin-skills/00-skill-zh-notes.ts（落盘 README.zh-CN.md 用）同口径，新增技能两处同补）── */
   "browser-skill": "浏览器自动化：打开页面、抓取内容、截图与表单交互",
-  "3d-modeling": "3D 建模：Blender 建模/场景/渲染（Aholo 分工；AI 转 3D 通道未接入，如实告知）",
+  "3d-modeling": "3D 建模：Sculta（参数化零件）/ Blender（场景与渲染）/ Aholo（图生 3D）选型与分工",
+  "sculta": "Sculta 无头建模：参数化零件、STEP/3MF、毫秒级出模（CLI + MCP）",
+  "blender": "Blender：场景组装、材质灯光相机、渲染与格式转换（bpy 无头）",
   "whitebox-video": "白模视频：Blender 白模预演 → Seedance 2.0/2.5 参考渲染（参考片须公网 URL）",
   "video-generation": "视频生成：8 家厂商 submit/poll/download 全流程与失败修复",
   "image-generation": "生图：builtin:generate-image 的参数、尺寸与提示词组织",
@@ -113,6 +115,8 @@ export const BUILTIN_DISTRIBUTED_SKILLS: string[] = [
   "video-generation",
   "image-generation",
   "3d-modeling",
+  "sculta",
+  "blender",
   "whitebox-video",
   "self-tools",
   "browser-skill",

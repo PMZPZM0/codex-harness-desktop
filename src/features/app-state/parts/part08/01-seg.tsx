@@ -728,6 +728,19 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         inputSchema: { type: "object", properties: {
           args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"video\", \"list\", \"--count\", \"10\"] 或 [\"auth\", \"status\"]" },
         }, required: ["args"] } },
+      /* 3D 建模两项（12-13）：Sculta（纯 Rust 无头引擎）与 Blender（全流程套件）。
+         ⛔ 口径同 feishu_cli：无条件注册；未装时执行端回「去哪里装」。
+         ⛔ Sculta 优先走 MCP（eval/inspect/tx/export）；本 CLI 工具用于单次脚本与 spec 查询。 */
+      { type: "function", name: "sculta_cli",
+        description: "Sculta 无头 3D 建模引擎 CLI（纯 Rust / WASM，GPL-3.0）：用 Sculta-Pipe 声明式语言生成水密流形网格，导出 GLB / STEP / 3MF / STL / OBJ、PNG 渲染图与 SVG 工程图。装/更新在「设置 → 开发工具 → 3D 建模 → Sculta」。优先用 sculta MCP 的 eval/inspect/export 做多轮迭代；本工具适合单次脚本、`spec` 查语言参考、`version`。⛔ 脚本要先用文件工具写成 .sculta 文件再传路径（本通道不支持 stdin）。",
+        inputSchema: { type: "object", properties: {
+          args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"spec\"]、[\"eval\", \"--strict\", \"--out\", \"part.glb\", \"--render\", \"preview.png\", \"part.sculta\"]" },
+        }, required: ["args"] } },
+      { type: "function", name: "blender_cli",
+        description: "Blender 无头命令行（--background / -b）：跑 bpy 脚本做场景组装、材质、打光、相机、渲染与格式转换。装/更新在「设置 → 开发工具 → 3D 建模 → Blender」。常用：[\"--background\", \"--python\", \"script.py\"]、[\"-b\", \"scene.blend\", \"-o\", \"//out/frame_####\", \"-f\", \"1\"]、[\"--version\"]。⛔ 渲染可能跑几分钟（超时 10 分钟）；bpy 脚本先用文件工具写好再传路径，别把大段 Python 塞进参数。",
+        inputSchema: { type: "object", properties: {
+          args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"--background\", \"--python\", \"build_scene.py\"] 或 [\"--version\"]" },
+        }, required: ["args"] } },
       /* 宿主浏览器打开（12-08）：CrossDesk MCP 的 browserNextStep 要求模型用「open_in_codex」
          把 browser_launch_url 在右侧内置浏览器打开（MCP 自己不启动浏览器）。 */
       { type: "function", name: "open_in_codex",

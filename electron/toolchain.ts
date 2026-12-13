@@ -386,6 +386,14 @@ export function crossdeskMcpServer() {
   return npmPackagePath("@chunkdash/crossdesk-mcp", "dist", "main.js");
 }
 
+/** Sculta 的 MCP 服务入口（12-13）：npm 包 sculta-3d 自带 `bin/sculta-mcp.mjs`。
+ *  ⛔ 用随包 node 跑脚本，不 orchestrate shim（Windows 的 .cmd 不能直接 spawn）。未装返回空串。 */
+export function scultaMcpScript() {
+  const pkg = npmPackagePath("sculta-3d", "package.json");
+  if (!pkg) return "";
+  return npmPackagePath("sculta-3d", "bin", "sculta-mcp.mjs");
+}
+
 /**
  * npm 包按需安装用的国内镜像 registry（nuphus / rea 等按需更新的包）。
  * 用 registry.npmmirror.com（淘宝 npm 镜像）而不是 gh 代理：npm 元数据 + tarball 都在同源镜像上，

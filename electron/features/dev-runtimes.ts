@@ -26,7 +26,7 @@ import { findMoeKoeExe } from "../moekoe";
 // 自动化工具链状态：nuphus-mcp（桌面）；浏览器自动化主通道是外部 Ego Lite。
 // 静态检测安装目录与缓存，不 spawn 进程，打开设置页即时返回。
 
-type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "crossdesk" | "crossdesk-mcp" | "douyin-cli" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
+type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "crossdesk" | "crossdesk-mcp" | "douyin-cli" | "sculta" | "blender" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
 // bundled：随包内置（zip / 预解压目录是来源，不是联网下载）。界面显示「内置」徽标；
 // 缺失时允许「修复安装」（从随包 zip 重新解压），但不允许卸载（删了没有可靠重取途径）。
 // hidden：**不在「开发工具」页出卡**（它有自己的专用卡片），但注册成正式工具项 ⇒
@@ -71,6 +71,15 @@ const devRuntimeSpecs: Record<DevRuntimeId, DevRuntimeSpec> = {
   // hidden ⇒ 不在「其它按需下载」里重复出卡；它的安装/卸载行由 CrossDesk 专用卡片渲染（12-08 用户截图：同一项画了两遍）。
   "crossdesk-mcp": { name: "CrossDesk MCP", description: "CrossDesk 的 MCP 服务（@chunkdash/crossdesk-mcp）：让 Codex 通过 MCP 工具连接 / 操作远端电脑，面板在浏览器打开；和 CrossDesk CLI 功能重叠，但给模型的是标准 MCP 工具", size: "约 12 MB", marker: "npm-global\\node_modules\\@chunkdash\\crossdesk-mcp\\dist\\main.js", hidden: true },
   "douyin-cli": { name: "抖音开放 CLI", description: "抖音开放平台官方 CLI（douyin-open-cli）：扫码登录后查视频 / 账号 / 收藏、解析文案；给 Codex 提供 douyin_cli 工具。写入命令需你显式确认 --yes", size: "约 20 MB", marker: "douyin-open-cli\\bin\\douyin-open-cli.exe" },
+  // Sculta（12-13，wrong-nebula/sculta，GPL-3.0-or-later）：面向 AI 代理的纯 Rust 无头 3D 建模引擎。
+  //   npm 包 sculta-3d 同时提供 CLI（sculta）与 MCP 服务（sculta-mcp），跨平台走 WASM（约 0.8MB）⇒ 不挑平台。
+  //   ⛔ GitHub Releases 只有 Linux 原生包（12-13 实测），所以不要按平台下原生二进制 —— 统一装 npm 包。
+  //   ⛔ 不随包：按需下载（npm 国内镜像优先）；装完由 custom-model-apply 注册 [mcp_servers.sculta]。
+  sculta: { name: "Sculta 3D 建模引擎", description: "面向 AI 代理的纯 Rust 无头 3D 建模引擎（wrong-nebula/sculta，GPL-3.0）：用紧凑的 Sculta-Pipe 声明式语言生成水密流形网格，毫秒级出模、不需要 GPU；导出 GLB / STEP / 3MF / STL / OBJ / PNG 渲染图 / SVG 工程图。给 Codex 提供 sculta_cli 工具与标准 MCP（eval / inspect / tx / export）", size: "约 3 MB（WASM 版）", marker: "npm-global\\node_modules\\sculta-3d\\package.json" },
+  // Blender（12-13）：全流程三维创作套件（建模 / 雕刻 / 材质 / 动画 / 渲染）。官方便携 zip 约 380MB ⇒ 按需下载。
+  //   装进 tools/blender（Windows 解压、mac 挂载 dmg 后拷 Blender.app），不写系统 PATH、不建开始菜单项。
+  //   给 Codex 提供 blender_cli（--background 无头跑 bpy 脚本）+ 技能 blender。
+  blender: { name: "Blender", description: "开源三维创作套件（Blender Foundation，GPL）：建模 / 雕刻 / 材质 / 灯光 / 相机 / 动画 / Cycles 与 EEVEE 渲染 / 视频序列；可无头跑 Python（bpy）脚本。给 Codex 提供 blender_cli 工具与技能 blender，用于场景组装、白模预演与最终渲染", size: "约 380 MB（便携版）", marker: "blender\\blender.exe" },
   "feishu-cli": { name: "飞书 CLI", description: "飞书官方命令行工具（@larksuite/cli，MIT）：200+ 命令覆盖消息、云文档、多维表格、日历、任务、邮件等；给 Codex 提供 feishu_cli 工具，可代你操作飞书。装完在「飞书 CLI」卡里完成应用配置与登录", size: "约 51 MB", marker: "npm-global\\node_modules\\@larksuite\\cli\\bin\\lark-cli.exe" },
   // Filee 文件转换（10-30，KnifeLemon/Filee，MIT，.NET 10）：本地转换 244 种格式（图片/PDF/Office/电子书/
   //  音视频/归档…），完全离线、不上传。CLI = 便携包根部的 filee-cli.exe（10-30 实测 --json 结构化输出、
@@ -212,6 +221,10 @@ const DARWIN_MARKERS: Partial<Record<DevRuntimeId, string>> = {
   crossdesk: "npm-global/lib/node_modules/@chunkdash/crossdesk-cli/package.json",
   "crossdesk-mcp": "npm-global/lib/node_modules/@chunkdash/crossdesk-mcp/dist/main.js",
   "douyin-cli": "douyin-open-cli/bin/douyin-open-cli",
+  // Sculta：npm 包在 mac 落 lib/node_modules（与 feishu-cli 同布局）。
+  sculta: "npm-global/lib/node_modules/sculta-3d/package.json",
+  // Blender mac：dmg 里的 Blender.app 整体拷进 tools/blender（不装进 /Applications，保证可卸载、不碰系统）。
+  blender: "blender/Blender.app/Contents/MacOS/Blender",
   // Filee mac 便携包（osx-*.tar.gz）解压后 filee-cli 在根部（无 .exe 后缀）；与 win 同目录布局
   filee: "filee/filee-cli",
   python: "python/bin/python3",
@@ -249,6 +262,8 @@ const DARWIN_SPEC_TEXT: Partial<Record<DevRuntimeId, { name?: string; descriptio
   ffmpeg: { description: "音视频转码、抽帧、探测与媒体处理（macOS 单文件构建，装在 tools/ffmpeg/bin）", size: "约 78 MB" },
   conda: { description: "Python 环境管理器（conda 命令，科学计算/环境隔离）；macOS 走官方 shell 安装器静默装到 tools/miniconda", size: "约 130 MB" },
   "platform-tools": { size: "约 15 MB" },
+  // Blender mac：官方只出 arm64 dmg（5.x 已停 Intel 构建）；Intel 机走 4.5 LTS（支持到 2027-07）。
+  blender: { description: "开源三维创作套件（Blender Foundation，GPL）：建模 / 雕刻 / 材质 / 灯光 / 相机 / 动画 / 渲染；可无头跑 Python（bpy）脚本。给 Codex 提供 blender_cli 工具与技能 blender。macOS 通过官方 dmg 安装到应用 tools 目录（不写 /Applications）", size: "约 330 MB" },
 };
 
 /** marker 的平台展开（装没装判定的唯一入口，别再各自 path.join(spec.marker)）。 */

@@ -36,6 +36,9 @@ import { OPENMAIC_SKILL } from "./builtin-skills/30-skill-openmaic";
 import { HUSK_SKILL } from "./builtin-skills/31-skill-husk";
 import { DESIGN_MD_SKILL } from "./builtin-skills/32-skill-design-md";
 import { PHOTOCRAFT_SKILL } from "./builtin-skills/33-skill-photocraft";
+/* 12-13：3D 建模分类的两个选项各自一份技能（Sculta 参数化 / Blender 场景与渲染）。 */
+import { SCULTA_SKILL } from "./builtin-skills/34-skill-sculta";
+import { BLENDER_SKILL } from "./builtin-skills/35-skill-blender";
 import { VISUALIZATION_SKILL } from "./builtin-skills/21-skill-visualization";
 import { GRILL_ME_SKILL } from "./builtin-skills/24-skill-grill-me";
 import { CHALLENGE_REQUIREMENTS_SKILL } from "./builtin-skills/25-skill-challenge-requirements";
@@ -133,6 +136,10 @@ export async function ensureBuiltinSkills(skillsDir: string) {
     // 09-29 用户立项：3D 建模与白模预演各出一份技能包（他判断画布工作流不实用 —— 实际都走 Codex 对话）。
     //  ⛔ 诚实边界写进正文：3D 生成通道尚未接入（不许假装有工具）；白模参考视频已接线（仅 Seedance 2.x）。
     ["3d-modeling", MODELING_3D_SKILL],
+    /* 12-13：与「3d-modeling」并列的两份专项手册 —— 装不装工具都能读到，
+       但只有装了对应工具（sculta / blender）才会有可调用的 CLI 与 MCP。 */
+    ["sculta", SCULTA_SKILL],
+    ["blender", BLENDER_SKILL],
     ["whitebox-video", WHITEBOX_VIDEO_SKILL],
     ["self-tools", SELF_TOOLS_SKILL],
     ["browser-skill", BROWSER_SKILL],

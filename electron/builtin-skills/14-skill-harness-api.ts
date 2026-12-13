@@ -61,7 +61,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 通道：feishu-cli:status, feishu-cli:setup-start, feishu-cli:login-start, feishu-cli:logout, feishu-cli:cancel, feishu-cli:run
 
 ### cli-tools（5 通道）
-CrossDesk 远程桌面 CLI（@chunkdash/crossdesk-cli，npm，约 40MB）与抖音开放 CLI（douyin-open-cli，官方 install.ps1，约 20MB）：安装都在「设置 → 开发工具」按需下载；Codex 通过 crossdesk_cli / douyin_cli 工具调用（参数数组直传，⛔ 不过 shell）。抖音需在卡片扫码登录（auth login --begin / --complete）
+命令行类工具的宿主接线（安装都在「设置 → 开发工具」按需下载，Codex 经工具调用、参数数组直传、⛔ 不过 shell）：CrossDesk 远程桌面 CLI（@chunkdash/crossdesk-cli，约 40MB → crossdesk_cli）、抖音开放 CLI（douyin-open-cli，官方 install.ps1，约 20MB → douyin_cli，需扫码登录）、Sculta 无头 3D 建模引擎（npm sculta-3d，约 3MB，CLI + MCP → sculta_cli，另注册 [mcp_servers.sculta] 的 eval/inspect/tx/export）、Blender（官方便携包，约 380MB，镜像 + SHA256 → blender_cli，用 --background 跑 bpy 脚本）
 通道：cli-tools:status, cli-tools:run, cli-tools:douyin-login-begin, cli-tools:douyin-login-complete, cli-tools:douyin-logout
 
 ### filee（2 通道）

@@ -118,6 +118,8 @@ const FALLBACK_STEPS: Partial<Record<DevRuntimeId, string>> = {
   crossdesk: "在 CrossDesk 卡片安装 @chunkdash/crossdesk-cli（npm 国内镜像优先，保留平台可选依赖）；装完用 9 位设备 ID 连接，doctor --json 可自检。",
   "crossdesk-mcp": "在 CrossDesk 卡片安装 MCP 包（@chunkdash/crossdesk-mcp）；装完重启应用，引擎会注册 [mcp_servers.crossdesk]。",
   "douyin-cli": "在抖音开放 CLI 卡片运行官方安装器（install.ps1 自带 SHA256 校验）；装完点登录，用抖音扫码授权。",
+  sculta: "在 3D 建模卡片的 Sculta 行点安装（npm 国内镜像装 sculta-3d，含 CLI 与 MCP）；装完会自动重写配置并重启引擎注册 [mcp_servers.sculta]。",
+  blender: "在 3D 建模卡片的 Blender 行点安装（阿里云镜像下官方便携包并校验 SHA256）；装完由 blender_cli 无头调用。",
   nuphus: "通过桌面自动化卡片恢复随包自动化资源；缺少归档时请提示我检查应用安装包。",
   rea: "从开发工具页安装应用固定的兼容版本，使用配置的 npm 镜像，必要时回落官方源，不自行改装 latest。",
   python: "删掉损坏的 python 目录后重跑一键脚本 —— 脚本装的是 python-build-standalone 整包（自带 pip 与 Tkinter），走 npmmirror 镜像",
@@ -389,6 +391,13 @@ const NPM_PACKAGE_ARTIFACTS: Partial<Record<DevRuntimeId, { dirs: string[]; shim
   rea: { dirs: ["node_modules/rea-agents"], shims: ["rea", "rea-agents"] },
   // 飞书 CLI（10-29）：包体 @larksuite/cli + 前缀根上的 lark-cli / lark-cli.cmd
   "feishu-cli": { dirs: ["node_modules/@larksuite"], shims: ["lark-cli"] },
+  /* ⛔⛔ 12-13 补登：CrossDesk / Sculta 的 marker 首段都是 `npm-global`。
+     通用分支按 marker 首段推目录 ⇒ 卸载一个 CLI 会把**整个 npm-global**（飞书 / REA / 全部 shim）删光。
+     这类 npm 包必须在这里显式给包体目录与 shim（10-07 / 12-13 同一类坑）。 */
+  crossdesk: { dirs: ["node_modules/@chunkdash/crossdesk-cli"], shims: ["crossdesk-cli"] },
+  "crossdesk-mcp": { dirs: ["node_modules/@chunkdash.crossdesk-mcp"], shims: [] },
+  // Sculta（12-13）：npm 包 sculta-3d 一个包带四个 bin（sculta / sculta-3d / sculta-mcp / sculta-3d-mcp）。
+  sculta: { dirs: ["node_modules/sculta-3d"], shims: ["sculta", "sculta-3d", "sculta-mcp", "sculta-3d-mcp"] },
 };
 
 /** 需要放行 postinstall 的包（**只放行点名的包**，⛔ 不全局放开脚本）。
@@ -1021,6 +1030,8 @@ const UPDATEABLE_TOOLS: Record<string, { pkg: string; label: string; platforms?:
   "feishu-cli": { pkg: "@larksuite/cli", label: "飞书 CLI" },
   crossdesk: { pkg: "@chunkdash/crossdesk-cli", label: "CrossDesk CLI" },
   "crossdesk-mcp": { pkg: "@chunkdash/crossdesk-mcp", label: "CrossDesk MCP" },
+  // Sculta（12-13）：npm 包 sculta-3d（CLI + MCP 一体）；更新 = 重装同包，版本号由 dist-tags 查。
+  sculta: { pkg: "sculta-3d", label: "Sculta 3D 建模引擎" },
   /* 11-21：Playwright 纳入可更新（脚本化/批量那条通道）。⛔ 不进后台自动更新：
      autoUpdateItems 的 toolKeys 没给它键，只有控制台的手动「更新」会动它
      （npm 包 + Chromium 二进制约 300MB，不许无人值守重下）。 */
@@ -1682,6 +1693,20 @@ export const runtimeFeature = defineFeature<null>({
           /* 抖音开放 CLI（12-08）：官方 install.ps1 自带 SHA256 校验；-BinDir/-SkillsDir 装进 tools 目录。 */
           const { installDouyinCli } = await import("./cli-tools-install");
           await installDouyinCli((message) => emitRuntimeProgress(id, message));
+        } else if (id === "sculta") {
+          /* Sculta（12-13）：npm 包 sculta-3d 自带 CLI 与 MCP（纯 JS + WASM，跨平台，无 postinstall 下载）。
+             先查具体最新版，避免镜像 dist-tags 滞后。
+             ⛔ 装完必须**先重写 config.toml 再重启引擎**：MCP 段由 custom-model-apply 按包存在性生成，
+                只调 restartServerWhenIdle 不会重写配置 ⇒ 得等整应用重启才生效（artcraft 同款做法）。 */
+          let scultaVersion = TOOLS_VERSIONS.sculta ?? "latest";
+          try { scultaVersion = (await fetchRegistryLatest("sculta-3d", downloadSource)).version; } catch { /* 离线兜底 */ }
+          await runNpmInstall(id, `sculta-3d@${scultaVersion}`, "Sculta 3D 建模引擎", downloadSource);
+          await refreshConfigForGatewayTools();
+        } else if (id === "blender") {
+          /* Blender（12-13）：官方发行目录（阿里云镜像优先、官方回落）→ SHA256 → 解压 / 挂载 dmg 进 tools/blender。
+             ⛔ 不写系统 PATH、不碰 /Applications；升级 = 重跑本分支（每次都会解析该系列最新补丁版）。 */
+          const { installBlender } = await import("./blender-install");
+          await installBlender(id, TOOLS_VERSIONS.blender ?? "5.3.1");
         } else if (id === "filee") {
           /* Filee 文件转换（10-30）：GitHub release 直下型（151MB，镜像序 + SHA256 校验）。
              更新链（performRuntimeUpdate 的 GITHUB_UPDATEABLE 分支）也走这一个函数。 */

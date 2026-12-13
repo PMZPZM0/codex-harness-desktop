@@ -76,7 +76,22 @@ export function healStoredBuiltinTeam(stored: ExpertTeamConfig, expected: Expert
     next = { ...next, updatedAt: new Date().toISOString() };
   }
   const pathFixed = syncSkillsPathInTeam(next, expected);
-  return pathFixed ?? (next === stored ? null : next);
+  /* 12-13：内置专家的**声明能力**（tools / skills）要与源码同步 —— 否则新增工具（如 sculta / blender）
+     只有新装用户看得到，老存档的专家卡永远显示「没配套工具」。
+     ⛔ 只做**并集追加**：不删用户自己加的名字，也不覆盖 systemPrompt / sop（那是用户可编辑内容）。 */
+  const union = (own: unknown, want: unknown): unknown => {
+    const a = Array.isArray(own) ? own.filter((item): item is string => typeof item === "string") : [];
+    const b = Array.isArray(want) ? want.filter((item): item is string => typeof item === "string") : [];
+    const merged = [...new Set([...a, ...b])];
+    return merged.length === a.length ? own : merged;
+  };
+  const withCaps = pathFixed ?? next;
+  const tools = union(withCaps.tools, expected.tools);
+  const skills = union(withCaps.skills, expected.skills);
+  if (tools !== withCaps.tools || skills !== withCaps.skills) {
+    return { ...withCaps, tools: tools as string[], skills: skills as string[], updatedAt: new Date().toISOString() };
+  }
+  return withCaps === stored ? null : withCaps;
 }
 
 /** 可用读（⛔ 呈现口径）：在原始读之上按 requiresTool 过滤。列表 / 调度 / 会话配置 / expert_list

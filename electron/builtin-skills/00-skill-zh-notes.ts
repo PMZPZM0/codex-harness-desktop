@@ -29,8 +29,21 @@ export const BUILTIN_SKILL_ZH_NOTES: Record<string, string> = {
 什么时候用：调用生图 / 修图工具前；电商 / 场景 / 白底各类图都能走它。生成与编辑都会弹「图像工坊」浮层，结束自动收起。`,
 
   "3d-modeling": `# 3D 建模（中文导读）
-Blender（python-bridge）做建模 / 场景 / 渲染的实操路径，外加「Aholo 管长什么样、Blender 管放哪与运镜」的分工。
-⛔ 诚实边界：AI 文本转 3D 的生成通道尚未接入（技能里写明了），别假装有这个工具。✅ 拿到 .glb/.gltf 后可调 harness_tools 的 preview_3d 在应用内弹出 3D 预览。`,
+三条管线的选型与分工：Sculta（参数化零件，毫秒级、出 STEP/3MF）、Blender（场景 / 材质 / 灯光 / 渲染）、
+Aholo Lux3D（图生 3D，未内置生成通道）。
+⛔ 诚实边界：AI 文本转 3D 的生成通道尚未接入（技能里写明了），别假装有这个工具。✅ Sculta 与 Blender 可在「设置 → 开发工具 → 3D 建模」按需装，装完分别有 sculta_cli / blender_cli 与 sculta MCP；拿到 .glb/.gltf 后可调 harness_tools 的 preview_3d 在应用内预览。`,
+
+  "sculta": `# Sculta 无头建模（中文导读）
+纯 Rust 无头 3D 引擎（wrong-nebula/sculta，GPL-3.0）：用声明式 Sculta-Pipe 生成水密网格，毫秒级、不需要 GPU；
+导出 GLB / STEP / 3MF / STL / OBJ / PNG 渲染 / SVG 工程图。
+什么时候用：有明确尺寸的零件、外壳、支架、法兰、齿轮、螺纹、3D 打印件、批量参数化。
+通道：优先 sculta MCP（eval / inspect / tx / export），单次脚本用 sculta_cli；装/更新在「设置 → 开发工具 → 3D 建模」。`,
+
+  "blender": `# Blender（中文导读）
+全流程三维创作套件（Blender Foundation，GPL）：场景组装 / 材质 / 灯光 / 相机 / 动画 / Cycles 与 EEVEE 渲染；
+本应用经 blender_cli 无头跑 bpy 脚本（--background --python script.py）。
+什么时候用：要画面（光、相机、材质、动画）、要最终渲染、要转格式与人工精修时。
+⛔ 不适合毫秒级批量参数化几何 —— 那类交给 Sculta。装/重装在「设置 → 开发工具 → 3D 建模 → Blender」。`,
 
   "whitebox-video": `# 白模视频（中文导读）
 「Blender 白模预演 → Seedance 2.0/2.5 参考视频渲染」的路线：几何体只保留躯体、低清渲染、

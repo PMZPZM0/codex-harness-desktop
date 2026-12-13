@@ -9,28 +9,18 @@
  * ⛔ 安装/卸载一律走开发工具的 runtime 链（与飞书 CLI 同一条），不在这里自己下载。
  */
 import { useCallback, useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
 import {
   Activity, AlertTriangle, Bookmark, Check, Download, LogIn, MonitorPlay, Plug, ScanLine,
   ShieldCheck, Trash2, Video, Workflow,
 } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
-import { copyTextToClipboard } from "../../lib/clipboard";
 import { imageDisplaySrc } from "../../lib/image-src.mjs";
 import { RuntimeUpdateRow } from "./RuntimeUpdateRow";
+import { ToolGuide, type ToolCopy } from "./ToolGuide";
 
 type Status = { installed: boolean; version: string; loggedIn: boolean; detail: string; error: string };
 type ProgressMap = Record<string, string> | null;
 type PercentMap = Record<string, number> | null;
-
-/** 一张工具卡的完整文案：能力清单 / 三步用法 / 可点示例 / 注意事项。 */
-type ToolCopy = {
-  overview: string;
-  caps: { icon: LucideIcon; title: string; desc: string }[];
-  steps: { b: string; hint: string }[];
-  examples: string[];
-  notes: string[];
-};
 
 /** 每个工具的文案（能力 / 用法 / 示例 / 注意事项）—— 密度对齐飞书 CLI 卡，不写空话。 */
 const CLI_TOOL_COPY: Record<"crossdesk" | "douyin-cli", ToolCopy> = {
@@ -172,12 +162,6 @@ export function CliToolCard(props: {
     setBusy("logout");
     try { await window.codex.cliToolsDouyinLogout(); } finally { setBusy(""); void refresh(); }
   };
-  /** 示例句点一下就复制 —— 用户不用手打，也不会把参数抄错。 */
-  const copyExample = (text: string) => {
-    void copyTextToClipboard(text)
-      .then(() => setNotice?.("已复制示例", "粘贴到会话里，按实际设备 ID / 作品改一下即可"))
-      .catch(() => setNotice?.("复制失败，请手动选中复制"));
-  };
 
   return (
     <section className="settings-section stack feishu-cli-card">
@@ -282,38 +266,7 @@ export function CliToolCard(props: {
       ) : null}
       {error ? <p className="settings-card-hint" style={{ color: "var(--danger, #c0392b)" }}><AlertTriangle size={13} /> {error}</p> : null}
 
-      <section className="feishu-cli-guide">
-        <div className="feishu-cli-guide-head">
-          <strong>能做什么</strong>
-          <small>{copyOf.overview}</small>
-        </div>
-        <div className="feishu-cli-cap-grid">
-          {copyOf.caps.map(({ icon: Icon, title: capTitle, desc }) => (
-            <div className="feishu-cli-cap" key={capTitle}>
-              <span className="feishu-cli-cap-icon"><Icon size={15} /></span>
-              <span className="feishu-cli-cap-copy"><strong>{capTitle}</strong><small>{desc}</small></span>
-            </div>
-          ))}
-        </div>
-
-        <div className="feishu-cli-guide-head">
-          <strong>怎么用</strong>
-          <small>上面的步骤做完后，直接在对话里说人话，不用背参数</small>
-        </div>
-        <ol className="feishu-cli-guide-steps">
-          {copyOf.steps.map(({ b, hint }) => <li key={b}><b>{b}</b><span>{hint}</span></li>)}
-        </ol>
-
-        <div className="feishu-cli-examples">
-          {copyOf.examples.map((text) => (
-            <button type="button" className="feishu-cli-example" key={text} title="点击复制这句" onClick={() => copyExample(text)}>{text}</button>
-          ))}
-        </div>
-
-        <ul className="feishu-cli-notes">
-          {copyOf.notes.map((text) => <li key={text}>{text}</li>)}
-        </ul>
-      </section>
+      <ToolGuide copy={copyOf} onNotice={setNotice} />
     </section>
   );
 }

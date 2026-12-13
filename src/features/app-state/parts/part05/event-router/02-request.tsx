@@ -84,7 +84,7 @@ export function handleEventRouter2(bag: Bag, event: any): boolean {
                  —— ⛔ 不复制任何执行逻辑（复制 = 两份实现必然漂移），也不把这些 schema 重新塞回工具面。
                  ⛔ 集合只放**有专属分支**的工具名；主进程能力（scheduler_* / knowledge_* …）由网关自己转发，别列进来。 */
               const RENDER_GATEWAY_TOOLS = new Set([
-                "photocraft", "frontend_get_doc", "frontend_apply_doc", "filee_convert", "feishu_cli", "crossdesk_cli", "douyin_cli", "open_in_codex",
+                "photocraft", "frontend_get_doc", "frontend_apply_doc", "filee_convert", "feishu_cli", "crossdesk_cli", "douyin_cli", "sculta_cli", "blender_cli", "open_in_codex",
                 "rpa_save", "rpa_run", "rpa_schedule", "connector_search", "connector_install",
                 "apkstart", "husk", "openmaic", "laya_judge", "image_edit", "image_info", "video_read",
               ]);
@@ -507,9 +507,13 @@ ${st.hint}`);
                   contentItems: [{ type: "inputText", text: childrenText }],
                   success: true,
                 });
-              } else if (event.params?.tool === "crossdesk_cli" || event.params?.tool === "douyin_cli") {
-                /* CrossDesk / 抖音 CLI（12-08）：参数数组直传，⛔ 不过 shell；未装时主进程回明确安装指引。 */
-                const cliId = event.params.tool === "crossdesk_cli" ? "crossdesk" : "douyin-cli";
+              } else if (event.params?.tool === "crossdesk_cli" || event.params?.tool === "douyin_cli" || event.params?.tool === "sculta_cli" || event.params?.tool === "blender_cli") {
+                /* CrossDesk / 抖音 / Sculta / Blender（12-08，12-13 扩）：参数数组直传，⛔ 不过 shell；
+                   未装时主进程回明确安装指引。 */
+                const cliId = event.params.tool === "crossdesk_cli" ? "crossdesk"
+                  : event.params.tool === "douyin_cli" ? "douyin-cli"
+                    : event.params.tool === "sculta_cli" ? "sculta"
+                      : "blender";
                 const cliArgs = Array.isArray(args.args) ? args.args.map(String) : [];
                 const cliResult: any = await window.codex.cliToolsRun({ id: cliId, args: cliArgs });
                 const cliText = cliResult?.ok

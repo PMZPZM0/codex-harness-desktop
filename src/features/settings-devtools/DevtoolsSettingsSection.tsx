@@ -72,7 +72,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Activity, AlertTriangle, Bot, Boxes, Brain, ChevronRight, Copy, Files, Film, Gamepad2, GraduationCap, LayoutTemplate, Music2, PackageOpen, Palette, Puzzle, Smartphone, Trash2, X, Sparkles } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Box, Boxes, Brain, ChevronRight, Copy, Files, Film, Gamepad2, GraduationCap, LayoutTemplate, Music2, PackageOpen, Palette, Puzzle, Smartphone, Trash2, X, Sparkles } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { Slot } from "../../runtime/Slot";
@@ -84,6 +84,7 @@ import { OpenfilmCard } from "../openfilm";
 import { MoeKoeCard } from "./MoeKoeCard";
 import { FeishuCliCard } from "./FeishuCliCard";
 import { CliToolCard } from "./CliToolCard";
+import { ModelingSuiteCard } from "./ModelingSuiteCard";
 import { OrenCutCard } from "./OrenCutCard";
 import { FrontendDesignCard } from "./FrontendDesignCard";
 import { FileeCard } from "./FileeCard";
@@ -100,7 +101,7 @@ export type DevtoolsSettingsSectionProps = {
   onOpenExperts?: (expert: string, tool: string) => void; downloadSource?: any; setNotice: any; devRuntimes: any; runtimeInstalling: any; runtimeUninstalling: any; runtimePercent: any; runtimeStage: any; runtimeSpeed: any; runtimeProgress: any; installDevRuntime: any; uninstallDevRuntime: any; cancelDevRuntime: any; runtimeModal: any; setRuntimeModal: any; };
 
 /** 一级卡片的 key —— 也是弹窗的开关值（同时只开一个）。 */
-type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "crossdesk" | "douyin-cli" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
+type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "crossdesk" | "douyin-cli" | "modeling" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
 
 type CardSpec = { key: DevtoolsCardKey; icon: ReactNode; title: string; desc: string; stat: string; group?: RuntimeGroup };
 
@@ -120,6 +121,8 @@ const CARD_EXPERT: Record<string, string> = {
   "feishu-cli": "通译",
   crossdesk: "掌控",
   "douyin-cli": "文枢",
+  /* 12-13：3D 建模归 D 类（创作与自媒体/造物线），但用的是已有专家团「鲁班」（不做第二份 3D 专家）。 */
+  modeling: "鲁班",
   "frontend-design": "执矩",
   "filee": "通译",
   "skill-packs": "通译",
@@ -219,6 +222,13 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
   toolCards.push({ key: "tools-health", icon: <Activity size={15} />, title: "工具自检与清单", desc: "逐个验证已装工具能不能真跑；工具清单可整段复制给 Codex", stat: "点开逐个验证" });
 
   const moekoeRuntime = runtimes.find((row) => row.id === "moekoe");
+  /* 3D 建模（12-13）：两款都可按需装，卡面只报「装了几款」，明细在弹窗里。 */
+  const modelingReady = ["sculta", "blender"].filter((id) => runtimes.find((row) => row.id === id)?.installed).length;
+  const modelingStat = runtimeInstalling === "sculta" || runtimeInstalling === "blender"
+    ? "安装中…"
+    : modelingReady === 2 ? "已装 2/2 · Codex 可直接调用"
+      : modelingReady === 1 ? "已装 1/2 · 点开补装另一款"
+        : "两款可选 · 按需下载";
   const allOtherCards: CardSpec[] = [
     { key: "skill-packs", icon: <PackageOpen size={15} />, title: "精选技能包", desc: "第三方技能：工程流程 / 图表设计 / 循证生活指南，装到本地技能目录", stat: skillPackStat },
     { key: "moekoe", icon: <Music2 size={15} />, title: "MoeKoe 音乐", desc: "外部酷狗客户端：Codex 通过 6521 API 搜歌/播放", stat: runtimeInstalling === "moekoe" ? "安装中…" : moekoeRuntime?.installed ? "已安装 · 可从 Codex 调用" : "未安装 · 点开安装" },
@@ -227,6 +237,7 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
     { key: "feishu-cli", icon: <Bot size={15} />, title: "飞书 CLI", desc: "官方命令行（@larksuite/cli）：让 Codex 代你操作飞书", stat: "按需安装 · 需登录一次" },
     { key: "crossdesk", icon: <Boxes size={15} />, title: "CrossDesk 远程桌面 CLI", desc: "开源跨平台远控（kunkundi/crossdesk）：9 位设备 ID 连接远端，Codex 可调用", stat: "按需下载 · 不随包" },
     { key: "douyin-cli", icon: <Music2 size={15} />, title: "抖音开放 CLI", desc: "抖音官方 CLI：扫码登录后查视频 / 账号 / 收藏、解析文案", stat: "按需下载 · 需扫码登录" },
+    { key: "modeling", icon: <Box size={15} />, title: "3D 建模", desc: "Sculta（纯 Rust 参数化零件）· Blender（场景组装与渲染）：两款按需下载", stat: modelingStat },
     { key: "frontend-design", icon: <LayoutTemplate size={15} />, title: "前端与设计", desc: "组件库（Uiverse）· 前端画布（m3e-canvas）· AI 画布工作流", stat: "内置 · 可检查上游更新" },
     { key: "filee", icon: <Files size={15} />, title: "Filee 文件转换", desc: "244 种格式本地离线互转（图片/PDF/Office/电子书/音视频/归档），不需要 Office", stat: "按需安装 · 完全离线 · 可卸载" },
     { key: "apkstart", icon: <Gamepad2 size={15} />, title: "ApkStart 安卓运行器", desc: "本机运行 Android 应用：装 APK、独立窗口运行，Codex 可截图/读日志/adb 测试", stat: "按需安装 · 仅 Windows · 首启下运行时" },
@@ -436,6 +447,16 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
         <SettingsDialog title={activeOtherCard.title} icon={<Music2 size={15} />} hint="安装 → 扫码登录（官方 install.ps1 + SHA256 校验）" size="md" onClose={() => setOpenCard(null)}>
           <CliToolCard id="douyin-cli" title="抖音开放 CLI" size="约 20 MB" login
             installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
+        </SettingsDialog>
+      )}
+      {openCard === "modeling" && activeOtherCard && (
+        <SettingsDialog title={activeOtherCard.title} icon={<Box size={15} />} hint="Sculta / Blender · 按需下载 · 模型工具装完即用" size="md" onClose={() => setOpenCard(null)}>
+          {/* 3D 建模（12-13）：先给选型对照，再给两张安装卡（都在同一个二级弹窗里，与飞书 CLI 同版式）。 */}
+          <ModelingSuiteCard
+            installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime}
+            runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling}
+            runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress}
+            setNotice={setNotice} />
         </SettingsDialog>
       )}
       {openCard === "frontend-design" && activeOtherCard && (
