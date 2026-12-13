@@ -200,6 +200,7 @@ function imageToolDefs(): any[] {
       },
     },
     {
+      type: "function",
       name: "video_read",
       description:
         "看本地视频：按时长均匀抽若干帧返回**帧文件路径**，需要时还能抽出音轨。"

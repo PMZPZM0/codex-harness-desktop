@@ -19,6 +19,8 @@
  *   请求  { id, op: "enrich", thread, root }             → 回 { id, ok, data }
  *   请求  { id, op: "purge", root, ids }                 → 回 { id, ok, data:{ removed, failed, kept } }
  *   请求  { id, op: "healLineage", root }                → 回 { id, ok, data:{ healed, failed } }
+ *   请求  { id, op: "healTools", root }                  → 回 { id, ok, data:{ healed, failed } }
+ *        （12-13：补首行 dynamic_tools 缺失的 type —— 缺了会让整个 session_meta 解析失败）
  *   请求  { id, op: "check-compaction", root, threadId } → 回 { id, ok, data:{ path, size, truncatedStart, records:[{turnId}] } }
  *        （增量扫 rollout 新增段找引擎压缩记录，供压缩线侦测，10-07）
  *   出错  回 { id, ok: false, error }
@@ -369,6 +371,54 @@ function healBrokenLineage(root) {
 }
 
 
+/**
+ * 12-13 事故自愈：首行 `session_meta.dynamic_tools` 里若有**缺 `type`** 的工具，
+ * 引擎 0.177.3 反序列化 session_meta 会整行失败 ⇒ 报
+ * 「rollout ... does not start with session metadata」，会话**永久打不开**
+ * （不只是历史：新会话一建就坏，因为工具面同样会被写进首行）。
+ *
+ * 修法：给缺 type 但有 name 的条目补 `type: "function"`（与正常工具同形），原子写回；
+ * 首次留一份 `<文件>.tools.bak` 可人工回滚。
+ * ⛔ 只补 type：不删工具、不动其它字段、不碰首行之后的任何字节。
+ */
+function healMalformedToolTypes(root) {
+  const healed = [];
+  const failed = [];
+  for (const file of walkRolloutFiles(root)) {
+    try {
+      const first = readFirstLine(file);
+      if (!first) continue;
+      let row;
+      try { row = JSON.parse(first); } catch { continue; }
+      const tools = row && row.type === "session_meta" ? row.payload && row.payload.dynamic_tools : null;
+      if (!Array.isArray(tools)) continue;
+      let changed = false;
+      for (const tool of tools) {
+        if (tool && typeof tool === "object" && typeof tool.type !== "string" && typeof tool.name === "string") {
+          tool.type = "function";
+          changed = true;
+        }
+      }
+      if (!changed) continue;
+      const text = readFileSync(file, "utf8");
+      const nl = text.indexOf("\n");
+      const rest = nl >= 0 ? text.slice(nl) : "";
+      const backup = `${file}.tools.bak`;
+      if (!existsSync(backup)) writeFileSync(backup, text, "utf8");
+      const tmpFile = `${file}.heal.tmp`;
+      writeFileSync(tmpFile, JSON.stringify(row) + rest, "utf8");
+      renameSync(tmpFile, file);
+      rolloutListCache.delete(file);
+      rolloutParseCache.delete(file);
+      healed.push({ path: file, id: String((row.payload && row.payload.id) || "") });
+    } catch (error) {
+      failed.push({ path: file, error: String((error && error.message) || error) });
+    }
+  }
+  return { healed, failed };
+}
+
+
 // ── 增强解析（把 rollout 里的工具调用补进 thread）──────────────────────
 function findRolloutFile(root, threadId) {
   const cached = rolloutPathCache.get(threadId);
@@ -677,6 +727,8 @@ if (parentPort) {
         parentPort.postMessage({ id, ok: true, data: purgeRolloutFiles(String(msg.root || ""), msg.ids) });
       } else if (msg.op === "healLineage") {
         parentPort.postMessage({ id, ok: true, data: healBrokenLineage(String(msg.root || "")) });
+      } else if (msg.op === "healTools") {
+        parentPort.postMessage({ id, ok: true, data: healMalformedToolTypes(String(msg.root || "")) });
       } else if (msg.op === "check-compaction") {
         parentPort.postMessage({ id, ok: true, data: checkCompaction(String(msg.root || ""), String(msg.threadId || "")) });
       } else if (msg.op === "syncTools") {

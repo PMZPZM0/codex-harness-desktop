@@ -18,7 +18,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { app } from "electron";
 import { codexHome } from "../runtime-refs";
-import { healRolloutLineageAsync, purgeRolloutFilesAsync } from "../rollout-pool";
+import { healRolloutLineageAsync, healRolloutToolTypesAsync, purgeRolloutFilesAsync } from "../rollout-pool";
 // ── 永久删除会话的**本地收尾**（09-18 用户实测：「我删除了，重启又恢复了」）────────────
 // ⛔ 根因：引擎的 `thread/delete` 只把线程从**索引**里摘掉，磁盘上的 rollout 文件原样留着；
 //   而 thread/list 带 rollout 兜底扫描（见下面的 thread/list 分支），它把「索引里没有、
@@ -143,6 +143,20 @@ async function healRolloutLineage() {
     }
     if (result?.failed?.length) {
       console.warn("[boot] 血缘修复失败（不影响启动）:", JSON.stringify(result.failed).slice(0, 300));
+    }
+    /* 12-13 事故：session_meta.dynamic_tools 里缺一个 `type`，引擎 0.177.3 就把整行判无效
+       （rollout does not start with session metadata）⇒ 该会话永久打不开，新会话同病。
+       与血缘自愈同一条启动链、同样带时限；⛔ 绝不因为自愈失败挡住启动。 */
+    const toolHeal: any = await Promise.race([
+      healRolloutToolTypesAsync(codexHome),
+      new Promise((resolve) => setTimeout(() => resolve({ healed: [], failed: [], timedOut: true }), 5000)),
+    ]);
+    if (toolHeal?.healed?.length) {
+      console.warn("[boot] 修复了「工具面缺 type」的会话（否则引擎读不了首行）:", JSON.stringify(toolHeal.healed).slice(0, 300));
+    }
+    if (toolHeal?.timedOut) console.warn("[boot] 工具面自愈超时（5s），本次跳过、不影响启动");
+    if (toolHeal?.failed?.length) {
+      console.warn("[boot] 工具面自愈失败（不影响启动）:", JSON.stringify(toolHeal.failed).slice(0, 300));
     }
   } catch (error: any) {
     console.warn("[boot] healRolloutLineage 失败（降级继续）:", error?.message ?? error);

@@ -63,7 +63,7 @@ function failAll(error: Error) {
   worker = null;
 }
 
-function call(op: "list" | "enrich" | "purge" | "healLineage" | "check-compaction" | "syncTools", payload: Record<string, unknown>): Promise<any> {
+function call(op: "list" | "enrich" | "purge" | "healLineage" | "healTools" | "check-compaction" | "syncTools", payload: Record<string, unknown>): Promise<any> {
   const w = ensureWorker();
   if (!w) return Promise.reject(new Error("rollout worker unavailable"));
   const id = nextId++;
@@ -113,6 +113,13 @@ export function purgeRolloutFilesAsync(codexHome: string, ids: string[]): Promis
  *  ⛔ 只修**已断链**的（源还在的不动）——源在的会话保留血缘才有完整历史。 */
 export function healRolloutLineageAsync(codexHome: string): Promise<{ healed: { path: string; id: string; lostFrom: string }[]; failed: { path: string; error: string }[] }> {
   return call("healLineage", { root: codexHome });
+}
+
+/** 工具面结构自愈（worker 版，12-13 事故）：首行 `dynamic_tools` 里缺 `type` 的条目补成 function。
+ *  缺一个 type，引擎 0.177.3 就把整个 session_meta 判无效 ⇒ 该会话永久打不开（新会话同病）。
+ *  ⛔ 启动期跑一次即可；失败只记日志，绝不挡启动。 */
+export function healRolloutToolTypesAsync(codexHome: string): Promise<{ healed: { path: string; id: string }[]; failed: { path: string; error: string }[] }> {
+  return call("healTools", { root: codexHome });
 }
 
 /** 会话工具面同步（worker 版，10-11）：把 rollout 首行 `session_meta.dynamic_tools` 改成

@@ -43,12 +43,17 @@ export function withStepParam(tools) {
   if (!Array.isArray(tools)) return tools;
   return tools.map((tool) => {
     if (!tool || typeof tool !== "object") return tool;
-    const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : null;
-    if (!schema) return tool;
+    /* ⛔⛔ 12-13 事故（新旧会话全打不开）：某条工具定义漏了 `type: "function"`（video_read），
+       引擎 0.177.3 反序列化 rollout 首行 session_meta 时**整行失败**，报
+       「rollout does not start with session metadata」⇒ 会话永久读不了（新会话一建就坏）。
+       工具面是外部契约边界，这里统一补 type —— ⛔ 别再指望每个定义自己记得写。 */
+    const base = typeof tool.type === "string" || typeof tool.name !== "string" ? tool : { ...tool, type: "function" };
+    const schema = base.inputSchema && typeof base.inputSchema === "object" ? base.inputSchema : null;
+    if (!schema) return base;
     const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
-    if (properties[STEP_PARAM]) return tool;
+    if (properties[STEP_PARAM]) return base;
     return {
-      ...tool,
+      ...base,
       inputSchema: {
         ...schema,
         properties: { ...properties, [STEP_PARAM]: { type: "string", description: STEP_PARAM_DESCRIPTION } },
