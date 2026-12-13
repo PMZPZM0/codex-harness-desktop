@@ -163,6 +163,35 @@ export async function send(bag: Bag, event?: FormEvent) {
     //   图片一律按 localImage 正常发；真遇到接入点不支持，引擎会报错，届时由
     //   healImageModalityIfUnsupported（回合错误路径）自动摘掉该模型的图片模态并提示重发。
     const sendImages = bag.images;
+    /* ★ 12-13 视频输入：引擎协议没有 video part（UserInput 只有 text/image/audio/…），
+       但 GPT-6.3 原生支持音频、并能从图片理解画面 ⇒ 发送前把视频拆成「关键帧 + 音轨」：
+         · 帧 → localImage（模型真的"看得到"）
+         · 音轨 → localAudio（6.3 原生音频理解）
+         · 原视频路径仍留在 [附件文件] 段（模型需要更细的片段时可再用视频工具取帧）
+       ⛔ 与 electron/video-read.ts 同一实现（视频扩展名在两侧各有一份字面量：electron 与 src 互不 import）；
+       ⛔ 解析失败不阻断发送：只提示，消息照常带路径发出去。 */
+    const VIDEO_EXT = /\.(mp4|mov|mkv|webm|avi|m4v|flv|wmv)$/i;
+    const videoPaths = inlineFilePaths.filter((path) => VIDEO_EXT.test(String(path)));
+    const derivedAudioParts: { type: "localAudio"; path: string }[] = [];
+    if (videoPaths.length) {
+      for (const videoPath of videoPaths) {
+        const [frames, audio] = await Promise.all([
+          window.codex.videoFrames({ path: videoPath, count: 8 }).catch(() => null),
+          window.codex.videoAudio({ path: videoPath }).catch(() => null),
+        ]);
+        const framePaths = Array.isArray(frames?.frames) ? frames.frames : [];
+        if (framePaths.length) inlineImagePaths = [...inlineImagePaths, ...framePaths];
+        if (audio) derivedAudioParts.push({ type: "localAudio", path: audio });
+        if (framePaths.length || audio) {
+          bag.setNotice(
+            `已解析视频：${framePaths.length} 帧${audio ? " + 音轨" : ""}`,
+            "模型按「画面 + 声音」理解；原始视频路径也一并附上，需要更多片段可再取帧",
+          );
+        } else {
+          bag.setNotice("视频解析失败（未取到帧）", "需要 FFmpeg：设置 → 开发工具 → FFmpeg 安装后重发；本次仍按文件路径发送");
+        }
+      }
+    }
     // ⛔ 注解「chip 原始位置」：剥离 token 前的原文按剥离后核心文本的指纹存本地（localStorage），
     //    渲染层 UserMessageView 命中后按 token 在文字流里的位置内联渲染 ——
     //    否则附件 chip 全部堆到消息尾部（用户 09-25：「不用强制在消息尾部」）。引擎协议不动。
@@ -234,6 +263,7 @@ export async function send(bag: Bag, event?: FormEvent) {
         ...((messageText || threadReferenceBlocks || inlineFilePaths.length || queuedImagePaths.length || inlineNotices || bag.selectedSkills.length || bag.contextItems.length || bag.dispatchMentions.length || bag.quoteItem) ? [{ type: "text", text: `${inlineNotices}${quotePrefix}${messageText}${contextPrefix}${skillPrefix}${mentionPrefix}${filePrefix}${nowBlock()}${threadReferenceSuffix}`, text_elements: [] }] : []),
         ...inlineImagePaths.map((path) => ({ type: "localImage", path })),
         ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path })),
+        ...derivedAudioParts,
       ];
       try {
         /* ⛔ 11-23 用户令「希望模型直接看到图」：队列条目回读时只剩文本（引擎侧不保证保住
@@ -368,6 +398,7 @@ export async function send(bag: Bag, event?: FormEvent) {
         ...((messageText || threadReferenceBlocks || inlineFilePaths.length || bag.dispatchMentions.length || bag.quoteItem) ? [{ type: "text", text: `${quotePrefix}${messageText}${contextPrefix}${skillPrefix}${mentionPrefix}${filePrefix}${threadReferenceSuffix}`, text_elements: [] }] : []),
         ...inlineImagePaths.map((path) => ({ type: "localImage", path })),
         ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path })),
+        ...derivedAudioParts,
       ] });
       bag.stickToBottomRef.current = false;
       bag.anchorTopRef.current = true;
@@ -447,6 +478,7 @@ export async function send(bag: Bag, event?: FormEvent) {
       ...((messageText || threadReferenceBlocks || inlineFilePaths.length || inlineNotices || bag.quoteItem) ? [{ type: "text", text: `${inlineNotices}${quotePrefix}${messageText}${contextPrefix}${skillPrefix}${mentionPrefix}${filePrefix}${memoryPrefix}${nowBlock()}${threadReferenceSuffix}`, text_elements: [] }] : []),
       ...inlineImagePaths.map((path) => ({ type: "localImage", path })),
       ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path })),
+      ...derivedAudioParts,
     ];
     let sendInput = input;
     if (expertRole) {
@@ -460,14 +492,14 @@ export async function send(bag: Bag, event?: FormEvent) {
            ⛔ 不加这行也不会错（parseUserRefs 推不出上级 ⇒ 回落 user），
               但「推不出来」和「明确是用户」是两件事：以后谁再往壳里加标签就会误判。 */
         const text = `${expertRole.prefix}[SYSTEM TASK · ${kindLabel}]\n=== 用户需求 ===\n${senderLineOf({ kind: "user" })}\n${userText}\n=== END ===\n\n${expertRole.instruction}`;
-        sendInput = [{ type: "text", text, text_elements: [] }, ...inlineImagePaths.map((path) => ({ type: "localImage", path })), ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path }))];
+        sendInput = [{ type: "text", text, text_elements: [] }, ...inlineImagePaths.map((path) => ({ type: "localImage", path })), ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path })), ...derivedAudioParts];
       }
     } else if (pendingImport) {
       const userText = input.filter((part: any) => part.type === "text").map((part: any) => part.text).join("\n").trim();
       if (userText) {
         // 块语义自明（[导入的会话记录]），不再拼多余自然语言指令——那会泄漏进 cleanText/气泡/标题
         const text = `[导入的会话记录]\n${fmtImportNote(pendingImport)}\n=== 记录内容 ===\n${pendingImport.text}\n=== 记录结束 ===\n\n${userText}`;
-        sendInput = [{ type: "text", text, text_elements: [] }, ...inlineImagePaths.map((path) => ({ type: "localImage", path })), ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path }))];
+        sendInput = [{ type: "text", text, text_elements: [] }, ...inlineImagePaths.map((path) => ({ type: "localImage", path })), ...sendImages.filter((path) => !inlineImagePaths.includes(path)).map((path) => ({ type: "localImage", path })), ...derivedAudioParts];
       }
     }
     if (!fastArm) {

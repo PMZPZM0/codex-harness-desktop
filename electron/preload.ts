@@ -1107,6 +1107,12 @@ contextBridge.exposeInMainWorld("codex", {
   vaultSave: (input: Record<string, unknown>) => __ipc("vault:save", 1, [input]),
   /* 按顺序合并视频片段成一条成片（整片导出）：先 -c copy，失败回落统一重编码；输出 <workspace>/.drama-canvas/export/ */
   videoConcat: (input: { workspace: string; name: string; files: string[]; width?: number; height?: number; fps?: number }) => __ipc("video:concat", 1, [input]) as Promise<{ path: string; bytes: number; mode: "copy" | "reencode"; parts: number }>,
+  /* 读本地视频的时长/分辨率/有无音轨（ffmpeg -i 解析）；解析不了返回 null */
+  videoProbe: (input: { path: string }) => __ipc("video:probe", 1, [input]) as Promise<{ durationSec: number; width: number; height: number; hasAudio: boolean } | null>,
+  /* 按视频时长均匀抽 1~12 帧落 PNG（缓存到 <codexHome>/video-cache），供发送侧与 video_read 工具复用 */
+  videoFrames: (input: { path: string; count?: number }) => __ipc("video:frames", 1, [input]) as Promise<{ dir: string; frames: string[]; cached: boolean }>,
+  /* 抽音轨为单声道 16k PCM WAV（供模型 audio 输入）；无音轨/失败返回 null */
+  videoAudio: (input: { path: string }) => __ipc("video:audio", 1, [input]) as Promise<string | null>,
   /* 各厂商凭证（userData/video-providers.json） */
   videoConfigRead: () => __ipc("video:config-read", 0, []) as Promise<Record<string, Record<string,string>>>,
   /* 保存某厂商的 API 凭证 */

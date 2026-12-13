@@ -86,7 +86,7 @@ export function handleEventRouter2(bag: Bag, event: any): boolean {
               const RENDER_GATEWAY_TOOLS = new Set([
                 "photocraft", "frontend_get_doc", "frontend_apply_doc", "filee_convert", "feishu_cli", "crossdesk_cli", "douyin_cli", "open_in_codex",
                 "rpa_save", "rpa_run", "rpa_schedule", "connector_search", "connector_install",
-                "apkstart", "husk", "openmaic", "laya_judge", "image_edit", "image_info",
+                "apkstart", "husk", "openmaic", "laya_judge", "image_edit", "image_info", "video_read",
               ]);
               if (event.params?.tool === "harness_tools" && RENDER_GATEWAY_TOOLS.has(String(args?.name ?? ""))) {
                 const inner = args?.args && typeof args.args === "object" && !Array.isArray(args.args) ? args.args : {};
@@ -1189,6 +1189,33 @@ ${st.hint}`);
                 await toolCallRespond.send(event.id!, {
                   contentItems: [{ type: "inputText", text: viewed?.ok ? String(viewed.output ?? "") : `预览失败：${viewed?.error ?? "未知原因"}` }],
                   success: viewed?.ok === true,
+                });
+              } else if (event.params?.tool === "video_read") {
+                /* 12-13：视频理解走「宿主抽帧」—— 引擎没有 video part / video_read 工具，
+                   这里把视频拆成帧（图片）+ 音轨（WAV）再交给模型，等价于官方 video_read 的最小实现。 */
+                const videoPath = String(args.path ?? "");
+                const frameCount = Math.max(1, Math.min(12, Number(args.count ?? 8)));
+                const needFrames = args.frames !== false;
+                const needAudio = args.audio === true;
+                const [frameResult, audioPath, probe] = await Promise.all([
+                  needFrames ? window.codex.videoFrames({ path: videoPath, count: frameCount }).catch(() => null) : Promise.resolve(null),
+                  needAudio ? window.codex.videoAudio({ path: videoPath }).catch(() => null) : Promise.resolve(null),
+                  window.codex.videoProbe({ path: videoPath }).catch(() => null),
+                ]);
+                const frames = Array.isArray(frameResult?.frames) ? frameResult.frames : [];
+                const lines: string[] = [];
+                if (probe) lines.push(`视频：${probe.width}×${probe.height}，时长 ${probe.durationSec.toFixed(1)} 秒，${probe.hasAudio ? "有音轨" : "无音轨"}`);
+                if (needFrames) {
+                  lines.push(frames.length
+                    ? `已抽 ${frames.length} 帧（按时间顺序）：\n${frames.map((frame, index) => `${index + 1}. ${frame}`).join("\n")}\n要细看某帧就调 image_view(path=对应路径)。`
+                    : "取帧失败：需要 FFmpeg（设置 → 开发工具 → FFmpeg 安装后重试）。");
+                }
+                if (needAudio) lines.push(audioPath ? `音轨已抽出（16k 单声道）：${audioPath}` : "没有可用音轨。");
+                if (!needFrames && !needAudio) lines.push("未请求帧或音轨：把 frames 设为 true 或 audio 设为 true 再调一次。");
+                await toolCallRespond.send(event.id!, {
+                  contentItems: [{ type: "inputText", text: lines.join("\n") }],
+                  /* 只有「用户要的那几样都拿到了」才算成功；只要帧就判帧、要了音轨就判音轨。 */
+                  success: (!needFrames || frames.length > 0) && (!needAudio || Boolean(audioPath)),
                 });
               } else {
                 await toolCallRespond.send(event.id!, { contentItems: [{ type: "inputText", text: `Dynamic tool ${event.params?.tool ?? "unknown"} is not registered by this harness.` }], success: false });

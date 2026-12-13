@@ -1457,6 +1457,16 @@
   background: var(--panel-2, rgba(0, 0, 0, 0.05));
 }
 
+/* 12-13 视频输入：音轨（localAudio）在用户气泡下方排一行，点开本地文件。 */
+.user-audio-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin: 2px 0 6px; }
+.user-audio-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 280px;
+  padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--bg); color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.user-audio-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-audio-chip:hover { border-color: var(--link); color: var(--link); }
+
 /* ── 安装进度条（09-19 用户：「不要弹窗，全部进度条展示吧，这样可视化进度，方便新手」）──
    依赖/工具的下载与安装全部改为**应用内进度**：安装脚本侧不再有任何系统窗口
    （`stdio: "inherit"` 在无控制台的 Electron 父进程下会新开一个 cmd 黑窗），

@@ -25,6 +25,7 @@ import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import type { HostCaps } from "../runtime/seams";
 import { bundledFfprobe, ffmpegMissingMessage, resolveFfmpegPath } from "../toolchain";
+import { extractVideoAudio, extractVideoFrames, probeVideo } from "../video-read";
 import {
   videoAssertImageOk,
   videoBuildFileRetrieve,
@@ -449,11 +450,18 @@ function registerVideoGen(ipcHost: IpcHost): void {
 
   // 09-29 整片导出：把分镜的各镜片段按顺序合并成一条成片（copy 优先 + 失败重编码）
   ipcHost.handle("video:concat", async (_event, input: { workspace: string; name: string; files: string[]; width?: number; height?: number; fps?: number }) => concatVideosCore(input));
+
+  /* 12-13 视频**输入**三件套：发送侧拆帧/抽音轨 + video_read 工具共用 electron/video-read.ts。
+     ⛔ 与「生成」同一域（video:）但不是同一件事：这里只读本地文件，不联网、不产片。 */
+  ipcHost.handle("video:probe", async (_event, input: { path: string }) => probeVideo(String(input?.path ?? "")));
+  ipcHost.handle("video:frames", async (_event, input: { path: string; count?: number }) => extractVideoFrames(String(input?.path ?? ""), { count: input?.count }));
+  ipcHost.handle("video:audio", async (_event, input: { path: string }) => extractVideoAudio(String(input?.path ?? "")));
 }
 
 const VIDEO_CHANNELS = [
   "video:providers", "video:config-read", "video:config-save",
   "video:submit", "video:poll", "video:download", "video:concat",
+  "video:probe", "video:frames", "video:audio",
 ];
 
 /**

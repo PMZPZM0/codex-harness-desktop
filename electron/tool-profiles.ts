@@ -43,6 +43,8 @@ export const CORE_TOOLS: readonly string[] = [
      （11-27 起网关能转发渲染层工具），⛔ 别再塞回 CORE —— 一份 schema 常驻约 1.1K token。 */
   "image_generate",
   "image_view",
+  /* 12-13：视频理解（宿主抽帧 + 抽音轨；引擎没有 video part） */
+  "video_read",
   /* 11-24 用户令：「codex 要知道侧边栏可以展示 PPT 进度」—— 普通会话做演示稿是主场景，
      ⛔ 不能只挂在岗位增量里（那样只有产品/设计专家会话看得见，普通会话既没 schema、
      网关也调不通：它的执行在渲染层，主进程能力表里没有这个名）。 */
@@ -56,7 +58,7 @@ export const CORE_TOOLS: readonly string[] = [
 export const HOST_TOOL_CATALOG: readonly string[] = [
   "harness_tools", "agent_invoke", "agent_ask", "agent_list_children", "agent_archive_sessions",
   "compact_context", "memory_recall", "memory_write", "task_add", "task_update",
-  "skill_search", "skill_install", "find_skills", "mcp_tools", "mcp_call", "laya_judge", "image_generate", "image_view", "image_edit", "image_info",
+  "skill_search", "skill_install", "find_skills", "mcp_tools", "mcp_call", "laya_judge", "image_generate", "image_view", "image_edit", "image_info", "video_read",
   "media_search", "media_detail", "media_preview", "photocraft", "frontend_get_doc", "frontend_apply_doc",
   "ui_component_search", "ui_component_get", "design_md", "github_trending",
   "connector_search", "connector_install", "feishu_cli", "crossdesk_cli", "douyin_cli", "open_in_codex", "filee_convert", "openmaic", "apkstart", "husk",

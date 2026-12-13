@@ -18,7 +18,7 @@ import { diffStats } from "../../lib/diff-stats";
 import type { ActionStatus } from "../../components/CardShell";
 import { basename } from "../../lib/basename";
 import { ActionCard } from "../session-cards";
-import { FileCode2, Wrench, BookOpen, Search, Bot, ImagePlus, Clock3, LoaderCircle, CircleX, CircleCheck, Brain, ChevronDown } from "lucide-react";
+import { FileCode2, Wrench, BookOpen, Search, Bot, ImagePlus, Clock3, LoaderCircle, CircleX, CircleCheck, Brain, ChevronDown, Volume2 } from "lucide-react";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { resolveTeamMember, AVATAR_GRADIENTS, avatarToneOf } from "../../lib/entity-avatar";
 import { formatDuration } from "../../lib/format-duration";
@@ -41,7 +41,27 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     /* 11-11 用户令「注入提示词不要展示出来，隐藏掉」：语音委派是宿主拼给 Codex 的后台任务，
        模型要看得见，时间线里整条不渲染（否则用户会看到一大段机器指令）。 */
     if (isVoiceDelegationPrompt(itemText(item))) return null;
-    return <UserMessageView item={item} turn={turn} pending={pending} leadingAction={leadingAction} onCopy={onCopy} onQuote={onQuote} onImageCopy={onImageCopy} onEditSubmit={onEditSubmit} onOpenFile={onOpenFile} onOpenThread={onOpenThread} />;
+    /* 12-13 视频输入：发送侧会把视频音轨作为 localAudio 附带发出（引擎协议支持 audio 输入），
+       但消息体里原来只渲染文本与图片 ⇒ 音轨在气泡里完全不可见。这里补一排音轨 chip。 */
+    const audioParts = (Array.isArray(item.content) ? item.content : [])
+      .filter((part: { type?: string }) => part?.type === "localAudio" || part?.type === "local_audio")
+      .map((part: { path?: unknown }) => String(part?.path ?? ""))
+      .filter(Boolean);
+    return (
+      <>
+        <UserMessageView item={item} turn={turn} pending={pending} leadingAction={leadingAction} onCopy={onCopy} onQuote={onQuote} onImageCopy={onImageCopy} onEditSubmit={onEditSubmit} onOpenFile={onOpenFile} onOpenThread={onOpenThread} />
+        {audioParts.length ? (
+          <div className="user-audio-row">
+            {audioParts.map((audioPath) => (
+              <button type="button" className="user-audio-chip" key={audioPath} title={`本地音轨：${audioPath}`} onClick={() => onOpenFile?.(audioPath)}>
+                <Volume2 size={12} />
+                <span>{basename(audioPath)}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </>
+    );
   }
   if (item.type === "agentMessage") {
     // 流式过程中会产生空的 agentMessage 片段，不渲染，避免空 div 把内容撑出滚动条

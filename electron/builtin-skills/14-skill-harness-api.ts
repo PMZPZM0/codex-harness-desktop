@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（125 个能力域 / 733 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（125 个能力域 / 736 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -152,9 +152,9 @@ Bot 定义管理
 Bot 流式输出转发
 通道：bot-stream:get, bot-stream:set
 
-### video（7 通道）
+### video（10 通道）
 内置视频生成接口（国内外 8 家：可灵/万相/Seedance/CogVideoX/MiniMax/Runway/Luma/Veo）：submit 提交 → poll 轮询 → download 落工作区；凭证存 userData/video-providers.json
-通道：video:providers, video:config-read, video:config-save, video:submit, video:poll, video:download, video:concat
+通道：video:providers, video:config-read, video:config-save, video:submit, video:poll, video:download, video:concat, video:probe, video:frames, video:audio
 
 ### poll（3 通道）
 轮询板块的配置与中止（间隔 / 超时上限 / 失败重试次数，存 userData/poll-settings.json；poll:abort = 用户在界面上按「中止」时停掉主进程的等待循环）。⛔ 这是**轮询行为**的配置，不是任务本身 —— 提交/查询任务走 video 域那套工具

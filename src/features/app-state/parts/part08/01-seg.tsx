@@ -199,6 +199,26 @@ function imageToolDefs(): any[] {
         required: ["path"],
       },
     },
+    {
+      name: "video_read",
+      description:
+        "看本地视频：按时长均匀抽若干帧返回**帧文件路径**，需要时还能抽出音轨。"
+        + "【适用场景】用户给了 mp4/mov 等视频，问「这视频讲了什么 / 画面里有什么 / 这段发生了什么」；"
+        + "或宿主发送时只附了视频路径（模型看不到画面）时主动抽帧。"
+        + "【使用时机】先 probe 拿时长再用；看完帧想细看某一帧，直接调 image_view(path=帧路径)。"
+        + "【职责边界】只读本地文件、不剪辑不转码成片（出片用 video_generate）；"
+        + "⛔ 帧数上限 12，别一次抽几十帧把上下文撑爆。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "视频绝对路径（mp4/mov/mkv/webm/avi/m4v/flv/wmv）" },
+          count: { type: "number", description: "抽帧数 1~12（默认 8，按时间均匀分布）" },
+          frames: { type: "boolean", description: "是否返回帧（默认 true）" },
+          audio: { type: "boolean", description: "是否额外抽音轨（16k 单声道 WAV；默认 false）" },
+        },
+        required: ["path"],
+      },
+    },
   ];
 }
 

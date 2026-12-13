@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-11-24T19:51:49.076Z",
-  "count": 733,
+  "count": 736,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -6455,6 +6455,36 @@
       "invokeArgs": "input",
       "cast": "Promise<{ path: string; bytes: number; mode: \"copy\" | \"reencode\"; parts: number }>",
       "note": "按顺序合并视频片段成一条成片（整片导出）：先 -c copy，失败回落统一重编码；输出 <workspace>/.drama-canvas/export/"
+    },
+    {
+      "name": "videoProbe",
+      "channel": "video:probe",
+      "paramsImpl": "input: { path: string }",
+      "paramsDecl": "input: { path: string }",
+      "returns": "Promise<{ durationSec: number; width: number; height: number; hasAudio: boolean } | null>",
+      "invokeArgs": "input",
+      "cast": "Promise<{ durationSec: number; width: number; height: number; hasAudio: boolean } | null>",
+      "note": "读本地视频的时长/分辨率/有无音轨（ffmpeg -i 解析）；解析不了返回 null"
+    },
+    {
+      "name": "videoFrames",
+      "channel": "video:frames",
+      "paramsImpl": "input: { path: string; count?: number }",
+      "paramsDecl": "input: { path: string; count?: number }",
+      "returns": "Promise<{ dir: string; frames: string[]; cached: boolean }>",
+      "invokeArgs": "input",
+      "cast": "Promise<{ dir: string; frames: string[]; cached: boolean }>",
+      "note": "按视频时长均匀抽 1~12 帧落 PNG（缓存到 <codexHome>/video-cache），供发送侧与 video_read 工具复用"
+    },
+    {
+      "name": "videoAudio",
+      "channel": "video:audio",
+      "paramsImpl": "input: { path: string }",
+      "paramsDecl": "input: { path: string }",
+      "returns": "Promise<string | null>",
+      "invokeArgs": "input",
+      "cast": "Promise<string | null>",
+      "note": "抽音轨为单声道 16k PCM WAV（供模型 audio 输入）；无音轨/失败返回 null"
     },
     {
       "name": "videoConfigRead",
