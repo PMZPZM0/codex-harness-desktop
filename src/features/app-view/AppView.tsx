@@ -171,6 +171,7 @@ import { PetFocusBridge } from "../pet";
 import { CloudAccountSyncBridge } from "../settings-cloud";
 import { RightFileBridge } from "./AppView/RightFileBridge";
 import { FileContextMenuHost } from "../shared/FileContextMenuHost";
+import { LinkContextMenuHost } from "../shared/LinkContextMenuHost";
 import { subscribeCanvasImage } from "../../lib/canvas-open.mjs";
 import { RemoteAskBridge } from "./RemoteAskBridge";
 import { CanvasActivityBridge } from "../drama-canvas/CanvasActivityBridge";
@@ -630,6 +631,8 @@ export function AppView({ app }: { app: HarnessAppApi }) {
       {!popoutThreadId && <CloudAccountSyncBridge />}
       {!popoutThreadId && <RightFileBridge app={app} />}
       <FileContextMenuHost openCanvas={() => { app.setRightTab("canvas"); app.setRightOpen(true); }} />
+      {/* 12-13：链接右键菜单（右栏打开 / 系统浏览器 / 复制链接 / 复制文字）—— 与文件菜单同一点挂载。 */}
+      <LinkContextMenuHost openBrowser={app.openInBrowserPane} />
       {/* 11-26 用户令：「codex 调用画布工作流就绿灯自动展开，在这里同步展示」。
           ⛔ 宽度只在过窄时放宽（308px 下画布卡片挤成一列），用户之后可用标签条上的缩放按钮改。 */}
       {!popoutThreadId && (

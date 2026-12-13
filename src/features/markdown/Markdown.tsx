@@ -37,6 +37,7 @@ import { stripVoiceScript } from "../../lib/voice-script.mjs";
 import { Globe2, Copy, Check, FileDown } from "lucide-react";
 import { ExternalLink } from "../../components/ExternalLink";
 import { openFileContextMenu } from "../../lib/file-context-menu.mjs";
+import { openLinkContextMenu } from "../../lib/link-context-menu.mjs";
 import { isImagePath } from "../../lib/is-image-path";
 import { FeedbackIconButton } from "../shared/FeedbackIconButton";
 import remarkGfm from "remark-gfm";
@@ -54,7 +55,18 @@ function LinkCard({ href }: { href: string }) {
   let host = href;
   try { host = new URL(href).host || href; } catch { /* keep raw href */ }
   return (
-    <span className="link-card" role="group" aria-label={`链接卡片 ${host}`}>
+    <span
+      className="link-card"
+      role="group"
+      aria-label={`链接卡片 ${host}`}
+      /* 12-13：裸 URL 卡片同样给链接右键菜单（与正文链接一套动作）。 */
+      onContextMenu={(event) => {
+        if (!/^https?:\/\//i.test(href)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openLinkContextMenu({ href, text: href, x: event.clientX, y: event.clientY });
+      }}
+    >
       <span className="link-card-icon"><Globe2 size={17} /></span>
       <span className="link-card-body"><strong>{host}</strong><small>网站</small></span>
       <button className="link-card-open" title={`在浏览器中打开 ${href}`} onClick={() => void window.codex.openExternal(href)}>打开</button>
