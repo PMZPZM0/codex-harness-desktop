@@ -724,6 +724,35 @@ export class CodexServer extends EventEmitter {
     this.write({ id, result });
   }
 
+  /** JSON-RPC 错误回包：宿主**做不到**的请求必须明确拒绝，⛔ 不能静默丢弃（否则引擎那条请求悬着）。
+   *  目前只给 `attestation/generate` 这类宿主无法代劳的调用用。 */
+  respondError(id: RpcId, code: number, message: string) {
+    /* 引擎可能在回包前一刻退出（write 会抛 "app-server is unavailable"）——
+       这条路径由 readline 回调直接调用，抛出会变成主进程未捕获异常 ⇒ 这里吞掉。 */
+    try { this.write({ id, error: { code, message } }); } catch { /* 进程已退出 */ }
+  }
+
+  /** 引擎要求刷新 ChatGPT 令牌（client-managed auth 模式）：把 auth.json 里现存的令牌原样交回。
+   *  ⛔ 令牌只在主进程内流转，**不进渲染层**；拿不到会话就明确回错，让引擎走自己的刷新路径。 */
+  private answerChatgptTokenRefresh(id: RpcId, params: { previousAccountId?: string | null } | undefined) {
+    try {
+      const file = path.join(this.codexHome, "auth.json");
+      const auth = JSON.parse(nodeFs.readFileSync(file, "utf8"));
+      const tokens = auth?.tokens ?? {};
+      const accessToken = String(tokens.access_token ?? "");
+      const accountId = String(tokens.account_id ?? params?.previousAccountId ?? "");
+      if (!accessToken) {
+        this.respondError(id, -32601, "host has no ChatGPT access token to hand over");
+        return;
+      }
+      /* planType 不在 auth.json 里（引擎自己知道），协议允许 null。 */
+      try { this.respond(id, { accessToken, chatgptAccountId: accountId, chatgptPlanType: null }); } catch { return; }
+      this.debugLog("[auth] 已向引擎回交 ChatGPT 访问令牌（client-managed refresh）");
+    } catch (error) {
+      this.respondError(id, -32601, `host cannot read ChatGPT tokens: ${(error as Error)?.message ?? error}`);
+    }
+  }
+
   notify(method: string, params: unknown) {
     this.write({ method, params });
   }
@@ -805,6 +834,18 @@ export class CodexServer extends EventEmitter {
       return;
     }
     if (message.id !== undefined && message.method) {
+      /* 12-13：两条「引擎向宿主要求」必须在转发前自己回 —— 原来直接丢给渲染层，
+         而渲染层只处理 currentTime/read 与 item/tool/call ⇒ 这两条永远没人回包。
+         · account/chatgptAuthTokens/refresh：把 auth.json 现存令牌交回（不落渲染层）
+         · attestation/generate：宿主没有可信证明源 ⇒ 明确回 JSON-RPC 错误，让引擎回落 */
+      if (message.method === "account/chatgptAuthTokens/refresh") {
+        this.answerChatgptTokenRefresh(message.id, message.params as { previousAccountId?: string | null } | undefined);
+        return;
+      }
+      if (message.method === "attestation/generate") {
+        this.respondError(message.id, -32601, "attestation/generate is not supported by this host");
+        return;
+      }
       this.emitEvent({ kind: "request", id: message.id, method: message.method, params: message.params });
       return;
     }

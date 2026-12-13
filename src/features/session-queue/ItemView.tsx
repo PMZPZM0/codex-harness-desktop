@@ -49,6 +49,16 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     // 模型在转入命令/工具调用前常会留下尾部换行；remark-breaks 会把它们
     // 变成一个没有文字的段落，段落行高正是正文与下一张工具卡之间的异常空隙。
     const assistantText = String(item.text ?? "").replace(/\s+$/u, "");
+    /* 12-13：引擎自带的三个展示字段，宿主以前全丢 ——
+       · phase：commentary = 过程说明（不是最终答复），partial_answer = 部分答复；
+       · questions：模型在回复里附带的内联提问（choices 可选）；
+       · memoryCitation：这条答复引用了哪些记忆文件（path + 行号 + 备注）。 */
+    const agentPhase = String(item.phase ?? "");
+    const phaseLabel = agentPhase === "commentary" ? "过程说明" : agentPhase === "partial_answer" ? "部分答复" : "";
+    const inlineQuestions: { title: string; options?: unknown[] }[] = (Array.isArray(item.questions) ? item.questions : [])
+      .map((question: { title?: unknown; options?: unknown[] }) => ({ title: String(question?.title ?? "").trim(), options: question?.options }))
+      .filter((question: { title: string }) => question.title);
+    const citationEntries: { path?: unknown; lineStart?: unknown }[] = Array.isArray(item.memoryCitation?.entries) ? item.memoryCitation.entries : [];
     return (
       <div className="message assistant-message" data-ruler-mark="agent" data-turn-id={turn?.id} data-item-id={item.id}>
         {/* 头像 + 名字（09-17 用户要求："给 codex 消息上面加一个名字和头像"）。
@@ -58,6 +68,12 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
             而且头部长在这里要等首 token（空 text 被上面那条 `return null` 挡掉），
             症状正是用户报的「名字和头像没有第一时间出来」。 */}
         <div className="assistant-col">
+          {phaseLabel || item.delivery === "async" ? (
+            <div className="agent-phase-meta">
+              {phaseLabel ? <span className="agent-phase-badge">{phaseLabel}</span> : null}
+              {item.delivery === "async" ? <span className="agent-delivery-badge">异步投递</span> : null}
+            </div>
+          ) : null}
           {/* 流式与完成态同一条 Markdown 渲染路径（raf 合帧保证流畅；remark-breaks 保真单换行），
               完成瞬间不再切换渲染方式，消除“回复完闪一下变样” */}
           <ProgressiveAgentBody
@@ -66,6 +82,27 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
             active={turnActive}
             footer={!hideFooter ? <MessageFooter item={item} turn={turn} usage={usage} tokenUsage={tokenUsage} fallbackWindow={fallbackWindow} onCopy={onCopy} onQuote={onQuote} onFork={onFork} /> : undefined}
           />
+          {inlineQuestions.length ? (
+            <div className="agent-inline-questions">
+              {inlineQuestions.map((question) => (
+                <div className="agent-inline-question" key={String(question.title)}>
+                  <span>{String(question.title)}</span>
+                  {Array.isArray(question.options) && question.options.length ? (
+                    <span className="agent-inline-options">{question.options.map((option: unknown) => String(option)).join(" / ")}</span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {citationEntries.length ? (
+            <div className="agent-memory-citation" title="这条答复引用的记忆">
+              引用记忆：
+              {citationEntries.slice(0, 4).map((entry, index) => (
+                <code key={`${String(entry.path ?? "")}:${String(entry.lineStart ?? "")}:${index}`}>{`${String(entry.path ?? "")}:${String(entry.lineStart ?? "")}`}</code>
+              ))}
+              {citationEntries.length > 4 ? <span>等 {citationEntries.length} 处</span> : null}
+            </div>
+          ) : null}
         </div>
       </div>
     );
@@ -191,6 +228,27 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     /* 10-22：工具名 / agentPath 都进展开体（原来是英文 status 摆在表头） */
     return (
       <ActionCard icon={<Bot size={13} />} verb={item.type === "collabAgentToolCall" ? "协作代理" : "子代理"} info={title ? <code>{title}</code> : undefined} status="done" />
+    );
+  }
+  if (item.type === "functionCallOutput") {
+    /* 12-13：引擎的原始函数输出条目（协议里是独立 item 变体），原来落到默认分支只剩一行「工具」，
+       正文和输出全丢。这里按工具卡渲染：名字进折叠行，输出进展开体（长文本由 Progressive 截断）。 */
+    const callName = String(item.namespace ? `${item.namespace}.${item.name ?? ""}` : item.name ?? "函数调用");
+    const output = item.output;
+    const body = typeof output === "string"
+      ? output
+      : Array.isArray(output)
+        ? output.map((part) => (
+          part?.type === "input_text" ? String(part.text ?? "")
+            : part?.type === "input_image" ? `[图片] ${String(part.image_url ?? part.file_id ?? "")}`
+              : part?.type === "input_audio" ? `[音频] ${String(part.audio_url ?? part.file_id ?? "")}`
+                : "[加密内容]"
+        )).join("\n")
+        : JSON.stringify(output ?? "", null, 2);
+    return (
+      <ActionCard icon={<Wrench size={13} />} verb="函数输出" info={<code>{callName}</code>} status="done">
+        <ProgressiveToolPayload itemId={`${item.id}-func-output`} text={body} active={false} />
+      </ActionCard>
     );
   }
   if (item.type === "imageView") return <div className="message"><div className="avatar agent"><ImagePlus size={15} /></div><div className="message-body"><ImagePreview path={item.path} alt="Codex 查看图片" onCopy={() => onImageCopy?.(item.path)} /></div></div>;

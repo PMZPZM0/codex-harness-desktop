@@ -65,6 +65,8 @@ export function toolRunMeta(item: ThreadItem): { key: string; label: string } {
     case "collabAgentToolCall": return { key: `collab:${item.tool ?? "agent"}`, label: "协作工具" };
     case "subAgentActivity": return { key: `subagent:${item.kind ?? "activity"}`, label: "子智能体" };
     case "imageView": return { key: "image-view", label: "查看图片" };
+    /* 12-13：引擎的原始函数输出（独立 item 变体）—— 同类连续调用合成一组，标签用函数名。 */
+    case "functionCallOutput": return { key: `funcout:${item.name ?? "fn"}`, label: String(item.name ?? "函数输出") };
     default: return { key: `tool:${item.type}`, label: "工具" };
   }
 }

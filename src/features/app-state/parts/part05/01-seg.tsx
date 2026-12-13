@@ -39,6 +39,7 @@ import { handleEventRouter6 } from "./event-router/06-turn-started";
 import { handleEventRouter7 } from "./event-router/07-turn-completed-settle";
 import { handleEventRouter8 } from "./event-router/08-error";
 import { handleEventRouter9 } from "./event-router/09-thread-settings-updated";
+import { handleEventRouter10 } from "./event-router/10-engine-signals";
 
 /** bag 分片 05a：插件启停与卸载。⛔ 本地已装但引擎没认领的插件走本地卸载（引擎侧会报 unknown plugin）。 */
 export function usePart05a(bag: Bag) {
@@ -353,6 +354,9 @@ bag.batchSetSkillEnabled = batchSetSkillEnabled as typeof bag.batchSetSkillEnabl
       // 这些事件不能被下面的 threadId 过滤挡掉，否则切走后后台会话的
       // turn/started · turn/completed 收不到 → activeTurnId 残留、侧边栏状态不更新。
       if (params.threadId) { if (handleEventRouter3(bag, event, params)) return; }
+      /* ── 引擎状态类通知（12-13）：MCP / 账号 / 额度 / 技能 / 沙箱等，与当前会话无关 ⇒ 必须在
+         threadId 过滤之前处理，否则切到别的会话就再也收不到。返回 true 表示本段独占。 ── */
+      if (handleEventRouter10(bag, event)) return;
       if (params.threadId && params.threadId !== bag.threadRef.current?.id) return;
       const method = event.method ?? "";
       // 钉顶模式不在首条 delta 就切回底部跟随（旧做法让「钉在视口上边框下方两行」从未
