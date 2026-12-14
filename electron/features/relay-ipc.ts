@@ -624,33 +624,27 @@ function registerRelayIpc(deps: RelayIpcDeps) {
       selectedKeyName: account.selectedKeyName ?? null,
     };
   });
-  /* ⛔⛔ 11-24 用户实测：自动配置报 `relayCreateKey: 中转站请求失败: internal error`。
-     站点前端（KeysView）建密钥的表单初始值是一整份结构体，**逐字**如下 ——
-     只发 `{ name }` 时服务端按结构体解析，缺 `status` / `enable_*` 会在内部炸成 500
-     （不是参数校验错误，所以看不到「哪个字段不对」）。⇒ 以站点默认值为底再覆盖 name / group_id。
-     ⛔ 别「精简」这份默认值：多传的字段老站点会忽略，少传的字段新站点会 500。 */
-  const relayKeyDefaults = {
-    status: "active",
-    use_custom_key: false,
-    custom_key: "",
-    enable_ip_restriction: false,
-    ip_whitelist: "",
-    ip_blacklist: "",
-    enable_quota: false,
-    quota: null,
-    enable_rate_limit: false,
-    rate_limit_5h: null,
-    rate_limit_1d: null,
-    rate_limit_7d: null,
-    enable_expiration: false,
-    expiration_preset: "30",
-    expiration_date: "",
-  } as const;
+  /* ⛔⛔ 12-14 用户实测报错兜到底：`Invalid request: json: cannot unmarshal string into Go struct field
+     CreateAPIKeyRequest.ip_whitelist of type []string`。
+     取证（真实站点 api.optoken.cc，带用户账号 token 的端到端探针，三条都实测）：
+       A 带 11-24 那份「站点表单默认值」→ **400**，就是上面那句（IP 白名单填的是空字符串，不是数组）；
+       B 只发 `{ name }` → **200 成功**（建完已删，无残留）；
+       C `{ name, ip_whitelist: [], ip_blacklist: [] }` → 200。
+     上游真源（github.com/Wei-Shaw/sub2api，LGPL-3.0，main）`backend/internal/handler/api_key_handler.go`
+     的 `CreateAPIKeyRequest` 只有：name（required）/ group_id / custom_key / ip_whitelist **[]string** /
+     ip_blacklist **[]string** / quota / expires_in_days / rate_limit_5h·1d·7d。没有 status / use_custom_key /
+     enable_* / expiration_preset 这些**站点前端表单**字段，`status` 由服务层写死 active。
+     ⇒ 11-24 记的「只发 name 会 500 internal error」是误判（那轮本地没 token、只按前端源码对齐，见台账）。
+     ⇒ 结论：按上游结构体发**类型正确的最小体**，有分组才带 group_id。
+     ⛔ 别再补 status / enable_* / expiration_preset 这类前端表单值，也别把 ip_whitelist 写成字符串：
+        少传字段服务层全有默认（权威：service.APIKeyService.Create），多传错类型直接 400。 */
   ipcHost.handle("relay:create-key", async (_e, input: { name: string; groupId?: number | null; accountId?: string }) => {
     // accountId 可选：面板看哪个账号就把密钥建在哪个账号上（原先只能建在当前生效账号上）
     const account = input.accountId ? (await readRelayStore()).accounts.find((a) => a.id === String(input.accountId)) ?? null : await readRelayAccount();
     if (!account?.accessToken) throw new Error("尚未登录中转站");
-    const body: Record<string, unknown> = { ...relayKeyDefaults, name: input.name, group_id: input.groupId ?? null };
+    const body: Record<string, unknown> = { name: String(input.name ?? "").trim() };
+    // group_id 可空：null 与「不传」等价（服务端 `if req.GroupID != nil` 才校验分组权限）⇒ 没选分组就不传
+    if (input.groupId) body.group_id = Number(input.groupId);
     return relayAuthedFetch(account, "/api/v1/keys", body);
   });
   // 密钥管理（10-09 自 PPcode 同步：已建的密钥要能删、能换分组）

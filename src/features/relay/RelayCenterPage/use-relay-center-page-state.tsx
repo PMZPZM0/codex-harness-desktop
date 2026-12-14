@@ -6,6 +6,7 @@
  */
 import { resolveRelayTarget, writeRelayActive, readRelayActive, RelayActive } from "../../../lib/relay";
 import { buildRelayCandidates } from "../../../lib/relay-targets.mjs";
+import { ipcErrorMessageOf } from "../../../lib/ipc-error.mjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortGroupName } from "../RelayCenterPage/01-balance-badge";
 
@@ -31,7 +32,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
           setErr("");
           return "";
         } catch (e: any) {
-          setErr(e.message ?? "刷新失败");
+          setErr(ipcErrorMessageOf(e, "刷新失败"));
           // ⛔ 失败原因交回调用方（吞异常了，按钮侧回执靠它区分成败）
           return String(e?.message ?? "刷新失败");
         }
@@ -46,7 +47,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
           return "";
         } catch (e: any) {
           // 保留旧数据不闪空，错误显示在页面
-          setErr(e.message ?? "刷新失败");
+          setErr(ipcErrorMessageOf(e, "刷新失败"));
           return String(e?.message ?? "刷新失败");
         }
       } else if (acc) setDraft((d) => ({ ...d, baseUrl: acc.baseUrl, email: acc.email }));
@@ -86,7 +87,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       }
       setOverview(await window.codex.relayOverview().catch(() => ov));
     } catch (e: any) {
-      setErr("模型自动配置失败：" + (e.message ?? e) + "。可在下方密钥列表手动选择一把 key 重试。");
+      setErr("模型自动配置失败：" + ipcErrorMessageOf(e) + "。可在下方密钥列表手动选择一把 key 重试。");
     }
   };
   /** 登录成功后的共同收尾（密码登录与网页登录都走这里，别各写一份）。 */
@@ -110,7 +111,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       await window.codex.relayBrowserLogin({ baseUrl: draft.baseUrl });
       await afterLogin();
     } catch (e: unknown) {
-      setErr(String((e as { message?: unknown })?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, ""));
+      setErr(ipcErrorMessageOf(e));
     } finally { setWorking(""); }
   };
   const login = async () => {
@@ -119,7 +120,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       await window.codex.relayLogin({ baseUrl: draft.baseUrl, email: draft.email, password: draft.password });
       await afterLogin();
     } catch (e: any) {
-      const msg = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, "");
+      const msg = ipcErrorMessageOf(e);
       /* ⛔ 不再只丢一句「登录失败」：站点开了验证码时密码登录**必然**失败，
          直接把网页登录打开，用户少走一步（这就是 11-24 卡住的那条）。 */
       if (/captcha|turnstile|verify_code|验证码|邮箱验证/i.test(msg)) {
@@ -141,7 +142,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       onNotice(`已切换账号：${r.email}`);
       await reloadAccounts();
       await autoConfigure();
-    } catch (e: any) { setErr("切换账号失败：" + (e.message ?? e)); } finally { setWorking(""); }
+    } catch (e: any) { setErr("切换账号失败：" + ipcErrorMessageOf(e)); } finally { setWorking(""); }
   };
   // 删除账号：**必须二次确认**（09-21 用户要求「删除功能要看得见、且别一点就没了」）。
   // 确认文案把「会失去什么 / 不会影响什么」写清楚：本机凭据与密钥选择会清掉，站方数据不动。
@@ -173,7 +174,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setAccount(null); setOverview(null);
       writeRelayActive(null);
       await reloadAccounts();
-    } catch (e: any) { setErr("删除账号失败：" + (e.message ?? e)); } finally { setWorking(""); }
+    } catch (e: any) { setErr("删除账号失败：" + ipcErrorMessageOf(e)); } finally { setWorking(""); }
   };
   // 账号启用/停用：停用 = 退出切换候选（数据保留）；停用使用中的账号会同步禁用其供应商并退出生效。
   // 重新启用时若当前没有任何生效账号（停用当前会清掉生效模型配置），自动恢复该账号为生效——
@@ -217,7 +218,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       }
       onNotice(enabled ? "账号已启用，可设为当前生效" : "账号已停用，不再出现在切换候选中");
     } catch (e: any) {
-      setErr(String(e?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, ""));
+      setErr(ipcErrorMessageOf(e));
       await reloadAccounts();
     } finally { setWorking(""); }
   };
@@ -239,7 +240,8 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
     try {
       await onActivate(mode, group, explicitKey);
     } catch (e: any) {
-      setErr("切换失败：" + (e.message ?? e)); // 常驻显示在页面，不再只靠几秒的 toast
+      // 报错进弹窗（12-14）：不自动消失，用户点「知道了」才关
+      setErr("切换失败：" + ipcErrorMessageOf(e));
     } finally { setWorking(""); }
     setOverview(await window.codex.relayOverview().catch(() => null));
   };
@@ -312,7 +314,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setOverview(await window.codex.relayOverview().catch(() => ov));
       onNotice("订阅已生效，模型已切换，可以直接发消息了");
     } catch (e: any) {
-      setErr("订阅自动生效失败：" + (e.message ?? e) + "。可在管理面板套餐卡上点「使用此套餐」重试。");
+      setErr("订阅自动生效失败：" + ipcErrorMessageOf(e) + "。可在管理面板套餐卡上点「使用此套餐」重试。");
     }
   };
   const startWatch = () => {
@@ -331,7 +333,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       startWatch();
       onNotice("已打开支付页（已自动登录站内），付款完成后这里会自动生效");
     } catch (e: any) {
-      setErr("打开支付页失败：" + (e.message ?? e) + "。可到站点官网手动购买，完成后点「我已完成支付」。");
+      setErr("打开支付页失败：" + ipcErrorMessageOf(e) + "。可到站点官网手动购买，完成后点「我已完成支付」。");
     }
   };
   const openPlans = async () => {
@@ -342,7 +344,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setPlans(await window.codex.relayPaymentPlans());
     } catch (e: any) {
       setPlans(null);
-      setPlansErr(String(e?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, ""));
+      setPlansErr(ipcErrorMessageOf(e));
     } finally { setPlansLoading(false); }
   };
   const register = async () => {
@@ -359,7 +361,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       await autoConfigure();
       void openPlans();
     } catch (e: any) {
-      const msg = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, "");
+      const msg = ipcErrorMessageOf(e);
       if (/captcha|turnstile|verify_code|验证码|邮箱验证/i.test(msg)) {
         // 站点开了验证码/邮箱验证（sub2api 可选配置）：降级为外部注册页，注册完回应用里登录
         setErr("该站点注册需要验证码/邮箱验证，已打开外部注册页；注册完成后回到这里登录即可。");
@@ -383,7 +385,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setOverview(await window.codex.relayOverview(account?.id).catch(() => null));
       void loadKeyGroups();
       onNotice("密钥已创建");
-    } catch (e: any) { setErr("创建密钥失败：" + (e.message ?? e)); } finally { setCreatingKey(false); }
+    } catch (e: any) { setErr("创建密钥失败：" + ipcErrorMessageOf(e)); } finally { setCreatingKey(false); }
   };
   const useKeyFromGroup = async (group: any, k: any) => {
     // 非当前账号的 key：先切到该账号再激活（激活链路会用该账号网关+这把 key）
@@ -405,7 +407,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setOverview(await window.codex.relayOverview(group?.id).catch(() => null));
       void loadKeyGroups();
       onNotice(`密钥「${k.name || `#${k.id}`}」已改绑分组`);
-    } catch (e: any) { setErr("改分组失败：" + (e.message ?? e)); } finally { setWorking(""); }
+    } catch (e: any) { setErr("改分组失败：" + ipcErrorMessageOf(e)); } finally { setWorking(""); }
   };
   const deleteKey = async (group: any, k: any) => {
     setWorking(`kd${k.id}`); setErr("");
@@ -415,7 +417,7 @@ export function useRelayCenterPageState({ busy, activeProvider, onActivate, onNo
       setOverview(await window.codex.relayOverview(group?.id).catch(() => null));
       void loadKeyGroups();
       onNotice("密钥已删除");
-    } catch (e: any) { setErr(String(e?.message ?? e).replace(/^Error invoking remote method '[^']+':\s*/i, "")); } finally { setWorking(""); }
+    } catch (e: any) { setErr(ipcErrorMessageOf(e)); } finally { setWorking(""); }
   };
   // 当前生效密钥：按已选 keyId / 计费方式与分组从密钥列表匹配（与 resolveRelayTarget 同规则）
   const [keyVisible, setKeyVisible] = useState(false);
