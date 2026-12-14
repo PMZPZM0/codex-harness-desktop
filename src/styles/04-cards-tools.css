@@ -2666,6 +2666,8 @@
   height: 84px;
   background: var(--panel-2);
 }
+/* 12-14：视频缩略图不再实例化 <video>（几十个媒体管线会把渲染进程干掉），改静态占位 */
+.turn-media-thumb-video { background: linear-gradient(135deg, var(--panel-2), color-mix(in srgb, var(--accent) 14%, var(--panel-2))); }
 .turn-media-thumb video,
 .turn-media-thumb img {
   width: 100%;

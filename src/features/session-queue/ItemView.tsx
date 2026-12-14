@@ -5,6 +5,7 @@
  */
 /** ItemView（从 src/App.tsx 原样搬来）。多处共用 ⇒ 单独成模块，不复制一份。 */
 import { isCompactionItem } from "../../lib/compaction-item.mjs";
+import { mediaRefText } from "../../lib/inline-data.mjs";
 import { isVoiceDelegationPrompt } from "../../lib/voice-delegation.mjs";
 import { itemText } from "../../lib/item-text";
 import { ThreadItem } from "../../lib/thread-item";
@@ -260,8 +261,9 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
       : Array.isArray(output)
         ? output.map((part) => (
           part?.type === "input_text" ? String(part.text ?? "")
-            : part?.type === "input_image" ? `[图片] ${String(part.image_url ?? part.file_id ?? "")}`
-              : part?.type === "input_audio" ? `[音频] ${String(part.audio_url ?? part.file_id ?? "")}`
+            : part?.type === "input_image" ? `[图片] ${mediaRefText(part.image_url ?? part.file_id)}`
+              : part?.type === "input_audio" ? `[音频] ${mediaRefText(part.audio_url ?? part.file_id)}`
+                : part?.type === "input_video" ? `[视频] ${mediaRefText(part.video_url ?? part.file_id)}`
                 : "[加密内容]"
         )).join("\n")
         : JSON.stringify(output ?? "", null, 2);

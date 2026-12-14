@@ -11,8 +11,10 @@
 import { Play, Image as ImageIcon, ChevronDown, Music2, Brush, Box } from "lucide-react";
 import { craftOpeners, openPathInCraft, useInstalledCraftIds } from "../shared/craft-open";
 import { mediaKindOf } from "../../lib/media-kind.mjs";
-import { useState } from "react";
-import { isVideoPath, mediaDisplaySrc } from "../../lib/media-kind.mjs";
+import { useEffect, useState } from "react";
+import { videoPosterOf, watchVideoPoster } from "./video-poster.mjs";
+import { mediaDisplaySrc } from "../../lib/media-kind.mjs";
+import { isVideoPath } from "../../lib/media-kind.mjs";
 import { isImagePath } from "../../lib/is-image-path";
 import { imageUrl, retryLocalImage } from "../../lib/image-url";
 import { openImageLightbox, openMediaPreview, notifyToast } from "../../lib/ui-channels";
@@ -28,6 +30,16 @@ function nameOf(path: string): string {
 }
 
 /** 本回合产出的视频/图片预览卡：视频=首帧缩略+播放角标，图片=缩略图；点击复用现有播放/预览组件。 */
+/** 视频缩略图：只渲染 <img>（首帧 data URL），⛔ 不在列表里常驻 <video>（12-14 崩溃根因）。 */
+function VideoThumb({ path }: { path: string }) {
+  const [poster, setPoster] = useState(() => videoPosterOf(path));
+  useEffect(() => {
+    if (poster) return;
+    return watchVideoPoster(path, mediaDisplaySrc(path), (next) => setPoster(next));
+  }, [path, poster]);
+  return poster ? <img src={poster} alt="" draggable={false} /> : null;
+}
+
 export function TurnMediaCards({ files }: { files: TurnMediaFile[] }) {
   const [expanded, setExpanded] = useState(false);
   /* 11-16：已装的 Craft App（用于「用对应软件打开」按钮；共享轮询，不吃额外 IPC 频率）。 */
@@ -110,8 +122,12 @@ export function TurnMediaCards({ files }: { files: TurnMediaFile[] }) {
               title={`播放视频：${file.path}`}
               onClick={() => open(file)}
             >
-              <span className="turn-media-thumb">
-                <video src={`${mediaDisplaySrc(file.path)}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
+              {/* ⛔⛔ 12-14 用户实测「有视频的会话一打开就崩、反复重载」：列表里每个视频都挂一个
+                  <video preload="metadata"> ⇒ 几十个媒体管线同时建（软件渲染下更重），渲染进程直接
+                  被 Chromium 的 CHECK 干掉（exitCode=-2147483645）。
+                  ⇒ 列表缩略图**不再实例化 <video>**，只放一个静态占位（图标+文件名）；点开才播（弹层里才建播放器）。 */}
+              <span className="turn-media-thumb turn-media-thumb-video">
+                <VideoThumb path={file.path} />
                 <span className="turn-media-play"><Play size={16} /></span>
               </span>
               <span className="turn-media-meta"><b title={file.path}>{name}</b><small>视频</small></span>

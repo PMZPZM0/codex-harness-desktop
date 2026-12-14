@@ -261,8 +261,28 @@ export function markBufferedTurnReveal(thread: Thread | null, turn: Turn) {
   for (const item of turn.items ?? []) markBufferedAgentReveal(thread, turn.id, item);
 }
 
-export /** 服务端快照 vs 本地流式状态：所有字段深比较等值则保留旧引用（memo 命中） */
-function stableItem(existing: ThreadItem, next: ThreadItem): ThreadItem {
+/** 不分配字符串的深比较（替代大 JSON 字段上的 JSON.stringify；见 stableItem 内 12-14 注释）。 */
+function sameJsonValue(a: any, b: any, depth = 0): boolean {
+  if (a === b) return true;
+  if (depth > 6 || a === null || b === null) return false;
+  if (typeof a !== typeof b || typeof a !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) if (!sameJsonValue(a[i], b[i], depth + 1)) return false;
+    return true;
+  }
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys) {
+    if (!(key in b)) return false;
+    if (!sameJsonValue(a[key], b[key], depth + 1)) return false;
+  }
+  return true;
+}
+
+/** 服务端快照 vs 本地流式状态：所有字段深比较等值则保留旧引用（memo 命中） */
+export function stableItem(existing: ThreadItem, next: ThreadItem): ThreadItem {
   // 服务端快照缺 summary/content/text（reasoning/agentMessage 完成事件经常只回 id+status），
   // 直接用 next 会把本地流式积累的内容清空——思考卡“完成后消失”的根源。缺字段时本地优先。
   // 另：服务端完成快照的 summary/content 是对象数组 [{type:"summary_text",text}]，本地流式存的是
@@ -297,7 +317,14 @@ function stableItem(existing: ThreadItem, next: ThreadItem): ThreadItem {
       if (a.length !== b.length || a !== b) return next;
       continue;
     }
-    if (JSON.stringify(a) !== JSON.stringify(b)) return next;   // 其它字段（数组/对象）保持原语义
+    /* ⛔⛔ 12-14 事故：这里原来是 `JSON.stringify(a) !== JSON.stringify(b)`。
+       工具输出里内联的 base64 图片是**数组字段**（`output: [{type:"input_image", image_url:"data:…"}]`，
+       单张可到 6 MB，一个会话 36 张 / 19 MB）⇒ 每比较一次就分配两份几十 MB 的临时字符串，
+       渲染进程堆直接被打爆（exitCode -2147483645 / STATUS_BREAKPOINT = V8 OOM），
+       表现就是「任务跑到后面/一选那个有图的会话就崩、然后反复重载」。
+       ⇒ 换成不分配字符串的深比较（字符串走 ===、对象逐键、限深 6；超深度按"变了"处理，
+       宁可多渲染一次也不能丢内容）。 */
+    if (!sameJsonValue(a, b)) return next;   // 其它字段（数组/对象）保持原语义
   }
   return existing;
 }
