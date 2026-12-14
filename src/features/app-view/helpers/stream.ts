@@ -45,8 +45,27 @@ export const deltaMethods = new Set(["item/agentMessage/delta", "item/reasoning/
 export const isDeltaMethod = (method: string) => deltaMethods.has(method);
 
 /** 把一条 item 并进指定回合（按 id 去重合并）。⛔ 未知回合的 userMessage 必须用它把回合**建出来**，不能静默丢弃 —— 否则排队消息发出后对话框里没有那条消息。 */
+/**
+ * 回合 id 对不上时的兜底：事件归属的回合不在本地，而线程里**恰好只有一个**进行中的回合 ⇒ 认它。
+ *
+ * ⛔⛔ 12-14 用户实测（「几秒钟就回复了，为啥我们前端几分钟才响应」）：
+ *   流式期间所有 `item/*` 都按 turnId 精确匹配，id 一旦对不上就被整条丢掉 ——
+ *   界面一直停在「等待模型回复」，而语音播报（直接吃事件流、不查 queue 的回合表）已经在念正文；
+ *   直到 `turn/completed` 的整回合快照进来才把内容补上，用户看到的就成了「几分钟才响应」。
+ *   判据：只在**唯一** inProgress 回合时兜（多回合并存时保持原行为，宁可丢也不把 A 回合的字
+ *   串到 B 回合里）；thread 里已有该 id 时原样返回。
+ */
+function resolveTurnId(thread: Thread, turnId: string): string {
+  const id = String(turnId ?? "");
+  if (!id) return id;
+  if (thread.turns.some((turn) => turn && String(turn.id) === id)) return id;
+  const running = thread.turns.filter((turn) => turn && turn.status === "inProgress");
+  return running.length === 1 ? String(running[0].id) : id;
+}
+
 export function mergeItem(thread: Thread | null, turnId: string, item: ThreadItem) {
   if (!thread) return thread;
+  turnId = resolveTurnId(thread, turnId);
   // ⛔⛔ 未知回合的 userMessage 必须用它把回合**建出来**，不能静默丢弃（09-23 用户实测：
   //   「排队消息自动发出时对话框里不出现那条消息，agent 只短暂显示正在回复然后就结束」）。
   //   实证（真实 app-server + mock 上游，09-23）：turn/started 的回合快照 items=[]、
@@ -297,6 +316,7 @@ function hydrateTurnUserMessage(turn: Turn, input: any[]): Turn {
 /** 把一段文本增量追加到某条 item 的某个字段上。 */
 export function appendDelta(thread: Thread | null, turnId: string, itemId: string, type: string, field: string, delta: string) {
   if (!thread) return thread;
+  turnId = resolveTurnId(thread, turnId);
   const turn = thread.turns.find((entry) => entry.id === turnId);
   const current = turn?.items.find((entry) => entry.id === itemId) ?? { id: itemId, type };
   return mergeItem(thread, turnId, { ...current, [field]: `${current[field] ?? ""}${delta}` });
@@ -305,6 +325,7 @@ export function appendDelta(thread: Thread | null, turnId: string, itemId: strin
 /** 追加索引型增量（summary / content 这类数组字段），按索引合并。 */
 export function appendIndexedDelta(thread: Thread | null, turnId: string, itemId: string, field: "summary" | "content", index: number, delta: string) {
   if (!thread) return thread;
+  turnId = resolveTurnId(thread, turnId);
   const turn = thread.turns.find((entry) => entry.id === turnId);
   const current = turn?.items.find((entry) => entry.id === itemId) ?? { id: itemId, type: "reasoning", summary: [], content: [] };
   const parts = [...(current[field] ?? [])];

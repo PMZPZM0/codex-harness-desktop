@@ -1427,20 +1427,19 @@
 }
 
 /* ── 12-13：引擎自带的答复元信息 ─────────────────────────────────────────
-   ① phase = commentary/partial_answer（过程说明 / 部分答复）—— 以前和最终答复长得一样；
+   ① phase = commentary/partial_answer —— ⛔ 12-14 用户令「过程说明标签不要，好丑」：徽标已删，
+      数据仍留在 item.phase 里（不再有对应样式）；
    ② delivery = async（异步投递）；
    ③ questions = 模型在回复里附带的内联提问；
    ④ memoryCitation = 这条答复引用了哪些记忆文件。
    ⛔ 全部用低调样式：它们是**注解**，不许抢正文的视觉权重。 */
 .agent-phase-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
-.agent-phase-badge,
 .agent-delivery-badge {
   display: inline-flex; align-items: center; padding: 1px 7px;
   border: 1px solid var(--line); border-radius: 999px;
   background: var(--panel-2, transparent); color: var(--faint);
   font-size: 10px; line-height: 1.6;
 }
-.agent-phase-badge { color: var(--muted); }
 .agent-inline-questions { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .agent-inline-question {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;

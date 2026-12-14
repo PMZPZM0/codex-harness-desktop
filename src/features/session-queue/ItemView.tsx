@@ -72,9 +72,10 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     /* 12-13：引擎自带的三个展示字段，宿主以前全丢 ——
        · phase：commentary = 过程说明（不是最终答复），partial_answer = 部分答复；
        · questions：模型在回复里附带的内联提问（choices 可选）；
-       · memoryCitation：这条答复引用了哪些记忆文件（path + 行号 + 备注）。 */
-    const agentPhase = String(item.phase ?? "");
-    const phaseLabel = agentPhase === "commentary" ? "过程说明" : agentPhase === "partial_answer" ? "部分答复" : "";
+       · memoryCitation：这条答复引用了哪些记忆文件（path + 行号 + 备注）。
+       ⛔ 12-14 用户令「这个过程说明标签不要，好丑」⇒ 不再渲染 phase 徽标。
+       数据（item.phase）照旧保留在状态里，只是界面上不再冒出一个灰胶囊 —— 模型每段过渡语
+       都挂一个「过程说明」，读起来像错误提示。delivery=async 的「异步投递」是另一回事（真信息），保留。 */
     const inlineQuestions: { title: string; options?: unknown[] }[] = (Array.isArray(item.questions) ? item.questions : [])
       .map((question: { title?: unknown; options?: unknown[] }) => ({ title: String(question?.title ?? "").trim(), options: question?.options }))
       .filter((question: { title: string }) => question.title);
@@ -88,10 +89,9 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
             而且头部长在这里要等首 token（空 text 被上面那条 `return null` 挡掉），
             症状正是用户报的「名字和头像没有第一时间出来」。 */}
         <div className="assistant-col">
-          {phaseLabel || item.delivery === "async" ? (
+          {item.delivery === "async" ? (
             <div className="agent-phase-meta">
-              {phaseLabel ? <span className="agent-phase-badge">{phaseLabel}</span> : null}
-              {item.delivery === "async" ? <span className="agent-delivery-badge">异步投递</span> : null}
+              <span className="agent-delivery-badge">异步投递</span>
             </div>
           ) : null}
           {/* 流式与完成态同一条 Markdown 渲染路径（raf 合帧保证流畅；remark-breaks 保真单换行），
