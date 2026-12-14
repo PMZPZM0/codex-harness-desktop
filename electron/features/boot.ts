@@ -7,6 +7,7 @@
  *    局部常量 + setWeixinGateway() 写回 —— 语义等价，且 main 侧引用点零改动。
  */
 import { app, BrowserWindow, dialog, ipcMain, shell, protocol } from "electron";
+import { mediaProtocolHandler } from "./media-protocol";
 import { BROWSER_PARTITION } from "../browser-partition";
 import { registerHarnessOpenProtocol } from "../harness-open-protocol";
 import fs from "node:fs/promises";
@@ -656,71 +657,9 @@ export async function bootApp() {
      ⛔ 不能复用 harness-image：它只放图片后缀，非图片 415；也不能用 file://（渲染层 CSP/webSecurity 挡）。
      ⛔ 必须支持 Range：<video>/<audio> 拖进度依赖 206 + Content-Range；整文件 base64 读进内存不可取。
      安全口径与 harness-image 一致：MIME 白名单 + 可信根内。 */
-  const MEDIA_MIME: Record<string, string> = {
-    mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/x-m4v", ogv: "video/ogg",
-    mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", flac: "audio/flac", opus: "audio/ogg",
-  };
-  protocol.handle("harness-media", async (request) => {
-    let mediaPath = new URL(request.url).searchParams.get("path");
-    if (!mediaPath) return new Response("Missing path", { status: 400 });
-    // 双编码兼容：与 harness-image 同口径（Chromium 会先解一层 percent 编码）
-    if (!/^[a-zA-Z]:[\\/]/.test(mediaPath) && !mediaPath.startsWith("/")) {
-      try { mediaPath = decodeURIComponent(mediaPath); } catch { /* 原样使用 */ }
-    }
-    const ext = path.extname(mediaPath).slice(1).toLowerCase();
-    const mime = MEDIA_MIME[ext];
-    if (!mime) return new Response("Unsupported media type", { status: 415 });
-    /* ⛔ 10-29 用户令：媒体同样不再判可信根（能预览图片就要能预览音视频）。保留 MIME 白名单。 */
-    mediaPath = path.resolve(mediaPath);
-    // 斜杠方向兜底（与 harness-image 同款）
-    if (!existsSync(mediaPath)) {
-      const backslash = mediaPath.replace(/\//g, "\\");
-      const forward = mediaPath.replace(/\\/g, "/");
-      if (existsSync(backslash)) mediaPath = backslash;
-      else if (existsSync(forward)) mediaPath = forward;
-    }
-    let stat: Awaited<ReturnType<typeof fs.stat>>;
-    try { stat = await fs.stat(mediaPath); } catch { return new Response("Not found", { status: 404 }); }
-    if (!stat.isFile()) return new Response("Not found", { status: 404 });
-    const headers: Record<string, string> = {
-      "Content-Type": mime,
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "no-store",
-    };
-    if (request.method === "HEAD") {
-      return new Response(null, { headers: { ...headers, "Content-Length": String(stat.size) } });
-    }
-    const range = request.headers.get("range");
-    if (range) {
-      const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
-      if (!match) {
-        return new Response("Range Not Satisfiable", { status: 416, headers: { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes" } });
-      }
-      let start = match[1] === "" ? NaN : Number(match[1]);
-      let end = match[2] === "" ? NaN : Number(match[2]);
-      if (Number.isNaN(start)) {
-        // suffix range（bytes=-N）：取末尾 N 字节
-        start = Math.max(0, stat.size - (Number.isNaN(end) ? 0 : end));
-        end = stat.size - 1;
-      } else if (Number.isNaN(end)) {
-        end = stat.size - 1;
-      }
-      if (start < 0 || end >= stat.size || start > end) {
-        return new Response("Range Not Satisfiable", { status: 416, headers: { "Content-Range": `bytes */${stat.size}`, "Accept-Ranges": "bytes" } });
-      }
-      return new Response(Readable.toWeb(createReadStream(mediaPath, { start, end })) as any, {
-        status: 206,
-        headers: {
-          ...headers,
-          "Content-Length": String(end - start + 1),
-          "Content-Range": `bytes ${start}-${end}/${stat.size}`,
-        },
-      });
-    }
-    return new Response(Readable.toWeb(createReadStream(mediaPath)) as any, {
-      headers: { ...headers, "Content-Length": String(stat.size) },
-    });
-  });
+  /* 12-14：handler 抽到 features/media-protocol.ts（单一实现）—— 播放器窗口的独立分区
+     （persist:media-player）也要注册同一份，⛔ 别在这里复制第二份。 */
+  protocol.handle("harness-media", mediaProtocolHandler);
 
   /* `harness-music://stream/<token>`：音乐源取流代理（10-20）。
      真实音频地址 + Referer/UA 只留在主进程的短命令牌表（music-streams）；渲染层拿不到任意 URL。

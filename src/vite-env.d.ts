@@ -1636,6 +1636,8 @@ interface Window {
     orencutInstall(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
     /* 11-28 删除 userData/orencut（卸载） */
     orencutRemove(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
+    /* 12-14 独立轻量播放器窗口：主界面渲染器一挂 <video> 就 CHECK 崩（四轮对照实验定位），播放挪出去 */
+    mediaPlayerWindow(input: { path: string; title?: string }): Promise<{ ok: boolean; error?: string }>;
 /* ═══ gen:end ═══ */
 
     /** 桌面宠物状态推送（主进程归约九态 → 浮窗；浮窗首帧另用 petState() 补水） */

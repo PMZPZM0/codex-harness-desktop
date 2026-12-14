@@ -8,9 +8,18 @@
  *    「这张画布生成出来的东西」，语义精确。
  * ⛔ 只读：本面板不删文件、不改卡片（删除属于卡片/文件管理，不在这层的职责里）。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Film, Image as ImageIcon, Loader2, Music, Play, X } from "lucide-react";
 import { useDramaActions } from "./drama-actions";
+import { watchVideoPoster } from "../status/video-poster.mjs";
+import { mediaDisplaySrc } from "../../lib/media-kind.mjs";
+
+/** ⛔⛔ 12-14：结果面板缩略图不挂 <video>（媒体管线多了渲染进程会崩），复用全局首帧抽帧队列。 */
+function DramaVideoThumb({ path }: { path: string }) {
+  const [poster, setPoster] = useState("");
+  useEffect(() => watchVideoPoster(path, mediaDisplaySrc(path), (next) => setPoster(next)), [path]);
+  return poster ? <img src={poster} alt="" draggable={false} /> : null;
+}
 
 type AssetKind = "image" | "video" | "audio";
 type Asset = { id: string; nodeId: string; kind: AssetKind; path: string; label: string };
@@ -96,7 +105,7 @@ export function DramaResultsPanel({ onClose, onLocate }: {
             <figure key={asset.id} className={`drama-results-item is-${asset.kind}`}>
               <button className="drama-results-thumb" title="打开预览（大图/播放 + 打开文件夹、复制路径、重新生成等）" onClick={() => openMedia({ path: asset.path, kind: asset.kind, title: asset.label, nodeId: asset.nodeId })}>
                 {asset.kind === "image" ? <img src={srcOf(asset.path)} alt="" loading="lazy" />
-                  : asset.kind === "video" ? <><video src={srcOf(asset.path)} preload="metadata" muted /><span className="drama-results-play"><Play size={16} /></span></>
+                  : asset.kind === "video" ? <><DramaVideoThumb path={asset.path} /><span className="drama-results-play"><Play size={16} /></span></>
                   : <span className="drama-results-audio"><Music size={18} /></span>}
               </button>
               <figcaption>

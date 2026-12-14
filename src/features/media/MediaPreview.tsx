@@ -511,6 +511,8 @@ export function MediaPreviewBridge({ threadId = "", runningTurnIdsRef, variant =
        ⛔ 且必须当时有运行中的回合（runningTurnIdsRef），否则归不到任一回合、卡片无处可挂。 */
     const open = (next: MediaPreviewTarget, fromEngine = false) => {
       if (!next?.source) return;
+      /* 12-14：视频崩的根因是共享 GPU 着色器缓存损坏（见 ui-channels.openMediaPreview 注释），
+         缓存清掉后内嵌弹层恢复，无需再路由旁路。 */
       setTarget(next);
       if (!fromEngine) return;
       /* 只给视频/音乐出卡片：media_preview 也能开 3D 模型，那种卡片点了会按视频重开（错类型）。 */

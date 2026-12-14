@@ -174,8 +174,15 @@ function enrichScanCountSnapshot() {
      详见 electron/sketch-protocol.ts 头部三条"为什么不能用别的办法"。 */
 protocol.registerSchemesAsPrivileged([
   { scheme: "harness-image", privileges: { secure: true, supportFetchAPI: true } },
-  /* 10-20：本地媒体流式播放 + 音乐取流令牌代理（Range/206；handler 在 features/boot.ts）。 */
-  { scheme: "harness-media", privileges: { secure: true, supportFetchAPI: true, stream: true } }, { scheme: "harness-music", privileges: { secure: true, supportFetchAPI: true, stream: true } },
+  /* 10-20：本地媒体流式播放 + 音乐取流令牌代理（Range/206；handler 在 features/media-protocol.ts）。
+     12-14 补 `corsEnabled`：首帧抽帧用 crossOrigin=anonymous 的 <video> + canvas ——
+     没有它，file:// 页面发 CORS 模式的媒体请求在**客户端就被拒**（「首帧封面图没有」的根因，
+     handler 补 ACAO 头无效）。协议只服务本地文件，放开无风险。
+     ⛔⛔ 12-14 补 `standard: true` —— **「点视频播放就崩（exitCode=-2147483645）」的根因**：
+       非标准 scheme 的 <video> 帧绘制会把渲染进程 CHECK 干掉。八轮探针二分钉死：
+       同机同文件同 handler，`standard: true` 在 ⇒ 流畅播放；不在 ⇒ 必崩（secure/corsEnabled 无关）。
+       sketch / orencut 同款协议早就带 standard，媒体这条漏了。 */
+  { scheme: "harness-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }, { scheme: "harness-music", privileges: { secure: true, supportFetchAPI: true, stream: true } },
   /* 11-24：PPT 预览页里的「用其他应用打开」（file:// 页面调不到 IPC）。 */
   { scheme: "harness-open", privileges: { secure: true, supportFetchAPI: true } },
   { scheme: "pet", privileges: { secure: true, supportFetchAPI: true } },

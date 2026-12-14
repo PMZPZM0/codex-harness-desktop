@@ -83,4 +83,11 @@ export function notifyFileMissing(message: string): void { fileMissing?.(message
  *  真正的弹窗由 MediaPreviewBridge 在 feature 层挂载 —— 避免 shared → features 反向依赖。 */
 export function registerMediaPreview(fn: MediaPreviewFn | null): void { mediaPreview = fn; }
 /** 请求打开媒体预览浮层；未登记时静默。 */
-export function openMediaPreview(target: MediaPreviewTarget): void { mediaPreview?.(target); }
+export function openMediaPreview(target: MediaPreviewTarget): void {
+  /* 12-14 崩溃根因 = **应用共享的 GPU 着色器缓存损坏**（GrShaderCache/GPUCache）：视频**绘制**
+     一碰到坏缓存，渲染进程就被 Chromium CHECK 干掉（exitCode=-2147483645）。七轮对照实验钉死：
+     同机独立 Electron 进程（全新 userData）流畅播放；应用内任何窗口（含独立空窗口 / 独立分区）都崩；
+     隔离缓存后内嵌播放恢复。缓存已清（备份 .workbuddy/tmp/gpu-cache-bak）。
+     ⛔ 再遇同款（视频一播就崩 / 0x80000003）：先清 GPUCache / GrShaderCache 再谈改代码。 */
+  mediaPreview?.(target);
+}

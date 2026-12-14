@@ -1236,6 +1236,8 @@ contextBridge.exposeInMainWorld("codex", {
   orencutInstall: () => __ipc("orencut:install", 0, []),
   /* 11-28 删除 userData/orencut（卸载） */
   orencutRemove: () => __ipc("orencut:remove", 0, []),
+  /* 12-14 独立轻量播放器窗口：主界面渲染器一挂 <video> 就 CHECK 崩（四轮对照实验定位），播放挪出去 */
+  mediaPlayerWindow: (input: { path: string; title?: string }) => __ipc("media:player-window", 1, [input]),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。

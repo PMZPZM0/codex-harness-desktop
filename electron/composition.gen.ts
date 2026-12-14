@@ -131,6 +131,7 @@ import { sessionAliasFeature as feat_session_alias } from "./features/session-al
 import { harnessTeamFeature as feat_harness_team } from "./features/harness-team-ipc";
 import { artifactArchiveFeature as feat_artifact } from "./features/artifact-archive-ipc";
 import { orencutFeature as feat_orencut } from "./features/orencut/ipc";
+import { mediaPlayerFeature as feat_media_player } from "./features/media-player-ipc";
 
 import { app } from "electron";
 import { readAppSettingsSync } from "./app-settings";
@@ -268,6 +269,7 @@ export const ENABLED: EnabledDomain[] = [
   { id: "harness-team", plugin: feat_harness_team as Plugin<unknown>, config: null },
   { id: "artifact", plugin: feat_artifact as Plugin<unknown>, config: null },
   { id: "orencut", plugin: feat_orencut as Plugin<unknown>, config: null },
+  { id: "media-player", plugin: feat_media_player as Plugin<unknown>, config: null },
 ];
 
 /**
