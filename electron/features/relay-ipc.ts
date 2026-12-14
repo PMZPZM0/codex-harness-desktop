@@ -246,21 +246,63 @@ function registerRelayIpc(deps: RelayIpcDeps) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     let result = await call(account.accessToken ?? "");
-    if (result.status === 401 && account.passwordEnc && secure.isEncryptionAvailable()) {
-      const password = secure.decryptString(Buffer.from(account.passwordEnc, "base64"));
-      const login = await relayLoginRaw(base, account.email, password);
-      account.accessToken = login.access_token;
-      account.refreshToken = login.refresh_token;
-      account.tokenExpiresAt = login.expires_in ? Date.now() + login.expires_in * 1000 : undefined;
-      // ⛔ activate:false —— 补 token 不等于「把该账号设为生效」（09-21 真机事故的根因）
-      await writeRelayAccount(account, { activate: false });
-      result = await call(login.access_token);
+    if (result.status === 401) {
+      /* 12-14：先 refresh token（网页登录账号没有密码，只能靠它恢复），失败再回落密码重登。
+         ⛔ 旧实现只认 passwordEnc ⇒ 网页登录的账号一过期就是死路（真机：0 把密钥 + 余额空）。 */
+      if (await relayRecoverSession(account, base)) result = await call(account.accessToken ?? "");
     }
-    if (!result.ok) throw new Error("中转站请求失败：" + (result.message || `HTTP ${result.status}`));
+    if (!result.ok) {
+      // 401 走到这里 = 两条恢复路都不通 ⇒ 说人话，⛔ 别把裸 "Token has expired" 甩给用户
+      if (result.status === 401) throw new Error("登录已过期，请重新登录中转站（设置 → 中转站 → 登录 / 注册）");
+      throw new Error("中转站请求失败：" + (result.message || `HTTP ${result.status}`));
+    }
     return result.data;
   }
-  async function relayAsArray(data: any): Promise<any[]> {
+  /* ⛔⛔ 12-14 真机事故：这里原来是 `async`，而 relay:overview 里 subscriptions 那行**漏了 await**。
+     token 过期 → summary 请求失败返回 null → 三元兜底取到的是 **Promise 对象** → IPC 返回时
+     序列化失败 ⇒ 渲染层只看到 `[ERR_UNCLONABLE] relayOverview: An object could not be cloned`。
+     ⇒ 本函数根本没有异步操作，直接同步化（`await`/`.then` 对同步返回值同样成立，调用方无需改）。 */
+  function relayAsArray(data: any): any[] {
     return Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : Array.isArray(data?.items) ? data.items : [];
+  }
+  /* 刷新登录态：`POST {站点}/api/v1/auth/refresh {refresh_token}` → {access_token, refresh_token, expires_in}
+     （12-14 实测真实站点：200 + message=success + code=0；接口名 `refresh-token` 是 404，别混）。
+     ⛔⛔ 站点会**轮换** refresh_token：同一个旧值第二次用直接 401 `invalid refresh token`。
+     ⇒ 拿到新值必须**立刻落盘**，否则下一次刷新必失败（等于把用户登出）。 */
+  async function relayRefreshRaw(baseUrl: string, refreshToken: string) {
+    const { ok, data, message } = await relayRequest(`${baseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    if (!ok || !data?.access_token) throw new Error("刷新登录态失败：" + (message || "refresh token 无效"));
+    return data as { access_token: string; refresh_token?: string; expires_in?: number };
+  }
+  /** 401 恢复：**先 refresh token（网页登录没有密码，只能靠它）**，再回落密码重登。
+   *  两条都走不通 ⇒ 返回 false，由调用方给「请重新登录」的明确文案（⛔ 别把裸 401 甩给用户）。 */
+  async function relayRecoverSession(account: RelayAccount, base: string): Promise<boolean> {
+    if (account.refreshToken) {
+      try {
+        const refreshed = await relayRefreshRaw(base, account.refreshToken);
+        account.accessToken = refreshed.access_token;
+        if (refreshed.refresh_token) account.refreshToken = refreshed.refresh_token;
+        account.tokenExpiresAt = refreshed.expires_in ? Date.now() + refreshed.expires_in * 1000 : undefined;
+        await writeRelayAccount(account, { activate: false });
+        return true;
+      } catch { /* 落到密码重登 */ }
+    }
+    if (account.passwordEnc && secure.isEncryptionAvailable()) {
+      try {
+        const password = secure.decryptString(Buffer.from(account.passwordEnc, "base64"));
+        const login = await relayLoginRaw(base, account.email, password);
+        account.accessToken = login.access_token;
+        if (login.refresh_token) account.refreshToken = login.refresh_token;
+        account.tokenExpiresAt = login.expires_in ? Date.now() + login.expires_in * 1000 : undefined;
+        await writeRelayAccount(account, { activate: false });
+        return true;
+      } catch { /* 落到明确错误 */ }
+    }
+    return false;
   }
   // 登记模块级出口（供 main.ts 的「启用/停用 relay 供应商」联动使用）
   relayStoreApi = { read: readRelayStore, write: writeRelayStore };
