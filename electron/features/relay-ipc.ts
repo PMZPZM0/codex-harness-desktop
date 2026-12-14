@@ -361,8 +361,10 @@ function registerRelayIpc(deps: RelayIpcDeps) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        /* ⛔ 独立分区：站点的 localStorage 不与应用其它窗口共享，退出登录态也不会互相污染。 */
-        partition: "persist:relay-web-login",
+        /* ⛔ 独立分区：站点的 localStorage 不与应用其它窗口共享，退出登录态也不会互相污染。
+           12-14 换名到 `v2`：旧分区曾缓存过坏资源（清理时应用仍在运行，Chromium 又把缓存写回），
+           之后每次打开都只剩白屏。换新分区一次性绕开，旧目录留着不影响功能。 */
+        partition: "persist:relay-web-login-v2",
       },
     });
     relayLoginWindow = win;
@@ -370,15 +372,32 @@ function registerRelayIpc(deps: RelayIpcDeps) {
       if (/^https?:\/\//i.test(url)) void shellHost.openExternal(url).catch(() => undefined);
       return { action: "deny" };
     });
-    /* 12-14 两道兜底（用户实测两种坏态：只剩一行英文 404 / 整窗白屏）：
-       ① 站点地址填错 → 4xx 不会让 loadURL reject，窗口停在 `404 page not found`；
-       ② 该分区缓存过不完整资源 → index.html 到了但脚本没跑，窗口标题停在初始值、正文全空。
-       ⇒ 4xx：顶部插中文提示条（⛔ 不清空 body，避免把已渲染内容误清）；
-       ⇒ 白屏：清一次 HTTP 缓存并强制重载，仍空则给可见提示。
-       ⛔ 一律用 textContent 写入：URL 来自外部，不可信。 */
+    /* 12-14 三种坏态与对应兜底（用户实测：一行英文 404 / 整窗白屏 / 连标题都没有）：
+       ⛔ 关键教训：**页面没渲染时 executeJavaScript 注入提示是不成立的**（白屏时连 body 都没有）。
+       ⇒ 加载失败与超时一律用 `data:` URL **换成提示页**（不依赖页面状态）；
+          4xx 才用页面内提示条；白屏则先清缓存重载一次。 */
+    const showErrorPage = (detail: string) => {
+      if (win.isDestroyed()) return;
+      const text = `中转站登录页没有加载出来。\n\n${detail}\n\n请关闭本窗口重试；或改用系统浏览器打开站点完成登录。`
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = `<!doctype html><meta charset="utf-8"><body style="font:14px/1.7 system-ui,Segoe UI,sans-serif;padding:32px;color:#c0392b;white-space:pre-wrap">${text}</body>`;
+      void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => undefined);
+    };
+    let loadFinished = false;
+    let selfHealed = false;
+    let healTimer: NodeJS.Timeout | null = null;
+    let loadTimeout: NodeJS.Timeout | null = null;
+
+    win.webContents.on("did-fail-load", (_event, code, desc, url, isMain) => {
+      if (!isMain) return;
+      console.log(`[relay-web-login] 加载失败 code=${code} ${desc} url=${url}`);
+      if (loadTimeout) { clearTimeout(loadTimeout); loadTimeout = null; }
+      showErrorPage(`原因：${desc}（错误码 ${code}）\n地址：${url}`);
+    });
     win.webContents.on("did-navigate", (_event, url, httpResponseCode) => {
       console.log(`[relay-web-login] 导航 code=${httpResponseCode} url=${url}`);
       if (httpResponseCode < 400) return;
+      /* 4xx：页面自己有内容（Go 的 404 文本），只追加中文说明条，⛔ 不清空 body。 */
       const tip = `这个地址下没有登录页（HTTP ${httpResponseCode}）。当前地址：${url}\n`
         + "请检查「站点地址」：应为站点首页（如 https://api.pptoken.cc），不要带 /v1 这类 API 后缀。";
       void win.webContents.executeJavaScript(
@@ -391,9 +410,9 @@ function registerRelayIpc(deps: RelayIpcDeps) {
         true,
       ).catch(() => undefined);
     });
-    let selfHealed = false;
-    let healTimer: NodeJS.Timeout | null = null;
     win.webContents.on("did-finish-load", () => {
+      loadFinished = true;
+      if (loadTimeout) { clearTimeout(loadTimeout); loadTimeout = null; }
       if (healTimer) clearTimeout(healTimer);
       /* 给单页应用留渲染时间再判定，避免把「还在渲染」误判成白屏。 */
       healTimer = setTimeout(() => {
@@ -412,21 +431,21 @@ function registerRelayIpc(deps: RelayIpcDeps) {
               win.webContents.reloadIgnoringCache();
               return;
             }
-            const tip = "登录页没有加载出来（网络或缓存问题）。\n请关闭本窗口重试；或改用系统浏览器打开站点完成登录。";
-            await win.webContents.executeJavaScript(
-              `(() => {
-                 const box = document.createElement("div");
-                 box.style.cssText = "position:fixed;inset:0;z-index:2147483647;padding:32px;background:#fff;color:#c0392b;font:14px/1.7 system-ui,Segoe UI,sans-serif;white-space:pre-wrap";
-                 box.textContent = ${JSON.stringify(tip)};
-                 document.body.appendChild(box);
-               })()`,
-              true,
-            ).catch(() => undefined);
+            showErrorPage("页面加载完成但没有任何内容（脚本未执行）。");
           } catch { /* 页面导航中执行上下文被销毁：忽略 */ }
         })();
       }, 1500);
     });
-    win.on("closed", () => { if (healTimer) { clearTimeout(healTimer); healTimer = null; } });
+    /* 「连标题都没有」= 请求挂起（既无 finish 也无 fail）⇒ 超时也必须给可见结果。 */
+    loadTimeout = setTimeout(() => {
+      if (loadFinished || win.isDestroyed()) return;
+      console.log("[relay-web-login] 15 秒未完成加载 → 显示提示页");
+      showErrorPage("等待 15 秒仍无响应（网络不通、被代理拦截，或站点暂时不可用）。");
+    }, 15_000);
+    win.on("closed", () => {
+      if (healTimer) { clearTimeout(healTimer); healTimer = null; }
+      if (loadTimeout) { clearTimeout(loadTimeout); loadTimeout = null; }
+    });
     void win.loadURL(`${baseUrl}/login`).catch((error: unknown) => {
       console.log("[relay-web-login] 登录页加载失败:", error instanceof Error ? error.message : String(error));
     });

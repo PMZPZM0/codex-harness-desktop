@@ -182,7 +182,9 @@ ok(/\.provider-editor-body \.provider-form \{[\s\S]{0,120}?padding: 16px 20px 72
 {
   const relayIpc = read("electron/features/relay-ipc.ts");
   ok(/ipcHost\.handle\("relay:browser-login"/.test(relayIpc)
-    && /partition: "persist:relay-web-login"/.test(relayIpc)
+    /* 12-14：允许带版本后缀（`-v2`）—— 旧分区缓存/网络状态损坏时只能换名绕开；
+       仍钉死 `relay-web-login` 前缀，防止被写回共享 session。 */
+    && /partition: "persist:relay-web-login(?:-v\d+)?"/.test(relayIpc)
     && /sandbox: true/.test(relayIpc) && /nodeIntegration: false/.test(relayIpc),
     "中转站网页登录通道存在，窗口是独立分区 + 沙箱（⛔ 站点 localStorage 不与主窗口共享）");
   {
