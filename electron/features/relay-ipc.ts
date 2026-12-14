@@ -363,8 +363,11 @@ function registerRelayIpc(deps: RelayIpcDeps) {
         sandbox: true,
         /* ⛔ 独立分区：站点的 localStorage 不与应用其它窗口共享，退出登录态也不会互相污染。
            12-14 换名到 `v2`：旧分区曾缓存过坏资源（清理时应用仍在运行，Chromium 又把缓存写回），
-           之后每次打开都只剩白屏。换新分区一次性绕开，旧目录留着不影响功能。 */
+           之后每次打开都只剩白屏。换新分区一次性绕开，旧目录留着不影响功能。
+           `backgroundThrottling: false`：窗口被遮挡/失焦时也不节流渲染 —— 它是给用户看的登录页，
+           不需要省那点 CPU，反而要避免「看起来白屏」。 */
         partition: "persist:relay-web-login-v2",
+        backgroundThrottling: false,
       },
     });
     relayLoginWindow = win;
@@ -378,7 +381,9 @@ function registerRelayIpc(deps: RelayIpcDeps) {
           4xx 才用页面内提示条；白屏则先清缓存重载一次。 */
     const showErrorPage = (detail: string) => {
       if (win.isDestroyed()) return;
-      const text = `中转站登录页没有加载出来。\n\n${detail}\n\n请关闭本窗口重试；或改用系统浏览器打开站点完成登录。`
+      const text = `中转站登录页没有加载出来。\n\n${detail}\n\n`
+        + "请关闭本窗口重试；或改用系统浏览器打开站点完成登录。\n"
+        + "如果反复白屏：完全退出应用再重新打开（会重建渲染缓存）。"
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const html = `<!doctype html><meta charset="utf-8"><body style="font:14px/1.7 system-ui,Segoe UI,sans-serif;padding:32px;color:#c0392b;white-space:pre-wrap">${text}</body>`;
       void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => undefined);
@@ -387,6 +392,28 @@ function registerRelayIpc(deps: RelayIpcDeps) {
     let selfHealed = false;
     let healTimer: NodeJS.Timeout | null = null;
     let loadTimeout: NodeJS.Timeout | null = null;
+    /* 12-14 实测：产品窗口只到 `did-navigate 200` 就再没有任何事件（子资源没回来）⇒ 页面白屏。
+       把失败请求记下来（只留主机+路径前 40 字符，⛔ 不带查询串），下次一眼能看出卡在哪。 */
+    const failedRequests: string[] = [];
+    try {
+      win.webContents.session.webRequest.onErrorOccurred(({ url, error }) => {
+        let shown = String(url);
+        try { const u = new URL(shown); shown = `${u.host}${u.pathname}`.slice(0, 80); } catch { /* 保持原样 */ }
+        failedRequests.push(`${error} ${shown}`);
+        console.log(`[relay-web-login] 请求失败 ${error} ${shown}`);
+      });
+    } catch { /* 注册失败不影响主流程 */ }
+    /* 12-14：实测「文档已加载但正文为空」= 站点脚本执行报错。把错误原文记下来（截断 300 字符）。
+       Electron 44 的 console-message 事件体是对象，level 为 "error" | "warning" | "info" | "debug"。 */
+    win.webContents.on("console-message", (event) => {
+      const detail = event as { level?: string; message?: string };
+      if (detail?.level !== "error" && detail?.level !== "warning") return;
+      const message = String(detail?.message ?? "");
+      if (message) console.log(`[relay-web-login] 控制台(${detail.level}): ${message.slice(0, 300)}`);
+    });
+    win.webContents.on("preload-error", (_event, preloadPath, error) => {
+      console.log(`[relay-web-login] preload 错误 ${preloadPath}: ${String(error).slice(0, 200)}`);
+    });
 
     win.webContents.on("did-fail-load", (_event, code, desc, url, isMain) => {
       if (!isMain) return;
@@ -426,22 +453,45 @@ function registerRelayIpc(deps: RelayIpcDeps) {
             if (Number(length) > 20) return;
             if (!selfHealed) {
               selfHealed = true;
-              console.log("[relay-web-login] 检出白屏 → 清缓存并重载一次");
+              console.log("[relay-web-login] 检出白屏 → 清 HTTP/代码缓存并重载一次");
+              /* 12-14 实测：白屏真凶是 GPUCache（GPU 合成缓存）损坏 —— 换分区/清 HTTP 缓存都无效。
+                 code cache 一并清掉（V8 编译产物），重载用忽略缓存的路径。 */
               await win.webContents.session.clearCache().catch(() => undefined);
+              await win.webContents.session.clearCodeCaches({}).catch(() => undefined);
               win.webContents.reloadIgnoringCache();
               return;
             }
             showErrorPage("页面加载完成但没有任何内容（脚本未执行）。");
-          } catch { /* 页面导航中执行上下文被销毁：忽略 */ }
+          } catch {
+            /* 执行上下文不可用（页面已崩/被销毁）= 一定看不到内容 ⇒ 也必须给可见结果，⛔ 不能静默。 */
+            showErrorPage("页面加载后无法读取内容（渲染进程异常）。");
+          }
         })();
       }, 1500);
     });
-    /* 「连标题都没有」= 请求挂起（既无 finish 也无 fail）⇒ 超时也必须给可见结果。 */
+    /* ⛔ 不能只看 did-finish-load：实测「导航 200 后子资源不回来」时 finish 永不触发，
+       超时就是唯一出口。到点先看正文，有内容就不打扰；空则把原因与失败请求显示出来。 */
     loadTimeout = setTimeout(() => {
-      if (loadFinished || win.isDestroyed()) return;
-      console.log("[relay-web-login] 15 秒未完成加载 → 显示提示页");
-      showErrorPage("等待 15 秒仍无响应（网络不通、被代理拦截，或站点暂时不可用）。");
-    }, 15_000);
+      void (async () => {
+        if (win.isDestroyed()) return;
+        let bodyLen = -1;
+        try {
+          bodyLen = Number(await win.webContents.executeJavaScript(
+            "Number(((document.body && document.body.innerText) || '').trim().length)",
+            true,
+          ));
+        } catch { /* 执行上下文不可用 = 必然白屏 */ }
+        if (bodyLen > 20) return;
+        console.log(`[relay-web-login] 12 秒未渲染出内容（finish=${loadFinished}，失败请求 ${failedRequests.length}）`);
+        showErrorPage(
+          "加载 12 秒仍未渲染出内容。\n"
+          + (failedRequests.length
+            ? `失败请求（最多列 3 条）：\n${failedRequests.slice(0, 3).join("\n")}\n`
+            : "没有任何请求报错，更像页面被挂起或脚本未执行。\n")
+          + `页面状态：${loadFinished ? "文档已加载" : "文档未加载完"}`,
+        );
+      })();
+    }, 12_000);
     win.on("closed", () => {
       if (healTimer) { clearTimeout(healTimer); healTimer = null; }
       if (loadTimeout) { clearTimeout(loadTimeout); loadTimeout = null; }
