@@ -57,6 +57,20 @@ export function mergeItem(thread: Thread | null, turnId: string, item: ThreadIte
   //   之后再无补救机会。判据与取舍见 src/lib/turn-item-merge.mjs（守卫【111】真跑）。
   const adopted = adoptUnknownTurn(thread.turns, turnId, item);
   if (adopted) return { ...thread, turns: [...thread.turns, adopted] };
+  /* ⛔ 12-14 诊断：这条分支是「内容凭空消失」的唯一入口 —— 事件归属的回合不在本地时，
+     非 userMessage 的条目会被整条丢掉（界面上就是「正在等第一步回应」一直转，但语音/日志
+     都看得到模型已经出字）。打一行带上下文的告警，便于下次一眼定位是哪一侧 id 对不上。 */
+  if (!thread.turns.some((turn) => turn && turn.id === turnId)) {
+    try {
+      console.warn("[stream] 丢弃未知回合的条目", {
+        turnId: String(turnId ?? ""),
+        known: thread.turns.map((turn) => String(turn?.id ?? "")).slice(-4),
+        itemType: String((item as any)?.type ?? ""),
+        itemId: String((item as any)?.id ?? ""),
+        threadId: String(thread.id ?? ""),
+      });
+    } catch { /* 诊断失败不影响主流程 */ }
+  }
   return {
     ...thread,
     turns: thread.turns.map((turn) =>

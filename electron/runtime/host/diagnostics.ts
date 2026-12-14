@@ -67,18 +67,22 @@ export function installCrashDiagnostics(): void {
      现在：① 30 秒窗口内只允许自动重载 1 次；② 再次崩溃就**不再重载**，直接弹原生对话框
      把 reason/exitCode/页面 URL/日志路径写在屏幕上 —— 用户截一张图就能定位，A 也不用猜。
 
-     ⛔⛔ 12-14（用户实测「启动不了了，启动就报错」，exitCode=-2147483645 = STATUS_BREAKPOINT
-     = 渲染进程 OOM/立刻崩溃）：加了**安全模式**这一级 —— 复现结论与判据都在下面：
-       · 同一份 dist、同一进程，换成空 userData 就不崩；把 `Local Storage` 目录挪开也不崩
-         ⇒ 崩溃是**界面状态（localStorage）驱动**的，不是代码回归（对照过上一版提交，同样崩）。
-       · 所以「重载一次还是崩」时先把 localStorage 清掉再重载一次（localStorage 只存界面偏好：
-         主题 / 启动片头 / 撤回的草稿 / 右栏开合 / 心情 / 用量统计 —— **不含**会话、模型、
-         密钥、记忆，那些都在各自的落盘文件里）。用户侧代价 = 界面偏好回默认，换回能启动。
-       · 只对**默认 session** 这么做：中转站登录窗口跑在 `persist:relay-web-login-v2` 分区，
-         清它的 localStorage 会把登录态一起清掉（那是另一条已经修过的老坑）。
-       · 重置只做一次（本轮崩溃风暴内），第三次崩溃仍停下来弹框，不制造新的重载风暴。 */
+     ⛔⛔ 12-14 两轮实证（用户：「一选会话，反反复复加载启动」）：
+       ① 之前那版「清 localStorage 再重载」**是错的**：崩溃不是 localStorage 驱动（同一份数据
+          有时崩有时不崩，清掉只是白丢用户的主题/草稿）。已删掉，不再清用户偏好。
+       ② 让用户看到「反复加载」的是**恢复链**：重载 → 又自动恢复「上次会话」→ 再崩 → 再重载，
+          开机动画一遍遍播。⇒ 重载时带 `?norestore=1`：渲染层据此不恢复上次会话、首屏也不播片头。
+       ③ 规矩：一次启动最多自动重载 **1 次**（30s 窗口）；再崩就停下弹框，⛔ 不制造第二轮循环。 */
   let lastReloadAt = 0;
-  let resetThisBurst = false;
+  const withNoRestore = (raw: string): string => {
+    try {
+      const url = new URL(raw);
+      url.searchParams.set("norestore", "1");
+      return url.toString();
+    } catch {
+      return raw;
+    }
+  };
   app.on("render-process-gone", (_event, contents, details) => {
     const reason = String(details?.reason ?? "");
     const exitCode = details?.exitCode;
@@ -89,28 +93,15 @@ export function installCrashDiagnostics(): void {
 
     const now = Date.now();
     const canAutoReload = now - lastReloadAt > 30_000;
-    if (canAutoReload) {
+    if (canAutoReload && !contents.isDestroyed()) {
       lastReloadAt = now;
-      resetThisBurst = false;
+      logCrash("renderer-reload-clean", { reason, exitCode, url, note: "重载且不恢复上次会话（norestore=1）" });
       try {
-        if (!contents.isDestroyed()) contents.reload();
+        if (url) void contents.loadURL(withNoRestore(url)).catch(() => undefined);
+        else contents.reload();
       } catch {
         /* 重载失败就交给用户手动重开 */
       }
-      return;
-    }
-
-    /* 安全模式：重载后仍然崩 ⇒ 清界面状态再试一次（只清默认 session，只清 localStorage）。 */
-    const isDefaultSession = (() => {
-      try { return contents.session === session.defaultSession; } catch { return false; }
-    })();
-    if (!resetThisBurst && isDefaultSession && !contents.isDestroyed()) {
-      resetThisBurst = true;
-      lastReloadAt = now;
-      logCrash("renderer-reset-ui-state", { reason, exitCode, url, note: "清 localStorage 后重载" });
-      void contents.session.clearStorageData({ storages: ["localstorage"] })
-        .catch(() => undefined)
-        .then(() => { try { if (!contents.isDestroyed()) contents.reload(); } catch { /* 交给用户手动重开 */ } });
       return;
     }
 
@@ -121,7 +112,8 @@ export function installCrashDiagnostics(): void {
         [
           `原因：${reason || "未知"}（exitCode=${exitCode ?? "?"}）`,
           url ? `发生在页面：${url}` : "",
-          resetThisBurst ? "已尝试重置界面状态（主题 / 草稿等界面偏好会回到默认），仍然崩溃。" : "",
+          "这次没有再自动重载 —— 继续重载会在同一个会话上反复循环。",
+          "已改为不恢复上次会话（手动重开一次应用即可回到首页）。",
           "",
           "崩溃详情已写入日志：",
           app.getPath("userData") + "/voice-crash.log",

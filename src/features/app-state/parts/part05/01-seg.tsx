@@ -856,7 +856,9 @@ bag.batchSetSkillEnabled = batchSetSkillEnabled as typeof bag.batchSetSkillEnabl
         bag.setServerStatus("ready");
         // ⛔ 独立会话弹窗：本窗口锁定 popout 会话（不读 last-thread、不走全局恢复）。
         // 弹窗启动即打开指定会话，侧栏仍完整可用（可再切到其他会话——弹窗是完整界面）。
-        const lastId = (() => { try { return localStorage.getItem("last-thread"); } catch { return null; } })();
+        /* 12-14：崩溃重载带 ?norestore=1 ⇒ 这次不恢复上次会话（否则「一开那个会话就崩」会变成无限循环）。 */
+        const noRestore = (() => { try { return new URLSearchParams(location.search).has("norestore"); } catch { return false; } })();
+        const lastId = noRestore ? null : (() => { try { return localStorage.getItem("last-thread"); } catch { return null; } })();
         const wanted = bag.popoutThreadIdRef.current || lastId;
         let open = wanted && list.some((entry: any) => entry.id === wanted) ? String(wanted) : "";
         /* ⛔ 11-12 用户令：「每次进去都是工作伙伴会话…能不能进去不要展示工作伙伴会话，展示别的也行，首页或者其他会话」。

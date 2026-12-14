@@ -79,7 +79,10 @@
           var isPet = petSurface === "1" || petSurface === "activity";
           /* ⛔ 只认参数在不在：`?popout=` 空值也是分出去的窗口（与 BootIntroGate 同口径）。 */
           var isPopout = new URLSearchParams(location.search).has("popout");
-          if (bi !== "off" && !reduced && !isPet && !isPopout) {
+          /* ⛔ 12-14：崩溃重载（?norestore=1）**不播片头** —— 否则用户看到的就是
+             "开机动画一遍又一遍"（他原话：「一直重新加载」）。片头只在真启动播一次。 */
+          var isCrashReload = new URLSearchParams(location.search).has("norestore");
+          if (bi !== "off" && !reduced && !isPet && !isPopout && !isCrashReload) {
             document.documentElement.setAttribute("data-boot-intro", "1");
           }
         } catch (e) { /* 忽略：读不到就走既有启动页 */ }
