@@ -370,28 +370,63 @@ function registerRelayIpc(deps: RelayIpcDeps) {
       if (/^https?:\/\//i.test(url)) void shellHost.openExternal(url).catch(() => undefined);
       return { action: "deny" };
     });
-    /* 404 白屏兜底（12-14）：站点地址填错时 `loadURL` **不会 reject** —— HTTP 4xx/5xx 在 Chromium
-       眼里同样算「加载完成」，窗口只会停在一行英文 `404 page not found`，用户完全不知道该改哪里。
-       ⇒ 记录真实地址与状态码（下次可直接定位），并在页面内换成中文提示。
-       ⛔ 用 textContent 而不是 innerHTML：URL 可能带不可信字符。 */
+    /* 12-14 两道兜底（用户实测两种坏态：只剩一行英文 404 / 整窗白屏）：
+       ① 站点地址填错 → 4xx 不会让 loadURL reject，窗口停在 `404 page not found`；
+       ② 该分区缓存过不完整资源 → index.html 到了但脚本没跑，窗口标题停在初始值、正文全空。
+       ⇒ 4xx：顶部插中文提示条（⛔ 不清空 body，避免把已渲染内容误清）；
+       ⇒ 白屏：清一次 HTTP 缓存并强制重载，仍空则给可见提示。
+       ⛔ 一律用 textContent 写入：URL 来自外部，不可信。 */
     win.webContents.on("did-navigate", (_event, url, httpResponseCode) => {
       console.log(`[relay-web-login] 导航 code=${httpResponseCode} url=${url}`);
-      if (httpResponseCode >= 400) {
-        const tip = `这个地址下没有登录页（HTTP ${httpResponseCode}）。\n当前地址：${url}\n\n`
-          + "请回到「中转站」检查「站点地址」：它应当是站点首页（例如 https://api.pptoken.cc），\n"
-          + "不要带 /v1 这类 API 后缀。";
-        void win.webContents.executeJavaScript(
-          `(() => {
-             const box = document.createElement("div");
-             box.style.cssText = "font:14px/1.7 system-ui,Segoe UI,sans-serif;padding:32px;color:#c0392b;white-space:pre-wrap";
-             box.textContent = ${JSON.stringify(tip)};
-             document.body.innerHTML = "";
-             document.body.appendChild(box);
-           })()`,
-          true,
-        ).catch(() => undefined);
-      }
+      if (httpResponseCode < 400) return;
+      const tip = `这个地址下没有登录页（HTTP ${httpResponseCode}）。当前地址：${url}\n`
+        + "请检查「站点地址」：应为站点首页（如 https://api.pptoken.cc），不要带 /v1 这类 API 后缀。";
+      void win.webContents.executeJavaScript(
+        `(() => {
+           const bar = document.createElement("div");
+           bar.style.cssText = "position:fixed;inset:0 0 auto 0;z-index:2147483647;padding:14px 18px;background:#fdecea;color:#c0392b;font:13px/1.6 system-ui,Segoe UI,sans-serif;white-space:pre-wrap";
+           bar.textContent = ${JSON.stringify(tip)};
+           (document.body || document.documentElement).prepend(bar);
+         })()`,
+        true,
+      ).catch(() => undefined);
     });
+    let selfHealed = false;
+    let healTimer: NodeJS.Timeout | null = null;
+    win.webContents.on("did-finish-load", () => {
+      if (healTimer) clearTimeout(healTimer);
+      /* 给单页应用留渲染时间再判定，避免把「还在渲染」误判成白屏。 */
+      healTimer = setTimeout(() => {
+        void (async () => {
+          if (win.isDestroyed()) return;
+          try {
+            const length = await win.webContents.executeJavaScript(
+              "Number(((document.body && document.body.innerText) || '').trim().length)",
+              true,
+            );
+            if (Number(length) > 20) return;
+            if (!selfHealed) {
+              selfHealed = true;
+              console.log("[relay-web-login] 检出白屏 → 清缓存并重载一次");
+              await win.webContents.session.clearCache().catch(() => undefined);
+              win.webContents.reloadIgnoringCache();
+              return;
+            }
+            const tip = "登录页没有加载出来（网络或缓存问题）。\n请关闭本窗口重试；或改用系统浏览器打开站点完成登录。";
+            await win.webContents.executeJavaScript(
+              `(() => {
+                 const box = document.createElement("div");
+                 box.style.cssText = "position:fixed;inset:0;z-index:2147483647;padding:32px;background:#fff;color:#c0392b;font:14px/1.7 system-ui,Segoe UI,sans-serif;white-space:pre-wrap";
+                 box.textContent = ${JSON.stringify(tip)};
+                 document.body.appendChild(box);
+               })()`,
+              true,
+            ).catch(() => undefined);
+          } catch { /* 页面导航中执行上下文被销毁：忽略 */ }
+        })();
+      }, 1500);
+    });
+    win.on("closed", () => { if (healTimer) { clearTimeout(healTimer); healTimer = null; } });
     void win.loadURL(`${baseUrl}/login`).catch((error: unknown) => {
       console.log("[relay-web-login] 登录页加载失败:", error instanceof Error ? error.message : String(error));
     });
