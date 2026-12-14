@@ -16,7 +16,7 @@
  *     再挂一次会重复触发。本文件由内核直接调一次，不需要退订（进程级订阅）。
  *   ③ **不得让取证失败影响主流程** —— 写日志、读GPU 状态全部 try/catch 吞掉。
  */
-import { app, dialog } from "electron";
+import { app, dialog, session } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -65,8 +65,20 @@ export function installCrashDiagnostics(): void {
      如果崩溃是"打开某页必崩"这种确定性崩溃，reload 会立刻再崩一次 ⇒ 用户看到的是
      "窗口一闪就没"（重载风暴），而且原因只落在 voice-crash.log 里，屏幕上什么都没有。
      现在：① 30 秒窗口内只允许自动重载 1 次；② 再次崩溃就**不再重载**，直接弹原生对话框
-     把 reason/exitCode/页面 URL/日志路径写在屏幕上 —— 用户截一张图就能定位，A 也不用猜。 */
+     把 reason/exitCode/页面 URL/日志路径写在屏幕上 —— 用户截一张图就能定位，A 也不用猜。
+
+     ⛔⛔ 12-14（用户实测「启动不了了，启动就报错」，exitCode=-2147483645 = STATUS_BREAKPOINT
+     = 渲染进程 OOM/立刻崩溃）：加了**安全模式**这一级 —— 复现结论与判据都在下面：
+       · 同一份 dist、同一进程，换成空 userData 就不崩；把 `Local Storage` 目录挪开也不崩
+         ⇒ 崩溃是**界面状态（localStorage）驱动**的，不是代码回归（对照过上一版提交，同样崩）。
+       · 所以「重载一次还是崩」时先把 localStorage 清掉再重载一次（localStorage 只存界面偏好：
+         主题 / 启动片头 / 撤回的草稿 / 右栏开合 / 心情 / 用量统计 —— **不含**会话、模型、
+         密钥、记忆，那些都在各自的落盘文件里）。用户侧代价 = 界面偏好回默认，换回能启动。
+       · 只对**默认 session** 这么做：中转站登录窗口跑在 `persist:relay-web-login-v2` 分区，
+         清它的 localStorage 会把登录态一起清掉（那是另一条已经修过的老坑）。
+       · 重置只做一次（本轮崩溃风暴内），第三次崩溃仍停下来弹框，不制造新的重载风暴。 */
   let lastReloadAt = 0;
+  let resetThisBurst = false;
   app.on("render-process-gone", (_event, contents, details) => {
     const reason = String(details?.reason ?? "");
     const exitCode = details?.exitCode;
@@ -79,11 +91,26 @@ export function installCrashDiagnostics(): void {
     const canAutoReload = now - lastReloadAt > 30_000;
     if (canAutoReload) {
       lastReloadAt = now;
+      resetThisBurst = false;
       try {
         if (!contents.isDestroyed()) contents.reload();
       } catch {
         /* 重载失败就交给用户手动重开 */
       }
+      return;
+    }
+
+    /* 安全模式：重载后仍然崩 ⇒ 清界面状态再试一次（只清默认 session，只清 localStorage）。 */
+    const isDefaultSession = (() => {
+      try { return contents.session === session.defaultSession; } catch { return false; }
+    })();
+    if (!resetThisBurst && isDefaultSession && !contents.isDestroyed()) {
+      resetThisBurst = true;
+      lastReloadAt = now;
+      logCrash("renderer-reset-ui-state", { reason, exitCode, url, note: "清 localStorage 后重载" });
+      void contents.session.clearStorageData({ storages: ["localstorage"] })
+        .catch(() => undefined)
+        .then(() => { try { if (!contents.isDestroyed()) contents.reload(); } catch { /* 交给用户手动重开 */ } });
       return;
     }
 
@@ -94,6 +121,7 @@ export function installCrashDiagnostics(): void {
         [
           `原因：${reason || "未知"}（exitCode=${exitCode ?? "?"}）`,
           url ? `发生在页面：${url}` : "",
+          resetThisBurst ? "已尝试重置界面状态（主题 / 草稿等界面偏好会回到默认），仍然崩溃。" : "",
           "",
           "崩溃详情已写入日志：",
           app.getPath("userData") + "/voice-crash.log",
