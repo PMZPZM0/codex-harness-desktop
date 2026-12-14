@@ -434,6 +434,40 @@ export async function openThread(bag: Bag, id: string, freshThread?: Thread | nu
           requestAnimationFrame(() => bag.composerInputRef.current?.focus());
           return;
         }
+        /* ⛔⛔ 12-14 用户实测「这个会话切不过去」（只弹通知、视图停在原会话）：会话绑定的是
+           已被删的旧供应商（旧命名时代的 "custom"）⇒ 引擎拒绝 resume
+           （`This chat uses model provider "custom", which is no longer configured`）。
+           自动接力入口 shouldAlignProvider 对「绑定未知」的会话**直接不迁**（resume 没成功过
+           ⇒ 绑定表为空），所以这条错误过去只会弹通知。现在：从报错里摘出缺失的供应商 id
+           登记进绑定表（让接力判定放行），走 alignThreadToProvider——原地迁移优先，
+           失败自动 fork 接力并打开新会话（历史完整保留）。接力失败也兜底渲染本地条目，
+           会话至少能打开。 */
+        if (/no longer configured/i.test(String(error?.message ?? ""))) {
+          const missing = String(error?.message).match(/provider\s+["“]([a-zA-Z0-9_-]+)["”],?\s*which is no longer configured/i)?.[1];
+          if (missing) bag.threadProviderRef.current.set(id, missing);
+          const active = bag.activeProviderRef.current ?? (bag.customModel
+            ? { provider: bag.customModel.provider, model: bag.customModel.model, name: bag.customModel.name, baseUrl: bag.customModel.baseUrl, wireApi: bag.customModel.wireApi }
+            : null);
+          if (active && seq === bag.switchSeqRef.current) {
+            const aligned = await bag.alignThreadToProvider(
+              id,
+              { provider: active.provider, model: active.model, name: active.name, baseUrl: active.baseUrl, wireApi: active.wireApi },
+              { reason: "open", silent: false },
+            );
+            if (aligned !== ALIGN_RESULT.failed) return;   // 迁移/接力已打开可用会话，原会话已归档清理
+          }
+          // 接力不可用（无激活供应商 / 失败）：兜底渲染本地条目，会话至少能打开
+          const entry = bag.threads.find((t) => t.id === id);
+          const local: Thread = { id, name: entry?.name ?? null, preview: "", cwd: entry?.cwd ?? bag.workspace ?? "", updatedAt: entry?.updatedAt ?? Date.now(), status: null, turns: [] };
+          bag.threadRef.current = local;
+          bag.threadCacheRef.current.set(id, local);
+          bag.setThread(local);
+          bag.setSending(false);
+          bag.setActiveTurnId(null);
+          bag.setWorkStartedAt(null);
+          requestAnimationFrame(() => requestAnimationFrame(() => jumpToBottom(bag.scrollRef.current, markSettled, bag.contentTailTarget)));
+          return;
+        }
         bag.scopedNotice(error.message, id);
       }
     } finally {
