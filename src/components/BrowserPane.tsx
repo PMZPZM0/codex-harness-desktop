@@ -114,12 +114,21 @@ export default function BrowserPane({ onOpenExternal, variant, pendingOpen }: { 
       setDraft(url);
       return;
     }
+    /* ⛔ 12-14：**同一个 URL 已经开着就切过去，别再开新标签**。
+       HTML 预览桥现在每个回合结束都展示一次，同一个 html 会被反复打开；不查重的话标签越堆越多
+       （用户侧表现就是「一堆同名的 clock.html」）。重复点「浏览器打开」同理。 */
+    const existing = tabs.find((entry) => entry.url === url);
+    if (existing) {
+      setActiveId(existing.id);
+      setDraft(url);
+      return;
+    }
     seqRef.current += 1;
     const id = `tab-${seqRef.current}`;
     setTabs((current) => [...current, { id, url, title, loading: false }]);
     setActiveId(id);
     setDraft(url);
-  }, [pendingOpen?.seq, pendingOpen?.url, active, patchActive]);
+  }, [pendingOpen?.seq, pendingOpen?.url, active, tabs, patchActive]);
 
   /* HTML 实时预览（10-18 独立板块）：文件内容变了就无缓存重载**当前标签**。
      ⛔ 只在当前标签就是那个预览 URL 时重载 —— 用户已经导航到别的网页时不许抢；

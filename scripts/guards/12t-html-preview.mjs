@@ -115,7 +115,18 @@ const fileUrl = read("src/lib/file-url.mjs");
 const fileUrlCode = codeOnly(fileUrl);
 {
   ok(bridge.includes('"turn-file-changes-live"') && bridge.includes('"turn-file-changes"'),
-    "桥同时听运行中 live 与收尾报告（回合太快没赶上 live 也能开）");
+    "桥同时监听 live 与收尾报告（live 只记账，见下条）");
+  /* ⛔⛔ 12-14 用户令：「只在结束后让 codex 打开展示；过程中别自动弹、收起后别自动弹回来」。
+     三条反向断言把旧行为钉死，防回退。 */
+  ok(/if \(type === "turn-file-changes-live"\) \{ liveTurnsRef\.current\.add\(turnId\); return; \}/.test(bridge),
+    "⛔ 运行中 live 事件**零副作用**（只记 liveTurns 就 return —— 不许在过程中打开右栏）");
+  ok(bridge.includes("openedTurnRef") && /openedTurnRef\.current === turnId\) return;/.test(bridge)
+    && /openedTurnRef\.current = turnId;/.test(bridge),
+    "同一回合只展示一次（收尾报告分多批到也不反复抢右栏）");
+  ok(!/if \(!actionsRef\.current\.rightOpen\) actionsRef\.current\.open\(/.test(bridge),
+    "⛔ 删掉「面板被用户关了 ⇒ 文件再变就重开」的老逻辑（用户收起后不许被弹回来）");
+  ok(bridge.includes("const wasOpen = actionsRef.current.rightOpen") && /if \(!wasOpen\) \{/.test(bridge),
+    "只有「原本没开」才按比例加宽（用户手拖的宽度不许被改回去）");
   ok(bridge.includes("currentThreadHasTurn") && bridge.includes("turn?.id") && bridge.includes("thread?.turns"),
     "只认当前会话的回合（后台专家/被调度会话写 HTML 不抢右栏）");
   ok(bridge.includes("liveTurnsRef") && /liveTurnsRef\.current\.has\(turnId\)/.test(bridge) && /liveTurnsRef\.current\.delete\(turnId\)/.test(bridge),
@@ -136,6 +147,8 @@ const fileUrlCode = codeOnly(fileUrl);
     "桥只依赖结构化 HtmlPreviewHost（不深链 app-state 的 HarnessAppApi —— 守卫【130】）");
   ok(browser.includes('event.reason !== "changed"') && browser.includes("active.url !== event.url"),
     "只重载当前标签且 URL 对得上的预览（用户导航到别处不抢）");
+  ok(/const existing = tabs\.find\(\(entry\) => entry\.url === url\)/.test(browser) && browser.includes("setActiveId(existing.id)"),
+    "⛔ 同一 URL 已开着就切过去、不再开新标签（回合结束反复展示同一 html 不许把标签堆起来）");
   ok(!/function toFileUrl/.test(paths) && /export \{ toFileUrl \} from "\.\.\/\.\.\/\.\.\/lib\/file-url\.mjs"/.test(paths),
     "toFileUrl 已下沉基座并被 helpers re-export（预览板块不深链 app-view）");
   ok(!fileUrlCode.includes("D%3A") && fileUrl.includes("盘符冒号") && fileUrlCode.includes("encodeURIComponent(seg)"),
