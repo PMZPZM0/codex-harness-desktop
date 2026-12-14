@@ -205,7 +205,15 @@ function registerRelayIpc(deps: RelayIpcDeps) {
     }
   }
   function relayBase(input: string | undefined): string {
-    return String(input ?? "").trim().replace(/\/$/, "") || "https://api.pptoken.cc";
+    const raw = String(input ?? "").trim().replace(/\/+$/, "");
+    if (!raw) return "https://api.pptoken.cc";
+    /* 12-14 用户实测：把 OpenAI 兼容的 **API 基址**（带 `/v1`）填进「站点地址」后，
+       网页登录被拼成 `{站点}/v1/login` —— 网关直接回 18 字节纯文本 `404 page not found`，
+       窗口一片空白（用户看到的正是这个）；API 侧也会拼成 `/v1/api/v1/auth/...` 全错。
+       ⇒ 统一剥掉已知的 API 路径后缀，只保留站点根。
+       ⛔ 只剥**完全匹配**的结尾，不碰 `/v1beta`、`/v2` 这类未知后缀（宁可报错也不猜错）。 */
+    const stripped = raw.replace(/\/(?:api\/v1|openai\/v1|v1)$/i, "").replace(/\/+$/, "");
+    return stripped || raw;
   }
   async function relayRequest(url: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; data: any; message?: string }> {
     let response: Response;
@@ -319,6 +327,28 @@ function registerRelayIpc(deps: RelayIpcDeps) {
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) void shellHost.openExternal(url).catch(() => undefined);
       return { action: "deny" };
+    });
+    /* 404 白屏兜底（12-14）：站点地址填错时 `loadURL` **不会 reject** —— HTTP 4xx/5xx 在 Chromium
+       眼里同样算「加载完成」，窗口只会停在一行英文 `404 page not found`，用户完全不知道该改哪里。
+       ⇒ 记录真实地址与状态码（下次可直接定位），并在页面内换成中文提示。
+       ⛔ 用 textContent 而不是 innerHTML：URL 可能带不可信字符。 */
+    win.webContents.on("did-navigate", (_event, url, httpResponseCode) => {
+      console.log(`[relay-web-login] 导航 code=${httpResponseCode} url=${url}`);
+      if (httpResponseCode >= 400) {
+        const tip = `这个地址下没有登录页（HTTP ${httpResponseCode}）。\n当前地址：${url}\n\n`
+          + "请回到「中转站」检查「站点地址」：它应当是站点首页（例如 https://api.pptoken.cc），\n"
+          + "不要带 /v1 这类 API 后缀。";
+        void win.webContents.executeJavaScript(
+          `(() => {
+             const box = document.createElement("div");
+             box.style.cssText = "font:14px/1.7 system-ui,Segoe UI,sans-serif;padding:32px;color:#c0392b;white-space:pre-wrap";
+             box.textContent = ${JSON.stringify(tip)};
+             document.body.innerHTML = "";
+             document.body.appendChild(box);
+           })()`,
+          true,
+        ).catch(() => undefined);
+      }
     });
     void win.loadURL(`${baseUrl}/login`).catch((error: unknown) => {
       console.log("[relay-web-login] 登录页加载失败:", error instanceof Error ? error.message : String(error));

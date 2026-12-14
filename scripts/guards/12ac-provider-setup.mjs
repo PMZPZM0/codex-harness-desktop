@@ -186,9 +186,14 @@ ok(/\.provider-editor-body \.provider-form \{[\s\S]{0,120}?padding: 16px 20px 72
     && /sandbox: true/.test(relayIpc) && /nodeIntegration: false/.test(relayIpc),
     "中转站网页登录通道存在，窗口是独立分区 + 沙箱（⛔ 站点 localStorage 不与主窗口共享）");
   {
-    /* 取出 executeJavaScript 的那段脚本，确认只有 getItem —— ⛔ 别把它写成注入（relay:open-purchase 才写）。 */
-    const harvest = /executeJavaScript\(([\s\S]{0,600}?)true,/.exec(relayIpc)?.[1] ?? "";
-    ok(harvest.includes('getItem("auth_token"') && !/setItem/.test(harvest),
+    /* 定位「读」的那段：⛔ 不能取第一个 executeJavaScript —— 窗口里可能还有别的注入
+       （例如 404 白屏的中文提示），按源码顺序取会取错段（12-14 实测误报）。
+       只认含 `getItem("auth_token")` 的脚本；同时**整段** browser-login 不许出现 localStorage 写入。 */
+    const scripts = [...relayIpc.matchAll(/executeJavaScript\(([\s\S]{0,800}?)true,/g)].map((match) => match[1]);
+    const harvest = scripts.find((script) => script.includes('getItem("auth_token"')) ?? "";
+    const browserLoginBody = (relayIpc.split('ipcHost.handle("relay:browser-login"')[1] ?? "").split('ipcHost.handle("relay:')[0];
+    ok(harvest.includes('getItem("auth_token"') && !/setItem/.test(harvest)
+      && !/localStorage\.(setItem|removeItem|clear)/.test(browserLoginBody),
       "网页登录只读 localStorage（⛔ 注入 token 是支付窗口的活，两件事别混）");
   }
   ok(/setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]{0,200}?action: "deny"/.test(relayIpc),
