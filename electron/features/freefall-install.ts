@@ -171,7 +171,9 @@ export async function installFreefall(id: string, version: string): Promise<void
   const finalDir = path.join(writeToolsRoot(), "freefall");
   emitRuntimeProgress(id, "@@STAGE 安装完成");
   await fs.rm(finalDir, { recursive: true, force: true });
-  await fs.mkdir(path.dirname(finalDir), { recursive: true });
+  /* ⛔ Windows 的 fs.rename 不会自动建目标父目录：目标是 finalDir\venv，必须先建 finalDir
+     本身（写成 path.dirname(finalDir) 只建到 tools ⇒ rename 必抛 ENOENT，12-17 实测）。 */
+  await fs.mkdir(finalDir, { recursive: true });
   const finalVenv = path.join(finalDir, "venv");
   await fs.rename(venv, finalVenv);
   await fs.writeFile(path.join(finalDir, "version.json"), JSON.stringify({ version, sha256: sha, source: sourceUrl(version) }, null, 2), "utf8");
