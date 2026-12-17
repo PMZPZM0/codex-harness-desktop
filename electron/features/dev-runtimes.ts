@@ -26,7 +26,7 @@ import { findMoeKoeExe } from "../moekoe";
 // 自动化工具链状态：nuphus-mcp（桌面）；浏览器自动化主通道是外部 Ego Lite。
 // 静态检测安装目录与缓存，不 spawn 进程，打开设置页即时返回。
 
-type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "crossdesk" | "crossdesk-mcp" | "douyin-cli" | "sculta" | "blender" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
+type DevRuntimeId = "python" | "node" | "pwsh" | "git" | "ffmpeg" | "vscode-cli" | "nuphus" | "jq" | "ninja" | "sevenzip" | "yt-dlp" | "rg" | "uv" | "cmake" | "ponytail" | "conda" | "docker" | "mingw" | "openssl" | "markitdown" | "platform-tools" | "laya" | "phone-harness" | "kb-embedding" | "rea" | "moekoe" | "feishu-cli" | "crossdesk" | "crossdesk-mcp" | "douyin-cli" | "sculta" | "blender" | "freefall" | "filee" | "apkstart" | "openmaic" | "husk" | "husk-tipa" | "artcraft";
 // bundled：随包内置（zip / 预解压目录是来源，不是联网下载）。界面显示「内置」徽标；
 // 缺失时允许「修复安装」（从随包 zip 重新解压），但不允许卸载（删了没有可靠重取途径）。
 // hidden：**不在「开发工具」页出卡**（它有自己的专用卡片），但注册成正式工具项 ⇒
@@ -80,6 +80,13 @@ const devRuntimeSpecs: Record<DevRuntimeId, DevRuntimeSpec> = {
   //   装进 tools/blender（Windows 解压、mac 挂载 dmg 后拷 Blender.app），不写系统 PATH、不建开始菜单项。
   //   给 Codex 提供 blender_cli（--background 无头跑 bpy 脚本）+ 技能 blender。
   blender: { name: "Blender", description: "开源三维创作套件（Blender Foundation，GPL）：建模 / 雕刻 / 材质 / 灯光 / 相机 / 动画 / Cycles 与 EEVEE 渲染 / 视频序列；可无头跑 Python（bpy）脚本。给 Codex 提供 blender_cli 工具与技能 blender，用于场景组装、白模预演与最终渲染", size: "约 380 MB（便携版）", marker: "blender\\blender.exe" },
+  /* freefall（12-17，walidboulanouar/freefall，MIT）：开源语音 + 屏幕代理，模型无关（OpenAI / Anthropic /
+     Gemini / OpenRouter / 本地模型都行）。CLI `freefall`（doctor / models / run / serve / replay / bench）
+     与标准 MCP server `freefall mcp`（stdio，Claude Code / Codex / Cursor 可挂）。上游主战场 macOS 14+
+     Apple Silicon，Windows 是实验 CLI。PyPI 上的 `freefall` 是同名物理模拟库（无关）⇒ 只能装 GitHub 源码。
+     这里走源码 tarball + 随包 Python 建 venv + 国内 pip 镜像装依赖，落 tools/freefall/venv（可卸载、不写系统）。
+     装完由 custom-model-apply 注册 [mcp_servers.freefall]。 */
+  freefall: { name: "Freefall 语音屏幕代理", description: "开源语音 + 屏幕代理（walidboulanouar/freefall，MIT）：说一句话就让模型看屏幕、点按操作电脑，模型无关（OpenAI / Anthropic / Gemini / OpenRouter / 本地）。给 Codex 提供 freefall_cli 工具与标准 MCP（freefall mcp：会话 / 运行 / 模型 / 回放）；dry-run / background / drive / guide 多模式与安全闸门。主推 macOS 14+ Apple Silicon，Windows 为实验 CLI", size: "约 80 MB（源码 + venv 依赖）", marker: "freefall\\venv\\Scripts\\freefall.exe" },
   "feishu-cli": { name: "飞书 CLI", description: "飞书官方命令行工具（@larksuite/cli，MIT）：200+ 命令覆盖消息、云文档、多维表格、日历、任务、邮件等；给 Codex 提供 feishu_cli 工具，可代你操作飞书。装完在「飞书 CLI」卡里完成应用配置与登录", size: "约 51 MB", marker: "npm-global\\node_modules\\@larksuite\\cli\\bin\\lark-cli.exe" },
   // Filee 文件转换（10-30，KnifeLemon/Filee，MIT，.NET 10）：本地转换 244 种格式（图片/PDF/Office/电子书/
   //  音视频/归档…），完全离线、不上传。CLI = 便携包根部的 filee-cli.exe（10-30 实测 --json 结构化输出、
@@ -225,6 +232,8 @@ const DARWIN_MARKERS: Partial<Record<DevRuntimeId, string>> = {
   sculta: "npm-global/lib/node_modules/sculta-3d/package.json",
   // Blender mac：dmg 里的 Blender.app 整体拷进 tools/blender（不装进 /Applications，保证可卸载、不碰系统）。
   blender: "blender/Blender.app/Contents/MacOS/Blender",
+  // freefall：venv 的 CLI 在 bin/（posix），与 Windows 的 Scripts/ 不同。
+  freefall: "freefall/venv/bin/freefall",
   // Filee mac 便携包（osx-*.tar.gz）解压后 filee-cli 在根部（无 .exe 后缀）；与 win 同目录布局
   filee: "filee/filee-cli",
   python: "python/bin/python3",
@@ -264,6 +273,7 @@ const DARWIN_SPEC_TEXT: Partial<Record<DevRuntimeId, { name?: string; descriptio
   "platform-tools": { size: "约 15 MB" },
   // Blender mac：官方只出 arm64 dmg（5.x 已停 Intel 构建）；Intel 机走 4.5 LTS（支持到 2027-07）。
   blender: { description: "开源三维创作套件（Blender Foundation，GPL）：建模 / 雕刻 / 材质 / 灯光 / 相机 / 动画 / 渲染；可无头跑 Python（bpy）脚本。给 Codex 提供 blender_cli 工具与技能 blender。macOS 通过官方 dmg 安装到应用 tools 目录（不写 /Applications）", size: "约 330 MB" },
+  freefall: { description: "开源语音 + 屏幕代理（walidboulanouar/freefall，MIT）：语音指令驱动模型看屏幕并操作电脑，模型无关；给 Codex 提供 freefall_cli 与 MCP（freefall mcp）。主推 macOS 14+ Apple Silicon，Windows/Linux 为实验预览。装 GitHub 源码到 venv（PyPI 的同名包无关），不写系统", size: "约 80 MB" },
 };
 
 /** marker 的平台展开（装没装判定的唯一入口，别再各自 path.join(spec.marker)）。 */

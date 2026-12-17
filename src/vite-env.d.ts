@@ -857,10 +857,10 @@ interface Window {
     feishuCliRun(input: { args: string[]; cwd?: string }): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>;
     /* 创建/绑定飞书应用：后台跑 lark-cli config init --new，返回授权链接 */
     feishuCliSetupStart(): Promise<{ ok: boolean; url?: string; error?: string }>;
-    /* CrossDesk / 抖音 / Sculta / Blender 的安装与登录状态 */
-    cliToolsStatus(id: "crossdesk" | "douyin-cli" | "sculta" | "blender"): Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>;
-    /* Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli 的执行端：参数数组直传（⛔ 不过 shell） */
-    cliToolsRun(input: { id: "crossdesk" | "douyin-cli" | "sculta" | "blender"; args: string[] }): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>;
+    /* CrossDesk / 抖音 / Sculta / Blender / Freefall 的安装与登录状态（freefall 无登录态） */
+    cliToolsStatus(input: "crossdesk" | "douyin-cli" | "sculta" | "blender" | "freefall"): Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>;
+    /* Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli / freefall_cli 的执行端：参数数组直传（⛔ 不过 shell） */
+    cliToolsRun(input: { id: "crossdesk" | "douyin-cli" | "sculta" | "blender" | "freefall"; args: string[] }): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>;
     /* 抖音扫码登录第一步：auth login --begin 返回二维码 PNG 路径 */
     cliToolsDouyinLoginBegin(): Promise<{ ok: boolean; output: string; error: string }>;
     /* 抖音扫码登录第二步：用户扫码后 auth login --complete 落地 */
@@ -1636,8 +1636,6 @@ interface Window {
     orencutInstall(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
     /* 11-28 删除 userData/orencut（卸载） */
     orencutRemove(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
-    /* 12-14 独立轻量播放器窗口：主界面渲染器一挂 <video> 就 CHECK 崩（四轮对照实验定位），播放挪出去 */
-    mediaPlayerWindow(input: { path: string; title?: string }): Promise<{ ok: boolean; error?: string }>;
 /* ═══ gen:end ═══ */
 
     /** 桌面宠物状态推送（主进程归约九态 → 浮窗；浮窗首帧另用 petState() 补水） */

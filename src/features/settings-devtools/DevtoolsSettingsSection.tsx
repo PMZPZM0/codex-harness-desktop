@@ -72,7 +72,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Activity, AlertTriangle, Bot, Box, Boxes, Brain, ChevronRight, Copy, Files, Film, Gamepad2, GraduationCap, LayoutTemplate, Music2, PackageOpen, Palette, Puzzle, Smartphone, Trash2, X, Sparkles } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Box, Boxes, Brain, ChevronRight, Copy, Files, Film, Gamepad2, GraduationCap, LayoutTemplate, Music2, PackageOpen, Palette, Puzzle, Smartphone, TerminalSquare, Trash2, X, Sparkles } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { Slot } from "../../runtime/Slot";
@@ -85,6 +85,7 @@ import { MoeKoeCard } from "./MoeKoeCard";
 import { FeishuCliCard } from "./FeishuCliCard";
 import { CliToolCard } from "./CliToolCard";
 import { ModelingSuiteCard } from "./ModelingSuiteCard";
+import { ModelingToolCard } from "./ModelingToolCard";
 import { OrenCutCard } from "./OrenCutCard";
 import { FrontendDesignCard } from "./FrontendDesignCard";
 import { FileeCard } from "./FileeCard";
@@ -101,7 +102,7 @@ export type DevtoolsSettingsSectionProps = {
   onOpenExperts?: (expert: string, tool: string) => void; downloadSource?: any; setNotice: any; devRuntimes: any; runtimeInstalling: any; runtimeUninstalling: any; runtimePercent: any; runtimeStage: any; runtimeSpeed: any; runtimeProgress: any; installDevRuntime: any; uninstallDevRuntime: any; cancelDevRuntime: any; runtimeModal: any; setRuntimeModal: any; };
 
 /** 一级卡片的 key —— 也是弹窗的开关值（同时只开一个）。 */
-type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "crossdesk" | "douyin-cli" | "modeling" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
+type DevtoolsCardKey = "tools-health" | "skill-packs" | "moekoe" | "phone" | "laya" | "feishu-cli" | "crossdesk" | "freefall" | "douyin-cli" | "modeling" | "frontend-design" | "filee" | "apkstart" | "artcraft" | "openmaic" | "husk" | "openfilm" | "orencut" | "domains" | "plugins" | `tools-${RuntimeGroup["key"]}`;
 
 type CardSpec = { key: DevtoolsCardKey; icon: ReactNode; title: string; desc: string; stat: string; group?: RuntimeGroup };
 
@@ -120,6 +121,8 @@ const CARD_EXPERT: Record<string, string> = {
   "husk": "掌控",
   "feishu-cli": "通译",
   crossdesk: "掌控",
+  /* 12-17：语音屏幕代理属 B 类（桌面自动化），归「掌控」。 */
+  freefall: "掌控",
   "douyin-cli": "文枢",
   /* 12-13：3D 建模归 D 类（创作与自媒体/造物线），但用的是已有专家团「鲁班」（不做第二份 3D 专家）。 */
   modeling: "鲁班",
@@ -236,6 +239,7 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
     { key: "laya", icon: <Brain size={15} />, title: "Laya 智能判断", desc: "思考等级「自动」档的本地决策端（Python）", stat: "本地 · 可选安装" },
     { key: "feishu-cli", icon: <Bot size={15} />, title: "飞书 CLI", desc: "官方命令行（@larksuite/cli）：让 Codex 代你操作飞书", stat: "按需安装 · 需登录一次" },
     { key: "crossdesk", icon: <Boxes size={15} />, title: "CrossDesk 远程桌面 CLI", desc: "开源跨平台远控（kunkundi/crossdesk）：9 位设备 ID 连接远端，Codex 可调用", stat: "按需下载 · 不随包" },
+    { key: "freefall", icon: <TerminalSquare size={15} />, title: "Freefall 语音屏幕代理", desc: "开源语音 + 屏幕代理（MIT）：说一句话让模型看屏幕、点按操作电脑；CLI + 标准 MCP", stat: "按需下载 · 不写系统" },
     { key: "douyin-cli", icon: <Music2 size={15} />, title: "抖音开放 CLI", desc: "抖音官方 CLI：扫码登录后查视频 / 账号 / 收藏、解析文案", stat: "按需下载 · 需扫码登录" },
     { key: "modeling", icon: <Box size={15} />, title: "3D 建模", desc: "Sculta（纯 Rust 参数化零件）· Blender（场景组装与渲染）：两款按需下载", stat: modelingStat },
     { key: "frontend-design", icon: <LayoutTemplate size={15} />, title: "前端与设计", desc: "组件库（Uiverse）· 前端画布（m3e-canvas）· AI 画布工作流", stat: "内置 · 可检查上游更新" },
@@ -441,6 +445,16 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
               onUninstall: () => void uninstallDevRuntime?.("crossdesk-mcp"),
             }}
             installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime} runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling} runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} setNotice={setNotice} />
+        </SettingsDialog>
+      )}
+      {openCard === "freefall" && activeOtherCard && (
+        <SettingsDialog title={activeOtherCard.title} icon={<TerminalSquare size={15} />} hint="GitHub 源码 + venv 按需安装 · CLI + MCP · 不写系统" size="md" onClose={() => setOpenCard(null)}>
+          {/* freefall（12-17）：复用通用安装卡行渲染；装完由 custom-model-apply 注册 MCP。 */}
+          <ModelingToolCard id="freefall" title="Freefall" size="约 80 MB"
+            installDevRuntime={installDevRuntime} uninstallDevRuntime={uninstallDevRuntime} cancelDevRuntime={cancelDevRuntime}
+            runtimeInstalling={runtimeInstalling} runtimeUninstalling={runtimeUninstalling}
+            runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress}
+            setNotice={setNotice} />
         </SettingsDialog>
       )}
       {openCard === "douyin-cli" && activeOtherCard && (

@@ -117,6 +117,7 @@ export const BUILTIN_DISTRIBUTED_SKILLS: string[] = [
   "3d-modeling",
   "sculta",
   "blender",
+  "freefall",
   "whitebox-video",
   "self-tools",
   "browser-skill",

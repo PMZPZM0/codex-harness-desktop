@@ -45,6 +45,11 @@ Aholo Lux3D（图生 3D，未内置生成通道）。
 什么时候用：要画面（光、相机、材质、动画）、要最终渲染、要转格式与人工精修时。
 ⛔ 不适合毫秒级批量参数化几何 —— 那类交给 Sculta。装/重装在「设置 → 开发工具 → 3D 建模 → Blender」。`,
 
+  "freefall": `# Freefall 语音屏幕代理（中文导读）
+开源语音 + 屏幕代理（walidboulanouar/freefall，MIT）：说一句话，模型看屏幕、点按操作电脑；模型无关（OpenAI / Anthropic / Gemini / OpenRouter / 本地）。
+什么时候用：要语音控制桌面、录屏回放、跑 computer-use 基准、配 Mac 屏幕代理时。默认 dry-run 只规划；drive / 语音需用户显式同意并授予屏幕/辅助功能权限。
+通道：宿主工具 freefall_cli（doctor / models / run / replay）与 MCP（freefall mcp，多轮会话优先）。主推 macOS 14+ Apple Silicon，Windows 实验 CLI。装/重装在「设置 → 开发工具 → Freefall 语音屏幕代理」。`,
+
   "whitebox-video": `# 白模视频（中文导读）
 「Blender 白模预演 → Seedance 2.0/2.5 参考视频渲染」的路线：几何体只保留躯体、低清渲染、
 参考片必须公网 URL（本地文件传不上去）、1.0 不支持会明确报错。

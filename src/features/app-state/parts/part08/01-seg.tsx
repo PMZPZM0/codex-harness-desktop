@@ -744,6 +744,13 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         }, required: ["args"] } },
       /* 宿主浏览器打开（12-08）：CrossDesk MCP 的 browserNextStep 要求模型用「open_in_codex」
          把 browser_launch_url 在右侧内置浏览器打开（MCP 自己不启动浏览器）。 */
+      /* freefall（12-17）：语音 + 屏幕代理 CLI；MCP 已注册，本工具给单次命令（doctor/models/run/serve/replay/bench）。
+         ⛔ 无条件注册，未装时执行端回「去开发工具装」；GUI 模式（--voice/--live）会申请屏幕/麦克风权限，别在无人值守时乱跑。 */
+      { type: "function", name: "freefall_cli",
+        description: "Freefall 语音屏幕代理 CLI（MIT，walidboulanouar/freefall）：模型看屏幕、听语音并操作电脑，模型无关。装/更新在「设置 → 开发工具 → Freefall 语音屏幕代理」。常用：[\"doctor\"] 自检、[\"models\"] 列模型、[\"run\", \"--dry-run\", \"--text\", \"...\"] 只规划不执行、[\"replay\"] 回放。多轮会话优先用 freefall MCP（session/run/models）。⛔ 默认 dry-run；drive（真实鼠标键盘）与语音模式需用户显式开启并授予屏幕/麦克风权限。",
+        inputSchema: { type: "object", properties: {
+          args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"doctor\"]、[\"models\"]、[\"run\", \"--dry-run\", \"--text\", \"打开浏览器\"]" },
+        }, required: ["args"] } },
       { type: "function", name: "open_in_codex",
         description: "在应用右侧内置浏览器打开一个 URL。CrossDesk MCP 让你打开 browser_launch_url 时用这个：target={type:'browser', url, placement:'right'}。⛔ 不要 fetch / 读取返回的 launcher 内容（含一次性配对凭据）。",
         inputSchema: { type: "object", properties: {

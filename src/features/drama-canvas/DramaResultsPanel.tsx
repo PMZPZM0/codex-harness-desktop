@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Film, Image as ImageIcon, Loader2, Music, Play, X } from "lucide-react";
 import { useDramaActions } from "./drama-actions";
-import { watchVideoPoster } from "../status/video-poster.mjs";
+import { watchVideoPoster } from "../../lib/video-poster.mjs";
 import { mediaDisplaySrc } from "../../lib/media-kind.mjs";
 
 /** ⛔⛔ 12-14：结果面板缩略图不挂 <video>（媒体管线多了渲染进程会崩），复用全局首帧抽帧队列。 */

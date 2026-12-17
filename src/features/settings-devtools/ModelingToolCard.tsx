@@ -1,5 +1,7 @@
 /**
- * 3D 建模两项（Sculta / Blender）的安装卡（12-13）。
+ * 第三方工具安装卡（12-13 建，12-17 扩到 freefall）：
+ * 通用行渲染 + 四段说明，id 决定文案与安装逻辑（安装一律走开发工具的 runtime 链）。
+ * 原为 3D 建模两项（Sculta / Blender）而写，名字保留兼容。
  *
  * 版式与飞书 CLI / CrossDesk 卡同款：`.feishu-cli-list` 包一组 `runtime-row`（安装 / 更新 / MCP / 重装），
  * 列表外用共用的 `ToolGuide` 放「能做什么 / 怎么用 / 示例 / 注意事项」。
@@ -17,7 +19,7 @@ type ProgressMap = Record<string, string> | null;
 type PercentMap = Record<string, number> | null;
 
 /** 两款建模工具的文案 —— 事实均来自 12-13 实测（见 dev-runtimes / blender-install 的注释）。 */
-const MODELING_COPY: Record<"sculta" | "blender", ToolCopy> = {
+const MODELING_COPY: Record<"sculta" | "blender" | "freefall", ToolCopy> = {
   sculta: {
     overview: "装好后 Codex 会多一个 sculta_cli 与标准 MCP（eval / inspect / tx / export）—— 用声明式语言出零件，毫秒级、不需要 GPU",
     caps: [
@@ -72,11 +74,38 @@ const MODELING_COPY: Record<"sculta" | "blender", ToolCopy> = {
       "macOS 5.x 只出 Apple Silicon 包；Intel 机装的是 4.5 LTS（支持到 2027-07）。",
     ],
   },
+  /* freefall（12-17）：语音 + 屏幕代理；事实来自 README / pyproject 的当日核实。 */
+  freefall: {
+    overview: "装好后 Codex 多一个 freefall_cli 与标准 MCP —— 说一句话，模型看屏幕并操作电脑（模型无关）",
+    caps: [
+      { icon: Plug, title: "语音 + 屏幕", desc: "监听语音、捕获屏幕并流式给模型，边说边开始执行" },
+      { icon: Download, title: "模型无关", desc: "OpenAI / Anthropic / Gemini / OpenRouter / 本地模型，都是薄 HTTP 客户端" },
+      { icon: Check, title: "多模式", desc: "dry-run 只规划 / background 后台操作 / drive 真实鼠标键盘 / guide 只讲解" },
+      { icon: RefreshCw, title: "MCP 会话", desc: "装完注册 [mcp_servers.freefall]，多轮屏幕会话走标准 MCP" },
+    ],
+    steps: [
+      { b: "装一次就有 CLI + MCP", hint: "下 GitHub 源码 + 随包 Python 建隔离 venv + 国内 pip 镜像装依赖；不写系统、可卸载。装完自动重启引擎注册 MCP。" },
+      { b: "先 doctor 自检", hint: "macOS 要开屏幕录制 / 辅助功能 / 输入监控 / 麦克风权限；Windows 是实验 CLI，先确认能跑。" },
+      { b: "默认 dry-run", hint: "drive（真实鼠标键盘）与语音模式会实际操作电脑，需你明确同意；危险操作走安全闸门确认。" },
+    ],
+    examples: [
+      "用 freefall doctor 检查一下本机环境缺什么",
+      "列出 freefall 支持的模型",
+      "用 dry-run 模式规划一下怎么在浏览器里搜天气，先别真的点",
+      "让 freefall 看一眼当前屏幕，告诉我现在开着什么窗口",
+      "跑一下 freefall replay 看看刚才那次操作记录",
+    ],
+    notes: [
+      "PyPI 上的 freefall 是同名物理模拟库（无关项目）⇒ 必须走这个卡装 GitHub 源码。",
+      "主推 macOS 14+ Apple Silicon；Windows / Linux 是实验预览，功能可能不全。",
+      "源码安装的依赖约 80 MB；装/卸只动 tools/freefall，不碰你的模型配置与素材。",
+    ],
+  },
 };
 
 /** 单款建模工具的安装卡：安装 / 更新 / （Sculta）MCP / （Blender）重装到最新 + 四段说明。 */
 export function ModelingToolCard(props: {
-  id: "sculta" | "blender";
+  id: "sculta" | "blender" | "freefall";
   title: string;
   size: string;
   /** Blender 没有在线更新通道 ⇒ 给一个「重装到最新」出口（重跑安装器会解析最新版）。 */
@@ -152,12 +181,14 @@ export function ModelingToolCard(props: {
           <RuntimeUpdateRow id={id} installed={Boolean(status?.installed)} hint="检查并安装最新版；装完重启应用生效" runtimeStage={runtimeStage} runtimePercent={runtimePercent} runtimeSpeed={runtimeSpeed} runtimeProgress={runtimeProgress} cancelDevRuntime={cancelDevRuntime} onUpdated={refresh} />
         ) : null}
 
-        {id === "sculta" ? (
+        {id === "sculta" || id === "freefall" ? (
           <div className={`runtime-row ${status?.installed ? "installed" : "missing"}`}>
             <span className="runtime-icon">{status?.installed ? <Check size={15} /> : <Plug size={15} />}</span>
             <span className="runtime-copy">
-              <strong>MCP 服务（随包自带）</strong>
-              <small>{status?.installed ? "已随 CLI 一起装好；引擎重启后可用 eval / inspect / tx / export" : "与 CLI 同一个 npm 包，装一次就同时有（不需要单独装 MCP）"}</small>
+              <strong>MCP 服务（随 CLI 自带）</strong>
+              <small>{status?.installed
+                ? id === "freefall" ? "已随 CLI 一起装好；引擎重启后可用 [mcp_servers.freefall] 做多轮屏幕会话" : "已随 CLI 一起装好；引擎重启后可用 eval / inspect / tx / export"
+                : id === "freefall" ? "freefall mcp 与 CLI 同一个包，装一次就有（装完自动注册 MCP）" : "与 CLI 同一个 npm 包，装一次就同时有（不需要单独装 MCP）"}</small>
             </span>
             <div className="runtime-actions" />
           </div>

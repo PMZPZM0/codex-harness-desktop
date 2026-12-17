@@ -8,7 +8,7 @@
  *   取 jpeg data URL（小图，几十 KB），抽完立刻释放 src；组件只渲染 <img>。
  *   ⛔ 队列串行：同一时刻只有一个播放器；失败（解码不了/超时）就回调空串让组件回落静态占位。
  */
-import { mediaDisplaySrc } from "../../lib/media-kind.mjs";
+import { mediaDisplaySrc } from "./media-kind.mjs";
 
 const cache = new Map();     // path -> dataURL
 const failed = new Set();    // path -> 已失败，别重试

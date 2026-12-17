@@ -39,6 +39,8 @@ import { PHOTOCRAFT_SKILL } from "./builtin-skills/33-skill-photocraft";
 /* 12-13：3D 建模分类的两个选项各自一份技能（Sculta 参数化 / Blender 场景与渲染）。 */
 import { SCULTA_SKILL } from "./builtin-skills/34-skill-sculta";
 import { BLENDER_SKILL } from "./builtin-skills/35-skill-blender";
+/* 12-17：语音 + 屏幕代理（freefall）技能，与 CLI / MCP 同轮接入。 */
+import { FREEFALL_SKILL } from "./builtin-skills/36-skill-freefall";
 import { VISUALIZATION_SKILL } from "./builtin-skills/21-skill-visualization";
 import { GRILL_ME_SKILL } from "./builtin-skills/24-skill-grill-me";
 import { CHALLENGE_REQUIREMENTS_SKILL } from "./builtin-skills/25-skill-challenge-requirements";
@@ -140,6 +142,7 @@ export async function ensureBuiltinSkills(skillsDir: string) {
        但只有装了对应工具（sculta / blender）才会有可调用的 CLI 与 MCP。 */
     ["sculta", SCULTA_SKILL],
     ["blender", BLENDER_SKILL],
+    ["freefall", FREEFALL_SKILL],
     ["whitebox-video", WHITEBOX_VIDEO_SKILL],
     ["self-tools", SELF_TOOLS_SKILL],
     ["browser-skill", BROWSER_SKILL],

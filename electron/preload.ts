@@ -457,9 +457,9 @@ contextBridge.exposeInMainWorld("codex", {
   feishuCliRun: (input: unknown) => __ipc("feishu-cli:run", 1, [input]),
   /* 创建/绑定飞书应用：后台跑 lark-cli config init --new，返回授权链接 */
   feishuCliSetupStart: () => __ipc("feishu-cli:setup-start", 0, []),
-  /* CrossDesk / 抖音 / Sculta / Blender 的安装与登录状态 */
+  /* CrossDesk / 抖音 / Sculta / Blender / Freefall 的安装与登录状态（freefall 无登录态） */
   cliToolsStatus: (id: any) => __ipc("cli-tools:status", 1, [id]),
-  /* Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli 的执行端：参数数组直传（⛔ 不过 shell） */
+  /* Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli / freefall_cli 的执行端：参数数组直传（⛔ 不过 shell） */
   cliToolsRun: (input: unknown) => __ipc("cli-tools:run", 1, [input]),
   /* 抖音扫码登录第一步：auth login --begin 返回二维码 PNG 路径 */
   cliToolsDouyinLoginBegin: () => __ipc("cli-tools:douyin-login-begin", 0, []),
@@ -1236,8 +1236,6 @@ contextBridge.exposeInMainWorld("codex", {
   orencutInstall: () => __ipc("orencut:install", 0, []),
   /* 11-28 删除 userData/orencut（卸载） */
   orencutRemove: () => __ipc("orencut:remove", 0, []),
-  /* 12-14 独立轻量播放器窗口：主界面渲染器一挂 <video> 就 CHECK 崩（四轮对照实验定位），播放挪出去 */
-  mediaPlayerWindow: (input: { path: string; title?: string }) => __ipc("media:player-window", 1, [input]),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。

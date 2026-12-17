@@ -120,6 +120,7 @@ const FALLBACK_STEPS: Partial<Record<DevRuntimeId, string>> = {
   "douyin-cli": "在抖音开放 CLI 卡片运行官方安装器（install.ps1 自带 SHA256 校验）；装完点登录，用抖音扫码授权。",
   sculta: "在 3D 建模卡片的 Sculta 行点安装（npm 国内镜像装 sculta-3d，含 CLI 与 MCP）；装完会自动重写配置并重启引擎注册 [mcp_servers.sculta]。",
   blender: "在 3D 建模卡片的 Blender 行点安装（阿里云镜像下官方便携包并校验 SHA256）；装完由 blender_cli 无头调用。",
+  freefall: "在 Freefall 卡点安装（下 GitHub 源码 tarball + 随包 Python 建 venv + 国内 pip 镜像装依赖；⛔ PyPI 的同名包是无关的物理模拟库）；装完会自动重写配置并重启引擎注册 [mcp_servers.freefall]。",
   nuphus: "通过桌面自动化卡片恢复随包自动化资源；缺少归档时请提示我检查应用安装包。",
   rea: "从开发工具页安装应用固定的兼容版本，使用配置的 npm 镜像，必要时回落官方源，不自行改装 latest。",
   python: "删掉损坏的 python 目录后重跑一键脚本 —— 脚本装的是 python-build-standalone 整包（自带 pip 与 Tkinter），走 npmmirror 镜像",
@@ -1707,6 +1708,12 @@ export const runtimeFeature = defineFeature<null>({
              ⛔ 不写系统 PATH、不碰 /Applications；升级 = 重跑本分支（每次都会解析该系列最新补丁版）。 */
           const { installBlender } = await import("./blender-install");
           await installBlender(id, TOOLS_VERSIONS.blender ?? "5.3.1");
+        } else if (id === "freefall") {
+          /* freefall（12-17）：GitHub 源码 tarball + 随包 Python venv + 国内 pip 镜像（PyPI 同名包无关）。
+             ⛔ 与 sculta 同款：装完必须先重写 config.toml 再重启引擎，MCP 段由 custom-model-apply 按 CLI 存在性生成。 */
+          const { installFreefall } = await import("./freefall-install");
+          await installFreefall(id, TOOLS_VERSIONS.freefall ?? "0.2.0");
+          await refreshConfigForGatewayTools();
         } else if (id === "filee") {
           /* Filee 文件转换（10-30）：GitHub release 直下型（151MB，镜像序 + SHA256 校验）。
              更新链（performRuntimeUpdate 的 GITHUB_UPDATEABLE 分支）也走这一个函数。 */

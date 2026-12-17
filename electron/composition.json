@@ -868,13 +868,6 @@
       "file": "features/orencut/ipc.ts",
       "export": "orencutFeature",
       "config": null
-    },
-    {
-      "id": "media-player",
-      "enabled": true,
-      "file": "features/media-player-ipc.ts",
-      "export": "mediaPlayerFeature",
-      "config": null
     }
   ]
 }

@@ -10,11 +10,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
-import { bundledNode, npmPackagePath, writeToolsRoot } from "../toolchain";
+import { bundledNode, npmPackagePath, writeToolsRoot, freefallBinary } from "../toolchain";
 import { blenderBinary } from "./blender-install";
 
 const MAX_OUTPUT = 20_000;
-type CliId = "crossdesk" | "douyin-cli" | "sculta" | "blender";
+type CliId = "crossdesk" | "douyin-cli" | "sculta" | "blender" | "freefall";
 
 /** 未装时的指路文案（每条都指向真实卡片位置，模型照读就能让用户找到）。 */
 const NOT_INSTALLED: Record<CliId, string> = {
@@ -22,6 +22,7 @@ const NOT_INSTALLED: Record<CliId, string> = {
   crossdesk: "CrossDesk CLI 还没安装：请到「设置 → 开发工具 → CrossDesk」点安装",
   sculta: "Sculta 还没安装：请到「设置 → 开发工具 → 3D 建模 → Sculta」点安装",
   blender: "Blender 还没安装：请到「设置 → 开发工具 → 3D 建模 → Blender」点安装",
+  freefall: "Freefall 还没安装：请到「设置 → 开发工具 → Freefall 语音屏幕代理」点安装",
 };
 
 /** 可执行入口：抖音是官方 exe；Blender 是便携目录里的本体；
@@ -33,6 +34,12 @@ function entryOf(id: CliId): { command: string; prefix: string[] } | null {
   }
   if (id === "blender") {
     const exe = blenderBinary();
+    return exe ? { command: exe, prefix: [] } : null;
+  }
+  if (id === "freefall") {
+    /* freefall（12-17）：venv 里的 CLI，参数数组直传（doctor / models / run / serve / replay…）。
+       MCP 另走 [mcp_servers.freefall]（freefall mcp），不由这条通道承担。 */
+    const exe = freefallBinary();
     return exe ? { command: exe, prefix: [] } : null;
   }
   if (id === "sculta") {

@@ -15,9 +15,12 @@ const ok = (condition, message) => { checks++; if (!condition) { fails++; consol
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 
 let boot = "", main = "", preload = "", core = "", rpc = "", sources = "";
-let musicStreams = "";
+let musicStreams = "", mediaProtocol = "";
 try {
   boot = read("dist-electron/features/boot.js");
+  /* 12-14：handler 从 boot 抽到 media-protocol.ts（播放器独立分区要复用），守卫改读新产物。
+     意图不变：仍验证流式 + Range/206 + MIME 白名单，只是文件位置变了。 */
+  mediaProtocol = read("dist-electron/features/media-protocol.js");
   main = read("dist-electron/main.js");
   preload = read("dist-electron/preload.js");
   core = read("dist-electron/features/dispatch-core.js");
@@ -42,18 +45,24 @@ const instructions = codeOnly(read("electron/developer-instructions.ts"));
 /* ── 本地媒体协议：安全 + 拖动进度 ── */
 ok(boot.includes('"harness-media"'), "boot 注册了 harness-media 协议");
 ok(
-  boot.includes("createReadStream") && boot.includes("toWeb") && boot.includes("Content-Range") && boot.includes("206"),
+  mediaProtocol.includes("createReadStream") && mediaProtocol.includes("toWeb") && mediaProtocol.includes("Content-Range") && mediaProtocol.includes("206"),
   "harness-media 必须是流式 + Range/206（整文件读内存 = 大视频卡死）",
 );
 /* ⛔ 10-29 用户令：协议**故意**不再判可信根（任意位置的音视频都要能播）。
    断言反转：MIME 白名单 + 拒未知扩展必须仍在，可信根必须**不在**（防有人把闸加回去）。 */
 ok(
-  boot.includes("MEDIA_MIME") && boot.includes("Unsupported media type") && !boot.includes("isInsideTrustedRoots"),
+  mediaProtocol.includes("MEDIA_MIME") && mediaProtocol.includes("Unsupported media type") && !mediaProtocol.includes("isInsideTrustedRoots"),
   "harness-media 两件套：MIME 白名单 + 拒未知扩展；⛔ 不再判可信根（10-29 用户令）",
 );
 ok(
   main.includes('"harness-media"') && /stream:\s*true/.test(main),
   "main 注册 harness-media scheme 且 stream=true（否则 video 拿不到流）",
+);
+/* ⛔⛔ 12-14 事故：协议缺 standard:true ⇒ 非标准 scheme 的 <video> 帧绘制把渲染进程 CHECK 干掉
+   （exitCode=-2147483645，八轮探针二分钉死）。这条断言防它复活。 */
+ok(
+  /scheme:\s*["']harness-media["'][^}]*standard:\s*true/.test(main),
+  "harness-media 必须 standard:true（缺了点视频播放就崩——非标准 scheme 绘制触发 Chromium CHECK）",
 );
 ok(/media-src[^;]*harness-media:/.test(html), "CSP media-src 放行 harness-media:");
 ok(Boolean(pkg.dependencies?.["hls.js"]), "hls.js 已进依赖（Chromium 不原生播 m3u8）");

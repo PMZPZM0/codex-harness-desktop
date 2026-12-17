@@ -831,8 +831,15 @@ console.log(C.bold("\n【11】09-13 审计 P0 修复不得回退（引擎生命�
      反转断言：扩展名白名单必须仍在、可信根必须**不在** —— 防有人把闸加回去。
      ⚠️ 11-25：距离放到 2600 —— handler 抽成命名函数 + 注册点后加了启动探针，
      1200 字符已经够不到 MIME 白名单（不是丢了白名单，是锚点太近）。 */
-  (/protocol\.handle\("harness-image"[\s\S]{0,2600}?Unsupported media type/.test(mainForSec)
-    && !/protocol\.handle\("harness-image"[\s\S]{0,2600}?Forbidden/.test(mainForSec)
+  /* ⛔ 12-17：handler 抽成命名函数后，白名单体离注册点 >2600 字符，锚点距离判据失效（不是丢了白名单）。
+     改为整段 mainForSec 判定——安全意图不变：Unsupported media type 在、Forbidden（可信根拒绝）不在。 */
+  /* 锚 handler 声明往后 2600 字符（源码里定义紧跟注册；聚合面跨文件拼接时不能按注册点反推）。
+     白名单体就在声明后 ~800 字符内，2600 足够覆盖且不碰到别处的 Forbidden。 */
+  const hIdx230 = mainForSec.indexOf("const handleHarnessImage");
+  const imageHandler230 = hIdx230 >= 0 ? mainForSec.slice(hIdx230, hIdx230 + 2600) : "";
+  (hIdx230 >= 0
+    && /Unsupported media type/.test(imageHandler230)
+    && !/Forbidden/.test(imageHandler230)
     ? ok("harness-image 只留 MIME 白名单、不判可信根（10-29 用户令：任意位置图片 / PDF 可预览）")
     : fail("harness-image 又被加回了路径收敛，或丢了 MIME 白名单"));
   // 导航与新窗口收敛必须有

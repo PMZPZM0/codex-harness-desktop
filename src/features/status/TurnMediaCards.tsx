@@ -12,7 +12,7 @@ import { Play, Image as ImageIcon, ChevronDown, Music2, Brush, Box } from "lucid
 import { craftOpeners, openPathInCraft, useInstalledCraftIds } from "../shared/craft-open";
 import { mediaKindOf } from "../../lib/media-kind.mjs";
 import { useEffect, useState } from "react";
-import { videoPosterOf, watchVideoPoster } from "./video-poster.mjs";
+import { videoPosterOf, watchVideoPoster } from "../../lib/video-poster.mjs";
 import { mediaDisplaySrc } from "../../lib/media-kind.mjs";
 import { isVideoPath } from "../../lib/media-kind.mjs";
 import { isImagePath } from "../../lib/is-image-path";
@@ -40,6 +40,7 @@ function VideoThumb({ path }: { path: string }) {
   return poster ? <img src={poster} alt="" draggable={false} /> : null;
 }
 
+/** 把本回合产出的视频 / 图片 / 音频画成可点预览卡（首屏 4 个，其余折叠）；点击复用现有播放 / 灯箱组件。 */
 export function TurnMediaCards({ files }: { files: TurnMediaFile[] }) {
   const [expanded, setExpanded] = useState(false);
   /* 11-16：已装的 Craft App（用于「用对应软件打开」按钮；共享轮询，不吃额外 IPC 频率）。 */

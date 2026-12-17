@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 737,
+  "count": 736,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -2318,21 +2318,21 @@
       "name": "cliToolsStatus",
       "channel": "cli-tools:status",
       "paramsImpl": "id: any",
-      "paramsDecl": "id: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\"",
+      "paramsDecl": "input: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\" | \"freefall\"",
       "returns": "Promise<{ installed: boolean; version: string; loggedIn: boolean; detail: string; error: string }>",
       "invokeArgs": "id",
       "cast": null,
-      "note": "CrossDesk / 抖音 / Sculta / Blender 的安装与登录状态"
+      "note": "CrossDesk / 抖音 / Sculta / Blender / Freefall 的安装与登录状态（freefall 无登录态）"
     },
     {
       "name": "cliToolsRun",
       "channel": "cli-tools:run",
       "paramsImpl": "input: unknown",
-      "paramsDecl": "input: { id: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\"; args: string[] }",
+      "paramsDecl": "input: { id: \"crossdesk\" | \"douyin-cli\" | \"sculta\" | \"blender\" | \"freefall\"; args: string[] }",
       "returns": "Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli 的执行端：参数数组直传（⛔ 不过 shell）"
+      "note": "Codex 工具 crossdesk_cli / douyin_cli / sculta_cli / blender_cli / freefall_cli 的执行端：参数数组直传（⛔ 不过 shell）"
     },
     {
       "name": "cliToolsDouyinLoginBegin",
@@ -7329,16 +7329,6 @@
       "invokeArgs": "",
       "cast": null,
       "note": "11-28 删除 userData/orencut（卸载）"
-    },
-    {
-      "name": "mediaPlayerWindow",
-      "channel": "media:player-window",
-      "paramsImpl": "input: { path: string; title?: string }",
-      "paramsDecl": "input: { path: string; title?: string }",
-      "returns": "Promise<{ ok: boolean; error?: string }>",
-      "invokeArgs": "input",
-      "cast": null,
-      "note": "12-14 独立轻量播放器窗口：主界面渲染器一挂 <video> 就 CHECK 崩（四轮对照实验定位），播放挪出去"
     }
   ]
 }

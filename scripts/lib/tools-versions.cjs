@@ -47,6 +47,12 @@ const TOOLS_VERSIONS = {
    * ⛔ 改这里之前先确认镜像上真的有该版本资产（blender-<ver>-<platform> 命名）。
    */
   blender: "5.3.1",
+  /**
+   * freefall（walidboulanouar/freefall，MIT）：源码 tarball 的 tag 版本（无 v 前缀）。
+   * 安装器下 `refs/tags/v<version>` 源码 → 随包 Python venv + 国内 pip 镜像装依赖。
+   * ⛔ PyPI 上的 `freefall` 是同名物理模拟库（cwstryker/freefall），与此无关，别改成 PyPI 版本。
+   */
+  freefall: "0.2.0",
 };
 
 module.exports = { TOOLS_VERSIONS };

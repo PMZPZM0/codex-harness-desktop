@@ -63,6 +63,7 @@ function resolveTurnId(thread: Thread, turnId: string): string {
   return running.length === 1 ? String(running[0].id) : id;
 }
 
+/** 把一条回合条目合并进线程；未知回合时若只有一个进行中回合则认它（防止 id 抖动丢流式内容），多个回合并存时不猜。 */
 export function mergeItem(thread: Thread | null, turnId: string, item: ThreadItem) {
   if (!thread) return thread;
   turnId = resolveTurnId(thread, turnId);
@@ -262,21 +263,23 @@ export function markBufferedTurnReveal(thread: Thread | null, turn: Turn) {
 }
 
 /** 不分配字符串的深比较（替代大 JSON 字段上的 JSON.stringify；见 stableItem 内 12-14 注释）。 */
-function sameJsonValue(a: any, b: any, depth = 0): boolean {
+function sameJsonValue(a: unknown, b: unknown, depth = 0): boolean {
   if (a === b) return true;
   if (depth > 6 || a === null || b === null) return false;
   if (typeof a !== typeof b || typeof a !== "object") return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) {
+  if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i += 1) if (!sameJsonValue(a[i], b[i], depth + 1)) return false;
     return true;
   }
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
   for (const key of keys) {
-    if (!(key in b)) return false;
-    if (!sameJsonValue(a[key], b[key], depth + 1)) return false;
+    if (!(key in right)) return false;
+    if (!sameJsonValue(left[key], right[key], depth + 1)) return false;
   }
   return true;
 }
@@ -306,8 +309,8 @@ export function stableItem(existing: ThreadItem, next: ThreadItem): ThreadItem {
   }
   const keys = new Set([...Object.keys(existing), ...Object.keys(next)]);
   for (const key of keys) {
-    const a = (existing as any)[key];
-    const b = (next as any)[key];
+    const a = (existing as Record<string, unknown>)[key];
+    const b = (next as Record<string, unknown>)[key];
     if (a === b) continue;                       // 引用/值相同：先短路（绝大多数 key 走这条）
     // ⛔ 大字符串字段**不做 JSON.stringify**（09-13 性能）：agentMessage 每来一条 delta 都会
     // 拿累计正文（可达数万字）走这里，stringify 两次 = 每条 delta 白烧几十万字符的拷贝与临时串

@@ -17,7 +17,7 @@ import { injectMcpToolRules, injectSectionExtras, tomlBareKey, writeTextFileAtom
 import { buildDevInstructions, developerInstructionsLine } from "../developer-instructions";
 import { PHOTOCRAFT_MCP_SERVER, photocraftMcpSection } from "../photocraft";
 import { craftAppMcpPlan } from "../artcraft";
-import { augmentedPath, bundledNode, bundledPython, agentDesktopLauncher, computerUseLauncher, harnessUiaServer, nuphusBinary, reaServerScript, crossdeskMcpServer, scultaMcpScript } from "../toolchain";
+import { augmentedPath, bundledNode, bundledPython, agentDesktopLauncher, computerUseLauncher, harnessUiaServer, nuphusBinary, reaServerScript, crossdeskMcpServer, scultaMcpScript, freefallBinary } from "../toolchain";
 import type { CustomModelFile } from "../features/custom-model-types";
 import { collectSessionProviderIds } from "../features/provider-sessions";
 import { connectorEnv, connectorToml, mcpToolRulesOf } from "../main/04-connector-config";
@@ -56,7 +56,7 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
   // harness-dispatch（09-16 调度 MCP）同样是 harness 自己生成的段：不进保留清单，
   // 否则「保留旧段 +新生成段」会在 config.toml 里写出重复的 [mcp_servers.harness-dispatch]，
   // MCP 服务器起不来（实测：模型看不到任何 mcp__ 工具）。
-  const ownedMcpServers = new Set(["nuphus", "harness-dispatch", HARNESS_UIA_MCP_SERVER, COMPUTER_USE_MCP_SERVER, AGENT_DESKTOP_MCP_SERVER, "rea", "crossdesk", "sculta", PHOTOCRAFT_MCP_SERVER, ...craftPlan.servers, ...craftPlan.previous, ...connectors.map((connector) => safeConnectorId(connector.id))]);
+  const ownedMcpServers = new Set(["nuphus", "harness-dispatch", HARNESS_UIA_MCP_SERVER, COMPUTER_USE_MCP_SERVER, AGENT_DESKTOP_MCP_SERVER, "rea", "crossdesk", "sculta", "freefall", PHOTOCRAFT_MCP_SERVER, ...craftPlan.servers, ...craftPlan.previous, ...connectors.map((connector) => safeConnectorId(connector.id))]);
   /* ⛔ 11-15：PhotoCraft 段由 harness 生成；旧版本误把它记成「用户手工段」并缓存了 toml 快照，
      卸载后还会被原样拼回 ⇒ 先清掉这条覆盖记录，再读保留清单。
      11-16 同理：每个 Craft App 的段也由 harness 生成（按安装状态增删）。 */
@@ -428,6 +428,19 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
         `args = ["${escapeToml(script)}"]`,
         "startup_timeout_sec = 30",
         ...(keepNativeMcp("sculta") ? [] : ["enabled = false"]),
+        "",
+      ];
+    })(),
+    // freefall 语音屏幕代理 MCP（12-17）：CLI 自带 `freefall mcp`（stdio）；装了 CLI 才写整段。
+    ...(() => {
+      const cli = freefallBinary();
+      if (!cli || !mcpOverrideEnabled(mcpOverrides, "freefall")) return [];
+      return [
+        "[mcp_servers.freefall]",
+        `command = "${escapeToml(cli)}"`,
+        'args = ["mcp"]',
+        "startup_timeout_sec = 30",
+        ...(keepNativeMcp("freefall") ? [] : ["enabled = false"]),
         "",
       ];
     })(),

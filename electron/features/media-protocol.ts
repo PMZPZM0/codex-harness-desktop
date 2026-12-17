@@ -21,6 +21,7 @@ const MEDIA_MIME: Record<string, string> = {
   mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", flac: "audio/flac", opus: "audio/ogg",
 };
 
+/** 处理 harness-media:// 请求：按 MIME 白名单放行本地音视频，支持 Range/206 流式读取；不判可信根（10-29 用户令）。 */
 export async function mediaProtocolHandler(request: Request): Promise<Response> {
   let mediaPath = new URL(request.url).searchParams.get("path");
   if (!mediaPath) return new Response("Missing path", { status: 400 });

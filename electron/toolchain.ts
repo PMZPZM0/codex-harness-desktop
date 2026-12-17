@@ -395,6 +395,21 @@ export function scultaMcpScript() {
 }
 
 /**
+ * freefall 语音屏幕代理的 CLI 入口（12-17，walidboulanouar/freefall，MIT）。
+ * 装在 venv 里（<tools>/freefall/venv），Windows 在 Scripts/、其它平台在 bin/。
+ * ⛔ 惰性求值：writeToolsRoot() 内部取 app.getPath("userData")，不能在模块体求值
+ *    （main.ts 里 app.setPath 之前 import 本模块会拿到默认目录，路径静默漂移）。
+ * 未装返回空串 —— 调用方据此决定要不要写 [mcp_servers.freefall]。
+ */
+export function freefallBinary() {
+  const venv = path.join(writeToolsRoot(), "freefall", "venv");
+  const cli = process.platform === "win32"
+    ? path.join(venv, "Scripts", "freefall.exe")
+    : path.join(venv, "bin", "freefall");
+  try { return fs.existsSync(cli) ? cli : ""; } catch { return ""; }
+}
+
+/**
  * npm 包按需安装用的国内镜像 registry（nuphus / rea 等按需更新的包）。
  * 用 registry.npmmirror.com（淘宝 npm 镜像）而不是 gh 代理：npm 元数据 + tarball 都在同源镜像上，
  * 一次解析就可拿到全部依赖，不用逐包拼 URL。用户自设 npm_config_registry 时不覆盖。
