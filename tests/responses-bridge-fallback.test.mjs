@@ -453,3 +453,87 @@ test("bridge auto 上游明确 404 才缓存降级 chat", { skip: !enabled, time
     await new Promise((r) => upstream.close(r));
   }
 });
+
+/** 12-18：上游已开始吐 SSE、几十秒后中途断连（ECONNRESET/aborted）——probe 路径的 up 'error' 原先只在
+ *  未开流时处理，开流后**静默吞掉**，且 watchForwardIdle 的 up.once("error", clear) 把看门狗也清了
+ *  ⇒ res 永不结束、引擎 5 分钟 SSE 空闲超时才报错（用户实测「上游 5 秒响应、这里几分钟没反应」）。
+ *  必须：立马结束响应 + 落一行日志，让引擎当场按 stream closed 重试。 */
+test("bridge 流中途上游断连：立刻结束响应（auto 探活路径，⛔ 不挂 5 分钟）", { skip: !enabled, timeout: 30_000 }, async () => {
+  const require = createRequire(import.meta.url);
+  delete process.env.HARNESS_BRIDGE_PROBE_IDLE_MS;
+  delete process.env.HARNESS_BRIDGE_CONNECT_MS;
+  delete require.cache[require.resolve(compiled)];
+  const { ResponsesBridge } = require(compiled);
+
+  const upstream = http.createServer((req, res) => {
+    if (req.url.includes("/responses")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write('event: response.created\ndata: {"type":"response.created"}\n\n');
+      setTimeout(() => { try { res.socket.destroy(); } catch { /* ignore */ } }, 150);
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const logs = [];
+  const bridge = new ResponsesBridge({ log: (line) => logs.push(line) });
+  const port = await bridge.start();
+  bridge.register("mid", { baseUrl: `http://127.0.0.1:${upstream.address().port}`, mode: "auto", label: "mid" });
+  try {
+    const started = Date.now();
+    const response = await fetch(`http://127.0.0.1:${port}/p/mid/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", input: "hi", stream: true }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await response.text();
+    const elapsed = Date.now() - started;
+    assert.match(text, /response\.created/);
+    assert.ok(elapsed < 4000, `上游断连后应立刻结束响应，实际挂了 ${elapsed}ms`);
+    assert.ok(logs.some((l) => /上游流中途断开/.test(l)), "流中途断连没有落日志");
+  } finally {
+    await bridge.stop();
+    await new Promise((r) => upstream.close(r));
+  }
+});
+
+test("bridge 流中途上游断连：立刻结束响应（responses 透传路径，⛔ 不挂 5 分钟）", { skip: !enabled, timeout: 30_000 }, async () => {
+  const require = createRequire(import.meta.url);
+  delete process.env.HARNESS_BRIDGE_PROBE_IDLE_MS;
+  delete process.env.HARNESS_BRIDGE_CONNECT_MS;
+  delete require.cache[require.resolve(compiled)];
+  const { ResponsesBridge } = require(compiled);
+
+  const upstream = http.createServer((req, res) => {
+    if (req.url.includes("/responses")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write('event: response.created\ndata: {"type":"response.created"}\n\n');
+      setTimeout(() => { try { res.socket.destroy(); } catch { /* ignore */ } }, 150);
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const logs = [];
+  const bridge = new ResponsesBridge({ log: (line) => logs.push(line) });
+  const port = await bridge.start();
+  bridge.register("mid2", { baseUrl: `http://127.0.0.1:${upstream.address().port}`, mode: "responses", label: "mid2" });
+  try {
+    const started = Date.now();
+    const response = await fetch(`http://127.0.0.1:${port}/p/mid2/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", input: "hi", stream: true }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await response.text();
+    const elapsed = Date.now() - started;
+    assert.match(text, /response\.created/);
+    assert.ok(elapsed < 4000, `上游断连后应立刻结束响应，实际挂了 ${elapsed}ms`);
+    assert.ok(logs.some((l) => /上游流中途断开/.test(l)), "流中途断连没有落日志");
+  } finally {
+    await bridge.stop();
+    await new Promise((r) => upstream.close(r));
+  }
+});

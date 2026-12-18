@@ -287,7 +287,16 @@ export class ResponsesBridge {
           if (!streamStarted) start(chunk);
         });
         up.once("end", () => { if (!streamStarted) finish("transient"); });
-        up.once("error", () => { if (!streamStarted) finish("transient"); });
+        up.once("error", (error: Error) => {
+          if (!streamStarted) return finish("transient");
+          /* ⛔ 12-18：流开始后上游断连（ECONNRESET / aborted 等）原先在这里被静默吞掉，
+             而 watchForwardIdle 的 up.once("error", clear) 又清了空闲看门狗 ⇒ res 永不结束、
+             引擎一个字节也收不到，只能干等 5 分钟 SSE 空闲超时（用户实测「上游 5 秒内响应，
+             却几分钟没反应」）。现在立刻记日志并 end 响应：引擎按 stream closed 当场重试。 */
+          this.counters.failures += 1;
+          this.log(`[bridge] ${target.label ?? ""} 上游流中途断开（${error?.message ?? error}）· 已结束响应让引擎立即重试`);
+          try { if (!res.writableEnded) res.end(); } catch { /* ignore */ }
+        });
       });
       upstream.once("error", (error) => {
         this.counters.failures += 1;
@@ -368,6 +377,14 @@ export class ResponsesBridge {
       res.writeHead(status, this.responseHeaders(up.headers));
       up.pipe(res);
       if (rest.endsWith("/responses")) this.watchForwardIdle(res, up, target.label ?? "");
+      /* ⛔ 12-18：上游流中途断开挂在 up（IncomingMessage）上，不是 upstream（ClientRequest）——
+         原先没有任何 'error' 监听：① 未处理错误直冲 uncaughtException（只留 voice-crash 一行）；
+         ② res 永不结束，引擎干等 5 分钟 SSE 空闲超时才报错。补上：立刻记日志并结束响应。 */
+      up.once("error", (error: Error) => {
+        this.counters.failures += 1;
+        this.log(`[bridge] ${target.label ?? ""} 上游流中途断开（${error?.message ?? error}）· 透传 ${rest} · 已结束响应`);
+        try { if (!res.writableEnded) res.end(); } catch { /* ignore */ }
+      });
     });
     upstream.once("error", (error) => {
       clearConnect();
