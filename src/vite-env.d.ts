@@ -31,6 +31,8 @@ type CustomModelState = {
   effort?: string;
   models?: ProviderModelConfig[];
   enabled?: boolean;
+  /** 上游协议（本地桥用；设置页「上游协议」下拉的值，缺省 auto） */
+  upstreamProtocol?: "auto" | "chat" | "responses" | "anthropic";
 };
 
 type ProviderSummary = CustomModelState;

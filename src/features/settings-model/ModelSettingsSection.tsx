@@ -147,10 +147,13 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     apiKey: "",
     models: p.models ?? (p.model ? [{ id: p.model }] : []),
     enabled: p.enabled ?? true,
+    /* ⛔ 12-18 漏过：点开供应商卡片重建草稿时不带 upstreamProtocol ⇒ 下拉永远回显「自动」，
+       用户选过的「Responses（原生透传）」在界面上"消失"，再点保存还被 `?? "auto"` 覆盖回 auto。 */
+    upstreamProtocol: p.upstreamProtocol ?? "auto",
   });
   const selectProviderDraft = (p: any, isPseudo: boolean) => {
     if (isPseudo) {
-      setCustomDraft({ provider: "pptoken", name: "PPtoken", model: "", baseUrl: PPTokenEndpoints[0].url, contextWindow: "128000", wireApi: "responses", apiKey: "", models: [], enabled: !pptokenCardOff });
+      setCustomDraft({ provider: "pptoken", name: "PPtoken", model: "", baseUrl: PPTokenEndpoints[0].url, contextWindow: "128000", wireApi: "responses", apiKey: "", models: [], enabled: !pptokenCardOff, upstreamProtocol: "auto" });
       setEditingProvider(null);
       return;
     }
@@ -163,7 +166,7 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
   };
   const openNewProvider = () => {
     providerAutoOpenRef.current = true;
-    setCustomDraft({ provider: "custom" + (Date.now() % 1000), name: "", model: "", baseUrl: "", contextWindow: "128000", wireApi: "responses", apiKey: "", models: [], enabled: true });
+    setCustomDraft({ provider: "custom" + (Date.now() % 1000), name: "", model: "", baseUrl: "", contextWindow: "128000", wireApi: "responses", apiKey: "", models: [], enabled: true, upstreamProtocol: "auto" });
     setEditingProvider(null);
     setEditorOpen(true);
   };

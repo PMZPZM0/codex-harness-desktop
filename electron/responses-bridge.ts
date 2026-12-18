@@ -197,11 +197,16 @@ export class ResponsesBridge {
     if (known === "anthropic") return void this.convertAnthropic(req, res, target, rest, raw);
     if (known === "responses") return void this.forward(req, res, target, rest, raw);
 
-    // auto 且尚不确定：先按 responses 试一次；只有「上游根本不认这个端点」才切 chat 重放
+    // auto 且尚不确定：先按 responses 试一次；只有「上游根本不认这个端点」才**记住**降级 chat。
+    // ⛔ 12-18：超时/断连（transient）只算本次偶发 ⇒ 本次可回落 chat 兜底，⛔ 不写 resolved ——
+    //    否则一次探活抖动（18s 无数据 / socket hang up）会把整个运行期锁死在 chat 转换，
+    //    上游本来是原生 Responses 协议却一直在多转一层（用户实测）。
     const verdict = await this.probeResponses(req, res, target, rest, raw);
-    if (verdict !== "unsupported") return;
-    this.log(`[bridge] ${id} 上游不接受 responses，改用 chat 转换`);
-    this.resolved.set(id, "chat");
+    if (verdict === "handled") return;
+    if (verdict === "unsupported") {
+      this.log(`[bridge] ${id} 上游不接受 responses，改用 chat 转换`);
+      this.resolved.set(id, "chat");
+    }
     return void this.convert(req, res, target, rest, raw);
   }
 
@@ -210,13 +215,15 @@ export class ResponsesBridge {
       旧实现直接 pipe ⇒ 引擎永远停在“生成中”。超时/非 SSE 一律判 unsupported，交给 chat 重放。 */
   private probeResponses(
     req: http.IncomingMessage, res: http.ServerResponse, target: BridgeTarget, rest: string, raw: Buffer,
-  ): Promise<"unsupported" | "handled"> {
+  ): Promise<"unsupported" | "handled" | "transient"> {
     return new Promise((resolve) => {
       const upstream = this.upstreamRequest(req, target, rest, raw);
       let settled = false;
       let probeTimer: ReturnType<typeof setTimeout> | null = null;
       let streamStarted = false;
-      const finish = (verdict: "unsupported" | "handled") => {
+      /* unsupported = 上游**明确不认** responses 端点（404/405/501、400 带提示、200 非 SSE）→ 可缓存降级；
+         transient = 超时/断连等瞬时失败 → 本次回落 chat 重放，但不写 resolved（下次仍先试 responses）。 */
+      const finish = (verdict: "unsupported" | "handled" | "transient") => {
         if (settled) return;
         settled = true;
         if (probeTimer) { clearTimeout(probeTimer); probeTimer = null; }
@@ -279,15 +286,15 @@ export class ResponsesBridge {
         up.on("data", (chunk: Buffer) => {
           if (!streamStarted) start(chunk);
         });
-        up.once("end", () => { if (!streamStarted) finish("unsupported"); });
-        up.once("error", () => { if (!streamStarted) finish("unsupported"); });
+        up.once("end", () => { if (!streamStarted) finish("transient"); });
+        up.once("error", () => { if (!streamStarted) finish("transient"); });
       });
       upstream.once("error", (error) => {
         this.counters.failures += 1;
         if (!res.headersSent) {
-          this.log(`[bridge] 探测连接失败（${error.message}），改判 unsupported，改用 chat 转换重试`);
+          this.log(`[bridge] 探测连接失败（${error.message}），本次改用 chat 转换重试（不缓存降级）`);
         }
-        finish("unsupported");
+        finish("transient");
       });
       res.once("close", () => {
         if (!settled) { try { upstream.destroy(); } catch { /* ignore */ } finish("handled"); }
@@ -298,7 +305,7 @@ export class ResponsesBridge {
         if (streamStarted || settled) return;
         this.log(`[bridge] ${target.label ?? ""} /responses 探活 ${Math.round(idleMs / 1000)}s 无响应/无数据，改用 chat 转换`);
         try { upstream.destroy(); } catch { /* ignore */ }
-        finish("unsupported");
+        finish("transient");
       }, idleMs);
       upstream.end(raw);
     });

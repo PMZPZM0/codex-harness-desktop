@@ -339,3 +339,117 @@ test("bridge 透传 402 余额不足（原样返回，不吞成流错误）", { 
     await new Promise((r) => upstream.close(r));
   }
 });
+
+/** 12-18：auto 探活「超时/断连」是瞬时失败 —— 本次可回落 chat 兜底，但⛔**不缓存降级**
+ *  （resolved 保持未定，下次仍先试 responses）；否则一次抖动会把整个运行期锁死在 chat 转换
+ *  （上游本来是原生 Responses 协议，用户实测「都走 chat 协议，还要转一次」）。 */
+test("bridge auto 探活超时回落 chat 但不缓存降级（下次仍先试 responses）", { skip: !enabled, timeout: 30_000 }, async () => {
+  process.env.HARNESS_BRIDGE_PROBE_IDLE_MS = "5000";
+  const require = createRequire(import.meta.url);
+  delete require.cache[require.resolve(compiled)];
+  const { ResponsesBridge } = require(compiled);
+
+  let responsesHits = 0;
+  const upstream = http.createServer((req, res) => {
+    if (req.url.includes("/responses")) {
+      responsesHits += 1;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(""); // 响应头回了但永不吐事件 ⇒ 探活超时
+      return;
+    }
+    if (req.url.includes("/chat/completions")) {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          id: "mock", object: "chat.completion", model: "m",
+          choices: [{ index: 0, message: { role: "assistant", content: "ok-chat" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }));
+      });
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const bridge = new ResponsesBridge({ log: () => {} });
+  const port = await bridge.start();
+  bridge.register("t", { baseUrl: `http://127.0.0.1:${upstream.address().port}`, mode: "auto", label: "t" });
+  const call = () => fetch(`http://127.0.0.1:${port}/p/t/responses`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: "m", input: "hi", stream: true }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  try {
+    const first = await call();
+    assert.equal(first.status, 200);
+    assert.match(await first.text(), /ok-chat/);
+    assert.equal(bridge.modeOf("t"), "unknown", "超时回落 chat 被错误缓存成永久降级");
+    const second = await call();
+    assert.match(await second.text(), /ok-chat/);
+    assert.equal(responsesHits, 2, "下一次请求没有先试 responses");
+  } finally {
+    await bridge.stop();
+    await new Promise((r) => upstream.close(r));
+    delete process.env.HARNESS_BRIDGE_PROBE_IDLE_MS;
+  }
+});
+
+/** 12-18：只有「上游明确不认 responses 端点」（404/405/501 等）才允许缓存降级 chat。 */
+test("bridge auto 上游明确 404 才缓存降级 chat", { skip: !enabled, timeout: 30_000 }, async () => {
+  const require = createRequire(import.meta.url);
+  delete process.env.HARNESS_BRIDGE_PROBE_IDLE_MS;
+  delete process.env.HARNESS_BRIDGE_CONNECT_MS;
+  delete require.cache[require.resolve(compiled)];
+  const { ResponsesBridge } = require(compiled);
+
+  let responsesHits = 0;
+  const upstream = http.createServer((req, res) => {
+    if (req.url.includes("/responses")) {
+      responsesHits += 1;
+      req.resume();
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "not found" } }));
+      return;
+    }
+    if (req.url.includes("/chat/completions")) {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          id: "mock", object: "chat.completion", model: "m",
+          choices: [{ index: 0, message: { role: "assistant", content: "ok-chat" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }));
+      });
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const bridge = new ResponsesBridge({ log: () => {} });
+  const port = await bridge.start();
+  bridge.register("t404", { baseUrl: `http://127.0.0.1:${upstream.address().port}`, mode: "auto", label: "t404" });
+  try {
+    const first = await fetch(`http://127.0.0.1:${port}/p/t404/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", input: "hi", stream: true }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    assert.match(await first.text(), /ok-chat/);
+    assert.equal(bridge.modeOf("t404"), "chat", "404 明确不支持后应缓存降级 chat");
+    const second = await fetch(`http://127.0.0.1:${port}/p/t404/responses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", input: "hi", stream: true }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    assert.match(await second.text(), /ok-chat/);
+    assert.equal(responsesHits, 1, "已缓存降级后不该再打 /responses");
+  } finally {
+    await bridge.stop();
+    await new Promise((r) => upstream.close(r));
+  }
+});

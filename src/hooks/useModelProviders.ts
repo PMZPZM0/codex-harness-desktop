@@ -95,7 +95,7 @@ function dedupModels(models: ProviderModel[] | undefined): ProviderModel[] {
 /** 模型供应商域 hook：维护供应商草稿、探测、应用，并在应用成功后交给引擎侧回调。 */
 export function useModelProviders({ onAutoSelect, onSelect, onNotice, onProbeSuccess, onEngineApplied }: Options) {
   const [customModel, setCustomModel] = useState<CustomModel | null>(null);
-  const [customDraft, setCustomDraft] = useState<ProviderDraft>({ provider: "custom", name: "Custom Provider", model: "", baseUrl: "", contextWindow: "128000", wireApi: "auto", apiKey: "", models: [], enabled: true });
+  const [customDraft, setCustomDraft] = useState<ProviderDraft>({ provider: "custom", name: "Custom Provider", model: "", baseUrl: "", contextWindow: "128000", wireApi: "auto", apiKey: "", models: [], enabled: true, upstreamProtocol: "auto" });
   const [providersList, setProvidersList] = useState<ProviderSummary[]>([]);
   const [currentProvider, setCurrentProvider] = useState<string | null>(null);
   const [editingProvider, setEditingProvider] = useState<string | null>(null);
@@ -133,7 +133,7 @@ export function useModelProviders({ onAutoSelect, onSelect, onNotice, onProbeSuc
       .then((result) => {
         if (!result) return;
         setCustomModel(result);
-        setCustomDraft({ ...result, contextWindow: String(result.contextWindow ?? 128000), wireApi: result.wireApi ?? "responses", apiKey: "", models: result.models ?? (result.model ? [{ id: result.model }] : []), enabled: result.enabled ?? true });
+        setCustomDraft({ ...result, contextWindow: String(result.contextWindow ?? 128000), wireApi: result.wireApi ?? "responses", apiKey: "", models: result.models ?? (result.model ? [{ id: result.model }] : []), enabled: result.enabled ?? true, upstreamProtocol: result.upstreamProtocol ?? "auto" });
         setProviderModels((current) => current.includes(result.model) ? current : [result.model, ...current]);
         // 默认 high 而不是顶格：ultra 档的推理 token 会让上游多花数秒才吐首字。
         // 档案 models[].effort（跟着模型保存的档位）优先于全局默认——启动即跟随模型。
@@ -433,7 +433,7 @@ export function useModelProviders({ onAutoSelect, onSelect, onNotice, onProbeSuc
         setCurrentProvider(result.current?.provider ?? null);
         setCustomModel(result.current);
         if (result.current) {
-          setCustomDraft({ ...result.current, contextWindow: String(result.current.contextWindow ?? 128000), wireApi: result.current.wireApi ?? "responses", apiKey: "", models: result.current.models ?? (result.current.model ? [{ id: result.current.model }] : []), enabled: result.current.enabled ?? true });
+          setCustomDraft({ ...result.current, contextWindow: String(result.current.contextWindow ?? 128000), wireApi: result.current.wireApi ?? "responses", apiKey: "", models: result.current.models ?? (result.current.model ? [{ id: result.current.model }] : []), enabled: result.current.enabled ?? true, upstreamProtocol: result.current.upstreamProtocol ?? "auto" });
           setEditingProvider(result.current.provider);
           onSelect(`custom:${result.current.provider}:${result.current.model}`);
         } else {
