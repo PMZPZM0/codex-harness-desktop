@@ -106,7 +106,7 @@ export const cliToolsFeature = defineFeature<null>({
     ipcHost.handle("cli-tools:status", async (_event, id: CliId) => statusOf(id));
 
     ipcHost.handle("cli-tools:run", async (_event, input: { id: CliId; args?: unknown[] }) => {
-      const allowed: CliId[] = ["crossdesk", "douyin-cli", "sculta", "blender"];
+      const allowed: CliId[] = ["crossdesk", "douyin-cli", "sculta", "blender", "freefall"];
       const id = allowed.includes(input?.id) ? input.id : null;
       if (!id) return { ok: false, error: "未知 CLI", code: -1, stdout: "", stderr: "" };
       const args = Array.isArray(input?.args) ? input.args.map((arg) => String(arg ?? "")) : [];

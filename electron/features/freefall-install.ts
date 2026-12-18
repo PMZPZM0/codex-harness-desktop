@@ -14,8 +14,8 @@
  * 为什么单独一个模块：这条链与 npm / Blender 便携包 / pip 直装包都不同
  * （源码 tarball + venv + 本地路径 pip），塞进 runtime-ipc 会把那条已 1700 行的分派再撑大。
  *
- * 取消：下载段用 isCancelRequested，pip 段在阶段之间查；venv 先落 `freefall.installing`，
- * 完整后再换入正式目录 —— 取消不会留下「半个 freefall 但 marker 在」。
+ * 取消：下载/解压段在 `.freefall.installing` 暂存，取消即清；venv 必须**直接建在 tools/freefall**
+ * （不可搬迁，见 installFreefall 注释），失败/取消时连同它一起删掉 —— 不留下「半个 freefall 但 marker 在」。
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -115,7 +115,10 @@ export async function installFreefall(id: string, version: string): Promise<void
   if (!pipReady.ok) throw new Error(pipReady.reason);
 
   emitRuntimeProgress(id, "@@STAGE 下载 freefall 源码");
-  const staging = path.join(writeToolsRoot(), ".freefall.installing");
+  const toolsRoot = writeToolsRoot();
+  const staging = path.join(toolsRoot, ".freefall.installing");
+  const finalDir = path.join(toolsRoot, "freefall");
+  const finalVenv = path.join(finalDir, "venv");
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   const archive = path.join(staging, "freefall.tar.gz");
@@ -127,58 +130,70 @@ export async function installFreefall(id: string, version: string): Promise<void
   await run(tarExecutable(), ["-xf", archive, "-C", staging]);
   const sourceRoot = await sourceRootOf(staging);
   if (!existsSync(path.join(sourceRoot, "pyproject.toml"))) {
+    await fs.rm(staging, { recursive: true, force: true });
     throw new Error("源码包里没有 pyproject.toml，安装中止");
   }
 
-  const venv = path.join(staging, "venv");
-  emitRuntimeProgress(id, "@@STAGE 创建隔离环境");
-  await run(py, ["-m", "venv", venv]);
-  const venvPython = process.platform === "win32"
-    ? path.join(venv, "Scripts", "python.exe")
-    : path.join(venv, "bin", "python3");
+  /* ⛔⛔ 12-18：venv **必须直接建在最终路径**，不能建在 staging 再 rename 过来——
+     pip 生成的 Windows 启动器（Scripts/freefall.exe）把创建时 python.exe 的**绝对路径写死在 exe 里**，
+     搬完目录后运行必报 `Fatal error in launcher: Unable to create process using
+     "...\.freefall.installing\venv\Scripts\python.exe"`（12-18 实测：安装显示成功，但 freefall_cli
+     和 MCP 都起不来）。所以先清旧目录 → 在 tools/freefall/venv 原地建 → 装完再用 `--version` 冒烟；
+     失败/取消一律删干净，不留「半个 freefall 但 marker 在」。 */
+  try {
+    await fs.rm(finalDir, { recursive: true, force: true });
+    await fs.mkdir(finalDir, { recursive: true });
+    emitRuntimeProgress(id, "@@STAGE 创建隔离环境");
+    await run(py, ["-m", "venv", finalVenv]);
+    const venvPython = process.platform === "win32"
+      ? path.join(finalVenv, "Scripts", "python.exe")
+      : path.join(finalVenv, "bin", "python3");
 
-  /* ⛔ pip 装的是**本地源码目录**（PyPI 的 freefall 是同名无关项目），依赖走国内镜像。
-     多镜像整条命令重试（单源 403 时 pip 不会自己换源，见 pip-sources 注释）。 */
-  emitRuntimeProgress(id, "@@STAGE 安装依赖（多镜像自动回退）");
-  let lastError = "";
-  let installed = false;
-  for (let i = 0; i < PIP_INDEXES.length; i += 1) {
-    if (isCancelRequested(id)) break;
-    const index = PIP_INDEXES[i];
-    emitRuntimeProgress(id, `pip 源 ${i + 1}/${PIP_INDEXES.length}：${new URL(index).host}`);
-    try {
-      await run(venvPython, ["-m", "pip", "install", ...PIP_COMMON_ARGS, "--progress-bar", "on", "-i", index, sourceRoot], {
-        timeoutMs: 20 * 60 * 1000,
-        onLine: (line) => {
-          const match = /^\s*(\d{1,3})%/.exec(line);
-          if (match) emitRuntimeProgress(id, `@@PROGRESS ${55 + Math.round(Number(match[1]) * 0.4)}`);
-        },
-      });
-      installed = existsSync(cliIn(venv));
-      if (installed) { lastError = ""; break; }
-      lastError = "pip 报成功但 venv 里找不到 freefall CLI";
-    } catch (error) {
-      lastError = String((error as Error)?.message ?? error).slice(-400);
+    /* ⛔ pip 装的是**本地源码目录**（PyPI 的 freefall 是同名无关项目），依赖走国内镜像。
+       多镜像整条命令重试（单源 403 时 pip 不会自己换源，见 pip-sources 注释）。 */
+    emitRuntimeProgress(id, "@@STAGE 安装依赖（多镜像自动回退）");
+    let lastError = "";
+    let installed = false;
+    for (let i = 0; i < PIP_INDEXES.length; i += 1) {
+      if (isCancelRequested(id)) break;
+      const index = PIP_INDEXES[i];
+      emitRuntimeProgress(id, `pip 源 ${i + 1}/${PIP_INDEXES.length}：${new URL(index).host}`);
+      try {
+        await run(venvPython, ["-m", "pip", "install", ...PIP_COMMON_ARGS, "--progress-bar", "on", "-i", index, sourceRoot], {
+          timeoutMs: 20 * 60 * 1000,
+          onLine: (line) => {
+            const match = /^\s*(\d{1,3})%/.exec(line);
+            if (match) emitRuntimeProgress(id, `@@PROGRESS ${55 + Math.round(Number(match[1]) * 0.4)}`);
+          },
+        });
+        installed = existsSync(cliIn(finalVenv));
+        if (installed) { lastError = ""; break; }
+        lastError = "pip 报成功但 venv 里找不到 freefall CLI";
+      } catch (error) {
+        lastError = String((error as Error)?.message ?? error).slice(-400);
+      }
     }
-  }
-  if (isCancelRequested(id)) { await fs.rm(staging, { recursive: true, force: true }); throw new Error("已取消"); }
-  if (!installed) {
-    await fs.rm(staging, { recursive: true, force: true });
-    throw new Error(`freefall 安装失败（源码 sha256=${sha.slice(0, 12)}…）：${lastError}`);
-  }
+    if (isCancelRequested(id)) throw new Error("已取消");
+    if (!installed) {
+      throw new Error(`freefall 安装失败（源码 sha256=${sha.slice(0, 12)}…）：${lastError}`);
+    }
 
-  /* 原子换入：删旧目录 → 把 venv 搬到正式位置。先把源码/压缩包清掉，不留在安装目录。 */
-  const finalDir = path.join(writeToolsRoot(), "freefall");
-  emitRuntimeProgress(id, "@@STAGE 安装完成");
-  await fs.rm(finalDir, { recursive: true, force: true });
-  /* ⛔ Windows 的 fs.rename 不会自动建目标父目录：目标是 finalDir\venv，必须先建 finalDir
-     本身（写成 path.dirname(finalDir) 只建到 tools ⇒ rename 必抛 ENOENT，12-17 实测）。 */
-  await fs.mkdir(finalDir, { recursive: true });
-  const finalVenv = path.join(finalDir, "venv");
-  await fs.rename(venv, finalVenv);
-  await fs.writeFile(path.join(finalDir, "version.json"), JSON.stringify({ version, sha256: sha, source: sourceUrl(version) }, null, 2), "utf8");
-  await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-  emitRuntimeProgress(id, "@@PROGRESS 100");
+    /* 冒烟：只查文件存在检测不到断启动器（上面的迁移坑就是它漏掉的）；实际跑一次 --version。 */
+    try {
+      await run(cliIn(finalVenv), ["--version"], { timeoutMs: 30_000 });
+    } catch (error) {
+      throw new Error(`freefall 已安装但 CLI 启动失败：${String((error as Error)?.message ?? error).slice(-400)}`);
+    }
+
+    emitRuntimeProgress(id, "@@STAGE 安装完成");
+    await fs.writeFile(path.join(finalDir, "version.json"), JSON.stringify({ version, sha256: sha, source: sourceUrl(version) }, null, 2), "utf8");
+    emitRuntimeProgress(id, "@@PROGRESS 100");
+  } catch (error) {
+    await fs.rm(finalDir, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /* ⛔ 已装 CLI 的判定只走 toolchain.freefallBinary()（单一真相源）——

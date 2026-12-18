@@ -76,7 +76,7 @@ const MODELING_COPY: Record<"sculta" | "blender" | "freefall", ToolCopy> = {
   },
   /* freefall（12-17）：语音 + 屏幕代理；事实来自 README / pyproject 的当日核实。 */
   freefall: {
-    overview: "装好后 Codex 多一个 freefall_cli 与标准 MCP —— 说一句话，模型看屏幕并操作电脑（模型无关）",
+    overview: "它不是桌面软件（没有窗口/桌面图标）：装好是给 Codex 加一个 freefall_cli 工具和 MCP —— 在对话里说一句话唤起，模型看屏幕并操作电脑（模型无关）",
     caps: [
       { icon: Plug, title: "语音 + 屏幕", desc: "监听语音、捕获屏幕并流式给模型，边说边开始执行" },
       { icon: Download, title: "模型无关", desc: "OpenAI / Anthropic / Gemini / OpenRouter / 本地模型，都是薄 HTTP 客户端" },
@@ -84,16 +84,17 @@ const MODELING_COPY: Record<"sculta" | "blender" | "freefall", ToolCopy> = {
       { icon: RefreshCw, title: "MCP 会话", desc: "装完注册 [mcp_servers.freefall]，多轮屏幕会话走标准 MCP" },
     ],
     steps: [
-      { b: "装一次就有 CLI + MCP", hint: "下 GitHub 源码 + 随包 Python 建隔离 venv + 国内 pip 镜像装依赖；不写系统、可卸载。装完自动重启引擎注册 MCP。" },
+      { b: "怎么唤起：直接在对话里说「用 freefall …」", hint: "装完会自动重启引擎；之后不用找启动图标 —— 在任意会话里说「用 freefall doctor 检查环境」或「让 freefall 看一眼屏幕」，模型会调用 freefall_cli / freefall MCP 工具。" },
+      { b: "装一次就有 CLI + MCP", hint: "下 GitHub 源码 + 随包 Python 建隔离 venv + 国内 pip 镜像装依赖；不写系统、可卸载。" },
       { b: "先 doctor 自检", hint: "macOS 要开屏幕录制 / 辅助功能 / 输入监控 / 麦克风权限；Windows 是实验 CLI，先确认能跑。" },
       { b: "默认 dry-run", hint: "drive（真实鼠标键盘）与语音模式会实际操作电脑，需你明确同意；危险操作走安全闸门确认。" },
     ],
     examples: [
       "用 freefall doctor 检查一下本机环境缺什么",
-      "列出 freefall 支持的模型",
-      "用 dry-run 模式规划一下怎么在浏览器里搜天气，先别真的点",
+      "让 freefall 列出它支持的模型",
+      "让 freefall 用 dry-run 规划一下怎么在浏览器里搜天气，先别真的点",
       "让 freefall 看一眼当前屏幕，告诉我现在开着什么窗口",
-      "跑一下 freefall replay 看看刚才那次操作记录",
+      "用 freefall replay 看看刚才那次操作记录",
     ],
     notes: [
       "PyPI 上的 freefall 是同名物理模拟库（无关项目）⇒ 必须走这个卡装 GitHub 源码。",
@@ -187,7 +188,7 @@ export function ModelingToolCard(props: {
             <span className="runtime-copy">
               <strong>MCP 服务（随 CLI 自带）</strong>
               <small>{status?.installed
-                ? id === "freefall" ? "已随 CLI 一起装好；引擎重启后可用 [mcp_servers.freefall] 做多轮屏幕会话" : "已随 CLI 一起装好；引擎重启后可用 eval / inspect / tx / export"
+                ? id === "freefall" ? "已随 CLI 一起装好；在对话里让 Codex 用 freefall 的 MCP 工具做多轮屏幕会话" : "已随 CLI 一起装好；引擎重启后可用 eval / inspect / tx / export"
                 : id === "freefall" ? "freefall mcp 与 CLI 同一个包，装一次就有（装完自动注册 MCP）" : "与 CLI 同一个 npm 包，装一次就同时有（不需要单独装 MCP）"}</small>
             </span>
             <div className="runtime-actions" />

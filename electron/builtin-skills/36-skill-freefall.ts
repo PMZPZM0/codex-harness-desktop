@@ -20,6 +20,7 @@ description: 语音 + 屏幕代理（freefall，MIT）的操作手册。当用�
 - ✅ macOS 14+ **Apple Silicon**：主要支持平台（ScreenCaptureKit + Accessibility + 麦克风）。
 - ⚠️ Windows / Linux：上游标为**实验 / 预览**，只有 Python CLI；功能可能不全，先 \`freefall doctor\` 自检。
 - ⛔ 没有装 → 到「设置 → 开发工具 → Freefall 语音屏幕代理」点安装（源码 + venv，不写系统）。
+- **怎么唤起**：它不是桌面软件（没有窗口/桌面图标），是给 Codex 用的 CLI + MCP。装完重启引擎后，用户直接在对话里说「用 freefall …」，由你调用 \`freefall_cli\`（单次命令）或 freefall 的 MCP 工具（\`mcp_tools\` / \`mcp_call\`，多轮会话）；⛔ 不要让用户去找启动图标。
 - ⛔ 这是**会操作你电脑**的工具：默认 dry-run；drive / voice / live 需用户明确同意并授予屏幕与辅助功能权限。
 
 ## 二、CLI（宿主工具 \`freefall_cli\`，参数数组直传）
