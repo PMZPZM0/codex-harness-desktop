@@ -54,6 +54,18 @@
 | 内置日期 | 2026-10-26 |
 | 说明 | **改编，非逐字**。上游分两层：`grill-me` 正文只有一句「Call the Skill tool with "grilling"」——本应用没有 Claude Code 的 `Skill` 工具，照抄即是一条指向不存在能力的死指针，故把两份合成一份同名技能。方法论（设计树 / 轮次 / 前沿 / 每题附推荐答案 / 事实归 agent、决策归用户 / 未确认不动手）逐条保留；改写部分只有两处：① 去掉对 `Skill` 工具的委托；② 「事实由子智能体查」按本应用的子智能体与工具面表述。⛔ 因是改编，不参与预检【82】的 sha256 上游比对。原文未内置 `disable-model-invocation: true` —— 该字段引擎不执行，改用 description 明写「不要自动触发」。 |
 
+### Rattle / AnTT（anthropics/rattle）
+
+| | |
+|---|---|
+| 来源 | <https://github.com/anthropics/rattle>（`skills/rattle` + `skills/antt`） |
+| 作者 | Anthropic PBC 及贡献者（NOTICE：Copyright 2026 Anthropic PBC） |
+| 许可 | Apache-2.0（研究预览：未做安全审计、有已知漏洞，⛔ 不用于生产或验证不受信任代码） |
+| 文件 | `skills/rattle/SKILL.md`（15928 B，sha256 `fefc5a2eba82af943478d87fe37ad150f712209693ad46fdc0aff5a1f1d74332`）+ `references/errors.md`（11836 B，`b462ffd517693afb4ec3a819f95bb048961773bc5dbe5beca147cd88057a8a62`）+ `references/large.md`（3397 B，`601d3364261c6b4433c0880702a52632aeb485d5d03052c2782c48943948751d`）+ `references/lemmas.md`（12692 B，`5612c368022c039215e4acd06ec081b06b3497bf28533fb85f31e985884266cc`）；`skills/antt/SKILL.md`（15793 B，`3cad4a4e3028c15c968f03001f8e7f56872567e6e8745e8a8f4b1080ffe021ee`） |
+| 内置位置 | `electron/builtin-skills/37-skill-rattle.ts`（`RATTLE_SKILL`）与 `38-skill-antt.ts`（`ANTT_SKILL`）→ 落盘为 `skills/rattle/SKILL.md`、`skills/antt/SKILL.md` |
+| 内置日期 | 2026-12-20 |
+| 说明 | **只有文件头「使用边界（本应用）」是本地说明**（本应用不随包编译器、本机不能编译运行、与 3D 建模无关）；其后官方正文与三份 references 逐字保留。Rattle/AnTT 编译器本身**不随包、也不在按需下载面**（仅 x86-64 Linux 源码构建）。 |
+
 ---
 
 ## 2. Python 依赖（可选安装，装在内置 Python 运行时里）

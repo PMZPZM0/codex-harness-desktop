@@ -40,6 +40,9 @@ import { SCULTA_SKILL } from "./builtin-skills/34-skill-sculta";
 import { BLENDER_SKILL } from "./builtin-skills/35-skill-blender";
 /* 12-17：语音 + 屏幕代理（freefall）技能，与 CLI / MCP 同轮接入。 */
 import { FREEFALL_SKILL } from "./builtin-skills/36-skill-freefall";
+/* 12-20 用户选定（方案 A）：Rattle 以知识/技能层接入（不装编译器）—— 官方 Rattle 与 AnTT 两份手册。 */
+import { RATTLE_SKILL } from "./builtin-skills/37-skill-rattle";
+import { ANTT_SKILL } from "./builtin-skills/38-skill-antt";
 import { VISUALIZATION_SKILL } from "./builtin-skills/21-skill-visualization";
 import { GRILL_ME_SKILL } from "./builtin-skills/24-skill-grill-me";
 import { CHALLENGE_REQUIREMENTS_SKILL } from "./builtin-skills/25-skill-challenge-requirements";
@@ -142,6 +145,10 @@ export async function ensureBuiltinSkills(skillsDir: string) {
     ["sculta", SCULTA_SKILL],
     ["blender", BLENDER_SKILL],
     ["freefall", FREEFALL_SKILL],
+    /* 12-20 用户选定：Rattle（Anthropic 验证型语言）以知识层内置，不随包编译器（上游仅 x86-64 Linux 源码构建）。
+       AnTT 是它的契约/证明助手，两份技能互相引用（rattle → antt），所以同轮一起落盘。 */
+    ["rattle", RATTLE_SKILL],
+    ["antt", ANTT_SKILL],
     ["whitebox-video", WHITEBOX_VIDEO_SKILL],
     ["self-tools", SELF_TOOLS_SKILL],
     ["browser-skill", BROWSER_SKILL],

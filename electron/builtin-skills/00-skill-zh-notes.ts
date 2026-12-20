@@ -194,4 +194,16 @@ screenshot 截屏（返回 PNG 路径）→ logcat 查崩溃 → adb 透传点�
 本机 OpenMAIC 服务里生成课堂：status 看状态 → start/open 起服务 → generate 提交（requirement 必填）→
 job 查进度，成功后把课堂链接单独一行给用户。
 ⛔ 模型 Key 必须用户自己在网页设置里填，不要发到对话里；生成是异步的，别循环死等；服务只在本机。`,
+
+  "rattle": `# Rattle 验证型语言（中文导读）
+Anthropic 开源的验证型系统编程语言（Apache-2.0，研究预览）：类 Rust 语法 + AnTT 的 requires/ensures 契约，
+证明一路验到 x86 机器码字节；官方示例有已验证的编译器、zlib、光线追踪器。
+⛔ 本应用**不随包 Rattle 编译器**、也没有 rattle_cli：上游只提供 x86-64 Linux 从源码构建（Bazel + rustup +
+约 32GiB 内存，bootstrap 4~6 小时），本机 Windows/macOS 不能编译运行。本技能只用于写/审代码、契约与证明思路。
+⛔ 它不是 3D 建模软件；3D 用 Sculta / Blender（开发工具 → 3D 建模）。`,
+
+  "antt": `# AnTT 证明助手（中文导读）
+Rattle 的契约与证明语言（依赖类型 + 立方类型论，类 Agda 语法）：证明是项，没有 tactic 脚本；
+rw / simp / omega / grind 都是项。rattle 技能负责整体流程，这份负责 AnTT 语法、证明目标与错误。
+⛔ 本应用不随包 AnTT 检查器（需在 x86-64 Linux 的 Rattle 仓库里 cargo build），这里只作阅读与写作参考。`,
 };
