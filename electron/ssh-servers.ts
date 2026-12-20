@@ -509,15 +509,26 @@ export async function testSshConnection(server: SshServer, timeoutMs = 10000): P
     return { ok: false, error: error.message };
   }
   const conn = new Client();
-  // 用 authHandler 记录服务端允许的认证方式，认证失败时给出可读提示
+  /* 用 authHandler 记录服务端允许的认证方式，认证失败时给出可读提示。
+     ⛔ 必须带「只试一次」的闸：ssh2 首轮 methodsLeft 就是 null（此时还不知道服务端支持什么），
+        失败后若继续回调 null 会变成 nextTick 死循环 —— 主进程事件循环被占满，整个应用「未响应」（12-20 实测）。
+        无方法可试时回调 false → ssh2 抛 "All configured authentication methods failed" → 下面翻成「认证失败」。 */
+  let triedAuth = false;
   (config as Record<string, unknown>).authHandler = (methodsLeft: string[] | null, _partial: boolean, callback: (next: unknown) => void) => {
     if (methodsLeft) authMethods = [...methodsLeft];
+    if (triedAuth) return callback(false);
     if (server.authType === "password") {
-      if (!methodsLeft || methodsLeft.includes("password")) return callback({ type: "password", username: server.username, password: server.password ?? "" });
-      return callback({ type: "none", username: server.username });
+      if (!methodsLeft || methodsLeft.includes("password")) {
+        triedAuth = true;
+        return callback({ type: "password", username: server.username, password: server.password ?? "" });
+      }
+      return callback(false);
     }
-    if (!methodsLeft || methodsLeft.includes("publickey")) callback(null); // 交给私钥自动尝试
-    else callback({ type: "none", username: server.username });
+    if (!methodsLeft || methodsLeft.includes("publickey")) {
+      triedAuth = true;
+      return callback({ type: "publickey", username: server.username, key: (config as Record<string, unknown>).privateKey, passphrase: server.passphrase || undefined });
+    }
+    return callback(false);
   };
   return new Promise<SshTestResult>((resolve) => {
     let settled = false;
