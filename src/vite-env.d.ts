@@ -278,6 +278,8 @@ type SshServer = {
   lastTestLatencyMs?: number;
   lastFingerprint?: string;
   lastServerInfo?: { hostname?: string; uname?: string; user?: string; uptime?: string; os?: string };
+  /** 自动发现标记：true = 从本机 ~/.ssh/config 或 known_hosts 自动识别进来的 */
+  autoDiscovered?: boolean;
 };
 type SshTestResult = {
   ok: boolean;
@@ -1705,6 +1707,9 @@ interface Window {
 
 
     onSshExit(listener: (payload: { code?: number; signal?: string; error?: string }) => void): () => void;
+
+    /** SSH 服务器列表变化推送（模型保存 / 本机 ~/.ssh 自动发现 / 增删改） */
+    onSshServersChanged(listener: (servers: SshServer[]) => void): () => void;
 
 
     /** 本地协议桥状态：引擎只发 Responses，上游只支持 Chat 时由桥转换（port/running/各 provider 实际协议） */

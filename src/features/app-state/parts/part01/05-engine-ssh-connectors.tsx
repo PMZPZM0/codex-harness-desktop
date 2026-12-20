@@ -123,6 +123,13 @@ bag.performEngineUpdateNow = performEngineUpdateNow as typeof bag.performEngineU
 
 
   // —— SSH 服务器连接管理 ——
+  /* 主进程推送列表变化（模型保存 / 本机 ~/.ssh 自动发现 / 增删改）⇒ 更新渲染层状态；
+     SSH 页正开着时，Codex 刚连过的新服务器也会即时出现，不必重开设置页。 */
+  useEffect(() => window.codex.onSshServersChanged((servers) => {
+    bag.setSshServers(servers);
+    bag.setSshLoaded(true);
+  }), []);
+
   const emptySshJump = (): SshJumpHost => ({ host: "", port: 22, username: "", authType: "password", password: "", privateKey: "", keyPath: "", passphrase: "" });
 bag.emptySshJump = emptySshJump as typeof bag.emptySshJump;
 

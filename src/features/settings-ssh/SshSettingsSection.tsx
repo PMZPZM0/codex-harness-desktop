@@ -74,6 +74,7 @@ export function SshSettingsSection(props: SshSettingsSectionProps) {
                               <small><code>{server.username}@{server.host}{server.port !== 22 ? `:${server.port}` : ""}</code></small>
                             </div>
                             {server.group ? <span className="ssh-tag ssh-tag-group">{server.group}</span> : null}
+                            {server.autoDiscovered ? <span className="ssh-tag ssh-tag-auto" title="自动发现自本机 ~/.ssh（可编辑；删除后不再扫回）">本机发现</span> : null}
                             {(server.tags ?? []).slice(0, 3).map((tag: any) => <span className="ssh-tag" key={tag}>{tag}</span>)}
                             <button className={`ssh-star ${server.favorite ? "on" : ""}`} title={server.favorite ? "取消收藏" : "收藏到顶部筛选"} onClick={() => void toggleSshFavorite(server)}><Star size={13} /></button>
                             <span className={`ssh-auth-badge ${server.authType}`}><KeyRound size={12} />{server.authType === "password" ? "密码" : "私钥"}</span>
@@ -107,7 +108,7 @@ export function SshSettingsSection(props: SshSettingsSectionProps) {
                       {!sshServers.length && <div className="ssh-server-empty">
                         <Server size={28} />
                         <strong>还没有 SSH 服务器</strong>
-                        <p>新建连接并填入主机、用户名与认证方式，保存后即可启用/停用、测试连通性，或直接打开终端与下发命令。</p>
+                        <p>新建连接并填入主机、用户名与认证方式，保存后即可启用/停用、测试连通性，或直接打开终端与下发命令。本机 ~/.ssh/config 与 known_hosts 里的服务器会自动识别进来。</p>
                         {/* 顶部工具栏的「+ 新建连接」是主入口；空状态这里只给提示文字，避免两个新建按钮让用户疑惑 */}
                       </div>}
                       {sshServers.length > 0 && !sshVisible.length && <div className="ssh-server-empty ssh-empty-filter">

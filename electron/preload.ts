@@ -1321,6 +1321,9 @@ onSshData: (listener: (payload: { data: string }) => void) =>
     __on("ssh:data", listener, (listener) => (_event: Electron.IpcRendererEvent, payload: { data: string }) => listener(payload)),
 onSshExit: (listener: (payload: { code?: number; signal?: string; error?: string }) => void) =>
     __on("ssh:exit", listener, (listener) => (_event: Electron.IpcRendererEvent, payload: { code?: number; signal?: string; error?: string }) => listener(payload)),
+  // SSH 服务器列表变化（模型保存 / 本机 ~/.ssh 自动发现 / 增删改）：推完整列表，页面即时刷新
+onSshServersChanged: (listener: (servers: unknown[]) => void) =>
+    __on("ssh:servers-changed", listener, (listener) => (_event: Electron.IpcRendererEvent, servers: unknown[]) => listener(Array.isArray(servers) ? servers : [])),
   // 协议桥状态：引擎只发 Responses，若上游只支持 Chat Completions 则由桥本地转换（详见 electron/responses-bridge.ts）
 onTerminalData: (listener: (id: string, data: string) => void) =>
     __on("terminal:data", listener, (listener) => (_event: Electron.IpcRendererEvent, payload: { id: string; data: string }) => listener(payload.id, payload.data)),

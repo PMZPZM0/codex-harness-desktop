@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { Client, type ClientChannel, type ConnectConfig } from "ssh2";
 
@@ -62,6 +64,8 @@ export type SshServer = {
   lastTestLatencyMs?: number;
   lastFingerprint?: string;
   lastServerInfo?: SshServerInfo;
+  /** 自动发现标记：true = 从本机 ~/.ssh/config 或 known_hosts 自动识别进来的（可编辑；删除后不再被扫回） */
+  autoDiscovered?: boolean;
 };
 
 export type SshServerInfo = { hostname?: string; uname?: string; user?: string; uptime?: string; os?: string };
@@ -95,6 +99,7 @@ function normalize(server: SshServer): SshServer {
     tags,
     enabled: server.enabled !== false,
     jumpHost: server.jumpHost && server.jumpHost.host ? server.jumpHost : null,
+    autoDiscovered: server.autoDiscovered === true,
   };
 }
 
@@ -125,11 +130,14 @@ export async function saveSshServer(userData: string, input: SshServer): Promise
   return servers;
 }
 
-/** 按 id 列表删除 SSH 服务器，返回删除后的列表（⛔ 只认显式 id）。 */
+/** 按 id 列表删除 SSH 服务器，返回删除后的列表（⛔ 只认显式 id）。自动发现的条目删除后记入忽略表，避免下次扫描又冒出来。 */
 export async function deleteSshServer(userData: string, ids: string[]): Promise<SshServer[]> {
   const set = new Set(ids);
-  const servers = (await readSshServers(userData)).filter((server) => !set.has(server.id));
+  const current = await readSshServers(userData);
+  const dismissedKeys = current.filter((server) => set.has(server.id) && server.autoDiscovered).map((server) => discoveredKeyOf(server.host, server.port));
+  const servers = current.filter((server) => !set.has(server.id));
   await writeSshServers(userData, servers);
+  if (dismissedKeys.length) await rememberSshDismissed(userData, dismissedKeys);
   return servers;
 }
 
@@ -140,6 +148,198 @@ export async function setSshServerEnabled(userData: string, ids: string[], enabl
   for (const server of servers) if (set.has(server.id)) server.enabled = enabled;
   await writeSshServers(userData, servers);
   return servers;
+}
+
+/* ── 本机 SSH 自动发现（12-20）：读 ~/.ssh/config 与 known_hosts，把未保存过的主机自动加入列表 ── */
+
+/** 一个从本机 SSH 配置里解析出来的候选服务器（尚未落盘）。 */
+export type SshDiscoveredCandidate = {
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  keyPath?: string;
+  source: "config" | "known_hosts";
+};
+
+/** 主机去重键：`host:port` 小写（已有条目 / 忽略表 / 扫描结果共用同一口径）。 */
+function discoveredKeyOf(host: string, port: number): string {
+  return `${String(host || "").trim().toLowerCase()}:${Number(port) || 22}`;
+}
+
+function dismissedFile(userData: string) {
+  return path.join(userData, "ssh-discovered-dismissed.json");
+}
+
+/** 读「已删除的自动发现主机」忽略表；文件缺失或损坏返回空数组。 */
+async function readSshDismissed(userData: string): Promise<string[]> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(dismissedFile(userData), "utf8"));
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 把主机键记入忽略表（用户删掉的自动发现条目不再被扫描加回来）。 */
+async function rememberSshDismissed(userData: string, keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const merged = new Set((await readSshDismissed(userData)).map((key) => key.toLowerCase()));
+  for (const key of keys) merged.add(key.toLowerCase());
+  await fs.mkdir(userData, { recursive: true });
+  await fs.writeFile(dismissedFile(userData), JSON.stringify([...merged], null, 2), "utf8");
+}
+
+function expandHome(value: string, home: string): string {
+  const v = value.trim();
+  if (v === "~") return home;
+  if (v.startsWith("~/") || v.startsWith("~\\")) return path.join(home, v.slice(2));
+  return v;
+}
+
+/**
+ * 解析 ~/.ssh/config 文本 → 候选服务器。
+ * 只取具体 Host 别名（`*` / `?` / `!` 通配块跳过）；HostName 缺省时用别名当主机；
+ * User 缺省用当前系统用户名兜底；IdentityFile 取块内第一条并展开 `~`。
+ */
+export function parseSshConfigText(text: string, homeDir: string, fallbackUser: string): SshDiscoveredCandidate[] {
+  const out: SshDiscoveredCandidate[] = [];
+  let block: { aliases: string[]; hostName?: string; user?: string; port?: number; identity?: string } | null = null;
+  const flush = () => {
+    if (!block) return;
+    for (const alias of block.aliases) {
+      if (!alias || /[*?!]/.test(alias)) continue;
+      out.push({
+        name: alias,
+        host: block.hostName || alias,
+        port: block.port || 22,
+        username: block.user || fallbackUser,
+        keyPath: block.identity ? expandHome(block.identity, homeDir) : undefined,
+        source: "config",
+      });
+    }
+    block = null;
+  };
+  for (const raw of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+)(.*)$/.exec(line);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim().replace(/^"(.*)"$/, "$1");
+    if (key === "host") {
+      flush();
+      block = { aliases: value.split(/\s+/).filter(Boolean) };
+    } else if (!block) {
+      continue; // Host 块之前的全局选项
+    } else if (key === "hostname") block.hostName = value;
+    else if (key === "user") block.user = value;
+    else if (key === "port") {
+      const port = parseInt(value, 10);
+      if (port > 0 && port < 65536) block.port = port;
+    } else if (key === "identityfile" && !block.identity) block.identity = value;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * 解析 ~/.ssh/known_hosts 文本 → 候选服务器。
+ * 跳过哈希主机名（`|1|…` 无法反解）与 `@cert-authority` / `@revoked` 行；`[host]:port` 拆出端口；
+ * 同一 host:port 只出一条。
+ */
+export function parseKnownHostsText(text: string, fallbackUser: string): SshDiscoveredCandidate[] {
+  const out: SshDiscoveredCandidate[] = [];
+  const seen = new Set<string>();
+  for (const raw of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith("@")) continue;
+    const hostField = line.split(/\s+/)[0];
+    if (!hostField) continue;
+    for (const token of hostField.split(",")) {
+      const t = token.trim();
+      if (!t || t.startsWith("|") || /[*?!]/.test(t)) continue;
+      let host = t;
+      let port = 22;
+      const bracketed = /^\[([^\]]+)\]:(\d+)$/.exec(t);
+      if (bracketed) {
+        host = bracketed[1];
+        port = Number(bracketed[2]) || 22;
+      }
+      if (!host) continue;
+      const key = discoveredKeyOf(host, port);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: host, host, port, username: fallbackUser, source: "known_hosts" });
+    }
+  }
+  return out;
+}
+
+/**
+ * 合并本机发现候选与已保存列表：同 host:port 已有条目跳过（不覆盖用户改动）、忽略表里的跳过；
+ * 其余作为 autoDiscovered 条目追加。纯函数，便于预检测试。
+ */
+export function mergeDiscoveredServers(
+  existing: SshServer[],
+  candidates: SshDiscoveredCandidate[],
+  dismissed: string[],
+  now = new Date().toISOString(),
+): { servers: SshServer[]; added: number } {
+  const known = new Set(existing.map((server) => discoveredKeyOf(server.host, server.port)));
+  const skip = new Set(dismissed.map((key) => key.toLowerCase()));
+  const servers = [...existing];
+  let added = 0;
+  for (const candidate of candidates) {
+    const key = discoveredKeyOf(candidate.host, candidate.port);
+    if (known.has(key) || skip.has(key)) continue;
+    known.add(key);
+    added += 1;
+    servers.push({
+      id: crypto.randomUUID(),
+      name: candidate.name || candidate.host,
+      host: candidate.host,
+      port: candidate.port || 22,
+      username: candidate.username || "",
+      authType: candidate.keyPath ? "key" : "password",
+      password: "",
+      keyPath: candidate.keyPath || "",
+      enabled: true,
+      createdAt: now,
+      autoDiscovered: true,
+      notes: candidate.source === "config" ? "自动发现自本机 ~/.ssh/config" : "自动发现自本机 ~/.ssh/known_hosts",
+    });
+  }
+  return { servers, added };
+}
+
+async function defaultSshKey(homeDir: string): Promise<string> {
+  for (const name of ["id_ed25519", "id_rsa", "id_ecdsa"]) {
+    const candidate = path.join(homeDir, ".ssh", name);
+    try { await fs.access(candidate); return candidate; } catch { /* 试下一个 */ }
+  }
+  return "";
+}
+
+/**
+ * 扫描本机 ~/.ssh/config 与 ~/.ssh/known_hosts，把尚未保存过的主机自动加入列表并落盘。
+ * 已有条目（同 host:port）与用户删过的忽略项不动；返回合并后的完整列表与新增数。
+ */
+export async function discoverLocalSshServers(userData: string, homeDir = os.homedir()): Promise<{ servers: SshServer[]; added: number }> {
+  const existing = await readSshServers(userData);
+  let configText = "";
+  let knownText = "";
+  try { configText = await fs.readFile(path.join(homeDir, ".ssh", "config"), "utf8"); } catch { /* 没有配置文件 */ }
+  try { knownText = await fs.readFile(path.join(homeDir, ".ssh", "known_hosts"), "utf8"); } catch { /* 没有 known_hosts */ }
+  let fallbackUser = "root";
+  try { fallbackUser = os.userInfo().username || "root"; } catch { /* 取不到就用 root 兜底 */ }
+  const candidates = [...parseSshConfigText(configText, homeDir, fallbackUser), ...parseKnownHostsText(knownText, fallbackUser)];
+  if (!candidates.length) return { servers: existing, added: 0 };
+  const fallbackKey = await defaultSshKey(homeDir);
+  if (fallbackKey) for (const candidate of candidates) if (!candidate.keyPath) candidate.keyPath = fallbackKey;
+  const merged = mergeDiscoveredServers(existing, candidates, await readSshDismissed(userData));
+  if (merged.added > 0) await writeSshServers(userData, merged.servers);
+  return merged;
 }
 
 /** 导出连接配置。includeSecrets=false 时剔除密码/私钥/口令，便于安全分享。 */

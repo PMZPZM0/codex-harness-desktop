@@ -309,6 +309,11 @@
   border-color: color-mix(in srgb, var(--orange) 40%, var(--line));
   background: color-mix(in srgb, var(--orange) 8%, transparent);
 }
+.ssh-tag-auto {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+}
 .ssh-server-meta .ssh-tag {
   max-width: 180px;
 }

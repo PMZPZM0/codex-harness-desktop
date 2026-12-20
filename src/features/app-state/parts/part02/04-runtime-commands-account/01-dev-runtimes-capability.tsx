@@ -247,12 +247,13 @@ bag.uninstallDevRuntime = uninstallDevRuntime as unknown as typeof bag.uninstall
   useEffect(() => { if (bag.settingsOpen && bag.settingsPage === "devtools") bag.refreshCapabilities(); }, [bag.settingsOpen, bag.settingsPage]);
 
 
-  // 进入「SSH 服务器」分区时拉取一次服务器列表
+  // 进入「SSH 服务器」分区时拉取服务器列表（每次进入都刷新：主进程会顺带扫描本机 ~/.ssh/config 与
+  // known_hosts 自动发现新服务器，所以不能只在首次加载时拉一次）
   useEffect(() => {
-    if (bag.settingsOpen && bag.settingsPage === "ssh" && !bag.sshLoaded) {
+    if (bag.settingsOpen && bag.settingsPage === "ssh") {
       void window.codex.listSshServers().then((servers) => { bag.setSshServers(servers); bag.setSshLoaded(true); }).catch(() => bag.setSshLoaded(true));
     }
-  }, [bag.settingsOpen, bag.settingsPage, bag.sshLoaded]);
+  }, [bag.settingsOpen, bag.settingsPage]);
 
 
   const [settingsResources, setSettingsResources] = useState<{ skills: any[]; hooks: any[]; plugins: any[]; mcp: any[] }>({ skills: [], hooks: [], plugins: [], mcp: [] });
