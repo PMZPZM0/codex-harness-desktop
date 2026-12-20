@@ -206,4 +206,9 @@ Anthropic 开源的验证型系统编程语言（Apache-2.0，研究预览）：
 Rattle 的契约与证明语言（依赖类型 + 立方类型论，类 Agda 语法）：证明是项，没有 tactic 脚本；
 rw / simp / omega / grind 都是项。rattle 技能负责整体流程，这份负责 AnTT 语法、证明目标与错误。
 ⛔ 本应用不随包 AnTT 检查器（需在 x86-64 Linux 的 Rattle 仓库里 cargo build），这里只作阅读与写作参考。`,
+
+  "openui-cards": `# 可交互卡片（OpenUI Lang，中文导读）
+教模型在回复里输出一个 \`\`\`openui 围栏（OpenUI Lang 程序）：表单、计算器、选择器、对比表等能点能填的卡片，
+应用会边收边画成原生界面（不是网页 iframe）。按钮可发回助手（@ToAssistant，自动带表单值）、打开链接、改本地 $变量。
+⛔ 没有联网取数；普通问答别用卡片。语法与组件表由组件库自动生成，改库要同步重生成本节。`,
 };

@@ -104,6 +104,8 @@
 | PhotoCraft（2026-11-15 内置为「设置 → 开发工具 → PhotoCraft 图像编辑」） | MIT OR Apache-2.0 | 开源 Photoshop 重写（纯 Rust：图层 / 蒙版 / 调整层 / 图层样式 / 文字 / PSD/PSB）。本应用**只从官方 GitHub release 按需下载**官方便携包（`tools/photocraft/`，镜像序 + `SHA256SUMS.txt` 校验），⛔ 不随包、不重打包、不搬源码、不修改二进制；随包解压出它的 LICENSE / NOTICE / OFL 字体许可文件原样保留。Codex 通过 `photocraft` 工具与 `[mcp_servers.photocraft]` 连接器驱动其 CLI；图片卡「在 PhotoCraft 中编辑」只启动官方 GUI。上游 <https://github.com/storytold/photocraft>（ArtCraft 项目）。⛔ 本应用不是 ArtCraft 官方产品，不冒充其品牌 |
 | ArtCraft Launcher（2026-11-16 内置为「设置 → 开发工具 → Craft 全家桶」） | MIT OR Apache-2.0 | Craft App Suite 的统一安装器（纯 Rust，19 个创作 App = 17 个官方 + 2 个社区：PhotoCraft / LightCraft / FilmCraft / VectorCraft / PdfCraft / WordCraft / GridCraft / DeckCraft 等）。本应用**只从官方 GitHub release 按需下载**官方便携包（`tools/artcraft-launcher/`，镜像序 + `SHA256SUMS.txt` 校验），⛔ 不随包、不重打包、不搬源码；19 个 App 的安装与卸载交给 Launcher 本身（UAC 与安装目录由它处理），宿主不代装。已装 App 的 Codex 接入走各自官方 `*-cli.exe` 的 MCP 子命令（每个 App 一条独立 MCP 段 + 独立工具）；上游 <https://github.com/storytold/craft-launcher>（ArtCraft 项目）。⛔ 本应用不是 ArtCraft 官方产品，不冒充其品牌 |
 
+| OpenUI Lang 运行时（2026-12-20 接入「可交互卡片」` ```openui ` 围栏） | MIT | `@openuidev/react-lang@1.3.1` / `@openuidev/lang-core@1.3.1`（传递：`@openuidev/observability`、`@openuidev/devtools`）+ `zod@4.6.7`，随主仓构建打包进渲染层，只用于解析/流式渲染模型输出的 OpenUI Lang 程序；不接 Query/Mutation 工具调用。上游 <https://github.com/thesysdev/openui>（Copyright (c) Thesys）。⛔ 其 `postinstall` 安装遥测已在安装时用 `OPENUI_TELEMETRY_DISABLED=1` 关闭；渲染时 `publishObservability={false}`，不发任何遥测 |
+
 （本表只列「我们主动引入且有明确上游」的组件；上述工具各自的完整许可文本随其自身目录分发。）
 
 ### Ego Lite（外部安装的浏览器自动化）

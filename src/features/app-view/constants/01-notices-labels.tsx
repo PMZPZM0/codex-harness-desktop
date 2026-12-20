@@ -165,5 +165,7 @@ export const BUILTIN_DISTRIBUTED_SKILLS: string[] = [
   /* 12-20：Rattle / AnTT 验证型语言知识技能（与 entries 同轮登记）。⛔ 漏这里 = # 面板看不到它。 */
   "rattle",
   "antt",
+  /* 12-20：可交互卡片（OpenUI Lang）技能（与 entries 同轮登记）。⛔ 漏这里 = # 面板看不到它。 */
+  "openui-cards",
   "zy-cinematic-realism",
 ];

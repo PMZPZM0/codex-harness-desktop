@@ -105,4 +105,6 @@
 /* 11-20 设置 → 发现 → GitHub 热门榜单（日/周/月 × 10 页） */
 @import "./styles/68-github-trending" layer(components);
 @import "./styles/69-orencut" layer(components);
+/* 12-20 可交互卡片（OpenUI Lang，```openui 围栏）—— 独立板块，必须在 59-motion 之前 */
+@import "./styles/70-openui-cards" layer(components);
 @import "./styles/59-motion" layer(components);

@@ -43,6 +43,8 @@ import { FREEFALL_SKILL } from "./builtin-skills/36-skill-freefall";
 /* 12-20 用户选定（方案 A）：Rattle 以知识/技能层接入（不装编译器）—— 官方 Rattle 与 AnTT 两份手册。 */
 import { RATTLE_SKILL } from "./builtin-skills/37-skill-rattle";
 import { ANTT_SKILL } from "./builtin-skills/38-skill-antt";
+/* 12-20：可交互卡片（OpenUI Lang）—— 教模型在回复里输出 ```openui 围栏。 */
+import { OPENUI_CARDS_SKILL } from "./builtin-skills/39-skill-openui-cards";
 import { VISUALIZATION_SKILL } from "./builtin-skills/21-skill-visualization";
 import { GRILL_ME_SKILL } from "./builtin-skills/24-skill-grill-me";
 import { CHALLENGE_REQUIREMENTS_SKILL } from "./builtin-skills/25-skill-challenge-requirements";
@@ -149,6 +151,8 @@ export async function ensureBuiltinSkills(skillsDir: string) {
        AnTT 是它的契约/证明助手，两份技能互相引用（rattle → antt），所以同轮一起落盘。 */
     ["rattle", RATTLE_SKILL],
     ["antt", ANTT_SKILL],
+    /* 12-20：可交互卡片（OpenUI Lang）—— 回复里一个 ```openui 围栏，渲染层画成可点可填的原生卡片。 */
+    ["openui-cards", OPENUI_CARDS_SKILL],
     ["whitebox-video", WHITEBOX_VIDEO_SKILL],
     ["self-tools", SELF_TOOLS_SKILL],
     ["browser-skill", BROWSER_SKILL],

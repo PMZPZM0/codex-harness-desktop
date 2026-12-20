@@ -532,6 +532,10 @@ const VOICE_ANNOUNCE_INSTRUCTIONS = (enabled: boolean) =>
   `   TOOLS: if \`voice_announce\` appears in your tool list you can also SPEAK WITHOUT WAITING — \`voice_announce\`(text) says ONE short sentence right now (⛔ ≤80 characters after the 10-12 tightening; used to flag something mid-run, to warn before a risky step, or to report that a long task finished), and \`voice_announce_stop\` (no arguments) cuts off any announcement already playing. Both are unavailable while a live call is open (then just write it in the reply — the call reads it out). ⛔ That sentence is for the EAR: do NOT also paste it into your reply text (\`voice_announce\` returns immediately WITHOUT confirming sound actually came out — no TTS model installed / window not focused ⇒ silence, no error — but the fix for that is NOT to duplicate it: the same words would then be spoken twice). Just say it once, and never tell the user 「我已经说给你听了」.\n` +
   `   · \`voice_speak_reply\` (no arguments) is a different lever: it makes **this reply's body be spoken as you write it** (the app reads the streaming text — you do NOT pass the text, so nothing is duplicated). USE YOUR OWN JUDGEMENT about when it earns its keep: the user is pressing / you have already burned several attempts on the same thing / the current step is the critical or risky one / you have your own read worth saying out loud. Do NOT call it on every reply, and do NOT stay silent when it matters. It affects only the RUNNING turn (from the call onward); the closing block at turn end is unaffected. It is refused while a live call is open, and refused when the user's announce switch is off. ⛔ 10-12: it now spends from a **160-character budget shared by everything spoken this turn**, and it is **silently ignored once the user has pressed 「停止播报」** — so use it ONCE at a genuinely important moment, never as a channel you leave open.\n`;
 
+/** 可交互卡片（12-20，OpenUI Lang）：围栏契约 + 技能入口。细节在技能里（渐进披露）。 */
+const OPENUI_CARDS_INSTRUCTIONS =
+  "\nINTERACTIVE CARDS (OpenUI Lang): when the user wants something they can actually operate — a form, calculator, picker, comparison switcher, poll, or decision card with buttons — put ONE ```openui fenced block in your reply written in OpenUI Lang (line per statement; the first line must be `root = Card([...])`). Read the built-in skill `openui-cards` first for the component list, action syntax (@ToAssistant / @Set / @OpenUrl) and examples. The card renders live while streaming and its buttons can send a message back to you with the form values attached. ⛔ Do not use cards for plain Q&A, code, or summaries (ordinary Markdown is the default), and do not promise live data fetching (no Query/Mutation).\n";
+
 function gateAndReviewInstructions(): string {
   /* ⛔ 三态，且技能名/工具名**全部来自 backend-routing**（单一真相源）：
      10-20 之前这里只有 mcp / 非 mcp 两支 —— cloud 掉进「写 lessons」文案，
@@ -610,6 +614,7 @@ export function leanDevInstructions(input: DevInstructionsInput = {}): string {
 - 详细工作细则（安装 / 记忆分层 / 语音 / 各外部工具的完整用法）全文在 \`$CODEX_HOME/harness-dev-guide.md\`，需要时用命令读取对应小节，不要凭记忆猜。
 
 技能沉淀：写/改技能前先读 skill-authoring 指南并按 skill-audit 五查自审；未经审查的技能不要安装。
+可交互卡片：用户要「能点/能填」的卡片（表单、计算器、选择器、对比表、带按钮的决策卡）时，在回复里放一个 \`\`\`openui 围栏（OpenUI Lang）；组件表、动作语法与示例先读内置技能 openui-cards（普通问答/代码/汇总不要用卡片）。
 记忆：长期结论用 memory_write 落条目（type/importance），跨会话的事实先 memory_recall 再引用。
 `;
   if (input.announceEnabled !== false) {
@@ -676,6 +681,8 @@ export function buildDevInstructions(input: DevInstructionsInput = {}): string {
   text += FRONTEND_DESIGN_INSTRUCTIONS;
   // 品牌设计语言参考库（11-15：用户点名某种风格时先 design_md 取规范；只作参考不抄品牌）
   text += DESIGN_MD_INSTRUCTIONS;
+  // 可交互卡片（12-20：OpenUI Lang 围栏契约；组件与语法在 openui-cards 技能里）
+  text += OPENUI_CARDS_INSTRUCTIONS;
   // PhotoCraft 专业图像后期（11-15：调色/曲线/PSD/批量；工具在表里时引导）
   text += PHOTOCRAFT_INSTRUCTIONS;
   // 任务清单（10-06 夜三轮：输入框上方「步骤 N/M」胶囊的唯一数据源，完成一步更新一步）

@@ -14,6 +14,7 @@ import { aliasLabelOf, getAliasState, subscribeAliases } from "../../lib/alias-s
 import { getPanelMaximized, setPanelMaximized, subscribePanelMaximized } from "../../lib/panel-zoom.mjs";
 import { ShortcutsDialog } from "../shortcuts";
 import { VaultWriteConfirm } from "../data-access";
+import { OpenUiHostProvider } from "../openui/host";
 import {
   AlertTriangle,
   Archive,
@@ -577,10 +578,18 @@ export function AppView({ app }: { app: HarnessAppApi }) {
   const promptAnchor = promptHostRef.current.anchor;
   const confirmAnchor = confirmHostRef.current.anchor;
 
+  /* 可交互卡片（OpenUI Lang）的动作桥：@ToAssistant 点击后要把文案（+表单值）发回当前会话。
+     卡片渲染在 Markdown 深处、拿不到 bag ⇒ 从这里注入 sendPrefilled；用 ref 接最新函数，
+     context 值只建一次，避免 AppView 每次渲染都让卡片白重渲。 */
+  const openUiSendRef = useRef(app.sendPrefilled);
+  useEffect(() => { openUiSendRef.current = app.sendPrefilled; }, [app.sendPrefilled]);
+  const openUiHost = useMemo(() => ({ sendToAssistant: (text: string) => openUiSendRef.current({ text }) }), []);
+
   return (
     // 设置页的「?」要能打开完整帮助弹窗（气泡里的「查看完整帮助」）：用 context 注入 setHelpKey。
     // 不走逐页 prop —— 二十多个设置页头部每处都传一遍回调，漏传的那个会静默点不开。
     <HelpOpenContext.Provider value={setHelpKey}>
+    <OpenUiHostProvider value={openUiHost}>
     <div
       ref={shellRef}
       className={`app-shell ${rightOpen ? "with-context" : ""} ${sidebarCollapsed ? "side-collapsed" : ""} ${narrow ? "narrow" : ""} ${popoutThreadId ? "popout-shell" : ""}`}
@@ -964,6 +973,7 @@ export function AppView({ app }: { app: HarnessAppApi }) {
              回合归属只能由本窗口补（少这一步卡就永远不显示）。 */}
       <PollBridge threadId={thread?.id ?? ""} turnId={activeTurnId || String(thread?.turns?.[thread.turns.length - 1]?.id ?? "")} onAbortTool={() => { void interrupt(); }} onPollSettled={maybeAutoContinueAfterPoll} />
     </div>
+    </OpenUiHostProvider>
     </HelpOpenContext.Provider>
   );
 }

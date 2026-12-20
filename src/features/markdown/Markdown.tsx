@@ -2,6 +2,7 @@
 import { memo, useMemo, useRef, useEffect, createContext, useContext } from "react";
 import { hasWidgetFence, extractStreamingWidget } from "../../lib/generative-widget";
 import type { ShowWidgetData } from "../../lib/generative-widget";
+import { hasOpenUiFence, extractStreamingOpenUi } from "../../lib/openui-blocks";
 import { isWidgetDark } from "../../lib/widget-dark";
 import { WidgetCard } from "../../components/GenerativeWidget";
 import ReactMarkdown from "react-markdown";
@@ -33,6 +34,37 @@ import { isBlockCode } from "../../lib/md-code-block.mjs";
 import { lazy, Suspense } from "react";
 /** 交互式流程图（React Flow）：按需加载，避免把图画布打进首屏。 */
 const GraphCanvas = lazy(() => import("../graph/GraphCanvas"));
+/** 可交互卡片（OpenUI Lang）：懒加载解析器与运行时，没出现 ```openui 围栏时不进主包。 */
+const OpenUiCard = lazy(() => import("../openui/OpenUiCard"));
+
+type MdCardPart =
+  | { kind: "text"; text: string }
+  | { kind: "widget"; data: ShowWidgetData; streaming: boolean }
+  | { kind: "openui"; source: string; streaming: boolean };
+
+/** 把正文切成「文本块 / widget 卡片 / 可交互卡片」有序序列（纯函数，流式未闭合围栏成 streaming 段）。 */
+function buildMdParts(text: string): MdCardPart[] {
+  /* 没有 openui 围栏：与原先 widget 分支逐字同一逻辑，避免影响既有消息的渲染。 */
+  if (!hasOpenUiFence(text)) {
+    if (!hasWidgetFence(text)) return splitMarkdown(text).map((content) => ({ kind: "text" as const, text: content }));
+    const result = extractStreamingWidget(text);
+    const out: MdCardPart[] = [];
+    result.segments.forEach((seg) => {
+      if (seg.type === "text") out.push({ kind: "text", text: seg.content });
+      else out.push({ kind: "widget", data: seg.data, streaming: false });
+    });
+    if (result.streamingWidget) out.push({ kind: "widget", data: result.streamingWidget, streaming: true });
+    return out;
+  }
+  const result = extractStreamingOpenUi(text);
+  const out: MdCardPart[] = [];
+  for (const seg of result.segments) {
+    if (seg.type === "openui") out.push({ kind: "openui", source: seg.source, streaming: false });
+    else out.push(...buildMdParts(seg.content));
+  }
+  if (result.streamingSource !== undefined) out.push({ kind: "openui", source: result.streamingSource, streaming: true });
+  return out;
+}
 import { stripVoiceScript } from "../../lib/voice-script.mjs";
 import { Globe2, Copy, Check, FileDown } from "lucide-react";
 import { ExternalLink } from "../../components/ExternalLink";
@@ -368,20 +400,9 @@ export const Markdown = memo(function Markdown({ children, components }: { child
        ⛔ 没作用域时原样返回，与以前逐字一致。 */
     return mention ? mention.linkify(stripped) : stripped;
   }, [children, mention]);
-  // 若正文含可视化 fence（```show_widget / ```widget 等），混合渲染普通 markdown 块 + widget 卡片。
-  // 流式阶段未闭合的 fence 用 loading 占位卡（streaming），闭合后替换为真实 iframe。
-  const { blocks, widgets } = useMemo<{ blocks: string[]; widgets: Array<{ key: number; data: ShowWidgetData; streaming: boolean }> }>(() => {
-    if (!hasWidgetFence(text)) return { blocks: splitMarkdown(text), widgets: [] };
-    const result = extractStreamingWidget(text);
-    const bs: string[] = [];
-    const ws: Array<{ key: number; data: ShowWidgetData; streaming: boolean }> = [];
-    result.segments.forEach((seg, i) => {
-      if (seg.type === "text") bs.push(seg.content);
-      else ws.push({ key: i, data: seg.data, streaming: false });
-    });
-    if (result.streamingWidget) ws.push({ key: -1, data: result.streamingWidget, streaming: true });
-    return { blocks: bs, widgets: ws };
-  }, [text]);
+  // 正文含 widget 围栏（```show_widget 等）或可交互卡片围栏（```openui）时，按出现顺序交错渲染
+  // 普通 markdown 块 + 卡片；流式阶段未闭合的围栏是 streaming 段（widget 用占位卡、openui 边出边长）。
+  const parts = useMemo(() => buildMdParts(text), [text]);
   /* ⛔ 有作用域时接管 `a`：`#tm-*` 一律画成调用方给的提及 chip，其它链接仍是默认外链行为。
      ⛔ 用 useMemo 稳住引用：MdBlock 是 memo 的，每次新建对象会让所有块重渲（长会话会卡）。 */
   const mergedComponents = useMemo<Components | undefined>(() => {
@@ -398,18 +419,16 @@ export const Markdown = memo(function Markdown({ children, components }: { child
     } as Components;
   }, [components, mention]);
 
-  // 流式出字是纯追加，前面的块只会变多不会重排，用 index 作 key 稳定且足够
-  const rendered = blocks.map((text, index) => <MdBlock text={text} key={`b${index}`} components={mergedComponents} />);
-  // widget 卡片按流序与文本块交错插入（text/widget 由 segments 顺序保证）
+  // 流式出字是纯追加，前面的段只会变多不会重排，用 index 作 key 稳定且足够
   const dark = isWidgetDark();
-  const ordered: React.ReactNode[] = [];
-  const textCount = blocks.length;
-  for (let i = 0; i < Math.max(textCount, widgets.length); i++) {
-    if (i < textCount) ordered.push(rendered[i]);
-    if (i < widgets.length) {
-      const seg = widgets[i];
-      ordered.push(<WidgetCard key={`w${seg.key}`} data={seg.data} dark={dark} streaming={seg.streaming} />);
-    }
-  }
+  const ordered: React.ReactNode[] = parts.map((part, index) => {
+    if (part.kind === "text") return <MdBlock text={part.text} key={`b${index}`} components={mergedComponents} />;
+    if (part.kind === "widget") return <WidgetCard key={`w${index}`} data={part.data} dark={dark} streaming={part.streaming} />;
+    return (
+      <Suspense key={`o${index}`} fallback={<div className="ou-loading">正在渲染交互卡片…</div>}>
+        <OpenUiCard source={part.source} streaming={part.streaming} />
+      </Suspense>
+    );
+  });
   return <>{ordered}</>;
 });
