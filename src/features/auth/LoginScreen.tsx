@@ -115,7 +115,7 @@ export function LoginScreen({ onSkip, onLogin }: { onSkip: () => void; onLogin: 
   const [setupIntent, setSetupIntent] = useState<ProviderSetupIntent | null>(null);
   const [showPw, setShowPw] = useState(false);
   // 中转站账户登录（sub2api 兼容）
-  const [relayDraft, setRelayDraft] = useState({ baseUrl: "https://api.pptoken.cc", email: "", password: "" });
+  const [relayDraft, setRelayDraft] = useState({ baseUrl: "https://api.pp.cab", email: "", password: "" });
   /* 云账号登录（10-16）：用云账号的账号密码换云端令牌，登录后把云端勾选的模型同步成本机供应商。
      ⛔ 与「中转站账户」是两条独立的登录线：那套是 sub2api 网关（余额/套餐 + 自建 Key），
         这套是云账号服务（云端勾选模型 + 代理令牌 + 云端知识库/记忆）。 */
@@ -387,7 +387,7 @@ export function LoginScreen({ onSkip, onLogin }: { onSkip: () => void; onLogin: 
             ) : mode === "relay" ? (
               <div className="login-fields">
                 <label className="se-field"><span>中转站地址（sub2api 网关）</span>
-                  <input value={relayDraft.baseUrl} onChange={(e) => setRelayDraft({ ...relayDraft, baseUrl: e.target.value })} placeholder="https://api.pptoken.cc" />
+                  <input value={relayDraft.baseUrl} onChange={(e) => setRelayDraft({ ...relayDraft, baseUrl: e.target.value })} placeholder="https://api.pp.cab" />
                 </label>
                 <label className="se-field"><span>邮箱</span>
                   <input value={relayDraft.email} onChange={(e) => setRelayDraft({ ...relayDraft, email: e.target.value })} placeholder="你在中转站的账号邮箱" />
@@ -459,7 +459,7 @@ export function LoginScreen({ onSkip, onLogin }: { onSkip: () => void; onLogin: 
           </div>
         </div>
         <button className="ghost login-skip" onClick={onSkip}><WifiOff size={14} />暂时不登录，直接进入</button>
-        <a className="login-sponsor-link" href="https://api.pptoken.cc/register?aff=X82JSNVC3W3S" onClick={(event) => { event.preventDefault(); void window.codex.openExternal("https://api.pptoken.cc/register?aff=X82JSNVC3W3S"); }}>
+        <a className="login-sponsor-link" href="https://api.pp.cab/register?aff=X82JSNVC3W3S" onClick={(event) => { event.preventDefault(); void window.codex.openExternal("https://api.pp.cab/register?aff=X82JSNVC3W3S"); }}>
           <Rocket size={12} />没有 API Key？注册 PPtoken 领取体验额度<ExternalLink size={11} />
         </a>
         <div className="login-foot">检测成功后会打开自动配置：勾选模型 → 保存启用 → 重启</div>

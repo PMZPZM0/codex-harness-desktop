@@ -39,7 +39,7 @@ export function RelayCenterPageLoginModal({ authTab, browserLogin, draft, login,
                 </div>
                 {authTab === "login" ? (
                   <>
-                    <label className="se-field"><span>站点地址</span><input value={draft.baseUrl} onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} placeholder="https://api.pptoken.cc" /><small className="relay-auth-note">只填站点首页；带 <code>/v1</code> 这类接口后缀会打不开登录页（已自动兼容，但建议去掉）</small></label>
+                    <label className="se-field"><span>站点地址</span><input value={draft.baseUrl} onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} placeholder="https://api.pp.cab" /><small className="relay-auth-note">只填站点首页；带 <code>/v1</code> 这类接口后缀会打不开登录页（已自动兼容，但建议去掉）</small></label>
                     <label className="se-field"><span>邮箱</span><input value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="你在中转站的账号邮箱" /></label>
                     <label className="se-field"><span>密码</span><input type="password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder="账号密码" onKeyDown={(event) => { if (event.key === "Enter" && draft.email && draft.password) void login(); }} /></label>
                     <button className="primary-setting relay-login-btn" disabled={working === "login" || !draft.email || !draft.password} onClick={() => void login()}>{working === "login" ? <><Spinner />正在登录…</> : <><LogIn size={15} />登录并自动配置</>}</button>
@@ -51,7 +51,7 @@ export function RelayCenterPageLoginModal({ authTab, browserLogin, draft, login,
                   </>
                 ) : (
                   <>
-                    <label className="se-field"><span>站点地址</span><input value={draft.baseUrl} onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} placeholder="https://api.pptoken.cc" /><small className="relay-auth-note">只填站点首页；带 <code>/v1</code> 这类接口后缀会打不开登录页（已自动兼容，但建议去掉）</small></label>
+                    <label className="se-field"><span>站点地址</span><input value={draft.baseUrl} onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} placeholder="https://api.pp.cab" /><small className="relay-auth-note">只填站点首页；带 <code>/v1</code> 这类接口后缀会打不开登录页（已自动兼容，但建议去掉）</small></label>
                     <label className="se-field"><span>邮箱</span><input value={regDraft.email} onChange={(event) => setRegDraft({ ...regDraft, email: event.target.value })} placeholder="用于登录中转站的邮箱" autoComplete="email" /></label>
                     <label className="se-field"><span>密码（至少 6 位）</span><input type="password" value={regDraft.password} onChange={(event) => setRegDraft({ ...regDraft, password: event.target.value })} placeholder="设置账号密码" autoComplete="new-password" /></label>
                     <label className="se-field"><span>确认密码</span><input type="password" value={regDraft.confirm} onChange={(event) => setRegDraft({ ...regDraft, confirm: event.target.value })} placeholder="再输入一次" autoComplete="new-password" onKeyDown={(event) => { if (event.key === "Enter" && regDraft.email && regDraft.password) void register(); }} /></label>

@@ -37,7 +37,6 @@ export async function run() {
     // 口径 = readModuleWithDir("electron/builtin-skills") 聚合抽常量反转义（.workbuddy/tmp/hash-skills.cjs 同法）。
     ["humanizer", "HUMANIZER_SKILL", 29102, "c39879e29a7fe8a9e4bcd0ef66339589ba0e85e3893521ecb0d96a277761467c"],
     ["no-ai-slop", "NO_AI_SLOP_SKILL", 10950, "1c1abfa4e447e2e96f02832cc3d31d8b298184027aab1bb4cf5aa33179dc2f81"],
-    ["i-have-adhd", "I_HAVE_ADHD_SKILL", 7349, "37f3ff72c0514f0119bd43753030e9c916abf10ef0c358fe849c3b4ea3ff6c88"],
   ];
   for (const [dir, cname, bytes, sha] of EXPECT82) {
     const body = body82(cname);
@@ -51,8 +50,8 @@ export async function run() {
     const fmName = (body.match(/^name:\s*(.+)$/m) || [, ""])[1].trim();
     (fmName === dir ? ok : fail)(`【82】${dir} 目录名与 frontmatter 的 name 一致（实际 "${fmName}"；不一致会出现同名两条技能）`);
   }
-  (/\["humanizer", HUMANIZER_SKILL\],[\s\S]{0,180}?\["no-ai-slop", NO_AI_SLOP_SKILL\],[\s\S]{0,180}?\["i-have-adhd", I_HAVE_ADHD_SKILL\],/.test(bs82) ? ok : fail)(
-    "【82】三个技能都进了 ensureBuiltinSkills 的 entries（只写常量不进 entries = 永远不落盘）"
+  (/\["humanizer", HUMANIZER_SKILL\],[\s\S]{0,180}?\["no-ai-slop", NO_AI_SLOP_SKILL\],/.test(bs82) && !/i-have-adhd/.test(bs82) ? ok : fail)(
+    "【82】两个第三方写作技能都进了 ensureBuiltinSkills 的 entries（i-have-adhd 已按用户令删除）"
   );
   (/\["document-convert", DOC_CONVERT_SKILL\],/.test(bs82) ? ok : fail)(
     "【82】document-convert 在 entries 里（教模型用内置 markitdown 读 PDF/Word/Excel/PPT 附件）"
@@ -63,11 +62,6 @@ export async function run() {
   //    卡在同一个 403 上反复重试（用户实测三处报障）。命令要指向可用镜像，并写明 403 时怎么换源。
   (/pip install[^\n]*"markitdown\[pdf,docx,pptx\]"[^\n]*\n/.test(bs82) && /403/.test(bs82) && /pypi\.org\/simple/.test(bs82) ? ok : fail)(
     "【82】document-convert 技能给出「Codex 自己装」的命令 + 403 换源指引（单源命令会让引擎卡死在同一个 403）"
-  );
-  // ⛔ 安全约束：i-have-adhd 会重塑**全部**输出的写法 ⇒ 必须保持「只有用户显式调用才生效」。
-  //    引擎认这个字段（二进制里有 disable-model-invocation / disable_model_invocation 两个名字），别删。
-  (/^disable-model-invocation: true$/m.test(codeOnly(bs82)) ? ok : fail)(
-    "【82】i-have-adhd 保留 disable-model-invocation: true（删掉它 = 模型可能自动把全部输出改成 ADHD 风格）"
   );
 }
 }
@@ -430,7 +424,7 @@ export async function run() {
     })()
       ? ok("自愈不剔条目（缺 id 的坏条目原样保留，只改 activeId）")
       : fail("自愈把条目删了 —— 读取路径丢用户数据");
-    ra.relayProviderIdOf("https://api.pptoken.cc") === "relay-pptoken" && ra.relayProviderIdOf("https://ppz123.asia") === "relay-ppz123" && ra.relayProviderIdOf("不是URL") === ""
+    ra.relayProviderIdOf("https://api.pptoken.cc") === "relay-pptoken" && ra.relayProviderIdOf("https://api.pp.cab") === "relay-pptoken" && ra.relayProviderIdOf("https://ppz123.asia") === "relay-ppz123" && ra.relayProviderIdOf("不是URL") === ""
       ? ok("★ 中转站供应商命名单一来源（剥 api. 前缀 → 取首段 → 小写）")
       : fail("relay 供应商命名规则变了 —— 停用账号/正反向联动都会失配");
     /writeRelayAccount\(account, \{ activate: false \}\)/.test(mainSrc89) && /if \(options\.activate !== false\) store\.activeId = id;/.test(mainSrc89)

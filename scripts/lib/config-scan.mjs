@@ -2,7 +2,7 @@
  * 配置面安全扫描：把 **agent 自己的配置当攻击面**（对标 ECC 的 AgentShield 思路）。
  *
  * 为什么需要（09-21）：
- *  ① 我们从外部引入了内容 —— 3 个第三方写作技能（humanizer / no-ai-slop / i-have-adhd，逐字内置）
+ *  ① 我们从外部引入了内容 —— 2 个第三方写作技能（humanizer / no-ai-slop，逐字内置）
  *     + markitdown 的使用说明。**技能文件是 prompt injection 的天然载体**：模型会当真指令读它，
  *     而它可能要求读 ~/.ssh、把内容发到某网址、或"不要告诉用户"。
  *  ② 配置里会出现明文密钥（视觉插件的 key 要下发给 nuphus 进程，写进了 config.toml）——

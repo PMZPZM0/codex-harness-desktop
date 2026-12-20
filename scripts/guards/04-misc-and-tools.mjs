@@ -482,11 +482,11 @@ console.log(C.bold("\n【15】供应商列表：点开关（启用/停用）右�
     ? ok("开关的 onClick 里确实切了编辑对象（setEditingProvider；大卡片经 selectProviderDraft 单源）")
     : fail("开关 onClick 里没有切编辑对象 —— 详情不会跟随");
   const ppEndpointsSrc = readFileSync(join(ROOT, "src", "lib", "pptoken-endpoints.ts"), "utf8");
-  ((ppEndpointsSrc.includes('url: "https://cn.pptoken.cc/v1"')
-    && ppEndpointsSrc.indexOf('url: "https://cn.pptoken.cc/v1"') < ppEndpointsSrc.indexOf('url: "https://api.pptoken.cc/v1"')
+  ((ppEndpointsSrc.includes('url: "https://api.pp.cab"')
+    && !/(?:api|cn|us)\.pptoken\.cc/.test(ppEndpointsSrc)
     && providerSwitchHost.includes("PPTokenEndpoints[0].url")
     && !providerSwitchHost.includes('baseUrl: "https://api.pptoken.cc/v1"')) ? ok : fail)(
-    "【15】PPtoken 默认 API = 大陆线路（端点表默认 cn，供应商卡不再写死 api）"
+    "【15】PPtoken 默认 API = 国内加速直连 api.pp.cab（端点表唯一默认，不再留旧的 cn/api/us 线路）"
   );
   const providerHookSrc15 = readFileSync(join(ROOT, "src", "hooks", "useModelProviders.ts"), "utf8");
   const providerEventSrc15 = readFileSync(join(ROOT, "src", "features", "app-state", "parts", "part05", "01-seg.tsx"), "utf8");

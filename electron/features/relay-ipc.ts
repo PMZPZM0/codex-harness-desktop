@@ -206,7 +206,7 @@ function registerRelayIpc(deps: RelayIpcDeps) {
   }
   function relayBase(input: string | undefined): string {
     const raw = String(input ?? "").trim().replace(/\/+$/, "");
-    if (!raw) return "https://api.pptoken.cc";
+    if (!raw) return "https://api.pp.cab";
     /* 12-14 用户实测：把 OpenAI 兼容的 **API 基址**（带 `/v1`）填进「站点地址」后，
        网页登录被拼成 `{站点}/v1/login` —— 网关直接回 18 字节纯文本 `404 page not found`，
        窗口一片空白（用户看到的正是这个）；API 侧也会拼成 `/v1/api/v1/auth/...` 全错。
@@ -426,7 +426,7 @@ function registerRelayIpc(deps: RelayIpcDeps) {
       if (httpResponseCode < 400) return;
       /* 4xx：页面自己有内容（Go 的 404 文本），只追加中文说明条，⛔ 不清空 body。 */
       const tip = `这个地址下没有登录页（HTTP ${httpResponseCode}）。当前地址：${url}\n`
-        + "请检查「站点地址」：应为站点首页（如 https://api.pptoken.cc），不要带 /v1 这类 API 后缀。";
+        + "请检查「站点地址」：应为站点首页（如 https://api.pp.cab），不要带 /v1 这类 API 后缀。";
       void win.webContents.executeJavaScript(
         `(() => {
            const bar = document.createElement("div");

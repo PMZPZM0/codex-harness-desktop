@@ -21,7 +21,6 @@ export const SKILL_MATCHERS = [
   { skill: "document-convert", label: "文档转换", re: /\b(markitdown|openpyxl|document-convert|doc-convert)\b/i },
   { skill: "humanizer", label: "去 AI 味", re: /\bhumaniz(?:e|er|ed)?\b/i },
   { skill: "no-ai-slop", label: "去 AI 套话", re: /\bno[-_ ]?ai[-_ ]?slop\b/i },
-  { skill: "i-have-adhd", label: "ADHD 写法", re: /\badhd\b/i },
   { skill: "self-review", label: "自我审查", re: /\bself[-_ ]?review\b/i },
   { skill: "memory-distill", label: "记忆蒸馏", re: /\bmemory[-_ ]?(distill|hygiene)\b/i },
   { skill: "skill-authoring", label: "技能编写", re: /\bskill[-_ ]?authoring\b/i },

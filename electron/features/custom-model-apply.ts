@@ -31,6 +31,8 @@ import { safeConnectorId } from "../main/07-connectors-io";
 import { writeMcpOverrides } from "../main/06-mcp-overrides";
 import { codexHome, server, upsertCustomModel } from "../runtime-refs";
 import { bridgeDial } from "../main";
+import { setActiveUpstreamProtocol } from "../upstream-protocols";
+import { MCP_LAZY } from "../mcp-gateway";
 import { resolveLiveProxy } from "./openai-auth";
 /** 把供应商档案写成引擎配置：算自动压缩阈值、拼 model_provider 段并落 config.toml；`restart:false` 时不打断在跑的回合。 */
 export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?: boolean }) {
@@ -103,6 +105,8 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
   // 正确形态：所有 id（含已删除供应商的历史 id）一律指向**当前生效供应商的地址与协议**，
   // 名字保留用于展示/兼容引用。这样任何历史会话都必然走当前供应商，切换后原会话直接可用。
   const activeNormalized = normalizeProvider(entry);
+  /* harness 别名（渲染层内联 provider 恒用此名）的桥协议跟随生效供应商；这里是生效供应商落盘点。 */
+  setActiveUpstreamProtocol(activeNormalized.upstreamProtocol);
   // 下发地址统一走本地协议桥（见 responsesBridge 定义处）：非官方模式下**所有** provider 段、
   // 历史别名段、统一 harness 段都共用这一个地址，所以这里是全链路的单点接入——只此一处，
   // 别再在下游分散判断。桥未启动时 bridgeDial 原样返回 → 直连（旧行为）。
@@ -286,7 +290,11 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
     // ⛔ 09-28 二次实测：顶层 model_max_output_tokens 在 0.157.1 同样被忽略（引擎已无任何
     //    落点）⇒ 不写。用户填的「最大输出 Token」仍存档案；引擎按模型自身上限兜底。
     ...(preserved.topLevel ? [preserved.topLevel] : []),
-    ...connectorToml(connectors),
+    /* 12-20：用户连接器（TAPD / GitHub 等）与内置 MCP 同口径 —— 懒加载网关开着时引擎侧停用
+       （宿主 mcp_tools/mcp_call 照常可调）；否则每个请求多 60KB 工具 schema，上游又在
+       response.created/in_progress/completed 里回显三遍（实测整条 SSE 420KB→首屏拖慢几十秒）。
+       ⛔ 带 ask 审批规则的服务保持引擎直连（网关直调绕过审批提示）。 */
+    ...connectorToml(connectors, (id) => !MCP_LAZY || keepNativeMcp(id)),
     ...stripHarnessTable(providerToml),
     ...harnessToml,
     ...stripHarnessTable(aliasToml),

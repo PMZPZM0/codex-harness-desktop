@@ -11,9 +11,22 @@ export type BridgeMode = "auto" | "chat" | "responses" | "anthropic";
 
 export const upstreamProtocols = new Map<string, BridgeMode>();
 
+/** 当前生效供应商的协议（harness 别名与未知历史别名兜底用）。 */
+let activeUpstreamProtocol: BridgeMode = "auto";
+
 /** 归一化上游协议（chat / responses / anthropic），其余一律 auto。 */
 export function normalizeUpstreamProtocol(value: unknown): BridgeMode {
   return value === "chat" || value === "responses" || value === "anthropic" ? value : "auto";
+}
+
+/** 记下当前生效供应商的协议（harness 别名共用这一份；readCustomModel / applyCustomModel 调用）。 */
+export function setActiveUpstreamProtocol(value: unknown) {
+  activeUpstreamProtocol = normalizeUpstreamProtocol(value);
+}
+
+/** 桥要用的协议：按 id 查表；harness 别名（渲染层内联 provider 恒用此名）跟随生效供应商。 */
+export function protocolForBridge(id: string): BridgeMode {
+  return upstreamProtocols.get(id) ?? (id === "harness" ? activeUpstreamProtocol : "auto");
 }
 
 /** 用模型档案刷新协议表（写模型 / 切模型后调用）。 */

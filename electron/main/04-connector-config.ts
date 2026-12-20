@@ -38,8 +38,10 @@ export function connectorEnv(list: ConnectorConfig[]) {
   return result;
 }
 
-/** 由连接器配置生成 MCP 的 TOML 段；停用的整段跳过（引擎侧根本没有这个 MCP，而不是加载后靠 enabled 生效）。 */
-export function connectorToml(list: ConnectorConfig[]) {
+/** 生成用户 MCP 连接器的 `[mcp_servers.<id>]` 段；停用的整段跳过（引擎侧根本没有这个 MCP）。
+ *  `nativeEnabled` 返回 false 时追加 `enabled = false`：引擎不再注册这些工具（宿主 mcp_tools/mcp_call 网关按需代调，
+ *  12-20：避免 60KB 工具 schema 进每轮前缀、又被上游在 SSE 里回显三遍）。不传 = 维持引擎直连。 */
+export function connectorToml(list: ConnectorConfig[], nativeEnabled?: (id: string) => boolean) {
   const lines: string[] = [];
   for (const connector of list) {
     // 停用的连接器整段跳过：引擎侧完全没有该 MCP，而不是加载后靠 enabled 字段生效
@@ -64,6 +66,7 @@ export function connectorToml(list: ConnectorConfig[]) {
       if (tokenKey && !Object.keys(connector.envHttpHeaders ?? {}).length) lines.push(`bearer_token_env_var = "${escapeToml(tokenKey)}"`);
     }
     lines.push("startup_timeout_sec = 20");
+    if (nativeEnabled && !nativeEnabled(id)) lines.push("enabled = false");
   }
   return lines;
 }

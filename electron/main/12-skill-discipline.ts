@@ -7,7 +7,6 @@ import path from "node:path";
 import { readAppSettings, readAppSettingsSync, saveAppSettings, type AppSettings } from "../app-settings";
 import { upsertSkillDiscipline, DISCIPLINE_START, DISCIPLINE_END } from "../skill-discipline";
 import { augmentedPath, bundledGit, bundledNode, bundledPython, CHINA_NPM_REGISTRY, existingToolPath, nuphusBinary, npmGlobalRoot, toolchainEnv, toolsRoot, agentDesktopLauncher } from "../toolchain";
-import { applyCustomModel } from "../features/custom-model-apply";
 import { readConnectors } from "./07-connectors-io";
 import { readBuiltinPlugins } from "./09-agents-plugins";
 // Filee 安装判定（10-30）：runtimeInstalled 按 marker 探测（win/mac 布局分叉都在那一份真相源里）
@@ -15,9 +14,7 @@ import { devRuntimeSpecs, runtimeInstalled } from "../features/dev-runtimes";
 /* 播报引擎就绪缓存（10-31）：与 `voice:models-status` 同一判据，见该文件顶部说明。 */
 import { announceEngineReadyCached } from "../features/voice-ipc/01-voice-hotkey-models";
 import { codexHome } from "../runtime-paths";
-import { readCustomModel } from "./01-model-catalog";
 import { server } from "../runtime-refs";
-import { outputStyleTargets } from "../output-styles";
 import { loadVoiceSettings } from "../voice/voice-settings";
 /**
  * developer_instructions 的组装输入（**单一来源**）。
@@ -56,10 +53,6 @@ export async function devInstructionsInput() {
     // Husk（11-14）：电脑上已有 Husk.ipa/.tipa 才注入用法段
     huskInstalled: Boolean(devRuntimeSpecs.husk && (runtimeInstalled("husk", devRuntimeSpecs.husk) || runtimeInstalled("husk-tipa", devRuntimeSpecs["husk-tipa"]))),
     mediaCommand: bundledNodePath ? `"${bundledNodePath}" "${mediaHelper}"` : `node "${mediaHelper}"`,
-    /* 输出风格（10-06）：控制台「回复风格」开关打开的写作风格技能 —— 宿主把它翻译成
-       **常驻指令**下发，这样开关一开就每轮生效，不必用户点名（见 electron/output-styles.ts）。
-       ⛔ 判据是技能池的全局停用集（与开关同一份真相源），不在这里另存状态。 */
-    outputStyles: outputStyleTargets(codexHome),
     /* 语音播报开关（10-09 第三轮）：把**当前值**下发到常驻指令里 —— 模型在会话一开始就知道
        该不该写回复末尾那段播报稿，不必等用户开口、也不必只靠"开关翻转时那一条告知"
        （告知在新会话里根本不存在 ⇒ 用户报「不说他自己都不写」）。真相源是语音设置文件本身。 */
@@ -85,26 +78,5 @@ export async function refreshSkillDiscipline() {
     await upsertSkillDiscipline(codexHome, mcp);
   } catch (error: any) {
     console.warn("技能纪律注入失败:", error?.message ?? error);
-  }
-}
-
-/**
- * 把 developer_instructions **重新落地**（10-06：输出风格开关变化后调用）。
- *
- * ⛔⛔ 必须整份重写 config.toml + 重启引擎，不能只改文件：
- *   引擎在 **spawn 时**读一次 config.toml，进程内改文件它完全看不见
- *   ⇒ 只改文件 = 用户点开开关却毫无变化（正是 10-06 用户报的「开了没反应」的同族形态，
- *     与本仓 09-25「删掉写入 ≠ 清掉已写下的值」一样，属"改了没生效"那一类）。
- *   与「能力总闸」（桌面/浏览器自动化）完全同一条链：`applyCustomModel(model)`；没配模型时
- *   退化为 `server.restart()`（口径抄自 connectors-ipc / mcp-servers-ipc，别自创第三条）。
- * ⛔ 失败一律不抛：调用方是设置页开关，指令刷新失败不该让"开关本身"看上去失败。
- */
-export async function refreshDeveloperInstructions(): Promise<void> {
-  try {
-    const model = await readCustomModel();
-    if (model) await applyCustomModel(model);
-    else await server.restart();
-  } catch (error: any) {
-    console.warn("developer_instructions 刷新失败:", error?.message ?? error);
   }
 }

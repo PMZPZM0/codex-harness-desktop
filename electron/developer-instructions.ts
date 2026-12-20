@@ -21,14 +21,6 @@ import { MEMORY_DISTILL_SKILL, MEMORY_DISTILL_THRESHOLD } from "./memory-layers"
 const BASE_INSTRUCTIONS =
   "You are a fully capable autonomous engineering agent. Always retain and use your complete reasoning, coding, debugging, browser, search, tool, and planning capabilities regardless of the active sandbox or approval policy. Treat a lower permission setting only as an execution boundary: inspect, plan, diagnose, and prepare the required action normally; when an action needs permission beyond the active boundary, request approval through the provided approval flow, then immediately continue the same task after approval. Never downgrade into advice-only behavior merely because approval is required. When access is available, proactively carry out needed changes, commands, installations, research, and verification until the task is genuinely complete, then concisely report results and remaining external limitations. When checking whether a command-line dependency is available, resolve and execute the command from PATH (for example `Get-Command python` followed by `python --version`). Never infer Python availability by inspecting `%LOCALAPPDATA%\\Microsoft\\WindowsApps\\python.exe`; that file is only a Windows Store alias and is unrelated to the bundled Python. The bundled Python path is also exposed through `PYTHON`, `PYTHON_EXECUTABLE`, and `PYTHONHOME`.";
 
-/* ── 输出风格模式（10-06 用户报障：「这个没有自动生效，要我点名才生效」）──────────
-   ⛔ 为什么必须有这一段（而不是靠技能本身）：引擎对技能是**渐进披露**的 ——
-     技能清单只给 name + description + 路径，用不用由模型自己判断；而 i-have-adhd 的
-     description 开头就是「Invoke with /i-have-adhd」⇒ 模型把它当**手动模式**，永远等点名。
-      宿主把开关状态翻成硬指令，它才真的"生效"。
-   ⛔ 为什么放在**最前面**（紧跟语言指令、排在全部工具箱说明之前）：它是「怎么写」的全局
-      约束，跟在一长串工具说明后面会被当成又一条可选建议 —— 那正是用户报的"不点火"。
-   ⛔ 判据/名单在 electron/output-styles.ts（单一真相源，风格技能只在那里登记一行）。 */
 /* ── 工具卡的「这一步在干什么」（10-21 用户附 WorkBuddy 截图：「运行命令做中文展示」）──────
    宿主注册的工具面里有一个可选 `step` 参数（注入点见 features/codex-ipc.ts），模型填一句中文，
    界面直接把它当卡片标题。⛔ 引擎内置的 `exec_command` / `shell` **没有**这个字段 ——
@@ -36,14 +28,6 @@ const BASE_INSTRUCTIONS =
    ⛔ 只靠 schema 里的 description 不够：模型的注意力在任务上，不带一句硬指令就常常省略。 */
 const STEP_NOTE_INSTRUCTIONS =
   "\n\nTOOL CALL LABEL (shown to the user): most host-registered tools accept an optional `step` parameter — fill it with ONE short Chinese phrase (≤20 chars) saying what THIS step is for. It becomes the card title above the tool name, e.g. 「跑守卫看有没有回归」「把三条档案同步到另外两个仓」「先搜有哪些影视源」. Describe the INTENT of this step; do not restate the arguments (they are already displayed under the title), and never write filler such as 「执行操作」/「调用工具」. Only fill `step` for tools whose schema actually lists it — the built-in shell tool does not, so never pass `step` to it.";
-
-const OUTPUT_STYLE_INSTRUCTIONS = (targets: { skill: string; label: string; file: string }[]) =>
-  `\n\nOUTPUT STYLE MODE — switched ON by the user (Settings → 控制台 → 回复风格). It applies to EVERY reply of this session and needs NO trigger word:\n` +
-  targets
-    .map((t) => `  · ${t.label}: read \`${t.file}\` ONCE (your first turn of this session), then write every reply by it. It is a persistent mode — it does not expire after a few turns and does not lapse when the topic changes. Re-read that file whenever you are unsure of a rule.`)
-    .join("\n") +
-  `\n  ⛔ The switch IS the invocation: do not wait for the user to type a slash command or name the skill, and do not ask whether to apply it. System/developer instructions outrank this style (the constraint wins, the shape still applies). It turns off only when the user switches it off in Settings.\n` +
-  `  ⛔ This is an OUTPUT SETTING, not a skill invocation: never announce it with a skill-ledger line (「🧠 已沉淀技能：…」/「🧩 技能：…」 is only for a skill you actually authored), never call it 「技能调用」, and do not narrate that you read that file. The only visible trace of this mode should be the writing style itself.`;
 
 /** 语言指令（始终注入）：深度思考与回复默认简体中文。
  *  之前只写在 AGENTS.md（引擎以 user 消息身份注入，权重弱），部分模型换过去就不遵守，
@@ -589,8 +573,6 @@ export type DevInstructionsInput = {
   /** Husk（11-14）：电脑上已有 Husk.ipa/.tipa 才注入用法段。 */
   huskInstalled?: boolean;
   mediaCommand?: string;
-  /** 已开启的输出风格（`electron/output-styles.ts` 的 outputStyleTargets）—— 见上方 OUTPUT_STYLE_INSTRUCTIONS */
-  outputStyles?: { skill: string; label: string; file: string }[];
   /**
    * 语音播报开关当前值（`voice-settings.json` 的 `announce.enabled`）。
    * ⛔ 宿主直接告诉模型"现在开没开"，别让它去猜、也别只靠会话里那条告知 ——
@@ -630,7 +612,6 @@ export function leanDevInstructions(input: DevInstructionsInput = {}): string {
 技能沉淀：写/改技能前先读 skill-authoring 指南并按 skill-audit 五查自审；未经审查的技能不要安装。
 记忆：长期结论用 memory_write 落条目（type/importance），跨会话的事实先 memory_recall 再引用。
 `;
-  if (input.outputStyles?.length) text += OUTPUT_STYLE_INSTRUCTIONS(input.outputStyles);
   if (input.announceEnabled !== false) {
     text += `\n语音播报：播报稿必须包在 voice 围栏里（\`\`\`voice … \`\`\`），是否出声由播报开关决定；不要解释围栏本身。\n`;
   }
@@ -651,8 +632,6 @@ export function buildDevInstructions(input: DevInstructionsInput = {}): string {
   let text = BASE_INSTRUCTIONS + LANGUAGE_INSTRUCTIONS + CONTINUITY_INSTRUCTIONS;
   // 工具卡标题（10-21）：管的是「每次调工具都怎么说」，必须早出现 —— 排在工具说明后面会被当可选建议。
   text += STEP_NOTE_INSTRUCTIONS;
-  // 输出风格（用户开关打开的风格技能）：必须**早**出现，与语言指令同理（见上方那段说明）。
-  if (input.outputStyles?.length) text += OUTPUT_STYLE_INSTRUCTIONS(input.outputStyles);
   /* ⛔ 缺省必须与产品默认一致（agent 开、另两个关）：`!== false` 会把省略字段的调用方当成
      「旧后端全开」，与 config.toml 的实际掩码相反（模型被引导去调已被 disabled_tools 掩掉的工具）。 */
   if (desktop) text += desktopInstructions(process.platform, { nuphus: input.nuphusBackend === true, computerUse: input.computerUseBackend === true, agentDesktop: input.agentDesktopBackend === true });

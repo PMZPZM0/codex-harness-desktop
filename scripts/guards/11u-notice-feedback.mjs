@@ -55,14 +55,6 @@ ok(/noticeCenter/.test(hubCode) && /notice-center-v1/.test(hubCode),
 ok(!/NOTICE_MAX/.test(hubCode),
   "队列上限常量不再是消费方（浮层恒 1 条）；⛔ 别顺手把它当「多条并列」的复活开关");
 
-/* ── ② 开关回执：控制台「回复风格」（本轮用户点名的那个）───────────────── */
-const SWITCH = "src/features/settings-general/BuiltinSkillSwitch.tsx";
-const sw = codeOnly(has(SWITCH) ? read(SWITCH) : "");
-ok((sw.match(/onNotice\?\.\(/g) || []).length >= 3,
-  "内置技能开关有「正在…/成功/失败」三条回执（这条要重启引擎，按秒计，只留失败回执 = 点了没反应）");
-ok(/else onNotice\?\.\(next \?/.test(sw),
-  "⛔ 成功分支必须有回执（旧实现只在 `if (r.error)` 里通知 ⇒ 成功静默，正是用户报的那个）");
-
 /* ── ③ 技能页「共享技能池」：同一技能的另一入口，此前成功+失败全静默 ────── */
 const POOL = "src/features/settings-skills/SkillPoolSection.tsx";
 const pool = codeOnly(has(POOL) ? read(POOL) : "");

@@ -39,22 +39,8 @@
 | 内置日期 | 2026-09-21 |
 | 说明 | 编辑草稿去 AI 味 / 检测 AI 味（另一套口径，与 humanizer 互补）。原文未做任何修改。 |
 
-### i-have-adhd
-
-| | |
-|---|---|
-| 来源 | <https://github.com/ayghri/i-have-adhd> |
-| 作者 | ayghri 及贡献者 |
-| 许可 | MIT |
-| 文件 | `skills/i-have-adhd/SKILL.md` |
-| 内置位置 | `electron/builtin-skills.ts` 的 `I_HAVE_ADHD_SKILL` 常量 → 落盘为 `skills/i-have-adhd/SKILL.md` |
-| 内置字节数 | 7349 |
-| 内置时 sha256 | `37f3ff72c0514f0119bd43753030e9c916abf10ef0c358fe849c3b4ea3ff6c88` |
-| 内置日期 | 2026-09-21 |
-| 说明 | 输出风格：先给下一步动作、编号、末行给一个动作、限长。原文带 `disable-model-invocation: true`。⚠️ **该字段引擎不执行**（2026-10-06 二进制取证：全量扫 `codex.exe`，这个字段只出现在两处——① 给模型看的技能编写规范文本；② 校验**插件内**技能（`<plugin>/skills/*`）的 Python 脚本，而那条规则的内容是「必须是 false」。`$CODEX_HOME/skills/` 不走那个校验，运行时没有任何读取/过滤它的代码）⇒ 它既不阻止自动使用，也不带来自动使用。是否「常驻生效」由**本应用自己的开关**决定：设置 → 控制台 → 回复风格；开关状态经 `electron/output-styles.ts` 翻成 `developer_instructions` 的常驻段下发（10-06 用户报障「没有自动生效，要我点名才生效」后的定稿口径）。原文未做任何修改。 |
-
-> **为什么内置这三个**：本应用把「写文档 / 改文案」作为常见用途之一，这三份技能是 MIT 许可的纯文本指令
-> （零依赖、零可执行代码），内置成本极低（合计约 47 KB）且能直接提升改稿质量。用户可在「设置 → 技能」里单独停用。
+> **为什么内置这两个**：本应用把「写文档 / 改文案」作为常见用途之一，这两份技能是 MIT 许可的纯文本指令
+> （零依赖、零可执行代码），内置成本极低（合计约 40 KB）且能直接提升改稿质量。用户可在「设置 → 技能」里单独停用。
 
 ### grill-me
 
@@ -66,7 +52,7 @@
 | 文件 | `skills/productivity/grill-me/SKILL.md`（3 行代理）+ `skills/productivity/grilling/SKILL.md`（方法论） |
 | 内置位置 | `electron/builtin-skills/24-skill-grill-me.ts` 的 `GRILL_ME_SKILL` 常量 → 落盘为 `skills/grill-me/SKILL.md` |
 | 内置日期 | 2026-10-26 |
-| 说明 | **改编，非逐字**。上游分两层：`grill-me` 正文只有一句「Call the Skill tool with "grilling"」——本应用没有 Claude Code 的 `Skill` 工具，照抄即是一条指向不存在能力的死指针，故把两份合成一份同名技能。方法论（设计树 / 轮次 / 前沿 / 每题附推荐答案 / 事实归 agent、决策归用户 / 未确认不动手）逐条保留；改写部分只有两处：① 去掉对 `Skill` 工具的委托；② 「事实由子智能体查」按本应用的子智能体与工具面表述。⛔ 因是改编，不参与预检【82】的 sha256 上游比对。原文未内置 `disable-model-invocation: true` —— 该字段引擎不执行（见 `i-have-adhd` 条目），改用 description 明写「不要自动触发」。 |
+| 说明 | **改编，非逐字**。上游分两层：`grill-me` 正文只有一句「Call the Skill tool with "grilling"」——本应用没有 Claude Code 的 `Skill` 工具，照抄即是一条指向不存在能力的死指针，故把两份合成一份同名技能。方法论（设计树 / 轮次 / 前沿 / 每题附推荐答案 / 事实归 agent、决策归用户 / 未确认不动手）逐条保留；改写部分只有两处：① 去掉对 `Skill` 工具的委托；② 「事实由子智能体查」按本应用的子智能体与工具面表述。⛔ 因是改编，不参与预检【82】的 sha256 上游比对。原文未内置 `disable-model-invocation: true` —— 该字段引擎不执行，改用 description 明写「不要自动触发」。 |
 
 ---
 

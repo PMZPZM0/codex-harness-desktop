@@ -43,8 +43,12 @@ export function pickRelayActiveId(accounts: RelayAccountLike[] | null | undefine
  *  ⛔ 单一来源：账号开关、正向联动、反向联动、删除收尾原先各自抄了一遍 —— 改规则必漏一处。 */
 export function relayProviderIdOf(baseUrl: string | undefined): string {
   try {
-    const host = new URL(String(baseUrl ?? "").trim()).host.replace(/^api\./i, "").split(".")[0];
-    return host ? `relay-${host.toLowerCase()}` : "";
+    const host = String(new URL(String(baseUrl ?? "").trim()).host || "").toLowerCase();
+    /* 12-20：PPToken 新 API 地址 api.pp.cab（国内加速直连）沿用既有供应商 id `relay-pptoken`，
+       老账号/旧配置（api.pptoken.cc）与新地址落到同一家，切换地址不产生第二个 provider。 */
+    if (host === "api.pp.cab" || host === "www.pp.cab" || host === "pp.cab") return "relay-pptoken";
+    const label = host.replace(/^api\./i, "").split(".")[0];
+    return label ? `relay-${label}` : "";
   } catch {
     return "";
   }

@@ -129,8 +129,8 @@ export async function run() {
   (/const upstreamProtocols = new Map<string, BridgeMode>\(\);/.test(mainSrc72) ? ok : fail)(
     "【72】主进程有「供应商 id → 上游协议」的内存映射"
   );
-  (/mode: upstreamProtocols\.get\(id\) \?\? "auto"/.test(mainSrc72) ? ok : fail)(
-    "【72】桥注册时 mode 取自配置（不再恒 auto —— 手动指定才能生效）"
+  (/mode: protocolForBridge\(id\)/.test(mainSrc72) && /function protocolForBridge\(id: string\)/.test(mainSrc72) ? ok : fail)(
+    "【72】桥注册时 mode 取自配置（protocolForBridge：按 id 查表，harness 别名跟随生效供应商——手动指定才能生效）"
   );
   (!/mode: "auto", label: id/.test(mainSrc72) ? ok : fail)(
     "【72】没有残留的硬编码 auto 注册"

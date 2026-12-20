@@ -45,7 +45,7 @@
 - **评审子智能体**：用干净上下文复审 Codex 的成果，报错前自审去误报
 - **文档附件**：PDF/Word/Excel/PPT 拖进对话转成 Markdown 正文（markitdown，本机转换不上传）
 - **输入体验**：草稿按会话独立保存；文件/图片内联 chip；粘贴超 200 字自动转 .txt；`#` 引用技能
-- **内置写作技能**：humanizer / no-ai-slop / i-have-adhd（MIT，可单独停用）
+- **内置写作技能**：humanizer / no-ai-slop（MIT，可单独停用）
 - **任务监控**：后台跑批集中看进度与结果，失败可直接回到那一回合
 - **会话备份与导出**：Markdown 导出、跨设备恢复
 

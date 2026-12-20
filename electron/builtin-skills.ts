@@ -15,7 +15,6 @@ import { SELF_TOOLS_SKILL } from "./builtin-skills/19-skill-self-tools";
 import { RETIRED_BROWSER_SKILL, BROWSER_SKILL } from "./builtin-skills/02-skill-browser";
 import { HUMANIZER_SKILL } from "./builtin-skills/03-skill-humanizer";
 import { NO_AI_SLOP_SKILL } from "./builtin-skills/04-skill-no-ai-slop";
-import { I_HAVE_ADHD_SKILL } from "./builtin-skills/05-skill-adhd";
 import { DOC_CONVERT_SKILL } from "./builtin-skills/06-skill-doc-convert";
 import { SKILL_AUTHORING_SKILL } from "./builtin-skills/07-skill-authoring";
 /* 11-19：旧版分层记忆已删除 ⇒ 蒸馏技能不再注册（文件保留备查）。 */
@@ -152,7 +151,6 @@ export async function ensureBuiltinSkills(skillsDir: string) {
     //    要改行为请改 entries 名/停用，或在文档里说明，而不是就地改写原文。
     ["humanizer", HUMANIZER_SKILL],
     ["no-ai-slop", NO_AI_SLOP_SKILL],
-    ["i-have-adhd", I_HAVE_ADHD_SKILL],
     // 教模型用内置 markitdown 读二进制文档（PDF/Word/Excel/PPT）—— 附件链路的关键一环
     ["document-convert", DOC_CONVERT_SKILL],
     // 元技能「怎么造技能」：经验包的积累通道。写成技能而不是塞进 developer_instructions，

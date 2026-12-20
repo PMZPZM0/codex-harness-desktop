@@ -14,7 +14,6 @@ import { Code2, Copy, FolderOpen, FolderTree, Globe2, HelpCircle, Keyboard, Moni
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { moodTone } from "../../lib/agent-mood.mjs";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
-import { BuiltinSkillSwitch } from "./BuiltinSkillSwitch";
 import { AutoUpdateCard } from "./AutoUpdateCard";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { useQueueTimerEnabled, setQueueTimerEnabled } from "../../lib/queue-timer-mode";
@@ -288,13 +287,7 @@ export function GeneralSettingsSection(props: GeneralSettingsSectionProps) {
                       </div>
                     </div>
 
-                    {/* 回复风格（10-06 用户需求）：内置写作风格技能的**独立开关**。
-                        ⛔ 真相源 = 技能池的全局停用集（electron/skill-pool.ts → skill-global-disabled.json）；
-                           本卡片只是它的一个入口，另一个入口是「技能 → 我的技能 → 共享技能池」。
-                        ⛔ 与上面的「能力总闸」不是一回事：关掉不摘任何工具/通道，只改输出写法。
-                        ⛔⛔ 「开启」的语义是**生效**，不是「可被点名」（10-06 用户报障后定稿）：
-                           开关状态由 electron/output-styles.ts 翻成 developer_instructions 的常驻段
-                           （开关一变即重写 + 重启引擎——引擎只在 spawn 时读 config.toml）。 */}
+                    {/* 回复风格：只改说法，不摘任何工具/通道。 */}
                     {/* 自动更新（10-13 用户令：「开关都统一放到控制台里面」）：
                         ⛔ 技能 / 桌面自动化 / 浏览器自动化 / Mac 电脑操作 / Codex 引擎五类开关的
                         **唯一入口**（技能中心与自动化页只剩版本与手动更新）。
@@ -303,9 +296,6 @@ export function GeneralSettingsSection(props: GeneralSettingsSectionProps) {
                     <div className="settings-card card-reply">
                       <div className="settings-card-head"><Sparkles size={15} /><strong>回复风格</strong><span className="settings-subhead-hint">只改模型怎么写，不改变它能做什么</span></div>
                       <div className="settings-card-body settings-toggle-list">
-                        {/* 语气自适应（10-27 用户令：「个性化里面的…语气自适应也删了，跟…控制台的ahd重复了」）：
-                            与直白写作（ADHD 风格）同属「输出写法」，收在这一张卡里，
-                            别再在个性化页开第二个语气开关（那边已删）。 */}
                         <div className="settings-toggle-row">
                           <span className="settings-toggle-icon"><Waves size={16} /></span>
                           <span className="settings-toggle-text">
@@ -315,13 +305,7 @@ export function GeneralSettingsSection(props: GeneralSettingsSectionProps) {
                           <ToggleSwitch checked={adaptiveTone} label="语气自适应" onChange={(next) => changeAdaptiveTone(next)} />
                         </div>
                         {thread?.id ? (() => { const t = moodTone(readMood(thread.id)); return <p className="settings-card-hint">当前会话语气：<b>{t.label}</b> —— {t.tone}</p>; })() : null}
-                        <BuiltinSkillSwitch
-                          skill="i-have-adhd"
-                          title="直白写作（ADHD 风格）"
-                          desc="内置写作风格技能 i-have-adhd（MIT）：结论先行、分步编号、抑制跑题、不说客套话。开启即生效——之后每一轮回复都按这套写法来，不用点名；关闭后恢复默认写法。默认开启，改动立即生效。"
-                          onNotice={setNotice}
-                        />
-                        <p className="settings-card-hint">这一类开关管的是输出写法，不摘任何工具或通道。语气自适应按每个会话自己的状态微调说法，直白写作是常驻的固定写法。其余写作风格技能（去 AI 味 / AI 味检测）仍按需被点名或由模型自行选用，要长期常驻可把它们也登记进输出风格名单（electron/output-styles.ts）。</p>
+                        <p className="settings-card-hint">这一类开关管的是输出写法，不摘任何工具或通道。语气自适应按每个会话自己的状态微调说法；其余写作风格技能（去 AI 味 / AI 味检测）仍按需被点名或由模型自行选用。</p>
                       </div>
                     </div>
 

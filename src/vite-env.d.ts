@@ -1393,10 +1393,6 @@ interface Window {
     listSkillPacks(): Promise<{ id: string; name: string; repo: string; license: string; licenseUrl: string; size: string; description: string; companion: string; installed: boolean; installedSkills: string[]; installedAt: string; skillsRoot: string }[]>;
     /* 只删本板块 marker 记下的技能目录（⛔ 用户自建的目录不动） */
     uninstallSkillPack(input: { id: string }): Promise<{ removed: string[]; remaining: string[]; kept: string[] }>;
-    /* 内置技能的独立开关（10-06）：读某内置技能**全局**是否生效（设置 → 控制台用；与 skill-pool 同一真相源） */
-    getBuiltinSkillSwitch(input: { name: string }): Promise<{ name: string; enabled: boolean; available: boolean; error?: string }>;
-    /* 开关内置技能的**全局**生效态并立即投影磁盘（cwd 可空；只动全局集，不改项目集） */
-    setBuiltinSkillSwitch(input: { name: string; enabled: boolean; cwd?: string }): Promise<{ name: string; enabled: boolean; available: boolean; error?: string }>;
     /* 按关键词实时检索本地技能（全局 + 项目级），刚装的技能立即可搜到；只读 */
     findSkills(input: { query?: string; limit?: number; cwd?: string }): Promise<Array<{ name: string; path: string; desc: string; scope: "user" | "repo"; enabled: boolean; score: number }>>;
     importSkill(): Promise<{ name: string; path: string; source: string; content: string } | null>;

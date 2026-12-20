@@ -9,7 +9,7 @@
  * 语义与原地逐字一致：桥未启动时 bridgeDial 原样返回 → 直连（降级安全）。
  */
 import { ResponsesBridge } from "./responses-bridge";
-import { upstreamProtocols } from "./upstream-protocols";
+import { protocolForBridge } from "./upstream-protocols";
 import { app } from "electron";
 import { appendFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -88,7 +88,7 @@ export function bridgeDial(id: string, upstreamBaseUrl: string | undefined): str
     /* 已拨号：⛔ 绝不当上游（自环）；但必须**用已知 raw 刷新注册表**，否则切供应商后仍旧上游。 */
     const raw = rawUpstreams.get(id);
     if (raw && dialed) {
-      responsesBridge.register(id, { baseUrl: raw, mode: upstreamProtocols.get(id) ?? "auto", label: id });
+      responsesBridge.register(id, { baseUrl: raw, mode: protocolForBridge(id), label: id });
       return dialed;
     }
     return upstreamBaseUrl;   // 没见过 raw（桥刚起）⇒ 原样返回，等下一条 raw 调用注册
@@ -96,6 +96,6 @@ export function bridgeDial(id: string, upstreamBaseUrl: string | undefined): str
 
   rawUpstreams.set(id, upstreamBaseUrl);
   if (!dialed) return upstreamBaseUrl;
-  responsesBridge.register(id, { baseUrl: upstreamBaseUrl, mode: upstreamProtocols.get(id) ?? "auto", label: id });
+  responsesBridge.register(id, { baseUrl: upstreamBaseUrl, mode: protocolForBridge(id), label: id });
   return dialed;
 }

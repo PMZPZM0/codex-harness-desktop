@@ -17,12 +17,14 @@ import { normalizeAutoCompactRatio, readAppSettings } from "../app-settings";
 //    路径常量进叶子模块 ../runtime-paths，协议表进 ../upstream-protocols，McpOverrides 是本目录的类型，
 //    escapeToml 本就是 config-toml 的 escapeTomlString 的别名（本文件已 import config-toml）。
 import { codexHome, customModelFile, customModelsFile, modelCatalogFile } from "../runtime-paths";
-import { syncUpstreamProtocols } from "../upstream-protocols";
+import { setActiveUpstreamProtocol, syncUpstreamProtocols } from "../upstream-protocols";
 import type { McpOverrides } from "./06-mcp-overrides";
 /** 读当前生效的供应商档案；文件不存在返回 null。⛔ 绝不抛错 —— 它在启动链上被裸 await，抛了会把启动打断。 */
 export async function readCustomModel(): Promise<CustomModelFile | null> {
   try {
-    return JSON.parse(await fs.readFile(customModelFile, "utf8"));
+    const parsed = JSON.parse(await fs.readFile(customModelFile, "utf8"));
+    setActiveUpstreamProtocol((parsed as { upstreamProtocol?: unknown } | null)?.upstreamProtocol);
+    return parsed;
   } catch (error: any) {
     if (error.code === "ENOENT") return null;
     // ⛔ 绝不 throw（09-13 审计 P0）：这个函数在启动链上被裸 await，而它前面就是
