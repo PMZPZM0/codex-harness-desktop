@@ -418,7 +418,9 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
             <button onClick={() => {
               bag.setThreadRowMenu(null);
               /* 同「删除」：锚点 = 会话行**实时**矩形（⛔ 不用菜单项、也不吃打开菜单那一刻的旧值）。 */
-              const rowLive = document.querySelector<HTMLElement>(`[data-thread-id="${entry.id}"]`)?.getBoundingClientRect() ?? null;
+              /* ⛔ 必须限定 `.thread-row`：AppView 根节点 `.app-shell` 也带 `data-thread-id`（当前会话），
+                 裸 `[data-thread-id=…]` 查当前会话会命中整个窗口根 ⇒ 锚点变成全屏矩形、气泡飘到窗口左缘居中（12-20 截图）。 */
+              const rowLive = document.querySelector<HTMLElement>(`.thread-row[data-thread-id="${entry.id}"]`)?.getBoundingClientRect() ?? null;
               void renameSession(entry.id, titleText, rowLive ?? threadMenuTriggerRect);
             }}><PenLine size={13} /><span>改名字</span></button>
             <button onClick={() => { bag.setThreadRowMenu(null); openTagEditor({ kind: "thread", id: entry.id, title: rawTitle, value: customTag ?? null }); }}><Tag size={13} /><span>{customTag ? "编辑标签" : "添加标签"}</span>{
@@ -461,7 +463,9 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
                  —— 跟着「被点的菜单项」会飘到行下面一截（菜单 284px 高，删除在最底部），
                  跟着「打开菜单那一刻的旧矩形」又会因列表重排而错位。
                  ⇒ 直接**当场查行元素**：行还在（删除前），拿到的就是用户此刻看到的那个位置。 */
-              const rowLive = document.querySelector<HTMLElement>(`[data-thread-id="${entry.id}"]`)?.getBoundingClientRect() ?? null;
+              /* ⛔ 必须限定 `.thread-row`：AppView 根节点 `.app-shell` 也带 `data-thread-id`（当前会话），
+                 裸 `[data-thread-id=…]` 查当前会话会命中整个窗口根 ⇒ 锚点变成全屏矩形、气泡飘到窗口左缘居中（12-20 截图）。 */
+              const rowLive = document.querySelector<HTMLElement>(`.thread-row[data-thread-id="${entry.id}"]`)?.getBoundingClientRect() ?? null;
               setDialogAnchor(rowLive ?? threadMenuTriggerRect);
               if (!(await bag.openAppConfirm(
                 "删除会话",

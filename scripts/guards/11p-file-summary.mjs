@@ -517,11 +517,12 @@ ok(watch.includes("export function dropStoredReports") && boot.includes("dropSto
     && /rightBase = sidebar \? Math\.max\(anchor\.right, sidebar\.right\)/.test(bubble),
     "气泡定位：侧栏锚点贴侧栏右缘（与会话行同行对齐），主内容区上方优先、不够翻下方/左右，并夹进视口");
   ok(/threadMenuTriggerRect = rect/.test(rowsSrc)
-    && /document\.querySelector<HTMLElement>\(`\[data-thread-id="\$\{entry\.id\}"\]`\)/.test(rowsSrc)
+    && /document\.querySelector<HTMLElement>\(`\.thread-row\[data-thread-id="\$\{entry\.id\}"\]`\)/.test(rowsSrc)
+    && !/document\.querySelector<HTMLElement>\(`\[data-thread-id=/.test(rowsSrc)
     && /setDialogAnchor\(rowLive \?\? threadMenuTriggerRect\)/.test(rowsSrc)
     && /projectDialogAnchor\(cwd\)/.test(shellSrc) && /data-project-cwd=\{cwd\}/.test(shellSrc),
-    "会话/项目菜单的改名、删除：锚点 = **行元素的实时矩形**（11-22 定稿：跟着菜单项会飘到行下面、"
-    + "用打开菜单那一刻的旧矩形会因重排错位；行对齐才是 11-11「跟这一行对上」的本意）");
+    "会话/项目菜单的改名、删除：锚点 = **会话行元素**的实时矩形（⛔ 裸 data-thread-id 会命中 .app-shell 整个窗口根，"
+    + "当前会话的删除气泡就飘到窗口左缘居中 —— 12-20 截图；11-22 定稿：行对齐才是「跟这一行对上」）");
   ok(/\.dialog-anchor-card\.side-top::before/.test(cardsCss) && /\.dialog-anchor-card\.side-bottom::before/.test(cardsCss) && /--arrow-x/.test(cardsCss),
     "气泡小三角 CSS 在（四个方向指回触发处）");
   ok(/\.thread-row\.menu-open > button:first-child > small[\s\S]{0,60}visibility: hidden/.test(threadsCss),
