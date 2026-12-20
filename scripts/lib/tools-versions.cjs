@@ -34,7 +34,7 @@ const TOOLS_VERSIONS = {
    */
   filee: "2.2.0",
   /** ponytail 写代码模式插件（首启自动种入） */
-  ponytail: "v5.3.3",
+  ponytail: "v5.4.0",
   /**
    * Sculta（wrong-nebula/sculta，GPL-3.0-or-later）：AI 代理用的纯 Rust 无头 3D 建模引擎。
    * npm 包 sculta-3d 同时带 CLI（sculta）与 MCP（sculta-mcp），跨平台走 WASM ⇒ 不按平台取原生包。
