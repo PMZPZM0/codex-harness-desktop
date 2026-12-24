@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { hasFollowupFence, extractFollowups } from "../src/lib/followup-suggestions.ts";
+import { getFollowupSuggestionsEnabled, setFollowupSuggestionsEnabled, subscribeFollowupSuggestionsEnabled } from "../src/lib/followup-suggestions-mode.ts";
 
 test("JSON 数组围栏：剔除围栏并产出建议", () => {
   const src = '已经改完并推送。\n\n```followups\n["看下构建产物", "再跑一遍检查"]\n```\n';
@@ -51,6 +52,12 @@ test("接线：渲染层消费围栏 + 指令两处都有契约 + 样式已挂�
   assert.match(view, /<FollowupSuggestions items=\{followup\.suggestions\} \/>/);
   const comp = fs.readFileSync("src/features/followup/FollowupSuggestions.tsx", "utf8");
   assert.match(comp, /sendToAssistant\(text\)/);
+  assert.match(comp, /useFollowupSuggestionsEnabled\(\)/, "胶囊没有消费显示开关");
+  assert.match(comp, /if \(!enabled \|\| !host \|\| !items\.length\) return null/, "开关关闭时没有隐藏胶囊");
+  const appr = fs.readFileSync("src/features/settings-appearance/AppearanceSettingsSection.tsx", "utf8");
+  assert.match(appr, /追问建议/, "外观页缺追问建议开关行");
+  assert.match(appr, /setFollowupSuggestionsEnabled\(next\)/, "开关没有写偏好");
+  assert.match(appr, /<ToggleSwitch[\s\S]{0,260}checked=\{followupSuggestionsEnabled\}/, "开关未绑定状态");
   const dev = fs.readFileSync("electron/developer-instructions.ts", "utf8");
   assert.match(dev, /```followups 围栏/);
   assert.match(dev, /\$\{FOLLOWUP_SUGGESTIONS_CONTRACT\}/, "精简指令缺追问契约");
@@ -59,4 +66,18 @@ test("接线：渲染层消费围栏 + 指令两处都有契约 + 样式已挂�
   assert.match(css, /71-followup-suggestions/);
   const cssBody = fs.readFileSync("src/styles/71-followup-suggestions.css", "utf8");
   assert.match(cssBody, /\.followup-chip/);
+});
+
+test("追问建议开关：默认开启、可关闭并通知订阅者", () => {
+  assert.equal(getFollowupSuggestionsEnabled(), true);
+  let fired = 0;
+  const off = subscribeFollowupSuggestionsEnabled(() => { fired += 1; });
+  setFollowupSuggestionsEnabled(false);
+  assert.equal(getFollowupSuggestionsEnabled(), false);
+  setFollowupSuggestionsEnabled(true);
+  assert.equal(getFollowupSuggestionsEnabled(), true);
+  off();
+  setFollowupSuggestionsEnabled(false);
+  assert.equal(fired, 2, "退订后不应再收到通知");
+  setFollowupSuggestionsEnabled(true);
 });

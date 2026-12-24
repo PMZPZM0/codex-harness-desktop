@@ -8,12 +8,14 @@
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useOpenUiHost } from "../openui";
+import { useFollowupSuggestionsEnabled } from "../../lib/followup-suggestions-mode";
 
 /** 渲染一排追问建议按钮；点击发送其中一条。 */
 export function FollowupSuggestions({ items }: { items: string[] }) {
   const host = useOpenUiHost();
+  const enabled = useFollowupSuggestionsEnabled();
   const [sent, setSent] = useState(false);
-  if (!host || !items.length) return null;
+  if (!enabled || !host || !items.length) return null;
   return (
     <div className="followup-suggestions" role="group" aria-label="推荐追问">
       {items.map((text) => (

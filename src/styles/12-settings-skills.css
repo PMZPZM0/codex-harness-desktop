@@ -136,6 +136,8 @@ textarea:focus, input:focus, [contenteditable]:focus { outline-color: var(--gree
    ⛔ 宽度仍随容器自适应（不要 fit-content —— 用户上一轮刚否掉）。 */
 .segmented-tabs.row-pills { margin-left: auto; flex: none; }
 .segmented-tabs.row-pills button { font-size: 11.5px; }
+/* 12-24：清单行里的 ToggleSwitch（设置 → 外观 · 追问建议）贴右，与胶囊组对齐 */
+.card-pill-rows > .settings-pill-row > .toggle-switch { margin-left: auto; flex: none; }
 .settings-exp-shell .settings-card.card-pills { padding: 8px 14px; }
 /* 10-27 用户令：「都被隔开了」⇒ 同一组显示项合成**一张卡里的多行**（行间 1px 细线），
    不再一行一张卡。卡自己不留内边距，交给每行 10/14，行高一致。 */

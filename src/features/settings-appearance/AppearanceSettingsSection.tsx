@@ -5,10 +5,11 @@
  * ⛔ 主题按钮由 src/lib/themes.ts 的 THEMES 注册表渲染：新增主题 = 表里加一行
  *    + styles 里加一段 `:root[data-theme="<id>"]` 变量块，这里与 bag 零改动。
  */
-import { Brain, FileCode2, List, Palette, Sun, ZoomIn } from "lucide-react";
+import { Brain, FileCode2, List, MessageSquarePlus, Palette, Sun, ZoomIn } from "lucide-react";
 import { flushSync } from "react-dom";
 import { useState } from "react";
 import { CodeAppearanceSection } from "../../components/CodeAppearance";
+import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { FunctionMenuSettings } from "../function-menu";
 import { WallpaperSettingsSection } from "../wallpaper";
 import { BootIntroSettingsRow } from "./boot550c";
@@ -17,6 +18,7 @@ import { ACCENT_PRESETS, readThemeAccent, setThemeAccent, type AccentMode } from
 import { setReasoningDisplayMode, useReasoningDisplayMode } from "../../lib/reasoning-display-mode";
 import { setRunProcessMode, useRunProcessMode } from "../../lib/run-process-mode";
 import { setDialogFlowMode, useDialogFlowMode } from "../../lib/dialog-flow-mode";
+import { setFollowupSuggestionsEnabled, useFollowupSuggestionsEnabled } from "../../lib/followup-suggestions-mode";
 import { runVisualSwitch, themeLabelOf } from "../../lib/visual-switch";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 
@@ -28,6 +30,7 @@ export function AppearanceSettingsSection(props: AppearanceSettingsSectionProps)
   const reasoningDisplay = useReasoningDisplayMode();
   const runProcessMode = useRunProcessMode();
   const dialogFlow = useDialogFlowMode();
+  const followupSuggestionsEnabled = useFollowupSuggestionsEnabled();
   /* 11-09 主题色定制：白天/黑夜各 5 套。选择按模式各存一份；tick 只为选完重渲高亮。 */
   const [accentTick, setAccentTick] = useState(0);
   void accentTick;
@@ -105,6 +108,16 @@ export function AppearanceSettingsSection(props: AppearanceSettingsSectionProps)
               <button type="button" className={dialogFlow === "simple" ? "active" : ""} aria-pressed={dialogFlow === "simple"} title="正文之间只留一个过程块，块头一直显示最新一步（跟着流实时换），点开看全部" onClick={() => { if (dialogFlow === "simple") return; setDialogFlowMode("simple"); onNotice?.("对话流：简洁"); }}>简洁</button>
               <button type="button" className={dialogFlow === "detailed" ? "active" : ""} aria-pressed={dialogFlow === "detailed"} title="过程逐条展示：正在跑的那一段直接铺在正文之间，工具卡各自可见（默认）" onClick={() => { if (dialogFlow === "detailed") return; setDialogFlowMode("detailed"); onNotice?.("对话流：详细"); }}>详细</button>
             </div>
+          </div>
+          {/* 12-24：追问建议胶囊开关（汇总消息下方可点击的推荐下一步），默认开启。 */}
+          <div className="settings-pill-row">
+            <span className="settings-pill-row-label"><MessageSquarePlus size={13} />追问建议</span>
+            <ToggleSwitch
+              checked={followupSuggestionsEnabled}
+              label="追问建议"
+              title={followupSuggestionsEnabled ? "关闭后汇总消息下方不再显示推荐追问胶囊" : "开启后在汇总消息下方显示可点击的推荐追问胶囊"}
+              onChange={(next) => { setFollowupSuggestionsEnabled(next); onNotice?.(`追问建议：${next ? "已开启" : "已关闭"}`); }}
+            />
           </div>
         </div>
         <div className="settings-exp-card appearance-function-card"><FunctionMenuSettings onNotice={onNotice} /></div>
