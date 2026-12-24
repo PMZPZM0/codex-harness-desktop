@@ -107,4 +107,6 @@
 @import "./styles/69-orencut" layer(components);
 /* 12-20 可交互卡片（OpenUI Lang，```openui 围栏）—— 独立板块，必须在 59-motion 之前 */
 @import "./styles/70-openui-cards" layer(components);
+/* 12-24 追问建议胶囊（```followups 围栏 → 汇总消息下方一排建议）—— 独立板块，在 59-motion 之前 */
+@import "./styles/71-followup-suggestions" layer(components);
 @import "./styles/59-motion" layer(components);

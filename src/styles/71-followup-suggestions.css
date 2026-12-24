@@ -1,0 +1,48 @@
+/* 12-24 追问建议胶囊：汇总消息下方的一排可点击下一步（```followups 围栏 → FollowupSuggestions）。
+   视觉对齐 WorkBuddy：浅底、1px 边框、全圆角、右侧 ↗ 箭头；用主题变量随明暗自动适配。 */
+.followup-suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  max-width: 100%;
+}
+.followup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.followup-chip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.followup-chip > svg {
+  flex: none;
+  color: var(--faint);
+  transition: color 120ms ease;
+}
+.followup-chip:hover:not(:disabled) {
+  border-color: var(--link);
+  color: var(--link);
+  background: var(--accent-soft);
+}
+.followup-chip:hover:not(:disabled) > svg {
+  color: var(--link);
+}
+.followup-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -35,6 +35,8 @@ import { ReasoningCard } from "../shared/ReasoningCard";
 import { skillOfItem, argSummary, pluginOfItem } from "../../lib/tool-display.mjs";
 import { stepOf } from "../../lib/step-note.mjs";
 import { webSearchResultsOf } from "../../lib/web-search-results.mjs";
+import { hasFollowupFence, extractFollowups } from "../../lib/followup-suggestions";
+import { FollowupSuggestions } from "../followup";
 
 /** 单条 item 的分发渲染：用户消息、回复、思考、工具卡各走各自的视图。 */
 export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, tokenUsage, fallbackWindow, hideFooter, waitingForApproval, leadingAction, onCopy, onQuote, onFork, onImageCopy, onEditSubmit, onOpenFile, onOpenThread, onApplyPlan, pending }: { item: ThreadItem; turn?: Turn; turnActive?: boolean; reasoningFloatHost?: string; usage?: any; tokenUsage?: any; fallbackWindow?: number; hideFooter?: boolean; waitingForApproval?: boolean; leadingAction?: ReactNode; onCopy: (text: string) => void; onQuote: (text: string) => void; onFork?: () => void; onImageCopy?: (path: string) => void; onEditSubmit?: (item: ThreadItem) => void; onOpenFile?: (path: string) => void; onOpenThread?: (id: string) => void; onApplyPlan?: (markdown: string) => void; pending?: boolean }) {
@@ -69,7 +71,11 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     if (!String(item.text ?? "").trim()) return null;
     // 模型在转入命令/工具调用前常会留下尾部换行；remark-breaks 会把它们
     // 变成一个没有文字的段落，段落行高正是正文与下一张工具卡之间的异常空隙。
-    const assistantText = String(item.text ?? "").replace(/\s+$/u, "");
+    /* 12-24 追问建议：模型在最终答复末尾输出的 ```followups 围栏从正文剔除，
+       变成消息下方的一排可点击胶囊（回合结束才展示，避免流式中误点）。 */
+    const rawAssistantText = String(item.text ?? "");
+    const followup = hasFollowupFence(rawAssistantText) ? extractFollowups(rawAssistantText) : null;
+    const assistantText = (followup ? followup.text : rawAssistantText).replace(/\s+$/u, "");
     /* 12-13：引擎自带的三个展示字段，宿主以前全丢 ——
        · phase：commentary = 过程说明（不是最终答复），partial_answer = 部分答复；
        · questions：模型在回复里附带的内联提问（choices 可选）；
@@ -103,6 +109,7 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
             active={turnActive}
             footer={!hideFooter ? <MessageFooter item={item} turn={turn} usage={usage} tokenUsage={tokenUsage} fallbackWindow={fallbackWindow} onCopy={onCopy} onQuote={onQuote} onFork={onFork} /> : undefined}
           />
+          {!turnActive && followup && followup.suggestions.length ? <FollowupSuggestions items={followup.suggestions} /> : null}
           {inlineQuestions.length ? (
             <div className="agent-inline-questions">
               {inlineQuestions.map((question) => (
