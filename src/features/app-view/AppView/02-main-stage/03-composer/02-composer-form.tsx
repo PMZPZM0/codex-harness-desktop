@@ -249,6 +249,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     planRunning,
     plusSpinTick,
     prompt,
+    projectGroups,
     queue,
     queueTimers,
     quickMenuFlipUp,
@@ -288,6 +289,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     setThreadFileQuery,
     setWelcomeCwdMenuOpen,
     setWelcomeScratchDir,
+    setWorkspace,
     showToast,
     skillCommandMatches,
     skillQuery,
@@ -303,6 +305,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     welcomeCwdMenuOpen,
     welcomeScratchDir,
     workspace,
+    workspaceRef,
   } = app;
   /* 输入框按自身宽度自适应（10-21 用户：右侧面板打开后输入框被挤扁，底栏与上方胶囊挤在一起）。
      ⛔ 不能用 viewport 媒体查询：右栏开合只改工作区宽度，viewport 仍是 1280/1920。
@@ -445,6 +448,41 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
      界面显示与实际提交都用夹后的值（⛔ 不再出现菜单里没有、实际却按旧档发）。 */
   const effortLevels = effortLevelsForModel(currentModelId);
   const shownEffort = clampEffortToLevels(effort, effortLevels);
+  /* 12-24 用户：「历史项目好几个，这里自动选了一个改不了」——老版欢迎页只列当前 workspace 一项。
+     历史项目 = 侧栏 projectGroups 同源（按最近活动排序）+ 当前 workspace，去重后全部列出可选。 */
+  const historyProjects: string[] = (() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const add = (cwd: string) => {
+      const key = String(cwd || "").replace(/[\\/]+$/, "").toLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push(cwd);
+    };
+    if (workspace) add(workspace);
+    for (const [cwd] of projectGroups) add(cwd);
+    return list;
+  })();
+  /** 项目显示名：与侧栏一致，优先本地改过的项目名，其次目录末段。 */
+  const projectLabelOf = (cwd: string) => {
+    try {
+      const overrides = JSON.parse(localStorage.getItem("project-name-overrides-v1") || "{}") as Record<string, string>;
+      const custom = String(overrides?.[cwd] ?? "").trim();
+      if (custom) return custom;
+    } catch { /* 忽略损坏的本地覆盖表 */ }
+    return basename(cwd);
+  };
+  const sameProjectPath = (a: string, b: string) => String(a || "").replace(/[\\/]+$/, "").toLowerCase() === String(b || "").replace(/[\\/]+$/, "").toLowerCase();
+  /** 欢迎页点选历史项目：切换本次会话的项目地址（state / ref / localStorage 三处同步，与侧栏「在项目新建任务」同口径）。 */
+  const pickHistoryProject = (cwd: string) => {
+    setWelcomeCwdMenuOpen(false);
+    if (!cwd) return;
+    if (welcomeScratchDir) setWelcomeScratchDir(null);
+    setWorkspace(cwd);
+    workspaceRef.current = cwd;
+    try { localStorage.setItem("workspace", cwd); } catch { /* 隐私模式 */ }
+    showToast("已切换项目地址", projectLabelOf(cwd));
+  };
   return (
     <form ref={attachComposerForm} className={`composer${composerSizeClass}`} onSubmit={send}
       style={composerEditorHeight ? ({ "--composer-editor-h": `${composerEditorHeight}px`, "--composer-editor-max": `${composerEditorHeight}px` } as CSSProperties) : undefined}>
@@ -484,19 +522,22 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                             </button>
                             {welcomeCwdMenuOpen && (
                               <div className="welcome-cwd-menu" role="menu">
-                                {/* 09-14 用户反馈改版：三段式 + 重排——历史项目地址（有才显示）→ 新项目地址 → 不使用项目地址。
-                                    「新项目地址」副文案**不得透出历史路径**（旧版显示 D:\test1 让用户误会点进去就是它）；
-                                    「历史项目地址」副文案才显示当前 workspace 路径。 */}
-                                {workspace && (
-                                  <button type="button" role="menuitem" className={!welcomeScratchDir ? "active" : ""} onClick={async () => {
-                                    setWelcomeCwdMenuOpen(false);
-                                    setWelcomeScratchDir(null);
-                                    // 已有历史项目地址：直接沿用（不再弹选择框）
-                                    showToast("已使用历史项目地址", workspace);
-                                  }}>
-                                    <FolderOpen size={15} />
-                                    <span>历史项目地址<small>{workspace}</small></span>
-                                  </button>
+                                {/* 12-24：历史项目全部列出（不止当前 workspace 一项），点哪个切哪个；
+                                    下面仍是「新项目地址」「不使用项目地址」。 */}
+                                {historyProjects.length > 0 && (
+                                  <>
+                                    <div className="welcome-cwd-menu-label">历史项目地址</div>
+                                    {historyProjects.map((cwd) => {
+                                      const active = !welcomeScratchDir && sameProjectPath(cwd, workspace);
+                                      return (
+                                        <button key={cwd} type="button" role="menuitemradio" aria-checked={active} className={active ? "active" : ""} title={cwd} onClick={() => pickHistoryProject(cwd)}>
+                                          <FolderOpen size={15} />
+                                          <span>{projectLabelOf(cwd)}<small>{cwd}</small></span>
+                                        </button>
+                                      );
+                                    })}
+                                    <div className="welcome-cwd-menu-sep" role="separator" />
+                                  </>
                                 )}
                                 <button type="button" role="menuitem" className={!workspace && !welcomeScratchDir ? "active" : ""} onClick={async () => {
                                   setWelcomeCwdMenuOpen(false);

@@ -1132,14 +1132,26 @@
 .welcome-cwd-menu {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
   min-width: 340px; padding: 6px;
+  max-height: min(420px, 60vh); overflow-y: auto; /* 12-24：历史项目可能很多，菜单限高滚动 */
   border-radius: 12px;
   background: var(--bg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
+.welcome-cwd-menu-label {
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.welcome-cwd-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
 .welcome-cwd-menu button {
   display: flex; align-items: flex-start; gap: 10px; width: 100%;
-  padding: 12px 14px; border: 0; border-radius: 10px; background: transparent;
+  padding: 10px 12px; border: 0; border-radius: 10px; background: transparent;
   color: var(--text); text-align: left; cursor: pointer; font-size: 13.5px;
 }
 .welcome-cwd-menu button:hover { background: var(--panel-2); }
