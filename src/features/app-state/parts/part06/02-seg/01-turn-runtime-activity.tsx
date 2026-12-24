@@ -15,6 +15,8 @@ import { getAnnounceGlobalEnabled, isAnnounceMutedForThread } from "../../../../
 import { advanceMood, composeMoodInstructions, emptyMood, moodBlock, moodSignature, moodTone, normalizeMood, userSignalOf } from "../../../../../lib/agent-mood.mjs";
 import { challengeInstruction, essenceInstruction, inquiryInstruction } from "../../../../../lib/reply-style.mjs";
 import { handoffNudge } from "../../../../../lib/handoff-nudge.mjs";
+import { followupSuggestionsInstruction } from "../../../../../lib/followup-suggestions-contract.mjs";
+import { getFollowupSuggestionsEnabled } from "../../../../../lib/followup-suggestions-mode";
 import { LEGACY_PREFIX, dispatchSignature, emptyDispatch, emptyRuntime, isOwnEcho, legacyMirror, migrateRuntime, normalizeDispatch, normalizeRuntime, patchRuntime, rememberOwnWrite, runtimeKey, runtimeSignature } from "../../../../../lib/thread-runtime.mjs";
 import { describeTurnStop, turnHeadline, isAwaitingTurnClose } from "../../../../../lib/turn-stop-reason.mjs";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../../app-view/helpers";
@@ -345,10 +347,12 @@ bag.loadBaseInstructions = loadBaseInstructions as typeof bag.loadBaseInstructio
       announceOn: getAnnounceGlobalEnabled() !== false && !isAnnounceMutedForThread(threadId) ? "1" : "0",
     };
     /* 11-19：⛔ 不再加载整份基础指令 —— 引擎已应用 config 里那份，这里只发增量（否则重复注入 ~12k tokens）。 */
+    /* 12-24：追问建议契约随每轮作用域块下发（老会话的基础指令快照不会更新，只有这里能到）。 */
+    const followupOn = getFollowupSuggestionsEnabled();
     return {
       // 签名带上语气档：只有语气真的变了才重新下发（浮点不进签名，否则每回合都发一次 RPC）
       /* 签名带上回复风格：切到「需求询问」要立刻重下发 instructions（否则要等下次开新会话才生效） */
-      signature: `${sessionScopeSignature(values)}|${bag.adaptiveToneRef.current ? moodSignature(bag.readMood(threadId)) : ""}|style:${bag.personality ?? ""}`,
+      signature: `${sessionScopeSignature(values)}|${bag.adaptiveToneRef.current ? moodSignature(bag.readMood(threadId)) : ""}|style:${bag.personality ?? ""}|followup:${followupOn ? "1" : "0"}`,
       /* 10-27 需求询问：developer_instructions = [语气块, 「先用 grill-me 问清需求」块]。
          后者是行为不是语气，不进引擎 personality（只认官方三档）。 */
       collaborationMode: {
@@ -358,7 +362,7 @@ bag.loadBaseInstructions = loadBaseInstructions as typeof bag.loadBaseInstructio
         settings: {
           model,
           reasoning_effort: effortValue || null,
-          developer_instructions: [composeMoodInstructions(composeScopeInstructions("", sessionScopeBlock(values)), bag.adaptiveToneRef.current ? moodBlock(bag.readMood(threadId)) : ""), inquiryInstruction(bag.personality), challengeInstruction(bag.personality), essenceInstruction(bag.personality), handoffNudge()].filter(Boolean).join("\n\n"),
+          developer_instructions: [composeMoodInstructions(composeScopeInstructions("", sessionScopeBlock(values)), bag.adaptiveToneRef.current ? moodBlock(bag.readMood(threadId)) : ""), inquiryInstruction(bag.personality), challengeInstruction(bag.personality), essenceInstruction(bag.personality), handoffNudge(), followupOn ? followupSuggestionsInstruction() : ""].filter(Boolean).join("\n\n"),
         },
       },
     };

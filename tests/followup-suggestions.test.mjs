@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { hasFollowupFence, extractFollowups } from "../src/lib/followup-suggestions.ts";
 import { getFollowupSuggestionsEnabled, setFollowupSuggestionsEnabled, subscribeFollowupSuggestionsEnabled } from "../src/lib/followup-suggestions-mode.ts";
+import { followupSuggestionsInstruction } from "../src/lib/followup-suggestions-contract.mjs";
 
 test("JSON 数组围栏：剔除围栏并产出建议", () => {
   const src = '已经改完并推送。\n\n```followups\n["看下构建产物", "再跑一遍检查"]\n```\n';
@@ -58,14 +59,29 @@ test("接线：渲染层消费围栏 + 指令两处都有契约 + 样式已挂�
   assert.match(appr, /追问建议/, "外观页缺追问建议开关行");
   assert.match(appr, /setFollowupSuggestionsEnabled\(next\)/, "开关没有写偏好");
   assert.match(appr, /<ToggleSwitch[\s\S]{0,260}checked=\{followupSuggestionsEnabled\}/, "开关未绑定状态");
+  const contract = fs.readFileSync("src/lib/followup-suggestions-contract.mjs", "utf8");
+  assert.match(contract, /```followups/);
+  /* 12-24 修：追问契约随每轮会话作用域下发（老会话的基础指令快照不会更新）；不再写进 config 基础指令 */
+  const turnScope = fs.readFileSync("src/features/app-state/parts/part06/02-seg/01-turn-runtime-activity.tsx", "utf8");
+  assert.match(turnScope, /followupSuggestionsInstruction\(\)/, "每轮作用域块缺追问契约");
+  assert.match(turnScope, /getFollowupSuggestionsEnabled\(\)/, "作用域块未按开关决定是否注入");
+  assert.match(turnScope, /followup:\$\{.*followupOn.*\}/, "作用域签名未带追问开关（切换后不会重下发）");
+  const threadStart = fs.readFileSync("src/features/app-state/parts/part08/01-seg.tsx", "utf8");
+  assert.match(threadStart, /followupSuggestionsInstruction\(\)/, "新会话首回合缺追问契约");
   const dev = fs.readFileSync("electron/developer-instructions.ts", "utf8");
-  assert.match(dev, /```followups 围栏/);
-  assert.match(dev, /\$\{FOLLOWUP_SUGGESTIONS_CONTRACT\}/, "精简指令缺追问契约");
-  assert.match(dev, /text \+= `\\n\$\{FOLLOWUP_SUGGESTIONS_CONTRACT\}\\n`/, "完整指令缺追问契约");
+  assert.doesNotMatch(dev, /FOLLOWUP_SUGGESTIONS_CONTRACT/, "基础指令里不再重复写追问契约（避免新会话双份）");
   const css = fs.readFileSync("src/styles.css", "utf8");
   assert.match(css, /71-followup-suggestions/);
   const cssBody = fs.readFileSync("src/styles/71-followup-suggestions.css", "utf8");
   assert.match(cssBody, /\.followup-chip/);
+});
+
+test("追问指令含围栏语法与示例", () => {
+  const text = followupSuggestionsInstruction();
+  assert.match(text, /```followups/);
+  assert.match(text, /最多 3 条/);
+  assert.match(text, /没有可接/);
+  assert.match(text, /\["[^"]+"/);
 });
 
 test("追问建议开关：默认开启、可关闭并通知订阅者", () => {

@@ -15,6 +15,8 @@ import { BOSS_ROLE_PROMPT, bossDirFor, getBossThreads, setBossDirChosen } from "
 import { BOSS_SEED_VERSION, markSeeded } from "../../../../lib/prompt-seeds.mjs";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { composeScopeInstructions, sessionScopeBlock, sessionScopeSignature } from "../../../../lib/session-scope.mjs";
+import { followupSuggestionsInstruction } from "../../../../lib/followup-suggestions-contract.mjs";
+import { getFollowupSuggestionsEnabled } from "../../../../lib/followup-suggestions-mode";
 import { basename } from "../../../../lib/basename";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../app-view/helpers";
 import { BOSS_GROUP_TOOLS, DELEGATE_RAIL_LINGER_MS, IDENTITY_ONBOARD_INSTRUCTIONS, IDENTITY_ONBOARD_TOOL, IDENTITY_UPDATE_TOOL, PERSONA_APPLY_TOOL, MEMBER_LABELS, NOTICE_MAX, NOTICE_TTL_MS, QUICK_SITES } from "../../../app-view/constants";
@@ -947,7 +949,7 @@ bag.buildDynamicTools = buildDynamicTools as typeof bag.buildDynamicTools;
     })();
     /* ⛔ 11-01 用户令「选了那个就必须生效那个」：回复风格块直接随 thread/start 下发 ——
        不依赖发送前的 pushSessionScope（那条与 send 有 800ms 竞速，引擎慢时首回合会漏风格）。 */
-    const developerInstructions = [bossRoleSeed, scopeSeed, onboardingInstructions, inquiryInstruction(bag.personality), challengeInstruction(bag.personality), essenceInstruction(bag.personality)].filter(Boolean).join("\n\n");
+    const developerInstructions = [bossRoleSeed, scopeSeed, onboardingInstructions, inquiryInstruction(bag.personality), challengeInstruction(bag.personality), essenceInstruction(bag.personality), getFollowupSuggestionsEnabled() ? followupSuggestionsInstruction() : ""].filter(Boolean).join("\n\n");
     const started = await window.codex.request("thread/start", {
       model: bag.selectedModel?.model ?? modelName(bag.modelId),
       // 欢迎页「无项目」模式：本会话用自动创建的独立临时目录（每个会话单独一个）；
