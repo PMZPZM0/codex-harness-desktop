@@ -6,6 +6,7 @@ import { AppSelect } from "../../../../../components/AppSelect";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { settingsPagesOf } from "./00-settings-registry";
+import { disabledSettingsReason } from "../../../helpers";
 // ssh 门户（createPortal 到 body）仍在本文件渲染 ⇒ 这两个 lazy 声明留在 content，不随设置页分节搬走
 const SshTerminalModal = lazy(() => import("../../../../ssh").then((m) => ({ default: m.SshTerminalModal })));
 const SshExecModal = lazy(() => import("../../../../ssh").then((m) => ({ default: m.SshExecModal })));
@@ -531,6 +532,16 @@ export function SettingsLayoutSettingsContent({ app }: { app: HarnessAppApi }) {
                         {/* 二级入口页：自动化（浏览器/桌面/RPA）与智能体团队（子智能体/专家团）。
                             点卡片进入真实页面；进入的是二级成员页时顶部提供「返回」。 */}
                         {(() => {
+                          /* 12-24：暂时停用的设置页（云账号服务已下线）—— 不管从哪条入口进来都只显示停用说明，
+                             ⛔ 不再挂载真实页面（它会去调已下线的云端接口）。 */
+                          const offReason = disabledSettingsReason[settingsPage];
+                          if (offReason) return (
+                            <div className="settings-page-paused" role="status">
+                              <span className="settings-page-paused-icon" aria-hidden><CloudOff size={22} /></span>
+                              <strong>云账号暂时停用</strong>
+                              <p>{offReason}。原先的云端登录、云端模型同步、云端知识库与记忆均已暂停；本地模型、本地知识库与本地记忆不受影响，服务恢复后会重新开放。</p>
+                            </div>
+                          );
                           const page = settingsPagesOf(app)[settingsPage];
                           if (!page) return null;
                           const back = page.back;

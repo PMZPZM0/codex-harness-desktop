@@ -125,6 +125,11 @@ export function settingsRootPage(page: SettingsPage): SettingsPage {
   return SETTINGS_SECONDARY_PARENT[page] ?? page;
 }
 
+/** 12-24：暂时停用的设置页 → 原因（云账号服务已停止提供）。左栏置灰不可点；直达该页时渲染停用说明。 */
+export const disabledSettingsReason: Partial<Record<SettingsPage, string>> = {
+  cloud: "云账号服务已停止提供，暂不可用",
+};
+
 export const imageExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico"]);
 
 /** 审批策略的下拉选项（完全访问时只给「无需确认」等受限集合）。 */

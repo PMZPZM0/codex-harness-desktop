@@ -386,6 +386,16 @@
   border-color: var(--ic);
   background: color-mix(in srgb, var(--ic) 7%, var(--bg));
 }
+/* 12-24：停用入口（云账号暂停服务）置灰不可点，悬停/聚焦不做高亮 */
+.login-mgr-row.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.login-mgr-row.is-disabled:hover,
+.login-mgr-row.is-disabled:focus-visible {
+  border-color: var(--line);
+  background: var(--bg);
+}
 .login-mgr-icon {
   display: grid;
   place-items: center;

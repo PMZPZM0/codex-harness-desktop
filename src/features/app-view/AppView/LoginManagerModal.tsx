@@ -27,6 +27,8 @@ type AccountRow = {
   icon: ComponentType<{ size?: number; className?: string }>;
   /** 图标色相：与 settings 目录里同一条目同色（green / cyan / pink），扫一眼就能对上 */
   tone: string;
+  /** 该入口对应设置页已停用时的提示（12-24 云账号暂停服务：整行置灰不可点）。 */
+  offReason?: string;
 };
 
 const ACCOUNTS: AccountRow[] = [
@@ -50,6 +52,7 @@ const ACCOUNTS: AccountRow[] = [
     desc: "云端账号：同步云端模型、云端知识库与记忆开通状态",
     icon: Cloud,
     tone: "ic-pink",
+    offReason: "云账号服务已停止提供，暂不可用",
   },
 ];
 
@@ -127,14 +130,17 @@ export function LoginManagerModal({ onNavigate, onClose, targets }: {
                   key={account.page}
                   ref={index === 0 ? firstRef : undefined}
                   type="button"
-                  className="login-mgr-row"
+                  className={`login-mgr-row${account.offReason ? " is-disabled" : ""}`}
                   data-login-target={account.page}
-                  onClick={() => onNavigate(account.page)}
+                  disabled={Boolean(account.offReason)}
+                  aria-disabled={account.offReason ? true : undefined}
+                  title={account.offReason}
+                  onClick={() => { if (!account.offReason) onNavigate(account.page); }}
                 >
                   <span className={`login-mgr-icon ${account.tone}`} aria-hidden><Icon size={17} /></span>
                   <span className="login-mgr-text">
                     <strong>{account.label}</strong>
-                    <small>{account.desc}</small>
+                    <small>{account.offReason ? `${account.desc}（暂时停用）` : account.desc}</small>
                   </span>
                   <ChevronRight size={15} className="login-mgr-arrow" />
                 </button>

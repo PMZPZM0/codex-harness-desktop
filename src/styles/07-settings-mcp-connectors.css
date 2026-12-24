@@ -1050,6 +1050,63 @@
   color: var(--text);
   font-weight: 500;
 }
+/* 12-24：暂时停用的设置项（云账号服务下线）—— 置灰不可点，行尾挂「停用」小标。
+   ⛔ 覆盖 .active/.hover 的同款高亮，避免直达该页时左栏看着像可选中的高亮项。 */
+.settings-nav .settings-group button.is-disabled,
+.settings-nav .settings-group button.is-disabled.active {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 400;
+}
+.settings-nav .settings-group button.is-disabled:hover {
+  background: transparent;
+  color: var(--muted);
+}
+.settings-nav-off {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--faint);
+}
+/* 12-24：暂时停用的设置页（云账号）—— 直达入口落到这张说明卡，不再挂载真实页面 */
+.settings-page-paused {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 320px;
+  padding: 32px 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  text-align: center;
+}
+.settings-page-paused-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--faint);
+}
+.settings-page-paused strong {
+  font-size: 15px;
+  color: var(--text);
+}
+.settings-page-paused p {
+  max-width: 460px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
 .settings-content {
   min-width: 0;
   min-height: 0;
