@@ -505,3 +505,54 @@
 .cli-worktree-files { margin: 0 0 6px; padding-left: 16px; font-size: 11.5px; color: var(--text); }
 .cli-worktree-files li { line-height: 1.6; }
 .cli-worktree-stat { margin: 0; font-size: 11px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; }
+
+/* 派活面板（12-25 多智能体协作：交给另一个 Orca 智能体的子会话） */
+.cli-worktree-actions.is-plain { margin-left: auto; }
+.cli-worktree-btn.is-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  color: var(--accent);
+  font-weight: 600;
+}
+.cli-worktree-btn { display: inline-flex; align-items: center; gap: 4px; }
+.cli-dispatch-panel {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cli-dispatch-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cli-dispatch-label { flex: none; font-size: 11.5px; color: var(--muted); }
+.cli-dispatch-row .app-select-trigger.cli-dispatch-select {
+  min-width: 160px;
+  max-width: 240px;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+.cli-dispatch-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 54px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.cli-dispatch-input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.cli-dispatch-actions { display: flex; align-items: center; gap: 6px; }
+.cli-dispatch-actions .cli-worktree-note { margin-right: auto; font-size: 11px; }

@@ -15,6 +15,7 @@
 import { readCliAgents, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
 import {
   deleteCliSession,
+  dispatchCliSessionTask,
   discardCliSessionWorktree,
   gcCliSessionWorktrees,
   listCliSessions,
@@ -129,4 +130,6 @@ export const orcaRuntime = {
   sessionMerge: (id: string) => mergeCliSession(String(id ?? "")),
   sessionDiscard: (id: string) => discardCliSessionWorktree(String(id ?? "")),
   gcWorktrees: () => gcCliSessionWorktrees(),
+  /* 12-25 多智能体协作：把任务派给另一个 Orca 智能体的子会话（独立 worktree，完成后回执写回父会话）。 */
+  dispatchTask: (input: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }) => dispatchCliSessionTask(input ?? {}),
 };

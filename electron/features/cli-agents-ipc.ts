@@ -28,7 +28,7 @@ import type { IpcHost } from "../ipc-host";
      【266】禁止 features/** 直取）；解完直接交给同步函数，绝不回传渲染层
      （渲染层拿到就等于 Key 进了 DOM / 日志）。 */
 
-const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete", "cliagents:session-worktree", "cliagents:session-merge", "cliagents:session-discard"];
+const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete", "cliagents:session-worktree", "cliagents:session-merge", "cliagents:session-discard", "cliagents:session-dispatch"];
 
 export const cliAgentsFeature = defineFeature<null>({
   id: "cliagents",
@@ -89,6 +89,8 @@ export const cliAgentsFeature = defineFeature<null>({
     ipcHost.handle("cliagents:session-worktree", async (_event, id: string) => orcaRuntime.sessionWorktree(String(id ?? "")));
     ipcHost.handle("cliagents:session-merge", async (_event, id: string) => orcaRuntime.sessionMerge(String(id ?? "")));
     ipcHost.handle("cliagents:session-discard", async (_event, id: string) => orcaRuntime.sessionDiscard(String(id ?? "")));
+    /* 12-25：多智能体派活 —— 交给另一个 Orca 智能体的新子会话（立即返回 childSessionId，回执稍后写回父会话）。 */
+    ipcHost.handle("cliagents:session-dispatch", async (_event, input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }) => orcaRuntime.dispatchTask(input ?? {}));
 
     ctx.effect(() => {
       for (const ch of CLI_AGENTS_CHANNELS) ipcHost.removeHandler(ch);

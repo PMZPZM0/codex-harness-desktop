@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 751,
+  "count": 752,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -1175,6 +1175,16 @@
       "invokeArgs": "id",
       "cast": null,
       "note": "12-25 丢弃会话 worktree 改动（删 worktree + 会话分支，会话保留）"
+    },
+    {
+      "name": "cliSessionDispatch",
+      "channel": "cliagents:session-dispatch",
+      "paramsImpl": "input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }",
+      "paramsDecl": "input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }",
+      "returns": "Promise<{ ok: boolean; childSessionId?: string; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-25 多智能体派活：把任务交给另一个 Orca 智能体的新子会话（独立 worktree），完成后回执写回父会话"
     },
     {
       "name": "applyCliSync",

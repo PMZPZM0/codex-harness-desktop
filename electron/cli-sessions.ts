@@ -18,6 +18,7 @@ import { cliDirectShellEnv } from "./cli-direct-env";
 import { broadcastHarnessEvent } from "./features/window-bus";
 import { killTalkCliRuns, runTalkCliDirect } from "./features/group-talk/04-cli";
 import { createWorktree, gcWorktrees, mergeWorktree, removeWorktree, worktreeDiff } from "./worktree";
+import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -37,6 +38,8 @@ export type CliSessionRecord = {
   worktree?: string;
   branch?: string;
   baseBranch?: string;
+  /** 12-25 多智能体派活血缘：本会话由哪个父会话派发而来（普通会话为空）。 */
+  parentSessionId?: string;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -53,6 +56,8 @@ export type CliSessionSummary = {
   /** 隔离 worktree 的分支名与目录（无隔离时为空串）。 */
   branch: string;
   worktree: string;
+  /** 派活血缘：父会话 id（普通会话为空串）。 */
+  parentSessionId: string;
   updatedAt: number;
   messageCount: number;
 };
@@ -115,6 +120,7 @@ export async function listCliSessions(): Promise<CliSessionSummary[]> {
           cwd: String(parsed.cwd ?? ""),
           branch: String(parsed.branch ?? ""),
           worktree: String(parsed.worktree ?? ""),
+          parentSessionId: String(parsed.parentSessionId ?? ""),
           updatedAt: Number(parsed.updatedAt ?? parsed.createdAt ?? 0),
           messageCount: parsed.messages.length,
         });
@@ -163,6 +169,8 @@ export async function runCliSessionTurn(input: {
   agentName?: string;
   text?: string;
   cwd?: string;
+  /** 派活血缘：由哪个父会话派发（仅子会话首次创建时写入）。 */
+  parentSessionId?: string;
 }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
@@ -183,6 +191,7 @@ export async function runCliSessionTurn(input: {
       agentName: cli?.name ?? String(input?.agentName ?? agentId),
       name: previewName(text),
       cwd: String(input?.cwd ?? "").trim(),
+      ...(String(input?.parentSessionId ?? "").trim() ? { parentSessionId: String(input?.parentSessionId).trim() } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now(),
       messages: [],
@@ -266,6 +275,59 @@ export async function runCliSessionTurn(input: {
     runningSessions.delete(sessionId);
     stoppedSessions.delete(sessionId);
   }
+}
+
+/**
+ * 多智能体派活（12-25）：把一条任务交给另一个 Orca 智能体的**新子会话**执行。
+ *   · 子会话独立 worktree/分支（种子 = 父会话的项目根，不共用父会话的工作树，避免并行踩脚）；
+ *   · 立即返回 `{ ok, childSessionId }`，执行在后台继续（子会话流式事件照常广播，侧栏可见）；
+ *   · 子会话结束后把最终回复作为「派发回执」追加到父会话，并经 `cli-session-live finished` 推给父会话界面。
+ */
+export async function dispatchCliSessionTask(input: {
+  fromSessionId?: string;
+  targetAgentId?: string;
+  text?: string;
+  cwd?: string;
+}): Promise<{ ok: boolean; childSessionId?: string; error?: string }> {
+  const text = String(input?.text ?? "").trim();
+  if (!text) return { ok: false, error: "任务内容为空" };
+  const targetId = String(input?.targetAgentId ?? "").trim();
+  const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+  const target = agents.find((entry) => String(entry.id) === targetId);
+  if (!target) return { ok: false, error: "找不到该 Orca 智能体（可能已停用或删除）" };
+  const parentId = isSessionId(input?.fromSessionId) ? String(input?.fromSessionId) : "";
+  const parent = parentId ? await readCliSession(parentId) : null;
+  if (parentId && runningSessions.has(parentId)) { /* 父会话在跑也允许派活：回执会插进它的会话记录 */ }
+  const childSessionId = buildChildSessionId(randomUUID());
+  /* 子会话从父会话的项目根起步（不是父会话的 worktree）：各自建 worktree，互不踩脚。 */
+  const seedCwd = String(input?.cwd ?? "").trim() || parent?.projectRoot || parent?.cwd || "";
+  void (async () => {
+    const res = await runCliSessionTurn({
+      sessionId: childSessionId,
+      agentId: target.id,
+      agentName: target.name,
+      text,
+      cwd: seedCwd,
+      ...(parentId ? { parentSessionId: parentId } : {}),
+    }).catch((error: any) => ({ ok: false, sessionId: childSessionId, text: String(error?.message ?? error) }));
+    if (!parentId) return;
+    const live = await readCliSession(childSessionId).catch(() => null);
+    const receipt = buildDispatchReceipt({
+      agentName: target.name,
+      childSessionId,
+      childName: live?.name,
+      ok: res.ok !== false,
+      text: res.text,
+    });
+    const parentRecord = await readCliSession(parentId);
+    if (!parentRecord) return;
+    parentRecord.messages.push({ id: randomUUID(), role: "assistant", text: receipt, at: Date.now(), ok: res.ok !== false });
+    parentRecord.updatedAt = Date.now();
+    await writeRecord(parentRecord).catch(() => undefined);
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId: parentId, ok: res.ok !== false, text: receipt, at: Date.now() });
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+  })();
+  return { ok: true, childSessionId };
 }
 
 /** 停止某个 CLI 会话正在跑的本地子进程；返回杀掉的进程数。 */
