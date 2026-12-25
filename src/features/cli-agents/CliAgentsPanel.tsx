@@ -11,7 +11,7 @@
  *   装完复核）。面板只调 IPC —— 本文件出现任何子进程调用都是绕过实现的双份。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Download, LoaderCircle, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, LoaderCircle, LogIn, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { AppSelect } from "../../components/AppSelect";
 import { SettingsDialog } from "../../components/SettingsDialog";
@@ -235,6 +235,18 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
       else setUpdates((current) => { const next = { ...current }; delete next[item.id]; return next; });
     }
   }, [busyId, notify, refreshUpdates, runDetect]);
+
+  /** 官方 OAuth 登录（12-25）：打开可见终端执行该 CLI 的官方登录命令；浏览器/设备码由 CLI 自己完成。 */
+  const login = useCallback(async (item: CliAgentEntry) => {
+    if (busyId) return;
+    try {
+      const res = await window.codex.loginCliAgent({ id: item.id });
+      if (!res?.ok) notify(res?.error ?? "启动官方登录失败");
+      else notify("已打开官方登录终端", res.detail || "");
+    } catch (e) {
+      notify(`启动官方登录失败：${(e as Error)?.message ?? e}`);
+    }
+  }, [busyId, notify]);
 
   /** 取消 = 主进程 kill 子进程（真停）。 */
   const cancelBusy = useCallback(async () => {
@@ -464,7 +476,14 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                     {busy ? <LoaderCircle size={12} className="spin" /> : <Download size={12} />}一键安装
                   </button>
                 ) : null}
-                <button className="secondary-setting" disabled={busy} onClick={() => void runDetect(preview)}><RefreshCw size={12} />检测</button>
+                {installed ? (
+                  <button className="secondary-setting" disabled={busy} onClick={() => void runDetect(preview)}><RefreshCw size={12} />检测</button>
+                ) : null}
+                {installed && preview.loginCmd ? (
+                  <button className="secondary-setting" disabled={busy} title={`官方登录：在终端执行 ${preview.loginCmd}${preview.loginHint ? `（${preview.loginHint}）` : ""}`} onClick={() => void login(preview)}>
+                    <LogIn size={12} />官方登录
+                  </button>
+                ) : null}
                 <button className="secondary-setting" disabled={busy} onClick={() => void copyInstall(preview)}><Copy size={12} />复制命令</button>
                 <button className="secondary-setting" disabled={busy} onClick={() => setDraft({ id: preview.id, name: preview.name, category: preview.category, bin: preview.bin, installCmd: preview.installCmd, docs: preview.docs, description: preview.description })}><PencilLine size={12} />编辑</button>
                 {preview.builtin ? null : (
@@ -486,6 +505,18 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                 </div>
                 {status?.path ? <code className="agent-preview-code">{status.path}</code> : null}
                 {preview.installCmd ? <code className="agent-preview-code">{preview.installCmd}</code> : null}
+              </div>
+              {/* 12-25：官方 OAuth 登录入口（有核实过的 loginCmd 才显示；无则说明用 API Key / 首次启动配置）。 */}
+              <div className="agent-preview-section">
+                <span className="agent-preview-label">官方登录</span>
+                {preview.loginCmd ? (
+                  <>
+                    <div className="agent-preview-meta"><span>点「官方登录」打开终端执行官方登录流程{preview.loginHint ? `（${preview.loginHint}）` : ""}</span></div>
+                    <code className="agent-preview-code">{preview.loginCmd}</code>
+                  </>
+                ) : (
+                  <div className="agent-preview-meta"><span>该 CLI 没有核实过的官方登录命令：按它的官方文档用 API Key 或首次启动配置</span></div>
+                )}
               </div>
               <label className="agent-preview-toggle">
                 <span>{preview.enabled ? "已接入 @ 与调度" : "已停用：不出现在 @ 候选里"}</span>

@@ -78,6 +78,10 @@ export type CliAgentDef = {
   installCmdMac: string;
   /** 官方文档 / 仓库地址（可空） */
   docs: string;
+  /** 官方 OAuth / 登录入口命令（12-25，只登记核实过官方文档的；空 = 该 CLI 没有可用登录按钮） */
+  loginCmd?: string;
+  /** 登录方式说明（面板按钮悬浮提示 + 回执文案） */
+  loginHint?: string;
   /** 一句话用途（面板副标题 + @ 候选说明） */
   description: string;
   /** 派活时追加给模型的「怎么用它」提示（可空 ⇒ 只用 description） */
@@ -105,7 +109,7 @@ export type CliAgentDef = {
  *   - Aider：PyPI `aider-chat`
  *   - Harness CLI：**本项目/内部分发，没有公开包名 ⇒ 留空**，让用户填自己的可执行名
  */
-const BUILTIN_CLI_AGENTS: CliAgentDef[] = [
+const RAW_BUILTIN_CLI_AGENTS: CliAgentDef[] = [
   {
     id: "builtin-claude-code",
     name: "Claude Code",
@@ -315,7 +319,160 @@ const BUILTIN_CLI_AGENTS: CliAgentDef[] = [
     builtin: true,
     createdAt: 0,
   },
+  /* ── 12-25 用户令「cli 更新一下，后续又出了一些 cli」：对照 Orca 支持的 40+ 智能体，
+     补一批官方 npm 包 / 官方文档可核实的新 CLI（⛔ 脚本安装的只留 docs，installCmd 留空）。 ── */
+  {
+    id: "builtin-opencode",
+    name: "OpenCode",
+    category: "coding",
+    bin: "opencode",
+    installCmd: "npm install -g opencode-ai",
+    installCmdMac: "",
+    docs: "https://opencode.ai/docs/zh-cn/cli",
+    description: "开源终端编码智能体：支持 Models.dev 上任意供应商（API Key / OAuth），有独立 TUI 与 run 非交互模式",
+    promptHint: "非交互用 `opencode run \"<任务>\"`；先 `opencode auth login` 配置供应商（交互选择 API Key 或 OAuth）。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-github-copilot",
+    name: "GitHub Copilot CLI",
+    category: "coding",
+    bin: "copilot",
+    installCmd: "npm install -g @github/copilot",
+    installCmdMac: "",
+    docs: "https://docs.github.com/zh/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
+    description: "GitHub 官方 Copilot 终端编码智能体：浏览器/设备码 OAuth 登录，支持 PR/Issue 等 GitHub 工作流",
+    promptHint: "非交互用 `copilot -p \"<任务>\" -s`；首次先 `copilot login` 完成 GitHub OAuth（或设置 COPILOT_GITHUB_TOKEN）。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-cursor-cli",
+    name: "Cursor CLI",
+    category: "coding",
+    bin: "cursor-agent",
+    /* ⛔ 官方只有安装脚本（curl / irm），npm/pip 上没有包 ⇒ 一键安装留空，只给文档链接。 */
+    installCmd: "",
+    installCmdMac: "",
+    docs: "https://cursor.com/docs/cli/installation",
+    description: "Cursor 官方命令行智能体（cursor-agent）：复用 Cursor 订阅，支持 headless 与 Cloud Agents worker",
+    promptHint: "非交互用 `cursor-agent -p \"<任务>\"`；首次 `cursor-agent login` 走浏览器 OAuth；Windows 用官方 PowerShell 安装脚本。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-cline",
+    name: "Cline",
+    category: "coding",
+    bin: "cline",
+    installCmd: "npm install -g cline",
+    installCmdMac: "",
+    docs: "https://docs.cline.bot/",
+    description: "开源编码智能体 CLI（原 VS Code 插件同源）：支持 Cline / ChatGPT 订阅 / OCA 的 OAuth 登录或 API Key",
+    promptHint: "先 `cline auth` 交互选择 OAuth 登录（Cline / ChatGPT Subscription / OCA）或填 API Key；非交互用法先跑 `cline --help` 确认。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-amp",
+    name: "Amp",
+    category: "coding",
+    bin: "amp",
+    installCmd: "npm install -g @sourcegraph/amp",
+    installCmdMac: "",
+    docs: "https://ampcode.com/docs/cli",
+    description: "Sourcegraph 的终端编码智能体 Amp：浏览器登录账号，-x 执行非交互单轮任务",
+    promptHint: "非交互用 `amp -x \"<任务>\"`；首次 `amp login` 走浏览器登录 ampcode.com（也可设 AMP_API_KEY）。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-continue-cli",
+    name: "Continue CLI",
+    category: "coding",
+    bin: "cn",
+    installCmd: "npm install -g @continuedev/cli",
+    installCmdMac: "",
+    docs: "https://docs.continue.dev/",
+    description: "Continue 官方命令行编码智能体（cn）：登录后可用多种模型与自定义助手配置",
+    promptHint: "先 `cn login` 登录 Continue；非交互用法先跑 `cn --help` 确认当前版本的参数。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+    },
+  {
+    id: "builtin-kiro-cli",
+    name: "Kiro CLI",
+    category: "coding",
+    bin: "kiro-cli",
+    /* ⛔ 官方只提供安装脚本 / 安装包 ⇒ 不写一键安装命令，只给文档。 */
+    installCmd: "",
+    installCmdMac: "",
+    docs: "https://kiro.dev/docs/getting-started/installation/",
+    description: "AWS Kiro 官方终端编码智能体：OAuth 设备码登录，支持 chat 交互与 ACP",
+    promptHint: "官方安装脚本：`curl -fsSL https://cli.kiro.dev/install | bash`（mac/linux）；先 `kiro-cli login` 完成 OAuth 设备码登录，交互用 `kiro-cli chat`。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
+    id: "builtin-droid",
+    name: "Droid CLI",
+    category: "coding",
+    bin: "droid",
+    /* ⛔ 官方是 curl 安装脚本（Windows 用 npm 变体但包名未核实）⇒ 留空给文档不硬写。 */
+    installCmd: "",
+    installCmdMac: "",
+    docs: "https://docs.factory.ai/droid-cli/quickstart",
+    description: "Factory 的 Droid 终端编码智能体：首次启动浏览器登录，exec 支持非交互与多种自主档",
+    promptHint: "非交互用 `droid exec \"<任务>\"`；首次启动按提示在浏览器登录 Factory 账号；大幅改动可用 `--auto medium` 等档位。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
 ];
+
+/**
+ * 官方登录命令表（12-25）：按可执行名登记，只在核实过官方文档后填写。
+ * ⛔ 有独立 login 子命令的走它；只有交互式首次启动登录的（gemini / qwen / iflow / kimi / codebuddy /
+ *   comatecli / qoder / traecli / openclaw）执行裸 CLI 走官方登录界面（不编造不存在的子命令）。
+ * 来源：Claude Code CLI 参考 `claude auth login`；Codex `codex login`；Copilot `copilot login`；
+ * Cursor `cursor-agent login`；OpenCode `opencode auth login`；Cline `cline auth`；
+ * Amp `amp login`；Continue `cn login`；Kiro `kiro-cli login`；Droid 首次启动浏览器登录。
+ */
+const CLI_LOGIN_ENTRIES: Record<string, { cmd: string; hint: string }> = {
+  claude: { cmd: "claude auth login", hint: "浏览器授权 Anthropic 账号（Claude 订阅或 Console）" },
+  codex: { cmd: "codex login", hint: "浏览器/设备码登录 OpenAI（ChatGPT 订阅或 API 账号）" },
+  copilot: { cmd: "copilot login", hint: "浏览器或设备码 OAuth 登录 GitHub Copilot" },
+  "cursor-agent": { cmd: "cursor-agent login", hint: "浏览器 OAuth 登录 Cursor" },
+  opencode: { cmd: "opencode auth login", hint: "交互选择供应商，走 API Key 或 OAuth 登录" },
+  cline: { cmd: "cline auth", hint: "交互选择 Cline / ChatGPT / OCA 的 OAuth 登录或 API Key" },
+  amp: { cmd: "amp login", hint: "浏览器登录 ampcode.com" },
+  cn: { cmd: "cn login", hint: "登录 Continue 账号" },
+  "kiro-cli": { cmd: "kiro-cli login", hint: "OAuth 设备码：AWS Builder ID / Google / GitHub" },
+  droid: { cmd: "droid", hint: "首次启动按提示在浏览器登录 Factory 账号" },
+  gemini: { cmd: "gemini", hint: "首次启动按提示选 Google 登录（或在 TUI 里 /auth）" },
+  qwen: { cmd: "qwen", hint: "首次启动按提示登录（或在 TUI 里 /auth）" },
+  iflow: { cmd: "iflow", hint: "在 TUI 里按提示 /auth 登录" },
+  kimi: { cmd: "kimi", hint: "首次启动按提示完成登录" },
+  codebuddy: { cmd: "codebuddy", hint: "首次启动按提示完成登录" },
+  comatecli: { cmd: "comatecli", hint: "首次启动按提示完成登录" },
+  qoder: { cmd: "qoder", hint: "首次启动按提示完成登录" },
+  traecli: { cmd: "traecli", hint: "首次启动按提示完成登录" },
+  openclaw: { cmd: "openclaw onboard", hint: "首次配置向导（模型与渠道）" },
+};
+
+/** 内置预置表（把官方登录表按 bin 合并进来；⛔ 没登记登录命令的条目保持空串，面板不显示假登录按钮）。 */
+const BUILTIN_CLI_AGENTS: CliAgentDef[] = RAW_BUILTIN_CLI_AGENTS.map((entry) => {
+  const login = CLI_LOGIN_ENTRIES[entry.bin];
+  return login ? { ...entry, loginCmd: login.cmd, loginHint: login.hint } : entry;
+});
 
 /** 可执行名的规范化：去掉路径与扩展名，只留命令名（检测与提示都用它）。 */
 export function normalizeCliBin(input: unknown): string {
@@ -340,6 +497,8 @@ export function normalizeCliAgent(input: unknown, opts?: { builtin?: boolean; cr
     installCmd: String(src.installCmd ?? "").trim(),
     installCmdMac: String(src.installCmdMac ?? "").trim(),
     docs: String(src.docs ?? "").trim(),
+    loginCmd: String(src.loginCmd ?? "").trim(),
+    loginHint: String(src.loginHint ?? "").trim(),
     description: String(src.description ?? "").trim().slice(0, 160),
     promptHint: String(src.promptHint ?? "").trim().slice(0, 400),
     // ⛔ 缺省 true（默认可用）；只有显式 false 才算关掉 —— 与子智能体的 `!== false` 口径一致
@@ -408,7 +567,7 @@ async function writeDoc(items: CliAgentDef[]): Promise<void> {
       const preset = presets.get(entry.id);
       if (!preset) return entry;
       const diff: Record<string, unknown> = { id: entry.id };
-      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "description", "promptHint", "enabled", "permissionTier"] as const) {
+      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier"] as const) {
         if (entry[key] !== preset[key]) diff[key] = entry[key];
       }
       return diff;
@@ -463,6 +622,8 @@ export type CliAgentInput = {
   bin?: string;
   installCmd?: string;
   docs?: string;
+  loginCmd?: string;
+  loginHint?: string;
   description?: string;
   promptHint?: string;
   enabled?: boolean;

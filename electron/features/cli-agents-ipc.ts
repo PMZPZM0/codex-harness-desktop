@@ -16,6 +16,7 @@
 import { broadcastHarnessEvent } from "./window-bus";
 import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
+import { launchCliLogin } from "../cli-login";
 import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncOneCliProvider } from "../cli-agent-provider-sync";
 import { readCustomModel } from "../main/01-model-catalog";
 import { defineFeature } from "../context";
@@ -26,7 +27,7 @@ import type { IpcHost } from "../ipc-host";
      【266】禁止 features/** 直取）；解完直接交给同步函数，绝不回传渲染层
      （渲染层拿到就等于 Key 进了 DOM / 日志）。 */
 
-const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:sync-inspect", "cliagents:sync-apply"];
+const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply"];
 
 export const cliAgentsFeature = defineFeature<null>({
   id: "cliagents",
@@ -54,6 +55,8 @@ export const cliAgentsFeature = defineFeature<null>({
     ipcHost.handle("cliagents:check-updates", async (_event, ids?: string[]) => checkCliAgentUpdates(Array.isArray(ids) ? ids.map(String) : undefined));
     ipcHost.handle("cliagents:update", async (_event, id: string) => updateCliAgent(String(id ?? "")));
     ipcHost.handle("cliagents:cancel", async (_event, id: string) => cancelCliInstall(String(id ?? "")));
+    /* 12-25：官方 OAuth 登录 —— 打开可见终端跑该 CLI 的官方登录命令（见 electron/cli-login.ts）。 */
+    ipcHost.handle("cliagents:login", async (_event, input?: { id?: string; bin?: string }) => launchCliLogin(input ?? {}));
     /* 同步给 CLI 智能体（模型配置页的弹窗）：inspect = 只读，apply = 真写。 */
     ipcHost.handle("cliagents:sync-inspect", async () => inspectCliSyncTargets());
     ipcHost.handle("cliagents:sync-apply", async (_event, input?: { scope?: string; targetId?: string }) => {

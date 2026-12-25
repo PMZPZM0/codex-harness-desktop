@@ -65,13 +65,12 @@ type CliAgentEntry = {
   /** 官方安装命令；空串 = 没有可复制的一键命令，按官方文档装 */
   installCmd: string;
   docs: string;
-  description: string;
-  promptHint: string;
+  loginCmd?: string; loginHint?: string;
+  description: string; promptHint: string;
   enabled: boolean;
   /** 派活权限档（11-07）：safe 只读 / standard 可改文件（默认） / full 连命令一起放行 */
   permissionTier?: "safe" | "standard" | "full";
-  builtin: boolean;
-  createdAt: number;
+  builtin: boolean; createdAt: number;
 };
 
 /** 记忆分层快照（L1.5 坑与纪律 / L0 用户档案 / L1 项目记忆 / L2 每日日志） */
@@ -656,6 +655,8 @@ interface Window {
     installCliAgent(id: string): Promise<{ ok: boolean; error?: string; detail?: string }>;
     /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
     listCliAgents(): Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>;
+    /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
+    loginCliAgent(input?: { id?: string; bin?: string }): Promise<{ ok: boolean; error?: string; detail?: string }>;
     removeCliAgent(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 新增/更新；内置项不可删只能关停 */
     saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;

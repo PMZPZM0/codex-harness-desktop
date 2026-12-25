@@ -42,6 +42,18 @@ export const CLI_PROMPT_COMMANDS = {
   /* Trae CLI：官方文档明确「历史 `-p` 任务参数改用 `--print`」。 */
   traecli: 'traecli --print "{prompt}"',
   zcode: 'zcode -p "{prompt}"',
+  /* 12-25 对照 Orca 支持列表补齐的新 CLI（都对着官方文档/README 核实过非交互入口）：
+     · OpenCode：`opencode run [message..]`（opencode.ai/docs/zh-cn/cli）
+     · GitHub Copilot CLI：`copilot -p "<任务>" -s`（docs.github.com Copilot CLI quickstart；-s 只输出回答）
+     · Cursor CLI：`cursor-agent -p "<任务>"`（cursor.com/cli；cursor-agent 是官方二进制名）
+     · Amp：`amp -x "<任务>"`（ampcode.com/docs/cli execute 模式）
+     · Droid：`droid exec "<任务>"`（docs.factory.ai 官方 CLI 参考）
+     ⛔ cline / cn / kiro-cli 官方文档未给出核实的单轮非交互开关 ⇒ 不写假模板。 */
+  opencode: 'opencode run "{prompt}"',
+  copilot: 'copilot -p "{prompt}" -s',
+  "cursor-agent": 'cursor-agent -p "{prompt}"',
+  amp: 'amp -x "{prompt}"',
+  droid: 'droid exec "{prompt}"',
   workbuddy: 'workbuddy "{prompt}"',
   deepseek: 'deepseek "{prompt}"',
   doubao: 'doubao "{prompt}"',

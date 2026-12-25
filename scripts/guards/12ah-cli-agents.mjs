@@ -836,8 +836,9 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   const manifestSrc = readFileSync(join(ROOT, "electron/ipc-channels.manifest.json"), "utf8");
   ok(/cliagents:sync-inspect/.test(ipcSrc) && /cliagents:sync-apply/.test(ipcSrc)
     && /cliagents:sync-inspect/.test(manifestSrc) && /cliagents:sync-apply/.test(manifestSrc)
-    && /prefix: "cliagents", count: 11/.test(registrySrc),
-    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2，⛔ 不改会被【2】/【107】报红）");
+    /* 12-25：加 cliagents:login（官方 OAuth 登录）⇒ count 11→12。 */
+    && /prefix: "cliagents", count: 12/.test(registrySrc),
+    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12，⛔ 不改会被【2】/【107】报红）");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

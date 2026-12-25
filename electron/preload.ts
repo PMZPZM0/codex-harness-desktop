@@ -252,6 +252,8 @@ contextBridge.exposeInMainWorld("codex", {
   installCliAgent: (id: string) => __ipc("cliagents:install", 1, [id]),
   /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
   listCliAgents: () => __ipc("cliagents:list", 0, []),
+  /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
+  loginCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:login", 0, [input]),
   removeCliAgent: (id: string) => __ipc("cliagents:remove", 1, [id]),
   /* 新增/更新；内置项不可删只能关停 */
   saveCliAgent: (input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string }) => __ipc("cliagents:save", 0, [input]),
