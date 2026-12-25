@@ -5,8 +5,6 @@
 import type { HarnessAppApi } from "../../app-state/useHarnessApp";
 import { MainStageTimeline } from "./02-main-stage/01-timeline";
 import { MainStageComposer } from "./02-main-stage/03-composer";
-import { CliSessionBar } from "../../cli-session";
-import { isCliSessionId } from "../../../lib/cli-session-store.mjs";
 
 /** 主舞台：只有「正常对话框」一种形态（中枢群聊覆盖层已按用户令整块删除）。 */
 export function AppViewMainStage({ app }: { app: HarnessAppApi }) {
@@ -242,9 +240,8 @@ export function AppViewMainStage({ app }: { app: HarnessAppApi }) {
   return (
     <main className="workspace">
     
-            {/* 12-25 用户令「直接把主对话框的前端接过去」：Orca 会话与引擎会话**同一套主时间线**渲染；
-                 Orca 专属的 worktree 条 / 派活面板作为时间线上方的独立工具条。 */}
-            {thread && isCliSessionId(thread.id) ? <CliSessionBar threadId={thread.id} app={app} /> : null}
+            {/* 12-25 六版用户令：时间线上方不再放 worktree 条（「下面这个展示就不要了」）——
+                Orca 专属能力（派给其他智能体 / worktree 胶囊）收进顶栏 CliTopbarTools（part09 操作簇）。 */}
             <MainStageTimeline app={app} />
     
             {/* 10-06 夜三轮：原「目标与进程」面板（MainStageGoalsBar）已按用户令整块撤掉 ——

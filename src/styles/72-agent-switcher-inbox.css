@@ -398,7 +398,6 @@
 }
 
 /* ── CLI 直连会话对话区（12-25）：消息走原生 TurnView（与主对话同一套组件/样式），这里只留容器与空/加载态 ── */
-.cli-session-timeline { padding-bottom: 0; }  /* 与引擎 .timeline 同口径（底部留白归钉顶 anchor-pad 管，固定 padding 会让 contentBottom 多算一截） */
 /* 运行中但还没有正文时的活动进度（工具调用等）——沿用原生 .running-process-time 的低调小字风格 */
 .cli-run-progress {
   display: flex;
@@ -447,23 +446,88 @@
 .thread-list-empty-agent p { margin: 0; font-size: 12.5px; color: var(--text); }
 .thread-list-empty-agent small { display: block; margin-top: 4px; font-size: 11px; color: var(--faint); line-height: 1.55; }
 
-/* ── Orca 会话 worktree 条（12-25）：每任务独立 worktree + 分支 ── */
-.cli-session-wrap { flex-direction: column; }
-.cli-worktree-bar {
-  flex: none;
-  padding: 8px 16px 7px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--accent) 3%, var(--panel));
-}
-.cli-worktree-row {
-  display: flex;
+/* ── Orca 会话顶栏专属工具（12-25 六版）：派活按钮 + worktree 胶囊及其弹层 ──
+   ⛔ 弹层 portal 到 body + fixed + z 10100（.topbar 自带 z-index 层叠上下文，留在顶栏里会被吞）。 */
+.cli-tb-tools { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.cli-tb-dispatch,
+.cli-tb-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
-  color: var(--muted);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.cli-worktree-icon { color: var(--accent); flex: none; }
+.cli-tb-dispatch {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  font-weight: 600;
+}
+.cli-tb-dispatch:hover,
+.cli-tb-dispatch[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+}
+.cli-tb-chip:hover,
+.cli-tb-chip[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+.cli-tb-chip-branch {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cli-tb-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.cli-tb-caret { opacity: .55; flex: none; }
+.cli-tb-backdrop { position: fixed; inset: 0; z-index: 10090; }
+.cli-tb-pop {
+  position: fixed;
+  z-index: 10100;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .3), 0 2px 8px rgba(0, 0, 0, .06);
+  color: var(--text);
+}
+.cli-tb-pop-head { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: var(--accent); }
+.cli-tb-pop-head strong { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text); }
+.cli-tb-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cli-tb-close:hover { background: var(--panel-2); color: var(--text); }
+.cli-tb-pop-body { display: flex; flex-direction: column; gap: 8px; }
+
+/* worktree 弹层内：分支 / 说明 / 操作按钮 / 改动列表 */
 .cli-worktree-branch {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
@@ -480,8 +544,12 @@
   white-space: nowrap;
   min-width: 0;
 }
-.cli-worktree-actions { margin-left: auto; display: inline-flex; gap: 6px; flex: none; }
+.cli-wt-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.cli-wt-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cli-worktree-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 9px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -493,45 +561,30 @@
 .cli-worktree-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--accent); }
 .cli-worktree-btn:disabled { opacity: .5; cursor: default; }
 .cli-worktree-btn.is-danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); color: var(--red); }
-.cli-worktree-diff {
-  margin-top: 8px;
-  max-height: 200px;
-  overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-}
-.cli-worktree-files { margin: 0 0 6px; padding-left: 16px; font-size: 11.5px; color: var(--text); }
-.cli-worktree-files li { line-height: 1.6; }
-.cli-worktree-stat { margin: 0; font-size: 11px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; }
-
-/* 派活面板（12-25 多智能体协作：交给另一个 Orca 智能体的子会话） */
-.cli-worktree-actions.is-plain { margin-left: auto; }
 .cli-worktree-btn.is-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   background: color-mix(in srgb, var(--accent) 12%, var(--panel));
   color: var(--accent);
   font-weight: 600;
 }
-.cli-worktree-btn { display: inline-flex; align-items: center; gap: 4px; }
-.cli-dispatch-panel {
-  margin-top: 8px;
-  padding: 10px 11px;
+.cli-worktree-diff {
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  border-radius: 9px;
+  background: var(--panel-2);
 }
+.cli-worktree-files { margin: 0 0 6px; padding-left: 16px; font-size: 11.5px; color: var(--text); }
+.cli-worktree-files li { line-height: 1.6; }
+.cli-worktree-stat { margin: 0; font-size: 11px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; }
+
+/* 派活弹层（12-25 多智能体协作：交给另一个 Orca 智能体的子会话） */
 .cli-dispatch-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cli-dispatch-label { flex: none; font-size: 11.5px; color: var(--muted); }
 .cli-dispatch-row .app-select-trigger.cli-dispatch-select {
-  min-width: 160px;
+  flex: 1;
+  min-width: 0;
   max-width: 240px;
   min-height: 28px;
   padding: 3px 8px;
@@ -561,13 +614,3 @@
 .inbox-compose-row { flex-wrap: wrap; }
 .inbox-compose-row .inbox-compose-thread { min-width: 140px; }
 .inbox-compose-row .inbox-compose-to { flex: 0 1 168px; }
-
-/* ⛔ 12-25 修「消息被挤成一列竖排窄条」：.timeline 在基础样式里是 `width: 0; flex: 1 1 0`（靠**横向** flex 撑开），
-   而 .cli-session-wrap 改成了纵向 flex（顶部条 + 对话区）⇒ width:0 变成真的零宽，文字只能逐字换行。
-   这里显式恢复横向占满（纵向仍由 flex:1 撑高）。 */
-.cli-session-wrap > .cli-session-timeline {
-  width: auto;
-  align-self: stretch;
-  flex: 1 1 0;
-  min-height: 0;
-}

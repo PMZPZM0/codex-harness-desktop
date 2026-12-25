@@ -12,6 +12,8 @@ import { isCompactionItem } from "../../../../lib/compaction-item.mjs";
 import { BossGroupHelpButton, BossGroupMembersButton, getBossThreads, isBossSessionContext, subscribeBossThreads } from "../../../../features/boss-group-view";
 import { FieldHelp, LoginScreen } from "../../../../features/auth";
 import { DispatchMenu, DispatchBadge } from "../../../../features/dispatch";
+import { CliTopbarTools } from "../../../../features/cli-session";
+import { isCliSessionId } from "../../../../lib/cli-session-store.mjs";
 import {
   AlertTriangle,
   Archive,
@@ -361,8 +363,13 @@ bag.earlyView = earlyView as typeof bag.earlyView;
         它额外认「pending」：欢迎界面（还没发出第一条消息、连 thread id 都没有）时，
         顶栏的成员图标与「?」照样要在（用户要求：欢迎界面右上角要有这两个图标）。 */
   const isBossThread = isBossSessionContext(bossThreads, bag.thread?.id);
+  /* 12-25 六版：Orca（CLI 直连）会话在顶栏挂专属工具（派给其他智能体 + 有 worktree 时的胶囊），
+     时间线上方不再放整条 worktree 展示。key 按会话 id ⇒ 换会话时弹层/表单状态重置。 */
   const topbarActionsNode = (
     <>
+      {bag.thread?.id && isCliSessionId(bag.thread.id)
+        ? <CliTopbarTools key={bag.thread.id} threadId={bag.thread.id} app={bag} />
+        : null}
       {/* ⛔ 顶栏操作簇顺序：🔍 搜索 → 调度开关 → 「独立弹窗 / 返回主应用」→ ⋯ 任务菜单 → 右栏开关。
           🔍 与调度 **主窗口与独立弹窗都渲染**（10-11 用户报「独立弹窗里少了两个图标」）；
           只有最右那个按钮按窗口类型二选一（弹窗里是「返回主应用」）。 */}

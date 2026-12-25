@@ -872,16 +872,19 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   /* 12-25 审查 low 两条回归：收件箱唤醒 Orca 会话前校验存档/智能体可用；钉顶判定抽成纯函数
      （只有追加用户消息 / 新会话首条发送才钉，打开历史会话不钉）。 */
   const inboxIpcSrcForWake = readFileSync(join(ROOT, "electron/features/inbox-ipc.ts"), "utf8");
-  /* 12-25 用户令：Orca 会话直接用主时间线（同一套前端），不再自建对话舞台。 */
+  /* 12-25 用户令：Orca 会话直接用主时间线（同一套前端），不再自建对话舞台；
+     12-25 六版：时间线上方不再放整条 worktree 展示，派活按钮 / worktree 胶囊收进顶栏（part09 操作簇）。 */
   const mainStageSrcForCli = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage.tsx"), "utf8");
   const openThreadSrcForCli = readFileSync(join(ROOT, "src/features/app-state/parts/part08/01-seg/open-thread.tsx"), "utf8");
+  const part09SegSrcForCli = readFileSync(join(ROOT, "src/features/app-state/parts/part09/02-seg.tsx"), "utf8");
   ok(/const record = await readCliSession\(sessionId\)/.test(inboxIpcSrcForWake)
     && /readUsableCliAgents\(\)/.test(inboxIpcSrcForWake)
-    && /CliSessionBar/.test(mainStageSrcForCli)
+    && !/CliSessionBar/.test(mainStageSrcForCli)
+    && /CliTopbarTools/.test(part09SegSrcForCli) && /isCliSessionId\(bag\.thread\.id\)/.test(part09SegSrcForCli)
     && !/CliSessionStage/.test(mainStageSrcForCli)
     && /buildCliConversationTurns/.test(openThreadSrcForCli)
     && /shouldPinCliAnchor/.test(storeSrcForReceipt),
-    "收件箱唤醒校验存档与智能体；Orca 会话直接走主时间线（无 CliSessionStage 分叉），openThread 生成原生 Turn[]");
+    "收件箱唤醒校验存档与智能体；Orca 会话直接走主时间线（无 CliSessionStage 分叉，时间线上方无 worktree 条），顶栏挂 CliTopbarTools，openThread 生成原生 Turn[]");
   /* 12-25 用户令：切换智能体时对话框内容跟着换（pickThreadForAgent 决定开该智能体最近会话或回欢迎页）。 */
   const sidebarSrcForSwitch = readFileSync(join(ROOT, "src/features/app-view/AppView/01-sidebar-shell.tsx"), "utf8");
   ok(/pickThreadForAgent\(/.test(storeSrcForReceipt) && /pickThreadForAgent\(/.test(sidebarSrcForSwitch)
