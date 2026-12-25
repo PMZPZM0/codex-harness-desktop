@@ -174,6 +174,29 @@ function dispatchMcpTools(): unknown[] {
         required: ["kind", "name", "query"],
       },
     },
+    /* 12-26 统一内部沟通：默认智能体之间 / 默认智能体 ↔ CLI 智能体 / CLI 之间共用同一个收件箱 + 同一套沟通工具。
+       ⛔ 执行端在 electron/agent-comm.ts（路由 / 同步状态 / 唤醒全在那里），这里只放 schema，不写第二份口径。 */
+    {
+      name: "agent_message",
+      description:
+        "内部沟通：给同事的收件箱发一条消息并可选唤醒对方。to 可填：已有会话 id、「中枢」（指挥中枢会话）、"
+        + "「partner:<工作伙伴群名>」（落进该群，显示为带来源的系统播报）、"
+        + "「cli:<CLI 智能体名>」（为它开子会话执行，完成后回执进收件箱并唤醒你）、"
+        + "「cli-session:<会话 id>」（投给已有 CLI 会话）、或「用户」（只留收件箱）。"
+        + "默认唤醒对方（wake:true）；只入箱不唤醒传 wake:false。所有消息都会出现在「收件箱」并带来源/同步状态/关联线索。"
+        + "⛔ 要对方立刻干活并拿回结果，用本工具；要给专家 / 团派正式任务仍用 agent_invoke。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "收件人：会话 id / 中枢 / partner:<工作伙伴群名> / cli:<CLI 智能体名> / cli-session:<id> / 用户" },
+          subject: { type: "string", description: "可选：主题（缺省取正文第一行）" },
+          body: { type: "string", description: "消息正文（必填）" },
+          kind: { type: "string", enum: ["message", "task", "result", "question", "notice"], description: "消息类型，缺省 message" },
+          wake: { type: "boolean", description: "是否唤醒对方（缺省 true；false 只入收件箱）" },
+        },
+        required: ["to", "body"],
+      },
+    },
     {
       name: "agent_archive_sessions",
       description: "征得用户同意后，归档本次调度产生的临时会话。",

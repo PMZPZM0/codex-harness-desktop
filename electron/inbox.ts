@@ -27,7 +27,7 @@ import {
   type InboxMessage,
 } from "../src/lib/inbox-core.mjs";
 
-export type InboxDeliverResult = { threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string };
+export type InboxDeliverResult = { threadId?: string; groupId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string };
 export type InboxRuntime = {
   /** 新消息落盘后回调（域层做 worktree 匹配 / 唤醒 / 通知 / 广播）。 */
   deliver?: (message: InboxMessage, source: "ipc" | "outbox") => Promise<InboxDeliverResult | void> | InboxDeliverResult | void;
@@ -113,12 +113,13 @@ export async function sendInboxMessage(
   } catch (error) {
     result = { wakeOk: false, wakeError: (error as Error)?.message ?? String(error) };
   }
-  /* 唤醒结果 / worktree 解析出的 threadId 回写消息（供 UI 显示「已唤醒 / 失败原因」）。 */
-  if (result.threadId || result.wakeOk !== undefined) {
+  /* 唤醒结果 / worktree 解析出的 threadId、投递命中的 groupId 回写消息（供 UI 显示「已送达 / 失败原因」）。 */
+  if (result.threadId || result.groupId || result.wakeOk !== undefined) {
     list = (await readInboxMessages()).map((item) => item.id === message.id
       ? {
           ...item,
           threadId: result.threadId || item.threadId,
+          groupId: result.groupId || item.groupId,
           wakeMethod: result.wakeMethod || item.wakeMethod,
           wakeError: result.wakeOk === false ? String(result.wakeError ?? "唤醒失败") : "",
           wokenAt: result.wakeOk ? Date.now() : item.wokenAt,
@@ -197,7 +198,10 @@ export async function scanInboxOutbox(): Promise<number> {
       await fsp.rename(full, path.join(processedDir(), `${Date.now()}-${name}`)).catch(() => undefined);
       await sendInboxMessage({
         ...message,
-        /* outbox 投递默认认为来自 CLI 代理；message 里自带 from 时以它为准。 */
+        /* outbox 投递默认认为来自 CLI 代理；message 里自带 from 时以它为准。
+           12-26 统一内部沟通：没写 channel/fromKind 的 outbox 消息统一标成「CLI 投递 / CLI 智能体」。 */
+        channel: message.channel || "outbox",
+        fromKind: message.fromKind || "cli",
         from: message.from || "CLI 代理",
       }, { source: "outbox", fallbackFrom: "CLI 代理" }).then(() => { ingested += 1; }).catch(() => undefined);
     }

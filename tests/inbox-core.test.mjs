@@ -29,6 +29,29 @@ test("normalizeInboxMessage：正文必填，字段归一，wake 只认显式真
   assert.notEqual(normalizeInboxMessage({ body: "x" }, 1000).id, normalizeInboxMessage({ body: "x" }, 1000).id);
 });
 
+test("统一内部沟通字段：channel / fromKind / toKind / 关联线索归一；唤醒正文带关联线索", () => {
+  const m = normalizeInboxMessage({
+    id: "c1", from: "中枢", to: "QwenPaw", subject: "派活", body: "做一下",
+    channel: "hub", fromKind: "hub", toKind: "cli", groupId: "g1", taskId: "t1", scheduledTaskId: "s1",
+  });
+  assert.equal(m.channel, "hub");
+  assert.equal(m.fromKind, "hub");
+  assert.equal(m.toKind, "cli");
+  assert.equal(m.groupId, "g1");
+  assert.equal(m.taskId, "t1");
+  assert.equal(m.scheduledTaskId, "s1");
+  const dirty = normalizeInboxMessage({ body: "x", channel: "??", fromKind: "??", toKind: "" });
+  assert.equal(dirty.channel, "");
+  assert.equal(dirty.fromKind, "");
+  assert.equal(dirty.toKind, "");
+  const text = inboxWakeText(m);
+  assert.match(text, /群：g1/);
+  assert.match(text, /任务：t1/);
+  assert.match(text, /定时任务：s1/);
+  /* to 带 cli: 前缀也能按 CLI 智能体名匹配（统一收件人写法）。 */
+  assert.equal(matchOrcaAgentByTo([{ id: "builtin-qwenpaw", name: "QwenPaw" }], "cli:QwenPaw"), "builtin-qwenpaw");
+});
+
 test("列表：倒序、上限裁剪、未读计数、标已读、删除、清空已读", () => {
   let list = [];
   for (let i = 0; i < INBOX_LIMIT + 5; i++) {

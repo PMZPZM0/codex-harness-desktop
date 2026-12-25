@@ -1,0 +1,277 @@
+/**
+ * 统一内部沟通服务（12-26）—— 默认智能体之间 / 默认智能体 ↔ CLI 智能体 / CLI 之间
+ * 走同一个收件箱、同一套信封字段、同一套同步状态。
+ *
+ * 三件事：
+ *   ① `runAgentMessageTool`：宿主通用沟通工具 `agent_message` 的执行端（dispatch-rpc 只转调它）。
+ *      收件人写法统一由 `parseCommTarget` 解析：
+ *        · 会话 id（引擎会话）     → 写收件箱，按 wake 唤醒该会话（turn/steer → start → 队列）
+ *        · 「中枢」                → 找指挥中枢的 boss 会话，写收件箱并唤醒
+ *        · 「partner:<群名>」      → 落进工作伙伴群日志（系统播报，显示来源）
+ *        · 「cli:<CLI 智能体名>」  → 新开该 CLI 子会话执行，完成后回执进收件箱并唤醒调用方
+ *        · 「cli-session:<id>」    → 投给已有 CLI 会话（wake 时直接跑 CLI 回合）
+ *        · 用户 / 留空 / wake=false → 仅入箱（不唤醒任何人）
+ *   ② `recordComm`：给中枢群、工作伙伴群、CLI 派活回执、定时任务等**内部事件**写同口径收件箱记录
+ *      （wake=false：只入箱，不触发二次唤醒，避免模型之间互刷）。
+ *   ③ `recordSchedulerRun`：定时任务收尾（完成 / 失败 / 中断 / RPA）写收件箱（channel=scheduler）。
+ *
+ * ⛔ 唤醒逻辑不在这里（唯一实现在 features/inbox-ipc.ts 的 routeInboxMessage / wakeThreadById）；
+ *    这里只负责「组装信封 → sendInboxMessage」，投递结果由 sendInboxMessage 回写 wake* 字段。
+ * ⛔ 模块顶层不取 app.getPath（【91】）。
+ */
+import { sendInboxMessage } from "./inbox";
+import { readUsableCliAgents, type CliAgentDef } from "./cli-agents";
+import { dispatchCliSessionTask, readCliSession } from "./cli-sessions";
+import { bossStore } from "./boss-groups/store";
+import { aliasRecordOf } from "./session-alias";
+import { restrictedThreadRole } from "./features/dispatch-core";
+import { findPartnerGroup } from "./comm-partner-bridge";
+import { parseCommTarget } from "../src/lib/comm-core.mjs";
+
+/** 内部沟通消息的统一写入入口：任何域要往收件箱记一条内部沟通事件都走这里（⛔ 不各写一份）。 */
+export async function recordComm(input: {
+  channel: string;
+  kind?: string;
+  from: string;
+  to?: string;
+  subject: string;
+  body: string;
+  fromKind?: string;
+  toKind?: string;
+  threadId?: string;
+  groupId?: string;
+  taskId?: string;
+  runId?: string;
+  scheduledTaskId?: string;
+  worktree?: string;
+  cwd?: string;
+  wake?: boolean;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  try {
+    const res = await sendInboxMessage({
+      channel: input.channel,
+      kind: input.kind,
+      from: String(input.from ?? "").trim() || "未署名",
+      to: String(input.to ?? "").trim() || "本机",
+      subject: input.subject,
+      body: input.body,
+      fromKind: input.fromKind,
+      toKind: input.toKind,
+      threadId: input.threadId,
+      groupId: input.groupId,
+      taskId: input.taskId,
+      runId: input.runId,
+      scheduledTaskId: input.scheduledTaskId,
+      worktree: input.worktree,
+      cwd: input.cwd,
+      wake: input.wake === true,
+    }, { source: "ipc" });
+    return { ok: true, id: res.message.id };
+  } catch (error) {
+    return { ok: false, error: (error as Error)?.message ?? String(error) };
+  }
+}
+
+/** 定时任务收尾写收件箱（完成 / 失败 / 中断：channel=scheduler；带执行会话 id 便于点开追查）。 */
+export async function recordSchedulerRun(input: {
+  task: { id?: string; name?: string; assignee?: string; threadId?: string };
+  status: "done" | "failed" | "interrupted";
+  text?: string;
+  error?: string;
+  threadId?: string;
+}): Promise<void> {
+  const name = String(input.task?.name ?? "").trim() || "未命名任务";
+  const done = input.status === "done";
+  const body = done
+    ? (String(input.text ?? "").trim() || "（任务已执行完成，但没有产出文本内容）").slice(0, 4000)
+    : input.status === "interrupted"
+      ? "本轮执行被中断，没有拿到最终产出。"
+      : `执行失败：${String(input.error ?? "").trim() || "未知错误"}`;
+  await recordComm({
+    channel: "scheduler",
+    kind: done ? "result" : "notice",
+    from: "定时任务",
+    fromKind: "scheduler",
+    to: String(input.task?.assignee ?? "").trim() || "本机",
+    toKind: String(input.task?.assignee ?? "").trim() ? "" : "system",
+    subject: `${done ? "定时任务完成" : input.status === "interrupted" ? "定时任务被中断" : "定时任务失败"}：${name}`,
+    body,
+    threadId: String(input.threadId ?? input.task?.threadId ?? "").trim(),
+    scheduledTaskId: String(input.task?.id ?? "").trim(),
+  });
+}
+
+/** 解析调用方身份（会话类型 + 名称）；名称优先用户改过的会话笔名，其次短 id。 */
+async function resolveCaller(threadId: string): Promise<{ threadId: string; name: string; fromKind: string }> {
+  const id = String(threadId ?? "").trim();
+  const alias = await aliasRecordOf(id).catch(() => null);
+  const role = await restrictedThreadRole(id).catch(() => null);
+  const kind = String((role as { kind?: string } | null)?.kind ?? "");
+  const fromKind = kind === "hub" ? "hub" : kind === "workPartner" ? "partner" : "agent";
+  const name = String(alias?.alias ?? "").trim() || `会话 ${id.slice(0, 8)}`;
+  return { threadId: id, name, fromKind };
+}
+
+/** 找指挥中枢的 boss 会话：先按群名精确匹配，再按调用方所属中枢，最后取第一个群。 */
+async function resolveHubGroup(toValue: string, callerThreadId: string): Promise<{ groupId: string; name: string; bossThreadId: string } | null> {
+  const state = await bossStore.load().catch(() => null);
+  const groups = Object.values((state?.groups ?? {}) as Record<string, { id?: string; name?: string; bossThreadId?: string }>);
+  const live = groups.filter((g) => String(g?.bossThreadId ?? "").trim());
+  if (!live.length) return null;
+  const wanted = String(toValue ?? "").trim();
+  const byName = wanted && wanted !== "中枢" && wanted !== "指挥中枢"
+    ? live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted)
+    : null;
+  const mine = live.find((g) => String(g.bossThreadId ?? "") === callerThreadId) ?? null;
+  const pick = byName ?? mine ?? live[0];
+  const bossThreadId = String(pick.bossThreadId);
+  const bossAlias = await aliasRecordOf(bossThreadId).catch(() => null);
+  return { groupId: String(pick.id ?? ""), name: String(bossAlias?.alias ?? "").trim() || String(pick.name ?? "指挥中枢"), bossThreadId };
+}
+
+/** 按名称 / id 找可用的 CLI 智能体（忽略大小写）。 */
+function findCliAgent(agents: CliAgentDef[], value: string): CliAgentDef | null {
+  const key = String(value ?? "").trim().toLowerCase();
+  if (!key) return null;
+  return agents.find((a) => String(a.id ?? "").trim().toLowerCase() === key || String(a.name ?? "").trim().toLowerCase() === key) ?? null;
+}
+
+/**
+ * 宿主沟通工具 `agent_message` 的执行端。
+ * 返回 `{ ok, output?, error? }`（与 dispatchRpcCall 其它能力同形）。
+ */
+export async function runAgentMessageTool(input: {
+  callerThreadId: string;
+  to?: unknown;
+  subject?: unknown;
+  body?: unknown;
+  kind?: unknown;
+  wake?: unknown;
+  cwd?: unknown;
+}): Promise<{ ok: boolean; output?: string; error?: string }> {
+  const callerId = String(input?.callerThreadId ?? "").trim();
+  if (!callerId) return { ok: false, error: "缺少调用方会话 id（无法判断发件人）" };
+  const body = String(input?.body ?? "").trim();
+  if (!body) return { ok: false, error: "消息正文不能为空" };
+  const subject = String(input?.subject ?? "").trim().slice(0, 160) || body.split(/\r?\n/, 1)[0].slice(0, 60);
+  const kind = ["message", "task", "result", "question", "notice"].includes(String(input?.kind ?? "")) ? String(input.kind) : "message";
+  const wantWake = input?.wake !== false && String(input?.wake ?? "") !== "false";
+  const cwd = String(input?.cwd ?? "").trim();
+  const caller = await resolveCaller(callerId);
+  const target = parseCommTarget(input?.to);
+
+  const send = async (envelope: {
+    to: string; toKind: string; subject: string; body: string; kind?: string;
+    threadId?: string; groupId?: string; wake: boolean; worktree?: string;
+  }) => sendInboxMessage({
+    channel: "tool",
+    from: caller.name,
+    fromKind: caller.fromKind,
+    to: envelope.to,
+    toKind: envelope.toKind,
+    subject: envelope.subject,
+    body: envelope.body,
+    kind: envelope.kind ?? kind,
+    threadId: envelope.threadId,
+    groupId: envelope.groupId,
+    worktree: envelope.worktree,
+    cwd,
+    wake: envelope.wake,
+  }, { source: "ipc" });
+
+  /** 把 CLI 子会话派活落地（与收件箱派活同一口径：子会话独立 worktree，完成后回执回投 + 唤醒调用方）。 */
+  const dispatchCli = async (cli: CliAgentDef) => {
+    const res = await dispatchCliSessionTask({
+      targetAgentId: String(cli.id),
+      text: `【来自「${caller.name}」的内部消息】\n${subject ? `${subject}\n` : ""}${body}`,
+      cwd,
+      replyToThreadId: caller.threadId,
+      replyToName: caller.name,
+    });
+    if (!res.ok) return { ok: false as const, error: res.error ?? "派给 CLI 智能体失败" };
+    const childSessionId = String(res.childSessionId ?? "");
+    await recordComm({
+      channel: "tool",
+      kind: "task",
+      from: caller.name,
+      fromKind: caller.fromKind,
+      to: String(cli.name ?? cli.id),
+      toKind: "cli",
+      subject: subject || `派给 CLI 智能体「${cli.name}」`,
+      body,
+      threadId: childSessionId,
+      wake: false,
+    });
+    return {
+      ok: true as const,
+      output: `已交给 CLI 智能体「${cli.name}」执行（子会话 ${childSessionId || "（未返回）"}）；完成后它的回执会进收件箱并唤醒你的会话。可在侧栏或「收件箱」里追踪这条任务。`,
+    };
+  };
+
+  if (target.kind === "user" || target.kind === "empty") {
+    const sent = await send({ to: "用户", toKind: "user", subject, body, wake: false });
+    return { ok: true, output: `已放进收件箱（消息 ${sent.message.id}），仅入箱不唤醒任何会话。` };
+  }
+
+  if (target.kind === "hub") {
+    const hub = await resolveHubGroup(target.value, caller.threadId);
+    if (!hub) return { ok: false, error: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」，再给它发消息" };
+    const wake = wantWake && hub.bossThreadId !== caller.threadId;
+    const sent = await send({ to: hub.name, toKind: "hub", subject, body, threadId: hub.bossThreadId, groupId: hub.groupId, wake });
+    const w = sent.wake;
+    const note = !wake
+      ? "已只入箱"
+      : w.wakeOk ? `已送达并唤醒中枢会话（${w.wakeMethod ?? "start"}）` : `已入箱，但唤醒失败：${w.wakeError ?? "目标不可用"}`;
+    return { ok: true, output: `消息已发给指挥中枢「${hub.name}」（消息 ${sent.message.id}）：${note}。` };
+  }
+
+  if (target.kind === "partner") {
+    const group = findPartnerGroup(target.value);
+    if (!group) return { ok: false, error: `找不到工作伙伴群「${target.value}」 —— 到「工作伙伴」确认群名` };
+    const sent = await send({ to: group.name, toKind: "partner", subject, body, groupId: group.id, wake: true });
+    const w = sent.wake;
+    return w.wakeOk
+      ? { ok: true, output: `消息已落进工作伙伴群「${group.name}」（消息 ${sent.message.id}，显示为系统播报，来源「${caller.name}」）。` }
+      : { ok: false, error: `写进工作伙伴群失败：${w.wakeError ?? "群不可用"}` };
+  }
+
+  if (target.kind === "cli-session") {
+    const session = await readCliSession(target.value).catch(() => null);
+    if (!session) return { ok: false, error: `找不到 CLI 会话「${target.value}」` };
+    const sent = await send({ to: String(session.agentName || session.name || "CLI 会话"), toKind: "cli", subject, body, threadId: target.value, wake: wantWake });
+    const w = sent.wake;
+    const note = !wantWake ? "仅入箱" : w.wakeOk ? `已唤醒 CLI 会话开始执行（${w.wakeMethod ?? "orca"}）` : `已入箱，但未唤醒：${w.wakeError ?? "会话不可用"}`;
+    return { ok: true, output: `消息已投给 CLI 会话「${session.name || target.value}」（消息 ${sent.message.id}）：${note}。` };
+  }
+
+  if (target.kind === "cli") {
+    const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+    const cli = findCliAgent(agents, target.value);
+    if (!cli) return { ok: false, error: `找不到可用的 CLI 智能体「${target.value}」（到「设置 → CLI 智能体」确认已启用并安装）` };
+    return dispatchCli(cli);
+  }
+
+  /* raw：先当引擎会话 id 试（别名表里有 = 真实会话），再试 CLI 智能体名，最后：仅入箱 / 报错。 */
+  {
+    const rawId = target.value;
+    const alias = await aliasRecordOf(rawId).catch(() => null);
+    if (alias) {
+      const wake = wantWake && rawId !== caller.threadId;
+      const sent = await send({ to: String(alias.alias ?? "").trim() || `会话 ${rawId.slice(0, 8)}`, toKind: "agent", subject, body, threadId: rawId, wake });
+      const w = sent.wake;
+      const note = !wake ? "仅入箱" : w.wakeOk ? `已送达并唤醒（${w.wakeMethod ?? "start"}）` : `已入箱，但唤醒失败：${w.wakeError ?? "目标不可用"}`;
+      return { ok: true, output: `消息已发给会话「${alias.alias || rawId}」（消息 ${sent.message.id}）：${note}。` };
+    }
+    const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+    const cli = findCliAgent(agents, rawId);
+    if (cli) return dispatchCli(cli);
+    if (!wantWake) {
+      const sent = await send({ to: rawId, toKind: "", subject, body, wake: false });
+      return { ok: true, output: `已放进收件箱（消息 ${sent.message.id}，收件人「${rawId}」），仅入箱不唤醒任何会话。` };
+    }
+    return {
+      ok: false,
+      error: `找不到收件人「${rawId}」。to 可填：已有会话的 id / 名称、「中枢」、「partner:<工作伙伴群名>」、「cli:<CLI 智能体名>」、「cli-session:<会话 id>」；只想入箱不唤醒可传 wake:false。`,
+    };
+  }
+}

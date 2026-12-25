@@ -39,6 +39,13 @@ import { bossStore } from "./store";
 import { addMember, addTask, assignTask, createGroup, groupOf, markRunning, memberOf, parseVerdict, pickReassignee, pushEvent, recordReview, removeMember, setPinned, snapshot, submitTask, taskOf } from "./state";
 import type { BossGroup, BossState, GroupMember, GroupTask } from "./types";
 
+/** 12-26 统一内部沟通：中枢群 ↔ 成员（默认智能体 / CLI 智能体）的派活与交活写进收件箱（只入箱，带 groupId/taskId）。 */
+function recordHubInbox(input: Record<string, unknown>): void {
+  void import("../agent-comm")
+    .then((m) => m.recordComm(input as never))
+    .catch(() => undefined);
+}
+
 /** 事件出口（域层注入：本模块在 features/ 之外，不许反向 import 域）。 */
 type Sink = (payload: unknown) => void;
 let sink: Sink | null = null;
@@ -927,6 +934,20 @@ export async function dispatchTask(taskId: string, options: { memberId?: string 
     const member = options.memberId ? memberOf(group, options.memberId) : (pickReassignee(state, task) ?? memberOf(group, task.assignee));
     assignTask(state, task.id, member.id);
     bossStore.save();
+    recordHubInbox({
+      channel: "hub",
+      kind: "task",
+      from: group.name,
+      fromKind: "hub",
+      to: member.name,
+      toKind: member.source === "cli" ? "cli" : "agent",
+      subject: `中枢派活：${task.title}`,
+      body: String(task.brief || task.title).slice(0, 800),
+      groupId: group.id,
+      taskId: task.id,
+      threadId: group.bossThreadId,
+      wake: false,
+    });
     const attempt = task.attempts[task.attempts.length - 1];
     /* ⛔ CLI 成员（本机外部 agent）没有引擎会话：起子进程跑命令行，stdout 就是它的成品，
         走同一条 交活→BOSS 自评 流水。 */
@@ -1090,6 +1111,22 @@ async function failTask(taskId: string, reason: string, quiet = false) {
   }
   bossStore.save();
   emit({ type: "boss-group", phase: "task", groupId: task.groupId, taskId, status: "failed" });
+  if (group) {
+    recordHubInbox({
+      channel: "hub",
+      kind: "notice",
+      from: member?.name || "成员",
+      fromKind: member?.source === "cli" ? "cli" : "agent",
+      to: group.name,
+      toKind: "hub",
+      subject: `成员执行失败：${task.title}`,
+      body: String(reason ?? "").slice(0, 800),
+      groupId: group.id,
+      taskId,
+      threadId: group.bossThreadId,
+      wake: false,
+    });
+  }
   if (group && !quiet) await postToBoss(group, `[群事件] 「${task.title}」执行失败：${String(reason).slice(0, 300)}\n需要你决定：换模型重做 / 放宽标准 / 你自己接手。`);
 }
 
@@ -1130,6 +1167,23 @@ export async function settleSubmission(taskId: string, output: string): Promise<
     body: deliverable.slice(0, 4000),
     file: deliverableFile,
   });
+  {
+    const who = memberOf(group, task.assignee);
+    recordHubInbox({
+      channel: "hub",
+      kind: "result",
+      from: who?.name || task.assignee,
+      fromKind: who?.source === "cli" ? "cli" : "agent",
+      to: group.name,
+      toKind: "hub",
+      subject: `成员交活：${task.title}`,
+      body: deliverable.slice(0, 1500),
+      groupId: group.id,
+      taskId,
+      threadId: group.bossThreadId,
+      wake: false,
+    });
+  }
   /* ⛔⛔ 11-10 用户现场（「回两个就没」「懂什么叫沟通交流吗」）：成员交活就是**一次发言**，
      必须把话头交回主理人，否则群里永远停在"成员最后一句"。顺序也重要：
      先把成品真发出去（不等出站定时器），再唤醒 —— 反过来的话主理人先被叫醒却看不到内容。 */

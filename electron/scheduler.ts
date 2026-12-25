@@ -629,6 +629,10 @@ export class Scheduler {
     let finishedAt = Date.now();
     let interrupted = false;
     let usedNativeRpa = false;
+    /* 12-26 统一内部沟通：定时任务收尾也要进收件箱（channel=scheduler，带执行会话 id 便于追查）。 */
+    let resultText = "";
+    let ranThreadId = "";
+    let runFailed = false;
     try {
       /* RPA 定时：录制配方到点直接原生回放（不依赖模型/会话）；文本配方继续走下面的模型回合。 */
       let nativeRpa = false;
@@ -649,6 +653,7 @@ export class Scheduler {
           task.lastError = undefined;
           task.consecutiveInterruptCount = 0;
           this.log(`[Scheduler] 「${task.name}」RPA 原生回放完成（${recipe.name}）`);
+          resultText = `RPA 配方「${recipe.name}」原生回放完成（不经过模型会话）。`;
         }
       }
       if (!nativeRpa) {
@@ -680,6 +685,7 @@ export class Scheduler {
         }) as any;
         threadId = started.thread.id;
       }
+      ranThreadId = threadId;
       const startedAt = Date.now();
       /* 文本 RPA 定时在到点时读取**当前配方步骤**（不是保存定时时的快照），配方更新后自动跟随。 */
       const taskPrompt = scheduledRecipe && !(Array.isArray(scheduledRecipe.actions) && scheduledRecipe.actions.length)
@@ -693,6 +699,7 @@ export class Scheduler {
       if (outcome.outcome === "completed") {
         task.lastError = undefined;
         task.consecutiveInterruptCount = 0;
+        resultText = String(outcome.replyText ?? "").trim();
         this.log(`[Scheduler] 「${task.name}」回合完成，用时 ${Math.round((finishedAt - startedAt) / 1000)}s`);
         if (task.deliver?.channel === "weixin") {
           try {
@@ -710,6 +717,7 @@ export class Scheduler {
       }
       }
     } catch (error: any) {
+      runFailed = true;
       task.lastError = error.message;
       task.consecutiveInterruptCount = (task.consecutiveInterruptCount ?? 0) + 1;
       this.log(`[Scheduler] 「${task.name}」失败：${error.message}`);
@@ -724,6 +732,17 @@ export class Scheduler {
     if (usedNativeRpa) this.nativeRpaRunning = false;
     this.advanceNextRunAt(task, finishedAt);
     await this.write();
+    /* 12-26：收尾结果写进收件箱（完成 / 失败 / 中断；只入箱，带定时任务 id 与执行会话 id）。 */
+    try {
+      const comm = await import("./agent-comm");
+      await comm.recordSchedulerRun({
+        task: { id: task.id, name: task.name, assignee: task.assignee, threadId: task.threadId },
+        status: interrupted ? "interrupted" : runFailed ? "failed" : "done",
+        text: resultText,
+        error: runFailed ? String(task.lastError ?? "") : "",
+        threadId: ranThreadId || task.threadId || "",
+      });
+    } catch { /* 记录失败不影响调度簿记 */ }
   }
 
   /**

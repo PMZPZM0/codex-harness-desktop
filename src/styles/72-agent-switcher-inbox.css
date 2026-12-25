@@ -614,3 +614,54 @@
 .inbox-compose-row { flex-wrap: wrap; }
 .inbox-compose-row .inbox-compose-thread { min-width: 140px; }
 .inbox-compose-row .inbox-compose-to { flex: 0 1 168px; }
+
+/* 12-26 统一内部沟通：收件箱通道筛选 + 来源通道徽标 + 同步状态 chip */
+.inbox-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+.inbox-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.inbox-filter-btn em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: .75;
+}
+.inbox-filter-btn:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.inbox-filter-btn.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  font-weight: 600;
+}
+.inbox-channel {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2, var(--panel));
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.inbox-channel.is-tool { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.inbox-channel.is-scheduler { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, var(--line)); }
+.inbox-channel.is-hub { color: var(--purple, var(--accent)); border-color: color-mix(in srgb, var(--purple, var(--accent)) 40%, var(--line)); }
+.inbox-channel.is-partner { color: var(--cyan, var(--accent)); border-color: color-mix(in srgb, var(--cyan, var(--accent)) 40%, var(--line)); }
+.inbox-channel.is-cli, .inbox-channel.is-outbox { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
+.inbox-chip.inbox-sync.is-delivered { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
+.inbox-chip.inbox-sync.is-failed { color: var(--red, var(--orange)); border-color: color-mix(in srgb, var(--red, var(--orange)) 40%, var(--line)); }
+.inbox-chip.inbox-sync.is-pending { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, var(--line)); }

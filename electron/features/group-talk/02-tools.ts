@@ -151,6 +151,19 @@ export async function handleGroupTalkToolCall(input: {
   if (to) {
     const relayed = await hooks.relay(groupId, who.memberId, who.name, to, text)
       .catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+    /* 12-26 统一内部沟通：工作伙伴群里的「说给某位成员」也是一种内部沟通消息 ⇒ 进收件箱（只入箱，带 groupId）。 */
+    void import("../../agent-comm").then((m) => m.recordComm({
+      channel: "partner",
+      kind: "message",
+      from: String(who.name ?? ""),
+      fromKind: "agent",
+      to: String(to),
+      toKind: "agent",
+      subject: `群内 @${String(to)}：${text.slice(0, 40)}`,
+      body: text,
+      groupId,
+      wake: false,
+    })).catch(() => undefined);
     reply(respond, id, relayed.ok
       ? `已经把这句说给 ${to} 了，他会在群里回你。`
       : `这句已经发到群里，但没送到 ${to}：${relayed.error || "没找到这个人"}`, relayed.ok);

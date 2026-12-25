@@ -3,12 +3,18 @@
  *
  * 消息形状：
  *   { id, from, to, subject, body, kind, threadId?, cwd?, worktree?,
- *     createdAt, readAt?, wake, wokenAt?, wakeMethod?, wakeError? }
+ *     createdAt, readAt?, wake, wokenAt?, wakeMethod?, wakeError?,
+ *     channel?, fromKind?, toKind?, groupId?, taskId?, runId?, scheduledTaskId? }
+ *   · 12-26 统一内部沟通：channel（tool/outbox/hub/partner/cli/scheduler/manual）与
+ *     fromKind/toKind（user/agent/cli/hub/partner/scheduler/system）标识来源，groupId/taskId/
+ *     scheduledTaskId 是关联线索；同步状态由 comm-core.commSyncOf() 从 wake* 字段推导。
  *   · threadId 有值 ⇒ 可唤醒对应会话（turn/steer | turn/start | 队列）；没有 ⇒ 只进收件箱 + 通知；
  *   · worktree / cwd 记录消息来自哪个隔离工作树（异构 CLI 代理在 worktree 里跑时带上）；
  *     没有 threadId 时主进程会尝试用 worktree 路径匹配已有会话；
  *   · from/to 是自由文本（会话名 / CLI 智能体名 / "user" / "boss" …），只作展示与路由线索。
  */
+import { normalizeCommChannel, normalizePeerKind } from "./comm-core.mjs";
+
 export const INBOX_LIMIT = 500;
 export const INBOX_KINDS = ["message", "task", "result", "question", "notice"];
 
@@ -35,6 +41,14 @@ export function normalizeInboxMessage(input, now = Date.now()) {
     worktree: text(src.worktree ?? src.cwd, 500),
     createdAt: Number.isFinite(Number(src.createdAt)) && Number(src.createdAt) > 0 ? Number(src.createdAt) : now,
     readAt: src.readAt && Number.isFinite(Number(src.readAt)) ? Number(src.readAt) : null,
+    /* 12-26 统一内部沟通：通道 / 收发方类型 / 关联线索（老消息与手写消息可全空；展示与筛选按它们走）。 */
+    channel: normalizeCommChannel(src.channel),
+    fromKind: normalizePeerKind(src.fromKind),
+    toKind: normalizePeerKind(src.toKind),
+    groupId: text(src.groupId, 100) || "",
+    taskId: text(src.taskId, 100) || "",
+    runId: text(src.runId, 100) || "",
+    scheduledTaskId: text(src.scheduledTaskId, 100) || "",
     wake: src.wake === true || String(src.wake ?? "") === "true" || String(src.wake ?? "") === "1",
     wokenAt: src.wokenAt && Number.isFinite(Number(src.wokenAt)) ? Number(src.wokenAt) : null,
     wakeMethod: text(src.wakeMethod, 20),
@@ -98,7 +112,14 @@ export function inboxWakeText(message) {
   if (!m) return "";
   const head = `[收件箱消息] 来自「${m.from}」${m.to ? ` → ${m.to}` : ""}：${m.subject}`;
   const tree = m.worktree ? `\n工作树：${m.worktree}` : "";
-  return `${head}${tree}\n${m.body}\n（消息 ID：${m.id}；这是宿主投递的异步消息，不是用户手动发言。需要回复时可在最终答复里说明，或由用户点开收件箱处理。）`;
+  /* 12-26：把关联线索一并带进唤醒正文，收到消息的智能体能追到群 / 任务 / 定时任务。 */
+  const refs = [
+    m.groupId ? `群：${m.groupId}` : "",
+    m.taskId ? `任务：${m.taskId}` : "",
+    m.scheduledTaskId ? `定时任务：${m.scheduledTaskId}` : "",
+  ].filter(Boolean).join(" · ");
+  const refLine = refs ? `\n${refs}` : "";
+  return `${head}${tree}${refLine}\n${m.body}\n（消息 ID：${m.id}；这是宿主投递的异步消息，不是用户手动发言。需要回复时可在最终答复里说明，或由用户点开收件箱处理。）`;
 }
 
 /** 规范化路径比较键（worktree 匹配用；忽略大小写与末尾分隔符）。 */
@@ -133,7 +154,7 @@ export function matchSessionByWorktree(sessions, worktree) {
  * 也接受 `orca:<id|名称>` / `@名称` 写法；返回智能体 id，未命中空串。
  */
 export function matchOrcaAgentByTo(agents, to) {
-  const raw = String(to ?? "").trim().replace(/^(orca:)/i, "").replace(/^@/, "").trim().toLowerCase();
+  const raw = String(to ?? "").trim().replace(/^(orca:|cli:|cli智能体:)/i, "").replace(/^@/, "").trim().toLowerCase();
   if (!raw) return "";
   const list = Array.isArray(agents) ? agents : [];
   const hit = list.find((a) => String(a?.id ?? "").trim().toLowerCase() === raw || String(a?.name ?? "").trim().toLowerCase() === raw);

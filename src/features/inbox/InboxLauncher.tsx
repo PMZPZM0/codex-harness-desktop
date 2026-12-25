@@ -11,13 +11,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
+import { COMM_CHANNELS, commChannelLabel, commSyncOf, peerKindLabel, commChannelOf } from "../../lib/comm-core.mjs";
 
 type InboxMessage = {
   id: string; from: string; to: string; subject: string; body: string; kind: string;
   threadId: string; worktree: string; createdAt: number; readAt: number | null;
   wake: boolean; wokenAt: number | null; wakeMethod: string; wakeError: string;
+  /* 12-26 统一内部沟通：来源通道 / 收发方类型 / 关联线索（老消息可全空，按「手动」兜底展示）。 */
+  channel?: string; fromKind?: string; toKind?: string;
+  groupId?: string; taskId?: string; runId?: string; scheduledTaskId?: string;
 };
 type InboxListReply = { messages?: InboxMessage[]; unread?: number };
+
+/** 消息所属通道（老消息没有 channel ⇒ 归「手动」筛选组，展示上仍可无 chip）。 */
+function channelKeyOf(item: InboxMessage): string {
+  return commChannelOf(item) || "manual";
+}
+
+/** 来源 / 收件人类型后缀：如「QwenPaw（CLI 智能体）」。 */
+function withPeerKind(name: string, kind?: string): string {
+  const label = peerKindLabel(kind);
+  return label ? `${name}（${label}）` : name;
+}
 
 function fmtTime(ms: number): string {
   if (!ms) return "";
@@ -36,6 +51,8 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
   const [targetThread, setTargetThread] = useState("");
   const [targetTo, setTargetTo] = useState("");
   const [wakeTarget, setWakeTarget] = useState(true);
+  /** 12-26：按通道筛选（全部 / 智能体工具 / 中枢 / 工作伙伴 / CLI / 定时任务 …）。 */
+  const [channelFilter, setChannelFilter] = useState<string>("all");
 
   const refresh = useCallback(async () => {
     try {
@@ -122,6 +139,15 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
   }, [draft, targetThread, targetTo, wakeTarget, busy, onNotice, refresh]);
 
   const sorted = useMemo(() => [...messages].sort((a, b) => b.createdAt - a.createdAt), [messages]);
+  /* 只给出实际出现过的通道（不摆一排永远点不出东西的按钮）；「手动」始终保留（旧消息兜底组）。 */
+  const presentChannels = useMemo(() => {
+    const seen = new Set(messages.map((item) => channelKeyOf(item)));
+    return COMM_CHANNELS.filter((key) => seen.has(key));
+  }, [messages]);
+  const visible = useMemo(
+    () => (channelFilter === "all" ? sorted : sorted.filter((item) => channelKeyOf(item) === channelFilter)),
+    [sorted, channelFilter],
+  );
 
   return (
     <>
@@ -139,7 +165,7 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
       {open ? (
         <SettingsDialog
           title="收件箱"
-          hint="来自 CLI 代理 / 会话的异步消息 · 带会话的消息可一键唤醒"
+          hint="默认智能体 / CLI 智能体的内部沟通消息与定时任务结果 · 带会话的可一键唤醒"
           size="md"
           icon={<Inbox size={16} />}
           onClose={() => setOpen(false)}
@@ -151,6 +177,21 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
               <button type="button" className="inbox-btn" disabled={!messages.some((m) => m.readAt)} onClick={() => void clearRead()}><Trash2 size={12} />清空已读</button>
               <span className="inbox-toolbar-count">{unread} 条未读 / 共 {messages.length} 条</span>
             </div>
+            {presentChannels.length > 1 ? (
+              <div className="inbox-filters" role="tablist" aria-label="按来源通道筛选">
+                <button type="button" role="tab" aria-selected={channelFilter === "all"} className={`inbox-filter-btn${channelFilter === "all" ? " is-active" : ""}`} onClick={() => setChannelFilter("all")}>
+                  全部 <em>{messages.length}</em>
+                </button>
+                {presentChannels.map((key) => {
+                  const count = messages.filter((item) => channelKeyOf(item) === key).length;
+                  return (
+                    <button type="button" role="tab" aria-selected={channelFilter === key} key={key} className={`inbox-filter-btn${channelFilter === key ? " is-active" : ""}`} onClick={() => setChannelFilter(key)}>
+                      {commChannelLabel(key) || key} <em>{count}</em>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             <div className="inbox-compose">
               <textarea
@@ -187,39 +228,55 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
               <div className="inbox-empty">
                 <strong>还没有消息</strong>
                 <p>
-                  CLI 代理可以把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>（字段 from / to / subject / body / threadId / worktree / wake），
-                  宿主会收进这里、弹系统通知，并自动唤醒目标会话（CLI 会话与引擎会话都支持；
-                  <code>to</code> 填 CLI 智能体名且 <code>wake: true</code> 时直接给它派一个新子会话执行）。
+                  默认智能体之间、默认智能体与 CLI 智能体之间的内部沟通，以及定时任务结果，都会统一出现在这里。
+                  智能体用沟通工具（<code>agent_message</code>）或 CLI 把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>
+                  （字段 from / to / subject / body / kind / threadId / worktree / wake，to 可写会话 id、「中枢」、
+                  「partner:工作伙伴群名」、「cli:CLI 智能体名」、「用户」），宿主会收进这里并自动投递 / 唤醒。
+                  每条消息都标来源通道与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败）。
                 </p>
+              </div>
+            ) : visible.length === 0 ? (
+              <div className="inbox-empty">
+                <strong>这个通道下还没有消息</strong>
+                <p>切回「全部」看其它来源的消息。</p>
               </div>
             ) : (
               <div className="inbox-list">
-                {sorted.map((item) => (
-                  <div key={item.id} className={`inbox-item${item.readAt ? "" : " is-unread"}`}>
-                    <div className="inbox-item-head">
-                      <span className="inbox-item-dot" aria-hidden />
-                      <strong className="inbox-item-subject" title={item.subject}>{item.subject}</strong>
-                      <span className="inbox-item-from">{item.from}{item.to && item.to !== "本机" ? ` → ${item.to}` : ""}</span>
-                      <span className="inbox-item-time">{fmtTime(item.createdAt)}</span>
+                {visible.map((item) => {
+                  const channel = commChannelOf(item);
+                  const sync = commSyncOf(item);
+                  const hasWakeTarget = Boolean(item.threadId || item.worktree);
+                  return (
+                    <div key={item.id} className={`inbox-item${item.readAt ? "" : " is-unread"}`}>
+                      <div className="inbox-item-head">
+                        <span className="inbox-item-dot" aria-hidden />
+                        <strong className="inbox-item-subject" title={item.subject}>{item.subject}</strong>
+                        {channel ? <span className={`inbox-channel is-${channel}`} title="来源通道">{commChannelLabel(channel)}</span> : null}
+                        <span className="inbox-item-from">{withPeerKind(item.from, item.fromKind)}{item.to && item.to !== "本机" ? ` → ${withPeerKind(item.to, item.toKind)}` : ""}</span>
+                        <span className="inbox-item-time">{fmtTime(item.createdAt)}</span>
+                      </div>
+                      <div className="inbox-item-body">{item.body}</div>
+                      <div className="inbox-item-meta">
+                        <span className={`inbox-chip inbox-sync is-${sync.state}`} title={sync.detail || undefined}>{sync.label}</span>
+                        {item.threadId ? <span className="inbox-chip" title={item.threadId}>{item.threadId.startsWith("cli-session:") ? "CLI 会话" : "会话"} {item.threadId.slice(0, 18)}</span> : null}
+                        {item.groupId ? <span className="inbox-chip" title={item.groupId}>群 {item.groupId.slice(0, 16)}</span> : null}
+                        {item.taskId ? <span className="inbox-chip" title={item.taskId}>任务 {item.taskId.slice(0, 14)}</span> : null}
+                        {item.scheduledTaskId ? <span className="inbox-chip" title={item.scheduledTaskId}>定时任务 {item.scheduledTaskId.slice(0, 14)}</span> : null}
+                        {item.worktree ? <span className="inbox-chip" title={item.worktree}>工作树 {item.worktree.split(/[\\/]/).filter(Boolean).slice(-1)[0] || item.worktree}</span> : null}
+                        {item.wakeError ? <span className="inbox-chip is-warn" title={item.wakeError}>失败原因：{item.wakeError.slice(0, 40)}</span> : null}
+                      </div>
+                      <div className="inbox-item-actions">
+                        {!item.readAt ? <button type="button" className="inbox-btn" onClick={() => void markRead([item.id])}>标为已读</button> : null}
+                        {hasWakeTarget ? (
+                          <button type="button" className="inbox-btn" disabled={busy} title="往这个会话投一条消息并唤醒它" onClick={() => void wake(item)}>
+                            <Zap size={12} />{item.wokenAt ? "再次唤醒" : "唤醒会话"}
+                          </button>
+                        ) : null}
+                        <button type="button" className="inbox-btn" onClick={() => void remove(item.id)}><Trash2 size={12} />删除</button>
+                      </div>
                     </div>
-                    <div className="inbox-item-body">{item.body}</div>
-                    <div className="inbox-item-meta">
-                      {item.threadId ? <span className="inbox-chip" title={item.threadId}>会话 {item.threadId.slice(0, 8)}</span> : null}
-                      {item.worktree ? <span className="inbox-chip" title={item.worktree}>工作树 {item.worktree.split(/[\\/]/).filter(Boolean).slice(-1)[0] || item.worktree}</span> : null}
-                      {item.wokenAt ? <span className="inbox-chip is-ok" title={item.wakeMethod}>已唤醒{item.wakeMethod ? ` · ${item.wakeMethod}` : ""}</span> : null}
-                      {item.wakeError ? <span className="inbox-chip is-warn" title={item.wakeError}>唤醒失败：{item.wakeError.slice(0, 40)}</span> : null}
-                    </div>
-                    <div className="inbox-item-actions">
-                      {!item.readAt ? <button type="button" className="inbox-btn" onClick={() => void markRead([item.id])}>标为已读</button> : null}
-                      {item.threadId || item.worktree ? (
-                        <button type="button" className="inbox-btn" disabled={busy} title="往这个会话投一条消息并唤醒它" onClick={() => void wake(item)}>
-                          <Zap size={12} />{item.wokenAt ? "再次唤醒" : "唤醒会话"}
-                        </button>
-                      ) : null}
-                      <button type="button" className="inbox-btn" onClick={() => void remove(item.id)}><Trash2 size={12} />删除</button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

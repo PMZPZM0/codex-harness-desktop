@@ -22,6 +22,9 @@ import { mainWindow, readCustomModel, server, engineActiveTurnIds } from "../run
 import { inboxWakeText, matchOrcaAgentByTo, matchSessionByWorktree, matchThreadByWorktree, type InboxMessage } from "../../src/lib/inbox-core.mjs";
 import { readUsableCliAgents } from "../cli-agents";
 import { dispatchCliSessionTask, isCliSessionRunning, listCliSessions, readCliSession, runCliSessionTurn } from "../cli-sessions";
+import { bossStore } from "../boss-groups/store";
+import { deliverToPartnerGroup, findPartnerGroup } from "../comm-partner-bridge";
+import { parseCommTarget } from "../../src/lib/comm-core.mjs";
 import {
   clearInbox,
   markInboxRead,
@@ -139,19 +142,68 @@ async function dispatchInboxToOrcaAgent(to: string, text: string): Promise<{ ok:
   return { ok: true, method: "orca-dispatch", threadId: String(res.childSessionId ?? "") };
 }
 
-/** 收件箱消息路由（自动投递与手动唤醒共用同一套）：返回解析出的目标会话与唤醒结果。 */
-async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string }> {
+/** 收件人是「中枢」/ 中枢群名 ⇒ 找该中枢的 boss 会话（12-26 统一内部沟通）。 */
+async function resolveHubRecipient(to: string, from: string): Promise<{ groupId: string; threadId: string; name: string } | null> {
+  try {
+    const state = await bossStore.load();
+    const groups = Object.values((state?.groups ?? {}) as Record<string, { id?: string; name?: string; bossThreadId?: string; members?: Array<{ name?: string }> }>);
+    const live = groups.filter((g) => String(g?.bossThreadId ?? "").trim());
+    if (!live.length) return null;
+    const wanted = String(to ?? "").trim();
+    const hit = live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted)
+      ?? live.find((g) => (g.members ?? []).some((m) => String(m?.name ?? "").trim() === String(from ?? "").trim()))
+      ?? live[0];
+    return { groupId: String(hit.id ?? ""), threadId: String(hit.bossThreadId), name: String(hit.name ?? "指挥中枢") };
+  } catch {
+    return null;
+  }
+}
+
+/** 收件箱消息路由（自动投递与手动唤醒共用同一套）：返回解析出的目标会话与投递结果。 */
+async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: string; groupId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string }> {
   let threadId = message.threadId;
+  let groupId = message.groupId;
+  const target = parseCommTarget(message.to);
+  /* ① 工作伙伴群：消息直接落进群日志（系统播报，带来源）—— 写进群即送达，不唤醒模型（避免互刷）。
+     ⛔ 只有「发给工作伙伴群」的消息才落群（to=partner:…，或带 groupId 且不是群内事件留痕 channel=partner）。 */
+  if (!threadId && (target.kind === "partner" || (message.groupId && message.channel !== "partner"))) {
+    const group = message.groupId
+      ? findPartnerGroup(message.groupId)
+      : findPartnerGroup(target.kind === "partner" ? target.value : message.to);
+    if (!group) {
+      return { wakeOk: false, wakeMethod: "partner", wakeError: `找不到工作伙伴群「${message.to || message.groupId}」` };
+    }
+    const delivered = await deliverToPartnerGroup({
+      groupId: group.id,
+      fromName: message.from,
+      text: `${message.subject ? `${message.subject}\n` : ""}${message.body}`,
+    });
+    return delivered.ok
+      ? { groupId: group.id, wakeOk: true, wakeMethod: "partner" }
+      : { groupId: group.id, wakeOk: false, wakeMethod: "partner", wakeError: delivered.error };
+  }
   if (!threadId && message.worktree) {
     threadId = (await resolveByWorktree(message.worktree)) || (await resolveOrcaByWorktree(message.worktree));
   }
-  /* `to` 指向 CLI 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
+  /* ② 「中枢」：解析成该中枢的 boss 会话，继续走下面的唤醒（turn/steer → start → 队列）。 */
+  if (!threadId && message.wake && target.kind === "hub") {
+    const hub = await resolveHubRecipient(message.to, message.from);
+    if (!hub) return { wakeOk: false, wakeMethod: "hub", wakeError: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」" };
+    threadId = hub.threadId;
+    groupId = groupId || hub.groupId;
+  }
+  /* ③ `to` 指向 CLI 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
   if (!threadId && message.wake && message.to) {
     const dispatched = await dispatchInboxToOrcaAgent(message.to, inboxWakeText(message));
-    return { ...(dispatched.threadId ? { threadId: dispatched.threadId } : {}), wakeOk: dispatched.ok, wakeMethod: dispatched.method, wakeError: dispatched.error };
+    return {
+      ...(dispatched.threadId ? { threadId: dispatched.threadId } : {}),
+      ...(groupId && groupId !== message.groupId ? { groupId } : {}),
+      wakeOk: dispatched.ok, wakeMethod: dispatched.method, wakeError: dispatched.error,
+    };
   }
-  const result: { threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string } = {};
+  const result: { threadId?: string; groupId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string } = {};
   if (threadId && threadId !== message.threadId) result.threadId = threadId;
+  if (groupId && groupId !== message.groupId) result.groupId = groupId;
   if (threadId && message.wake) {
     const woken = threadId.startsWith("cli-session:")
       ? await wakeOrcaSession(threadId, inboxWakeText(message))
@@ -234,6 +286,7 @@ export const inboxFeature = defineFeature<null>({
       if (!threadId) return { ok: false, error: routed.wakeError || "这条消息没有关联会话（缺少 threadId，且 worktree 没匹配到已有会话）", method: routed.wakeMethod };
       await patchInboxMessage(message.id, {
         threadId,
+        ...(routed.groupId ? { groupId: routed.groupId } : {}),
         wokenAt: routed.wakeOk ? Date.now() : message.wokenAt,
         wakeMethod: routed.wakeMethod ?? message.wakeMethod,
         wakeError: routed.wakeOk ? "" : String(routed.wakeError ?? "唤醒失败"),

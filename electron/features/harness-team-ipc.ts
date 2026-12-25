@@ -93,6 +93,7 @@ import { runTalkTurn, ensureTalkThread, peekTalkThread, queueTalkDelivery, build
 /* 11-12 三条群聊编排机制（② 显式发言权 / ③ 宿主判定终止）：纯函数策略，宿主侧仲裁。 */
 import { canSpeak, shouldStopGroupTurn, resolveGroupTeamSeat } from "../../src/lib/group-orchestration.mjs";
 import { broadcastHarnessEvent } from "./window-bus";
+import { setPartnerCommBridge } from "../comm-partner-bridge";
 /* ⛔⛔ 11-11 用户令（「群聊会话仍然拿不到 team_member_invoke，主理人还是靠行首 @名字：派活」）：
    团群主理人的会话要挂**真的**调度工具（工具面只在 thread/start 定死，见附录 Z）。
    ⛔ 只取工具**描述**，执行与权限仍在 team-invoke / team-tool-fallback（⛔ 不在这里调度成员）。 */
@@ -344,6 +345,13 @@ async function appendMessageTo(groupId: string, entry: Record<string, unknown>):
     void registerResponsibleFrom(gid, { ...entry, authorId }).catch(() => undefined);
   }
   return result;
+}
+
+/** 12-26 统一内部沟通：工作伙伴群 ↔ CLI 成员 / 外部消息写进收件箱（只入箱，带 groupId/通道=partner）。 */
+function recordPartnerInbox(input: Record<string, unknown>): void {
+  void import("../agent-comm")
+    .then((m) => m.recordComm(input as never))
+    .catch(() => undefined);
 }
 
 /** 局部更新一条群消息（流式收尾：把最后一条标成 summary / 回填用量）；返回是否真更新。 */
@@ -1473,6 +1481,19 @@ async function runDispatchRounds(
          ⛔ 非 CLI 成员 cliPlan=null，走下面旧的引擎会话路径，零影响。 */
       if (cliPlan) {
         const liveId = `cli:${group.id}:${partner.id}`;
+        recordPartnerInbox({
+          channel: "partner",
+          kind: "task",
+          from: String(caller?.name || group.name || "工作伙伴群"),
+          fromKind: "agent",
+          to: String(partner.name ?? ""),
+          toKind: "cli",
+          subject: `工作伙伴群 → CLI 成员「${String(partner.name ?? "")}」`,
+          body: String(bodyText ?? "").trim().slice(0, 800),
+          groupId: group.id,
+          runId,
+          wake: false,
+        });
         options.onPhase?.("started", partner, {});
         broadcastHarnessEvent({ type: "group-talk-live", phase: "started", groupId: group.id, memberId: speakerId, name: speakerName, threadId: liveId, runId, at: Date.now() } as never);
         const res = cliPlan.installed
@@ -1505,6 +1526,19 @@ async function runDispatchRounds(
         wroteMessage = !clearedDuringRun && Boolean(wrote.ok);
         okFlag = Boolean(wrote.ok) && res.ok;
         if (!wrote.ok) { errMsg = wrote.error || "产出没能写进群聊记录"; failed.push(`${partner.name}：${errMsg}`); }
+        recordPartnerInbox({
+          channel: "partner",
+          kind: okFlag ? "result" : "notice",
+          from: String(partner.name ?? ""),
+          fromKind: "cli",
+          to: String(group.name ?? "工作伙伴群"),
+          toKind: "partner",
+          subject: `CLI 成员回话：${String(partner.name ?? "")}`,
+          body: String(res.text || errMsg || "（CLI 没有输出）").slice(0, 1200),
+          groupId: group.id,
+          runId,
+          wake: false,
+        });
         broadcastHarnessEvent({ type: "group-talk-live", phase: "finished", groupId: group.id, memberId: speakerId, name: speakerName, threadId: liveId, runId, at: Date.now() } as never);
         options.onPhase?.("finished", partner, { ok: okFlag, error: errMsg || undefined, threadId: "" });
         return;
@@ -2968,7 +3002,37 @@ async function healOrphanTalkThreads(): Promise<void> {
     setTeamGroupReader((gid) => (readStore().messages?.[gid] ?? []) as never);
     /* ⛔ 群聊会话的工具调用由独立板块自己应答（它的事件会被 filterForRenderer 裁掉）。 */
     ctx.effect(attachGroupTalkEvents(server));
-    ctx.effect(() => () => { setTeamGroupAppender(null); setTeamGroupRelay(null); setTeamGroupReader(null); });
+    /* 12-26 统一内部沟通：工作伙伴群 ↔ 收件箱桥（按群名/id 查群 + 把外部内部消息落成群系统播报）。
+       ⛔ 落群消息用 senderKind=system（群视图显示「系统」徽标 + 正文前缀带来源），不冒充任何伙伴。 */
+    setPartnerCommBridge({
+      findGroup: (value: string) => {
+        const key = String(value ?? "").trim();
+        if (!key) return null;
+        const store = readStore();
+        const g = store.groups.find((x) => String(x.id) === key)
+          ?? store.groups.find((x) => String(x.name ?? "").trim().toLowerCase() === key.toLowerCase());
+        return g ? { id: String(g.id), name: String(g.name ?? g.id) } : null;
+      },
+      deliver: async ({ groupId, fromName, text }) => {
+        const state = readStore();
+        if (!state.groups.some((g) => String(g.id) === String(groupId))) return { ok: false, error: "群不存在" };
+        const at = Date.now();
+        const id = `comm_${at.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        const res = await appendMessageTo(groupId, {
+          id,
+          threadId: `comm:${id}`,
+          authorId: "system",
+          authorKind: "bot",
+          senderKind: "system",
+          text: `来自「${fromName}」的内部消息：\n${String(text ?? "").trim()}`,
+        });
+        return res.ok ? { ok: true } : { ok: false, error: res.error || "消息没能写进群" };
+      },
+    });
+    ctx.effect(() => () => {
+      setPartnerCommBridge(null);
+      setTeamGroupAppender(null); setTeamGroupRelay(null); setTeamGroupReader(null);
+    });
     ctx.effect(() => {
       for (const ch of HARNESS_TEAM_CHANNELS) ipcHost.removeHandler(ch);
     });

@@ -877,9 +877,14 @@ export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "desc
       ? "认证：这个 CLI 已设为「仅用官方登录」—— 没有注入主会话的供应商环境变量，直接用它自己已登录的官方账号运行；若它报未登录，请用户在「设置 → 开发工具 → CLI 智能体」点「官方登录」完成授权，⛔ 不要向用户索要 API Key。"
       : "模型配置：本会话已自动沿用主会话的供应商与模型（无需用户再配一遍）；若你的工具认 OpenAI 兼容环境变量"
         + "（OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL），环境里已就绪，直接用，不要向用户索要 Key。",
-    "收件箱（异步消息）：需要给其它会话 / 上级 / 用户留消息或交活时，把 JSON 文件写到 $HARNESS_INBOX_DIR/outbox/<任意名>.json"
-      + "（字段：from、to、subject、body、threadId（目标会话 id，可空）、worktree（当前工作目录，可空）、wake（true/false））。"
-      + "宿主会把它收进收件箱、通知用户，并在有 threadId 或 worktree 匹配到会话时自动唤醒对方；发完即可继续，不用等回复。",
+    "内部沟通（统一收件箱 / 异步消息）：需要给其它会话 / 上级 / 用户留消息或交活时，把 JSON 文件写到 $HARNESS_INBOX_DIR/outbox/<任意名>.json"
+      + "（必填：body；常用字段：from（你的名字）、to（收件人）、subject（主题）、kind（message/task/result/question/notice）、"
+      + "threadId（目标会话 id，可空）、worktree（当前工作目录，可空）、wake（true/false，默认 false））。"
+      + "收件人 to 的统一写法：会话 id = 发给那个会话；「中枢」= 指挥中枢会话；「partner:<工作伙伴群名>」= 落进那个工作伙伴群；"
+      + "「cli:<CLI 智能体名>」= 派给另一个 CLI 智能体（新子会话执行）；「用户」= 只留收件箱。"
+      + "所有消息都会出现在应用的「收件箱」（显示来源通道、收件人、同步状态：仅入箱 / 已送达 / 失败）。"
+      + "宿主会按 threadId / worktree / 中枢 / 工作伙伴群 自动投递并按需唤醒对方；发完即可继续，不用等回复。"
+      + "⛔ 只在 outbox 写文件，不要改收件箱自己的存储文件。",
     "⛔ 不要调用其他专家 / 专家团 / 子智能体，也不要再派另一个 CLI。",
   ].filter(Boolean).join("\n");
 }

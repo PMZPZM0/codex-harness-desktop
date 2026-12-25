@@ -28,6 +28,8 @@ import { writeConnectors } from "../connector-store";
 import { boardsFileOf, readWorkflowBoards, writeWorkflowBoards } from "./drama-workflow-boards";
 import { saveSubAgentConfig } from "../subagent-config";
 import { runDelegatedTask } from "../features/delegation";
+import { runAgentMessageTool, recordComm } from "../agent-comm";
+import { aliasRecordOf } from "../session-alias";
 import { delegateRegistry, server, threadCwd } from "../runtime-refs";
 import { mutableState, scheduler } from "../main";
 import { uiverseSearch, uiverseGet } from "./uiverse-library";
@@ -77,8 +79,37 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     if (!callerThreadId) return { ok: false, error: "安全校验失败：引擎事件里找不到这次调用" };
   }
 
+  /* 12-26 统一内部沟通（agent_message）：发给中枢 / 工作伙伴群 / 另一个会话 / CLI 智能体的消息
+     统一进收件箱（带来源、同步状态、关联线索），默认唤醒对方。执行端在 agent-comm.ts。 */
+  if (name === "agent_message") {
+    return runAgentMessageTool({
+      callerThreadId,
+      to: args.to,
+      subject: args.subject,
+      body: args.body,
+      kind: args.kind,
+      wake: args.wake,
+      cwd: args.cwd ? String(args.cwd) : threadCwd.get(callerThreadId) || "",
+    });
+  }
   if (name === "agent_invoke") {
     const restrict = await restrictedThreadRole(callerThreadId);
+    /* 12-26 统一内部沟通：默认智能体之间的调度也在收件箱留痕（发起 task + 交回 result，wake=false 只入箱）。 */
+    const invokeCallerAlias = String((await aliasRecordOf(callerThreadId).catch(() => null))?.alias ?? "").trim() || `会话 ${callerThreadId.slice(0, 8)}`;
+    const invokeTargetName = `${String(args.name ?? "")}${args.member ? `·${String(args.member)}` : ""}`;
+    const invokeTargetLabel = `${String(args.kind ?? "")}「${invokeTargetName}」`;
+    await recordComm({
+      channel: "tool",
+      kind: "task",
+      from: invokeCallerAlias,
+      fromKind: "agent",
+      to: invokeTargetName,
+      toKind: args.kind === "cli" ? "cli" : "agent",
+      subject: `调度 ${invokeTargetLabel}`,
+      body: String(args.query ?? "").slice(0, 800),
+      threadId: callerThreadId,
+      wake: false,
+    }).catch(() => undefined);
     const originRecord = await delegateRegistry.infoOf(callerThreadId);
     /* 10-29：不再取「调度总开关 / 独占锁」—— 专家与子智能体默认可用、专家团按类别显式开启；
        类别闸在 runDelegatedTask 里（dispatchKindAllowed），这里只管身份与深度（结构闸）。 */
@@ -103,6 +134,18 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       sandbox: args.sandbox ? String(args.sandbox) : undefined,
       approvalPolicy: args.approvalPolicy ? String(args.approvalPolicy) : undefined,
     });
+    await recordComm({
+      channel: "tool",
+      kind: result.ok ? "result" : "notice",
+      from: invokeTargetName,
+      fromKind: args.kind === "cli" ? "cli" : "agent",
+      to: invokeCallerAlias,
+      toKind: "agent",
+      subject: `${result.ok ? "交回结果" : "调度失败"}：${invokeTargetLabel}`,
+      body: String(result.ok ? (result.output ?? "") : (result.error ?? "调度失败")).slice(0, 1200),
+      threadId: callerThreadId,
+      wake: false,
+    }).catch(() => undefined);
     return result.ok ? { ok: true, output: result.output } : { ok: false, error: result.error ?? "调度失败" };
   }
   if (name === "agent_archive_sessions") {

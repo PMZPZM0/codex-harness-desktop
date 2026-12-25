@@ -3,6 +3,8 @@ export type InboxMessage = {
   id: string; from: string; to: string; subject: string; body: string; kind: string;
   threadId: string; cwd: string; worktree: string; createdAt: number; readAt: number | null;
   wake: boolean; wokenAt: number | null; wakeMethod: string; wakeError: string;
+  channel?: string; fromKind?: string; toKind?: string;
+  groupId?: string; taskId?: string; runId?: string; scheduledTaskId?: string;
 };
 export declare const INBOX_LIMIT: number;
 export declare const INBOX_KINDS: string[];

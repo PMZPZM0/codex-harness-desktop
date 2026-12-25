@@ -1018,6 +1018,56 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   ok(/syncCliAgentProviderConfig/.test(applySrc), "切换供应商后自动重配");
   const installSrc = readFileSync(join(ROOT, "electron/cli-install.ts"), "utf8");
   ok((installSrc.match(/syncCliAgentProviderConfig/g) || []).length >= 2, "安装 / 升级完成后自动补配置");
+
+  /* 12-26 用户令：中枢会话 / 工作伙伴对 CLI 智能体统一适配 ——
+     默认智能体之间、默认智能体 ↔ CLI 智能体共用同一内部沟通机制（agent_message 工具 + 收件箱 + 同步状态），
+     内部沟通消息（中枢派活/交活、工作伙伴群 @/CLI 成员、CLI 派活回执、agent_invoke 调度）与定时任务结果都进收件箱。 */
+  const commCoreSrc = readFileSync(join(ROOT, "src/lib/comm-core.mjs"), "utf8");
+  const agentCommSrc = readFileSync(join(ROOT, "electron/agent-comm.ts"), "utf8");
+  const dispatchCoreSrc = readFileSync(join(ROOT, "electron/features/dispatch-core.ts"), "utf8");
+  const dispatchRpcSrc = readFileSync(join(ROOT, "electron/features/dispatch-rpc.ts"), "utf8");
+  const inboxCoreSrc = readFileSync(join(ROOT, "src/lib/inbox-core.mjs"), "utf8");
+  const inboxIpcSrc = readFileSync(join(ROOT, "electron/features/inbox-ipc.ts"), "utf8");
+  const partnerBridgeSrc = readFileSync(join(ROOT, "electron/comm-partner-bridge.ts"), "utf8");
+  const teamIpcSrc = readFileSync(join(ROOT, "electron/features/harness-team-ipc.ts"), "utf8");
+  const hubRunnerSrc = readFileSync(join(ROOT, "electron/boss-groups/runner.ts"), "utf8");
+  const schedulerSrc = readFileSync(join(ROOT, "electron/scheduler.ts"), "utf8");
+  const inboxPanelSrc = readFileSync(join(ROOT, "src/features/inbox/InboxLauncher.tsx"), "utf8");
+  const seg08Src = readFileSync(join(ROOT, "src/features/app-state/parts/part08/01-seg.tsx"), "utf8");
+  const cliPromptSrc = readFileSync(join(ROOT, "electron/cli-agents.ts"), "utf8");
+  ok(/export const COMM_TOOL_NAME = "agent_message"/.test(commCoreSrc)
+    && /export function parseCommTarget/.test(commCoreSrc) && /export function commSyncOf/.test(commCoreSrc)
+    && /name: "agent_message"/.test(dispatchCoreSrc) && /if \(name === "agent_message"\)/.test(dispatchRpcSrc)
+    && /agent_message（内部沟通/.test(seg08Src)
+    && /export async function runAgentMessageTool/.test(agentCommSrc)
+    && /export async function recordComm/.test(agentCommSrc)
+    && /export async function recordSchedulerRun/.test(agentCommSrc),
+    "统一内部沟通内核：comm-core（收件人写法 + 同步状态四态）+ 通用工具 agent_message（dispatch 登记/执行/网关描述齐全）");
+  ok(/channel: normalizeCommChannel\(src\.channel\)/.test(inboxCoreSrc)
+    && /fromKind: normalizePeerKind\(src\.fromKind\)/.test(inboxCoreSrc)
+    && /groupId: text\(src\.groupId/.test(inboxCoreSrc)
+    && /taskId: text\(src\.taskId/.test(inboxCoreSrc)
+    && /scheduledTaskId: text\(src\.scheduledTaskId/.test(inboxCoreSrc),
+    "收件箱消息统一字段：channel / fromKind / toKind / groupId / taskId / scheduledTaskId 落盘归一");
+  ok(/resolveHubRecipient/.test(inboxIpcSrc) && /deliverToPartnerGroup/.test(inboxIpcSrc)
+    && /parseCommTarget/.test(inboxIpcSrc) && /wakeMethod: "partner"/.test(inboxIpcSrc)
+    && /setPartnerCommBridge/.test(teamIpcSrc) && /setPartnerCommBridge/.test(partnerBridgeSrc)
+    && /export async function deliverToPartnerGroup/.test(partnerBridgeSrc),
+    "收件箱路由：to=中枢 → 唤醒中枢会话；to=partner:群名 → 落进工作伙伴群日志（桥接注册在 harness-team）");
+  ok((hubRunnerSrc.match(/recordHubInbox\(/g) || []).length >= 3
+    && /channel: "hub"/.test(hubRunnerSrc) && /subject: `中枢派活：/.test(hubRunnerSrc) && /subject: `成员交活：/.test(hubRunnerSrc)
+    && /recordPartnerInbox\(/.test(teamIpcSrc) && /channel: "partner"/.test(teamIpcSrc)
+    && /recordComm\(/.test(readFileSync(join(ROOT, "electron/features/group-talk/02-tools.ts"), "utf8")),
+    "中枢群（派活/交活/失败）与工作伙伴群（CLI 成员派活/回话、群内 @成员）内部沟通消息写进收件箱");
+  ok(/replyToThreadId: caller\.threadId/.test(agentCommSrc) && /replyToThreadId\?: string/.test(cliSessionsSrc)
+    && /replyToThreadId/.test(cliSessionsSrc)
+    && /recordSchedulerRun/.test(schedulerSrc)
+    && /scheduledTaskId: String\(input\.task\?\.id/.test(agentCommSrc),
+    "默认智能体 ↔ CLI 智能体双向：派 CLI 子会话带 replyToThreadId（回执进收件箱并唤醒调用方）；定时任务收尾写收件箱");
+  ok(/commSyncOf/.test(inboxPanelSrc) && /commChannelLabel/.test(inboxPanelSrc)
+    && /channelFilter/.test(inboxPanelSrc) && /inbox-sync/.test(inboxPanelSrc) && /inbox-channel/.test(inboxPanelSrc)
+    && /「中枢」/.test(cliPromptSrc) && /「partner:/.test(cliPromptSrc) && /「cli:/.test(cliPromptSrc),
+    "收件箱界面：来源通道徽标 + 同步状态 chip + 关联线索 + 按通道筛选；CLI 角色提示写明统一收件人写法");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

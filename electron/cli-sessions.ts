@@ -390,6 +390,9 @@ export async function dispatchCliSessionTask(input: {
   targetAgentId?: string;
   text?: string;
   cwd?: string;
+  /** 12-26 统一内部沟通：调用方是**引擎会话**（默认智能体 / 中枢 / 工作伙伴）时，完成后把回执写进收件箱并按它唤醒。 */
+  replyToThreadId?: string;
+  replyToName?: string;
 }): Promise<{ ok: boolean; childSessionId?: string; error?: string }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, error: "任务内容为空" };
@@ -401,6 +404,8 @@ export async function dispatchCliSessionTask(input: {
   const parent = parentId ? await readCliSession(parentId) : null;
   if (parentId && runningSessions.has(parentId)) { /* 父会话在跑也允许派活：回执会插进它的会话记录 */ }
   const childSessionId = buildChildSessionId(randomUUID());
+  const replyThreadId = String(input?.replyToThreadId ?? "").trim();
+  const replyName = String(input?.replyToName ?? "").trim();
   /* 子会话从父会话的项目根起步（不是父会话的 worktree）：各自建 worktree，互不踩脚。 */
   const seedCwd = String(input?.cwd ?? "").trim() || parent?.projectRoot || parent?.cwd || "";
   void (async () => {
@@ -412,7 +417,6 @@ export async function dispatchCliSessionTask(input: {
       cwd: seedCwd,
       ...(parentId ? { parentSessionId: parentId } : {}),
     }).catch((error: any) => ({ ok: false, sessionId: childSessionId, text: String(error?.message ?? error) }));
-    if (!parentId) return;
     const live = await readCliSession(childSessionId).catch(() => null);
     const receipt = buildDispatchReceipt({
       agentName: target.name,
@@ -421,6 +425,24 @@ export async function dispatchCliSessionTask(input: {
       ok: res.ok !== false,
       text: res.text,
     });
+    /* 12-26 统一内部沟通：调用方是引擎会话（默认智能体 / 中枢 / 工作伙伴）⇒
+       回执进收件箱并**唤醒调用方**（routeInboxMessage → wakeThreadById）；
+       消息带 channel/fromKind/toKind 与线程 id，收件箱能追到这条派活。 */
+    if (replyThreadId && replyThreadId !== childSessionId) {
+      await sendInboxMessage({
+        channel: "cli",
+        from: String(target.name ?? "CLI 智能体"),
+        fromKind: "cli",
+        to: replyName || "会话",
+        toKind: "agent",
+        subject: `CLI 子会话完成：${String(live?.name ?? target.name ?? "子任务")}`,
+        body: receipt.slice(0, 2000),
+        kind: res.ok === false ? "notice" : "result",
+        threadId: replyThreadId,
+        wake: true,
+      }, { source: "ipc" }).catch(() => undefined);
+    }
+    if (!parentId) return;
     /* 回执写回父会话也走同一把串行锁 + 重读合并：与父会话自己回合的收尾写盘互不覆盖。 */
     const written = await appendSessionMessages(parentId, [{ id: randomUUID(), role: "assistant", text: receipt, at: Date.now(), ok: res.ok !== false }])
       .catch(() => null);
@@ -431,8 +453,11 @@ export async function dispatchCliSessionTask(input: {
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     /* 12-25：派活结果同时进收件箱（kind=result）—— 邮箱里能看到「谁完成了谁的子任务」，点开会话可查过程。 */
     await sendInboxMessage({
+      channel: "cli",
       from: String(parent?.agentName || "CLI 智能体"),
+      fromKind: "cli",
       to: target.name,
+      toKind: "cli",
       subject: `子会话完成：${String(live?.name ?? "子任务")}`,
       body: receipt.slice(0, 1200),
       kind: "result",
