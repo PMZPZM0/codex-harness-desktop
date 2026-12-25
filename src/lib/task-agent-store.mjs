@@ -47,8 +47,13 @@ export function normalizeTaskAgent(raw) {
   };
 }
 
-/** 读取当前「新任务默认智能体」。 */
-export function getActiveTaskAgent() {
+/**
+ * 缓存的快照引用：useSyncExternalStore 的 getSnapshot **必须返回稳定引用**
+ * （每次 new 对象会让 React 判定快照一直在变 → 无限重渲染，React error #185）。
+ */
+let cachedActive = null;
+
+function readActiveFromStorage() {
   const store = storage();
   if (!store) return { ...DEFAULT_TASK_AGENT };
   try {
@@ -58,9 +63,16 @@ export function getActiveTaskAgent() {
   }
 }
 
+/** 读取当前「新任务默认智能体」（返回缓存快照：未切换时引用不变）。 */
+export function getActiveTaskAgent() {
+  if (!cachedActive) cachedActive = readActiveFromStorage();
+  return cachedActive;
+}
+
 /** 切换「新任务默认智能体」并通知订阅者；返回归一后的值。 */
 export function setActiveTaskAgent(next) {
   const agent = normalizeTaskAgent(next);
+  cachedActive = agent;
   const store = storage();
   if (store) {
     try { store.setItem(TASK_AGENT_KEY, JSON.stringify(agent)); } catch { /* 隐私模式 */ }
@@ -73,11 +85,16 @@ export function setActiveTaskAgent(next) {
 export function subscribeTaskAgent(fn) {
   if (typeof window === "undefined" || typeof window.addEventListener !== "function") return () => {};
   const handler = () => { try { fn(); } catch { /* 单个订阅者异常不影响其余 */ } };
+  /* 其它窗口改了 localStorage（storage 事件）时先刷新缓存快照再通知，保证 getSnapshot 仍稳定。 */
+  const onStorage = (event) => {
+    if (!event || event.key === TASK_AGENT_KEY || event.key === null) cachedActive = readActiveFromStorage();
+    handler();
+  };
   window.addEventListener(TASK_AGENT_EVENT, handler);
-  window.addEventListener("storage", handler);
+  window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener(TASK_AGENT_EVENT, handler);
-    window.removeEventListener("storage", handler);
+    window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -150,4 +167,9 @@ export function taskAgentNoticeForThread(threadId, active) {
   }
   const agent = active ? normalizeTaskAgent(active) : getActiveTaskAgent();
   return taskAgentInstruction(agent);
+}
+
+/** 测试用：清空缓存快照（不参与业务）。 */
+export function _resetTaskAgentCacheForTest() {
+  cachedActive = null;
 }

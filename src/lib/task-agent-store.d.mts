@@ -17,3 +17,4 @@ export declare function bindThreadAgent(threadId: string, agent: unknown): boole
 export declare function fallbackAgent(active: unknown, availableCli: Array<{ id?: string; name?: string; bin?: string; installed?: boolean }>): TaskAgent;
 export declare function taskAgentInstruction(agent: unknown): string;
 export declare function taskAgentNoticeForThread(threadId: string, active?: unknown): string;
+export declare function _resetTaskAgentCacheForTest(): void;

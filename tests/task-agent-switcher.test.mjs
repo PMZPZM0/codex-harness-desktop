@@ -11,6 +11,7 @@ import {
   taskAgentInstruction,
   taskAgentNoticeForThread,
   THREAD_AGENT_KEY,
+  _resetTaskAgentCacheForTest,
 } from "../src/lib/task-agent-store.mjs";
 import { formatInlineNotice } from "../src/lib/inline-notices.mjs";
 
@@ -33,9 +34,12 @@ test("normalizeTaskAgent：缺省/脏值一律回落 default，cli 需 id", () =
 });
 
 test("切换只改「新任务默认」；已有会话没绑定就不受影响", () => {
+  _resetTaskAgentCacheForTest();
   globalThis.localStorage = fakeStorage();
   try {
-    assert.deepEqual(getActiveTaskAgent(), { kind: "default" });
+    const first = getActiveTaskAgent();
+    assert.equal(getActiveTaskAgent(), first, "getSnapshot 必须返回稳定引用（否则 React #185 无限重渲染）");
+    assert.deepEqual(first, { kind: "default" });
     setActiveTaskAgent({ kind: "cli", id: "builtin-claude-code", name: "Claude Code", bin: "claude" });
     assert.equal(getActiveTaskAgent().id, "builtin-claude-code");
     // 新任务（无 threadId）用当前选择；已有未绑定会话不受切换影响
