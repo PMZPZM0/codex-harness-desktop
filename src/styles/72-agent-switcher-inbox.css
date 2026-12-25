@@ -112,6 +112,9 @@
   background: var(--panel);
   box-shadow: var(--shadow);
 }
+/* ⛔ 菜单是纵向 flex 容器：条目总高超过 maxHeight 时默认 flex-shrink:1 会把分组标题压扁成一条缝
+   （用户截图实证「内置」「本机 CLI 智能体」被裁掉）⇒ 所有直接子项一律禁止收缩，超出走 overflow-y 滚动。 */
+.agent-menu > * { flex: 0 0 auto; }
 .agent-menu-section {
   padding: 7px 8px 4px;
   font-size: 10.5px;
