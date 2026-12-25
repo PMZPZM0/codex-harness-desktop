@@ -838,8 +838,8 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   ok(/cliagents:sync-inspect/.test(ipcSrc) && /cliagents:sync-apply/.test(ipcSrc)
     && /cliagents:sync-inspect/.test(manifestSrc) && /cliagents:sync-apply/.test(manifestSrc)
     /* 12-25：加 cliagents:session-*（CLI 直连会话）⇒ count 12→18。12-26：加 cliagents:test ⇒ 18→23。 */
-    && /prefix: "cliagents", count: 23/.test(registrySrc),
-    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18、12-26 加 test 共 23，⛔ 不改会被【2】/【107】报红）");
+    && /prefix: "cliagents", count: 24/.test(registrySrc),
+    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18、12-26 加 test 共 23、加 session-create-role 共 24，⛔ 不改会被【2】/【107】报红）");
   /* 12-25 代码审查 high 回归：CLI 回合收尾/派活回执/重命名一律「重读最新 → 合并 → 写回」，
      ⛔ 不得拿开局那份内存 record 整份覆盖（会冲掉跑几分钟期间并发写入的回执/重命名）。 */
   const cliSessionsSrc = readFileSync(join(ROOT, "electron/cli-sessions.ts"), "utf8");
@@ -851,8 +851,8 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /appendSessionMessages\(sessionId, \[userMessage\]/.test(cliSessionsSrc)
     && /appendSessionMessages\(parentId,/.test(cliSessionsSrc)
     && /if \(existedRecord\) \{/.test(cliSessionsSrc)
-    && directStaleWrites === 4,
-    "会话记录并发写保护：开局已有记录/收尾/异常/派活回执/重命名都走 appendSessionMessages（重读合并 + 每会话串行锁）；⛔ 直接 writeRecord(record) 只允许早期两条失败路径 + 新记录首写 + 丢弃分支共 4 处");
+    && directStaleWrites === 5,
+    "会话记录并发写保护：开局已有记录/收尾/异常/派活回执/重命名都走 appendSessionMessages（重读合并 + 每会话串行锁）；⛔ 直接 writeRecord(record) 只允许早期两条失败路径 + 新记录首写 + 丢弃分支 + 角色空会话首写（唯一 id）共 5 处");
   /* 12-25 代码审查 medium 回归：派活回执用专属 phase="receipt"（不改运行中父会话的 running/流式态）；
      CLI 发送分支自设 sendInFlightRef 重入闸门，且只有会话确实不在跑时才清发送态。 */
   const storeSrcForReceipt = readFileSync(join(ROOT, "src/lib/cli-session-store.mjs"), "utf8");
@@ -968,6 +968,27 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /testCliAgent/.test(readFileSync(join(ROOT, "electron/preload.ts"), "utf8"))
     && /cli-agent-test-reply/.test(cliPanelSrc) && /测试中…/.test(cliPanelSrc),
     "CLI 智能体「测试」功能：发 hi 与派活同口径（cliDirectShellEnv + runTalkCliDirect），IPC cliagents:test 三件套齐全，预览弹窗有按钮/测试中态/结果区");
+  /* 12-26 用户令：专家 / 子智能体 / 专家团成员加执行引擎选项（CLI 智能体，默认 Codex 引擎；团里每个成员可各选不同 CLI）。
+     判据：字段落盘 + 两款编辑器下拉 + 派活 & 团成员调度走 CLI 直跑 + 直连会话开带角色提示词的 CLI 会话。 */
+  const roleCliSrc = readFileSync(join(ROOT, "electron/role-cli.ts"), "utf8");
+  const teamInvokeSrc = readFileSync(join(ROOT, "electron/team-invoke.ts"), "utf8");
+  const teamTypesSrc = readFileSync(join(ROOT, "electron/expert-teams/01-team-types.ts"), "utf8");
+  const teamNormSrc = readFileSync(join(ROOT, "electron/expert-teams/03-team-id-normalize.ts"), "utf8");
+  const subCfgSrc = readFileSync(join(ROOT, "electron/subagent-config.ts"), "utf8");
+  const subTypesSrc = readFileSync(join(ROOT, "electron/main/09-agents-plugins.ts"), "utf8");
+  const modalsSrc = readFileSync(join(ROOT, "src/features/experts-teams/ExpertsTeams/01-modals.tsx"), "utf8");
+  const roleSelectSrc = readFileSync(join(ROOT, "src/features/experts-teams/RoleEngineSelect.tsx"), "utf8");
+  const teamSessionsSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part07/02-seg/02-team-sessions-skills.tsx"), "utf8");
+  ok(/cliAgentId\?: string/.test(subTypesSrc) && /cliAgentId/.test(subCfgSrc)
+    && /cliAgentId\?: string/.test(teamTypesSrc) && /cliAgentId/.test(teamNormSrc)
+    && /RoleEngineSelect/.test(modalsSrc) && /Codex 引擎/.test(roleSelectSrc)
+    && /export async function resolveRoleCli/.test(roleCliSrc) && /exitCode === 0/.test(roleCliSrc)
+    && /resolveRoleCli/.test(delegationSrc) && /runRoleCliTurn/.test(delegationSrc)
+    && /memberCliId/.test(teamInvokeSrc) && /invokeMemberViaCli/.test(teamInvokeSrc)
+    && /export async function createRoleCliSession/.test(cliSessionsSrc) && /rolePrefix/.test(cliSessionsSrc)
+    && /createRoleCliSession\(/.test(teamSessionsSrc) && /setActiveTaskAgent/.test(teamSessionsSrc)
+    && /"channel": "cliagents:session-create-role"/.test(manifestSrc),
+    "专家/子智能体/专家团成员可配执行引擎（cliAgentId，默认 Codex 引擎）：配置落盘 + 编辑器下拉 + 派活/成员调度直跑 CLI + 单专家直连 CLI 会话");
   /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
   const cliSyncCss = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
   ok(/createPortal\(/.test(syncDialogSrc) && /document\.body/.test(syncDialogSrc)

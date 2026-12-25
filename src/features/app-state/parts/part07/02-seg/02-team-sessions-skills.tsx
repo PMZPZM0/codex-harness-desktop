@@ -9,6 +9,7 @@ import { enginePersonality } from "../../../../../lib/reply-style.mjs";
 import { pickEnhanceHint, shouldShowHintAfterSends, isLongPrompt, HINT_COOLDOWN_MS, HINT_AUTO_HIDE_MS } from "../../../../../lib/enhance-hints.mjs";
 import { dedupeTeamPhaseTasks } from "../../../../../lib/team-phase.mjs";
 import { expertRoleLabel } from "../../../../../lib/expert-role-label";
+import { bindThreadAgent, setActiveTaskAgent } from "../../../../../lib/task-agent-store.mjs";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../../app-view/helpers";
 import type { Bag } from "../../bag-types";
 
@@ -27,6 +28,47 @@ bag.clearTeamCwd = clearTeamCwd as typeof bag.clearTeamCwd;
   /** 成员直达会话：点击专家/成员 chip → 立刻新建以「团队名 · 成员名」命名的空会话并跳转，
    *  不弹任务描述弹窗。用户输入的第一条消息由发送管线自动包装成 SYSTEM TASK 注入成员角色。 */
   async function startMemberDirectSession(team: ExpertTeamConfig, member: ExpertTeamMember, prefill?: string) {
+    /* 12-26：这个角色的执行引擎选了 CLI 智能体 ⇒ 不走 Codex 引擎，直接开一条该 CLI 的会话
+       （角色提示词写进记录，每轮拼进 prompt；切到该 CLI 智能体的会话列表，侧栏能正常显示它）。 */
+    const roleCliId = String(member.cliAgentId ?? "").trim();
+    if (roleCliId) {
+      const cliCwd = String(bag.teamCwdMap[team.teamId] ?? bag.workspace ?? "").trim();
+      const directKeyCli = `${team.teamId}:${member.id}`;
+      bag.setExpertTeamMemberDirect(directKeyCli);
+      try {
+        const cliSessionName = String(member.name ?? "").trim() || String(member.profession?.zh ?? "").trim() || team.displayName.zh;
+        const created = await window.codex.createRoleCliSession({
+          agentId: roleCliId,
+          name: cliSessionName,
+          cwd: cliCwd,
+          rolePrompt: member.systemPrompt,
+          roleLabel: `${team.displayName.zh}·${member.name}`,
+        });
+        if (!created?.ok || !created.sessionId) {
+          bag.setNotice(`发起成员会话失败：${created?.error ?? "所选 CLI 智能体不可用"}`);
+          return;
+        }
+        const sessionId = String(created.sessionId);
+        const agentName = String(created.agentName ?? roleCliId);
+        setActiveTaskAgent({ kind: "cli", id: roleCliId, name: agentName, bin: String(created.bin ?? "") });
+        bindThreadAgent(sessionId, { kind: "cli", id: roleCliId, name: agentName, bin: String(created.bin ?? "") });
+        bag.teamThreadMapRef.current.set(sessionId, team.teamId);
+        bag.setTeamThreadsIndex((prev) => (prev[sessionId] === team.teamId ? prev : { ...prev, [sessionId]: team.teamId }));
+        bag.setTeamMemberThreadIds((prev) => (prev.has(sessionId) ? prev : new Set(prev).add(sessionId)));
+        bag.setTeamDirectThreadIds((prev) => (prev.has(sessionId) ? prev : new Set(prev).add(sessionId)));
+        bag.setSettingsOpen(false);
+        await bag.openThread(sessionId);
+        if (prefill && bag.threadRef.current?.id === sessionId) bag.setPrompt(prefill);
+        void bag.refreshThreads();
+        requestAnimationFrame(() => bag.composerInputRef.current?.focus());
+        bag.setNotice(`已进入「${cliSessionName}」会话：由 CLI 智能体「${agentName}」直接执行，输入内容即可提问`);
+      } catch (error: unknown) {
+        bag.setNotice(`发起成员会话失败：${(error as { message?: string })?.message ?? String(error)}`);
+      } finally {
+        bag.setExpertTeamMemberDirect(null);
+      }
+      return;
+    }
     if (!bag.customModel || !bag.selectedModel) { bag.setNotice("请先配置并启用自定义模型"); bag.setSettingsOpen(true); return; }
     const teamCwd = bag.teamCwdMap[team.teamId] ?? bag.workspace;
     if (!teamCwd) { await bag.chooseWorkspace(); return; }
@@ -73,6 +115,10 @@ bag.startMemberDirectSession = startMemberDirectSession as typeof bag.startMembe
   /** 发起专家团会话：点击「发起会话」→ 立刻新建以团队名命名的空会话并跳转（不弹任务弹窗、不自动跑）；
    *  task 非空（推荐提示词按钮）时预填进输入框，用户可改可发。首条消息由发送管线包装成 SYSTEM TASK。 */
   async function startTeamSession(team: ExpertTeamConfig, task: string) {
+    /* 12-26：单专家（没有成员）的执行引擎选了 CLI 智能体 ⇒ 等同于与该专家一对一 CLI 会话。 */
+    if (team.members.length === 0 && String(team.lead?.cliAgentId ?? "").trim()) {
+      return await startMemberDirectSession(team, team.lead, task);
+    }
     if (!bag.customModel || !bag.selectedModel) { bag.setNotice("请先配置并启用自定义模型"); bag.setSettingsOpen(true); return; }
     const teamCwd = bag.teamCwdMap[team.teamId] ?? bag.workspace;
     if (!teamCwd) { await bag.chooseWorkspace(); return; }

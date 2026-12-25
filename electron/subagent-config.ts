@@ -87,6 +87,10 @@ export async function saveSubAgentConfig(input: SubAgentSaveInput): Promise<{ ag
     sandbox: inheritSandbox ? undefined : normalizeSandbox(input.sandbox ?? existing?.sandbox),
     inheritApproval,
     approvalPolicy: inheritApproval ? undefined : normalizeApproval(input.approvalPolicy ?? existing?.approvalPolicy),
+    /* 12-26：执行引擎 CLI 智能体（空 = Codex 引擎默认）；未传保留原值（模型改提示词不该重置它）。 */
+    cliAgentId: input.cliAgentId !== undefined
+      ? (String(input.cliAgentId).trim() || undefined)
+      : existing?.cliAgentId,
     enabled: input.enabled !== undefined ? input.enabled !== false : existing?.enabled ?? true,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,

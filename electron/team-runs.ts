@@ -269,6 +269,14 @@ export class TeamRunStore {
     return run;
   }
 
+  /** 12-26：CLI 引擎成员的流式增量（不走引擎事件，直接按 runId 累加输出并广播）。 */
+  emitDelta(runId: string, delta: string) {
+    const run = this.activeRuns.get(runId);
+    if (!run || !delta) return;
+    run.output = applyMemberDelta(run.output, delta);
+    this.broadcast({ type: "team-run", phase: "delta", runId, memberId: run.memberId, memberThreadId: run.memberThreadId, text: delta, chars: run.output.length });
+  }
+
   /** 成员线程的流式文本增量 → 广播给所有窗口（成员工作弹窗实时渲染）。 */
   handleEngineEvent(event: any) {
     if (!event || event.kind !== "notification") return;

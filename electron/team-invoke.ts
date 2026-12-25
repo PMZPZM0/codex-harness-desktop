@@ -41,6 +41,7 @@ import { server, teamRunStore, threadCwd, threadRuntimeStore, delegateRegistry }
 import { readUsableExpertTeams } from "./expert-teams";
 /* ⛔ 11-11：成员开跑/收尾要广播到群里（否则主理人挂了、群里看不到有人在干活）。 */
 import { broadcastHarnessEvent } from "./features/window-bus";
+import { resolveRoleCli, runRoleCliTurn } from "./role-cli";
 
 /** 成员调度入参（渲染层与主进程兜底共用）。 */
 export type InvokeMemberInput = {
@@ -275,6 +276,10 @@ async function invokeTeamMemberCoreUnlocked(input: InvokeMemberInput): Promise<I
     dispatchTurns.set(key, 1);
     if (dispatchTurns.size > 500) dispatchTurns.clear();
   }
+  /* 12-26 用户令：专家团每个成员可各自选执行引擎（CLI 智能体；默认 Codex 引擎）。
+     选了 CLI ⇒ 由它直接跑这一单（不建引擎成员会话、不要求主会话配好模型、流式增量照常推进弹窗）。 */
+  const memberCliId = String(member.cliAgentId ?? "").trim();
+  if (memberCliId) return await invokeMemberViaCli({ team, member, input, cliAgentId: memberCliId });
   const customModel = await readCustomModel();
   const provider = customModel?.provider ?? "openai";
   const baseUrl = customModel?.baseUrl;
@@ -565,4 +570,131 @@ async function invokeTeamMemberCoreUnlocked(input: InvokeMemberInput): Promise<I
     teamRunStore.finishRun(run.runId, { status: "failed", output: run.output, error: error?.message ?? String(error) });
     throw error;
   }
+}
+
+
+/** 12-26：成员执行引擎 = CLI 智能体时的实现（与引擎路径产出同一套结果形状 + 群消息 + 运行记录）。
+ *  ⛔ memberThreadId 留空：不建引擎会话（侧栏不会多出一条假线程）；弹窗按 runId 实时渲染（emitDelta）。 */
+async function invokeMemberViaCli(args: {
+  team: any;
+  member: any;
+  input: InvokeMemberInput;
+  cliAgentId: string;
+}): Promise<InvokeMemberResult> {
+  const { team, member, input } = args;
+  const resolved = await resolveRoleCli(args.cliAgentId);
+  if (!resolved || !resolved.ok) throw new Error(resolved ? resolved.error : "所选 CLI 智能体不可用");
+  const leadThreadId = String(input.leadThreadId ?? "");
+  const leadName = String(team.lead?.name || `${team.displayName?.zh ?? team.teamId}主理人`);
+  const leadSender = { kind: "supervisor", name: leadName };
+  const liveGroup = groupOfTeam(String(team.teamId ?? ""));
+  const liveThreadScope = liveGroup ? "" : leadThreadId;
+  const startedAt = Date.now();
+  const run = teamRunStore.beginRun({
+    leadThreadId,
+    teamId: String(team.teamId ?? ""),
+    memberId: String(member.id ?? ""),
+    memberName: String(member.name ?? ""),
+    profession: String(member.profession?.zh ?? ""),
+    role: "member",
+    memberThreadId: "",
+    query: String(input.query ?? ""),
+  });
+  const liveMemberId = teamAuthorIdOf(String(team.teamId ?? ""), String(member.id ?? ""));
+  const liveRunId = `team:${String(team.teamId)}:${String(member.id)}:${startedAt}`;
+  const announce = (phase: "started" | "finished") => {
+    try {
+      if (liveGroup) {
+        broadcastHarnessEvent({
+          type: "group-talk-live", phase, groupId: liveGroup, memberId: liveMemberId,
+          name: member.name, threadId: "", runId: liveRunId, at: Date.now(),
+        } as never);
+      }
+      broadcastHarnessEvent({
+        type: "group-async-run",
+        phase: phase === "started" ? "running" : "done",
+        ...(liveGroup ? { groupId: liveGroup } : { threadId: liveThreadScope }),
+        teamId: String(team.teamId ?? ""),
+        memberId: liveMemberId, name: member.name, at: Date.now(),
+      } as never);
+    } catch { /* 广播失败不影响派活 */ }
+  };
+  announce("started");
+  const userNorms = await readPersonalization()
+    .then((config) => personalNormsPrompt(config))
+    .catch(() => "");
+  const orderFrom = `=== 派活单（下达人：${leadName}；身份：团队主理人，⛔ 不是用户本人） ===`;
+  const prompt = [
+    `[专家团「${String(team.displayName?.zh ?? team.teamId)}」成员 ${member.name}（${member.profession?.zh ?? ""}）]`,
+    String(member.systemPrompt ?? ""),
+    userNorms ? `# User norms (frontend design + backend engineering / architecture)\n${userNorms}` : "",
+    "# 协作方式\n" + collaborationProtocolLines("member").slice(1).join("\n"),
+    teamBriefOf(team as never, String(member.id), liveGroup),
+    `${orderFrom}\n${senderLineOf(leadSender)}\n${taskLineOf(leadSender, humanizeRefs(String(input.query ?? "")))}\n=== END ===`,
+    `本次任务由本机 CLI 智能体「${resolved.cli.name}」直接执行。${MEMBER_TASK_NOTE}⛔ 产出里指代下达人请写「管理员」或「上级」，⛔ 不要写成「用户要求我」。`,
+  ].filter(Boolean).join("\n\n");
+  const result = await runRoleCliTurn(resolved.cli, {
+    prompt,
+    cwd: input.cwd,
+    timeoutMs: 1_800_000,
+    scopeId: `team-member:${String(team.teamId)}:${String(member.id)}`,
+    onDelta: (delta) => teamRunStore.emitDelta(run.runId, delta),
+  });
+  const guard = evaluateMemberOutput({ text: result.text, selfName: String(member.name ?? "") });
+  const text = guard.countsAsOutput ? result.text : `（成员 ${member.name} 未返回文本内容）`;
+  teamRunStore.finishRun(run.runId, {
+    status: guard.countsAsOutput && result.ok ? "done" : "failed",
+    output: text,
+    ...(result.ok ? {} : { error: result.text.slice(0, 500) }),
+  });
+  announce("finished");
+  const boundGroup = groupOfTeam(String(team.teamId ?? ""));
+  if (boundGroup) {
+    await appendMemberOutputToGroup(boundGroup, {
+      id: `team-run:${run.runId}`,
+      authorId: teamAuthorIdOf(String(team.teamId ?? ""), String(member.id ?? "")),
+      handoffTo: teamAuthorIdOf(String(team.teamId ?? ""), String(team.lead?.id ?? "")),
+      via: {
+        memberId: String(input.callerId ?? teamAuthorIdOf(String(team.teamId ?? ""), String(team.lead?.id ?? ""))),
+        name: String(input.callerName ?? team.lead?.name ?? ""),
+      },
+      authorKind: "bot",
+      senderKind: "member",
+      threadId: "",
+      text,
+    }, startedAt);
+  }
+  if ((input.hop ?? 0) < 1 && text && result.ok) {
+    const roster = {
+      id: team.teamId,
+      name: team.displayName?.zh ?? team.teamId,
+      leadId: String(team.lead?.id ?? ""),
+      members: [team.lead, ...team.members].filter(Boolean).map((m: any) => ({
+        id: String(m.id),
+        name: String(m.name),
+        kind: "bot",
+        targetKind: "member",
+        targetKey: `${team.teamId}:${m.id}`,
+        targetProfession: String(m.profession?.zh ?? "团成员"),
+        muted: false,
+      })),
+    };
+    for (const ask of parseAgentMentions(text, roster, { excludeId: member.id, max: 1 })) {
+      void invokeTeamMemberCore({
+        ...input,
+        memberId: ask.memberId,
+        query: `（${member.name} 在群里叫你）${ask.ask}`,
+        hop: 1,
+        relay: true,
+        callerId: teamAuthorIdOf(String(team.teamId ?? ""), String(member.id ?? "")),
+        callerName: String(member.name ?? ""),
+      }).catch(() => undefined);
+    }
+  }
+  if (!result.ok) throw new Error(result.text || "CLI 执行失败");
+  return {
+    threadId: "", turnId: null, teamId: String(team.teamId ?? ""), memberId: String(member.id ?? ""),
+    name: String(member.name ?? ""), profession: String(member.profession?.zh ?? ""),
+    output: text, runId: run.runId, reused: false,
+  };
 }

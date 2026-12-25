@@ -33,6 +33,7 @@ import { applyToolIdentity } from "../tool-surface";
 /* 11-12 会话类型隔离：「没有来源会话」时用矩阵的普通会话形态（⛔ 别手写字面量） */
 import { roleOfKind } from "../../src/lib/session-kind.mjs";
 import { readCustomModel, originSessionModel } from "../main/01-model-catalog";
+import { resolveRoleCli, runRoleCliTurn } from "../role-cli";
 import { TURN_WAIT_BACKGROUND_NOTE, TURN_WAIT_TIMEOUT_CODE, turnOutputText, waitForTurnCompletion } from "../main/03-turn-summary";
 import { readSubAgents, type SubAgentConfig } from "../main/09-agents-plugins";
 import { delegateRegistry, codexHome, server, teamRunStore, threadCwd, threadRuntimeStore } from "../runtime-refs";
@@ -120,6 +121,8 @@ export async function runDelegatedTask(input: {
   let rolePrompt = "";
   let displayName = target.name;
   let teamTools: unknown[] = [];
+  /** 12-26：这个角色选的执行引擎（CLI 智能体 id；空 = Codex 引擎默认）。 */
+  let roleCliId = "";
   /* ⛔⛔ 11-07 用户实测「专家团主代理喊不动成员」：团主理人不止 `kind:"team"` 一种入口。
      @ 面板里「主理人本尊」是 catalog 的 expert 条目（memberId === lead.id），以前会落进
      else 分支当成普通成员 ⇒ 没有团工具、没有主理人 SOP、也没登记 lead 身份。 */
@@ -136,6 +139,7 @@ export async function runDelegatedTask(input: {
     if (!sub) return { ok: false, output: "", error: `子智能体「${input.name}」不存在` };
     rolePrompt = sub.systemPrompt ?? "";
     subAgentConfig = sub;
+    roleCliId = String(sub.cliAgentId ?? "").trim();
     roleRef = { kind: "subagent", id: target.key, label: target.name };
   } else if (target.kind === "cli") {
     /* CLI 智能体（10-29）：它的"角色提示"由 CLI 定义生成 —— 用 shell 跑那个命令，跑不了如实说。
@@ -169,11 +173,14 @@ export async function runDelegatedTask(input: {
       rolePrompt = buildTeamSystemPrompt(team);
       // 主理人靠这两个工具管**本团成员**（团队内部机制，不是对外委派，故不受 L3 限制）
       teamTools = [buildTeamTools(team), buildTeamPhaseTool(team)];
+      /* 12-26：单专家（没有成员）的主理人可切 CLI 引擎；多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员）。 */
+      roleCliId = team.members.length === 0 ? String(team.lead?.cliAgentId ?? "").trim() : "";
       roleRef = { kind: "team-lead", id: team.teamId, label: team.displayName?.zh || target.name };
     } else {
       const member = [team.lead, ...team.members].find((m) => m.id === target.memberId);
       if (!member) return { ok: false, output: "", error: `成员「${input.name}」不在专家团里` };
       rolePrompt = member.systemPrompt ?? "";
+      roleCliId = String(member.cliAgentId ?? "").trim();
       displayName = target.kind === "expert" ? team.displayName.zh : `${team.displayName.zh}·${member.name}`;
       // ⛔ 单人专家 = 只含 lead 的团，按「专家」记；显式指到成员才记「团成员」——
       //    同一个团的主理人直达与被派成员是两套记忆，不可混。
@@ -190,6 +197,25 @@ export async function runDelegatedTask(input: {
       .then((config) => personalNormsPrompt(config))
       .catch(() => "");
     if (norms) rolePrompt = `${rolePrompt}\n\n# User norms (frontend design + backend engineering / architecture)\n${norms}`;
+  }
+
+  /* 12-26 用户令：专家 / 子智能体 / 团成员可指定执行引擎 = 某个 CLI 智能体。
+     选了 CLI ⇒ 由它直接跑这一单（与 CLI 会话同一套环境；不建引擎会话、不要求主会话配好模型）。 */
+  if (roleCliId) {
+    const resolved = await resolveRoleCli(roleCliId);
+    if (!resolved || !resolved.ok) return { ok: false, output: "", error: resolved ? resolved.error : "所选 CLI 智能体不可用" };
+    const queryText = humanizeRefs(String(input.query ?? "").trim());
+    const fromName = String(input.sender?.name ?? "").trim() || "上级";
+    const cliPrompt = [
+      `你在 Codex Harness 桌面端里扮演「${displayName}」（${kindLabel(target.kind)}），本次任务由本机 CLI 智能体「${resolved.cli.name}」直接执行。`,
+      rolePrompt,
+      `任务（来自${fromName}）：\n${queryText}`,
+      "直接完成任务并给出最终产出（关键结论 + 依据 + 建议），不要复述本说明。",
+    ].filter(Boolean).join("\n\n");
+    const run = await runRoleCliTurn(resolved.cli, { prompt: cliPrompt, cwd: input.cwd, scopeId: `role:${target.kind}:${target.key}` });
+    return run.ok
+      ? { ok: true, name: displayName, output: run.text }
+      : { ok: false, name: displayName, output: run.text, error: run.text || "CLI 执行失败" };
   }
 
   const customModel = await readCustomModel();

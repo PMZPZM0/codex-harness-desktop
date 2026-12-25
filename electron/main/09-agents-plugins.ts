@@ -139,6 +139,8 @@ export type SubAgentConfig = {
   sandbox?: "read-only" | "workspace-write" | "danger-full-access";
   inheritApproval: boolean;
   approvalPolicy?: "never" | "on-request" | "on-failure" | "untrusted";
+  /** 12-26：执行引擎 = CLI 智能体 id（空/缺省 = Codex 引擎，默认）。 */
+  cliAgentId?: string;
   enabled: boolean;
   createdAt: string;
   updatedAt: string;

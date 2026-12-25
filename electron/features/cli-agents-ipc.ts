@@ -18,6 +18,7 @@ import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, readCliAge
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
 import { launchCliLogin } from "../cli-login";
 import { testCliAgent } from "../cli-test";
+import { createRoleCliSession } from "../cli-sessions";
 import { orcaRuntime } from "../orca-runtime";
 import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncOneCliProvider } from "../cli-agent-provider-sync";
 import { readCustomModel } from "../main/01-model-catalog";
@@ -29,7 +30,7 @@ import type { IpcHost } from "../ipc-host";
      【266】禁止 features/** 直取）；解完直接交给同步函数，绝不回传渲染层
      （渲染层拿到就等于 Key 进了 DOM / 日志）。 */
 
-const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete", "cliagents:session-worktree", "cliagents:session-merge", "cliagents:session-discard", "cliagents:session-dispatch", "cliagents:test"];
+const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete", "cliagents:session-worktree", "cliagents:session-merge", "cliagents:session-discard", "cliagents:session-dispatch", "cliagents:test", "cliagents:session-create-role"];
 
 export const cliAgentsFeature = defineFeature<null>({
   id: "cliagents",
@@ -94,6 +95,8 @@ export const cliAgentsFeature = defineFeature<null>({
     ipcHost.handle("cliagents:session-discard", async (_event, id: string) => orcaRuntime.sessionDiscard(String(id ?? "")));
     /* 12-25：多智能体派活 —— 交给另一个 CLI 智能体的新子会话（立即返回 childSessionId，回执稍后写回父会话）。 */
     ipcHost.handle("cliagents:session-dispatch", async (_event, input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }) => orcaRuntime.dispatchTask(input ?? {}));
+    /* 12-26：执行引擎选了 CLI 智能体的专家/团成员 —— 建一条带角色提示词的空 CLI 会话并打开。 */
+    ipcHost.handle("cliagents:session-create-role", async (_event, input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string }) => createRoleCliSession(input ?? {}));
 
     ctx.effect(() => {
       for (const ch of CLI_AGENTS_CHANNELS) ipcHost.removeHandler(ch);

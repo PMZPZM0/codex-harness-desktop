@@ -42,6 +42,9 @@ export type CliSessionRecord = {
   baseBranch?: string;
   /** 12-25 多智能体派活血缘：本会话由哪个父会话派发而来（普通会话为空）。 */
   parentSessionId?: string;
+  /** 12-26 角色直连会话（CLI 版专家/团成员）：角色系统提示词与显示名（每轮拼进 prompt；普通 CLI 会话为空）。 */
+  rolePrompt?: string;
+  roleLabel?: string;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -131,6 +134,37 @@ async function appendSessionMessages(
     latest.messages = merged.messages;
     if (patch) Object.assign(latest, patch);
   });
+}
+
+/** 12-26：为「执行引擎选了 CLI 智能体」的专家 / 团成员建一条空 CLI 会话（带角色提示词）。
+ *  ⛔ 不发消息、不调引擎：只落盘记录 + 广播列表，渲染层 openThread 后用户自己输入第一条消息。 */
+export async function createRoleCliSession(input: {
+  agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string;
+}): Promise<{ ok: boolean; sessionId?: string; agentName?: string; bin?: string; error?: string }> {
+  const id = String(input?.agentId ?? "").trim();
+  const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+  const cli = agents.find((entry) => String(entry.id) === id);
+  if (!cli) return { ok: false, error: "所选 CLI 智能体不存在或已停用" };
+  if (!cli.bin || !(await binOnPath(cli.bin).catch(() => false))) {
+    return { ok: false, error: `本机没有安装 ${cli.name}（命令 \`${cli.bin}\` 不在 PATH）。先到「CLI 智能体」装好，或把执行引擎改回 Codex 引擎` };
+  }
+  const sessionId = `${CLI_SESSION_PREFIX}${randomUUID()}`;
+  const now = Date.now();
+  const rolePrompt = String(input?.rolePrompt ?? "").trim();
+  const record: CliSessionRecord = {
+    id: sessionId,
+    agentId: cli.id,
+    agentName: cli.name,
+    name: String(input?.name ?? "").trim() || cli.name,
+    cwd: String(input?.cwd ?? "").trim(),
+    ...(rolePrompt ? { rolePrompt, roleLabel: String(input?.roleLabel ?? "").trim() } : {}),
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  };
+  await writeRecord(record);
+  broadcastHarnessEvent({ type: "cli-sessions-changed" });
+  return { ok: true, sessionId, agentName: cli.name, bin: cli.bin };
 }
 
 /** 读取一条 CLI 会话；不存在/损坏返回 null。 */
@@ -302,7 +336,11 @@ export async function runCliSessionTurn(input: {
   }
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
 
-  const prompt = buildPrompt(history, activeCli.name, text);
+  /* 12-26 角色直连会话：每轮把角色系统提示词拼在最前（CLI 单轮无状态，不带会掉人设）。 */
+  const rolePrefix = record.rolePrompt
+    ? `【角色设定${record.roleLabel ? ` · ${record.roleLabel}` : ""}】\n${record.rolePrompt}\n\n`
+    : "";
+  const prompt = `${rolePrefix}${buildPrompt(history, activeCli.name, text)}`;
   runningSessions.add(sessionId);
   stoppedSessions.delete(sessionId);
   broadcastHarnessEvent({ type: "cli-session-live", phase: "started", sessionId, agentId: activeCli.id, agentName: activeCli.name, at: Date.now() });

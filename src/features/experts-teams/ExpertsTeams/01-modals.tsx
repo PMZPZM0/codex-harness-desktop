@@ -10,6 +10,7 @@ import { Users, X, Plus, Trash2, Info, Check, Bot } from "lucide-react";
 import { CUSTOM_MODEL_EFFORTS } from "../../../lib/effort";
 import { effortLabels } from "../../../lib/effort-labels";
 import { SUBAGENT_APPROVAL_OPTIONS, SUBAGENT_SANDBOX_OPTIONS } from "../../../lib/subagent-fields";
+import { RoleEngineSelect } from "../RoleEngineSelect";
 
 function SubAgentToggle({ checked, label, onChange }: { checked: boolean; label: string; onChange: (next: boolean) => void }) {
   return (
@@ -65,6 +66,13 @@ export function SubAgentEditorModal({ draft, onChange, onClose, onSave }: { draf
                 {!draft.inheritApproval && <AppSelect value={draft.approvalPolicy ?? "on-request"} onChange={(v) => onChange({ ...draft, approvalPolicy: v as any })} options={SUBAGENT_APPROVAL_OPTIONS} />}
               </div>
             </div>
+            {/* 12-26：执行引擎可选 CLI 智能体（默认 Codex 引擎）；选中后派活直接由该 CLI 执行。 */}
+            <RoleEngineSelect
+              value={draft.cliAgentId}
+              onChange={(next) => onChange({ ...draft, cliAgentId: next || undefined })}
+              label="执行引擎（CLI 智能体）"
+              hint="默认 Codex 引擎；选某个 CLI 智能体后，派活由它直接执行"
+            />
           </div>
           <div className="subagent-tool-box">
             <div className="subagent-tool-row"><span className="subagent-tool-kind">派活</span><code>agent_invoke</code><small>kind="subagent"，附 name / query</small></div>
@@ -133,6 +141,15 @@ export function ExpertTeamEditorModal({ draft, onChange, onClose, onSave }: { dr
             </div>
             <label><span>一句话职责</span><input value={draft.lead.description} onChange={(event) => setLead({ description: event.target.value })} placeholder="例如：编排调度整个团队，把控交付节奏与质量" /></label>
             <label><span>主理人系统提示词 <em>必填</em></span><textarea rows={5} value={draft.lead.systemPrompt} onChange={(event) => setLead({ systemPrompt: event.target.value })} placeholder={"例如：你是团队主理人，负责编排调度成员…\n协作铁律：由你亲自编排、成员独立产出、信息经你中转、采信成员结论。"} /></label>
+            {/* 12-26：执行引擎 —— 单专家（无成员）的主理人可切 CLI 智能体；多成员团队主理人固定 Codex 引擎（要编排成员）。 */}
+            <RoleEngineSelect
+              value={draft.lead.cliAgentId}
+              onChange={(next) => setLead({ cliAgentId: next || undefined })}
+              label="执行引擎（主理人）"
+              disabled={draft.members.length > 0}
+              disabledText="多成员团队的主理人负责编排成员，固定 Codex 引擎"
+              hint="单个专家可切 CLI 智能体；多成员团队的主理人固定 Codex 引擎"
+            />
           </div>
           <div className="expert-team-section">
             <div className="expert-team-section-title"><strong>团队成员 <small>{draft.members.length} 人 · 每个成员独立会话产出</small></strong>
@@ -150,6 +167,13 @@ export function ExpertTeamEditorModal({ draft, onChange, onClose, onSave }: { dr
                 </div>
                 <label><span>一句话职责</span><input value={member.description} onChange={(event) => setMember(index, { description: event.target.value })} placeholder="例如：代码实现" /></label>
                 <label><span>系统提示词 <em>必填</em></span><textarea rows={4} value={member.systemPrompt} onChange={(event) => setMember(index, { systemPrompt: event.target.value })} placeholder={"例如：你是团队成员，负责…\n完成后通过 SendMessage 将完整结果回传给主理人。"} /></label>
+                {/* 12-26：每个成员可各自选不同 CLI 智能体（默认 Codex 引擎）。 */}
+                <RoleEngineSelect
+                  value={member.cliAgentId}
+                  onChange={(next) => setMember(index, { cliAgentId: next || undefined })}
+                  label="执行引擎（该成员）"
+                  hint="每个成员可各自选择不同 CLI 智能体；不选则 Codex 引擎"
+                />
               </div>
             ))}
             {!draft.members.length && <div className="expert-team-member-empty">还没有成员，点击「添加成员」创建第一个。</div>}

@@ -31,6 +31,7 @@ export function normalizeTeamConfig(input: any): ExpertTeamConfig {
       model: m.model || undefined,
       sandbox: m.sandbox || undefined,
       approvalPolicy: m.approvalPolicy || undefined,
+      cliAgentId: m.cliAgentId ? String(m.cliAgentId).trim() || undefined : undefined,
     }));
   return {
     teamId: input.teamId ? safeTeamId(String(input.teamId)) : safeTeamId(String(input.displayName?.zh ?? "")),
@@ -72,6 +73,7 @@ export function normalizeTeamConfig(input: any): ExpertTeamConfig {
       model: lead.model || undefined,
       sandbox: lead.sandbox || undefined,
       approvalPolicy: lead.approvalPolicy || undefined,
+      cliAgentId: lead.cliAgentId ? String(lead.cliAgentId).trim() || undefined : undefined,
     },
     members: cleanMembers,
     sop: String(input.sop ?? "").trim(),
