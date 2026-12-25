@@ -1035,6 +1035,15 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   const inboxPanelSrc = readFileSync(join(ROOT, "src/features/inbox/InboxLauncher.tsx"), "utf8");
   const seg08Src = readFileSync(join(ROOT, "src/features/app-state/parts/part08/01-seg.tsx"), "utf8");
   const cliPromptSrc = readFileSync(join(ROOT, "electron/cli-agents.ts"), "utf8");
+  /* 12-26 用户令「头像同步」：CLI 会话回合头头像 = 该 CLI 智能体的卡通头像（seed=cliAgentId，与切换器 / CLI 面板同源），
+     ⛔ 不能只是名字换成 QwenPaw 而头像还是 Codex 的。 */
+  const timelineForCliAvatar = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8");
+  ok(/const cliAgentAvatar = useMemo\(/.test(timelineForCliAvatar)
+    && /<AgentAvatar kind="subagent" seed=\{cliThreadEntry\.cliAgentId \|\| cliThreadEntry\.cliAgentName \|\| "cli"\} size=\{22\} \/>/.test(timelineForCliAvatar)
+    && /assistantAvatar=\{partnerAvatar \?\? cliAgentAvatar \?\? undefined\}/.test(timelineForCliAvatar)
+    && /\{partnerAvatar \?\? cliAgentAvatar \?\? <CodexAvatar size=\{22\} \/>\}/.test(timelineForCliAvatar)
+    && /\{partnerRow\?\.name \|\| cliAgentName \|\| codexIdentity\.name\}/.test(timelineForCliAvatar),
+    "CLI 会话回合头头像同步为当前 CLI 智能体头像（真实回合 + 乐观头；seed=cliAgentId 与切换器/CLI 面板同源）");
   ok(/export const COMM_TOOL_NAME = "agent_message"/.test(commCoreSrc)
     && /export function parseCommTarget/.test(commCoreSrc) && /export function commSyncOf/.test(commCoreSrc)
     && /name: "agent_message"/.test(dispatchCoreSrc) && /if \(name === "agent_message"\)/.test(dispatchRpcSrc)

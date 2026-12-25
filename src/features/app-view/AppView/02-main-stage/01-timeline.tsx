@@ -10,6 +10,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalS
 import { BossThreadIntro, getBossPanelState, getBossThreads, resolveSelectedGroup, subscribeBossPanel, subscribeBossThreads } from "../../../boss-group-view";
 import { avatarToneOf, AVATAR_GRADIENTS, registerThreadTeam, unregisterThreadTeam, resolveTeamMember } from "../../../../lib/entity-avatar";
 import { getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
+import { AgentAvatar } from "../../../../components/AgentAvatar";
 import {
   AlertTriangle,
   Archive,
@@ -305,13 +306,22 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
      历史回合也一样（渲染期解析，⛔ 不存快照、不用刷新）。 */
   const talkThreads = useSyncExternalStore(subscribeTeamTalkThreads, getTeamTalkThreads);
   const partnerRow = thread?.id ? (talkThreads.byId[thread.id] ?? null) : null;
-  /* 12-25：CLI 智能体（直连）会话也走主时间线 —— 回合头名字显示该会话所属的 CLI 智能体（不是全局 Codex）。 */
+  /* 12-25：CLI 智能体（直连）会话也走主时间线 —— 回合头名字显示该会话所属的 CLI 智能体（不是全局 Codex）。
+     12-26 用户令「头像同步」：回合头头像也必须跟着 CLI 智能体（原来没传 assistantAvatar ⇒ 回落 Codex 自己的头像，
+     和名字「QwenPaw」对不上）。seed 用 cliAgentId —— 与侧栏切换器 / CLI 智能体设置面板同源同 seed ⇒ 同一张脸。 */
   const cliThreadsForName = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
-  const cliAgentName = useMemo(() => {
+  const cliThreadEntry = useMemo(() => {
     const id = String(thread?.id ?? "");
-    if (!id || !isCliSessionId(id)) return "";
-    return cliThreadsForName.find((entry) => entry.id === id)?.cliAgentName || "";
+    if (!id || !isCliSessionId(id)) return null;
+    return cliThreadsForName.find((entry) => entry.id === id) ?? null;
   }, [thread?.id, cliThreadsForName]);
+  const cliAgentName = cliThreadEntry?.cliAgentName || "";
+  const cliAgentAvatar = useMemo(
+    () => (cliThreadEntry
+      ? <AgentAvatar kind="subagent" seed={cliThreadEntry.cliAgentId || cliThreadEntry.cliAgentName || "cli"} size={22} />
+      : null),
+    [cliThreadEntry?.cliAgentId, cliThreadEntry?.cliAgentName],
+  );
   const partnerAvatar = useMemo(
     () => (partnerRow
       ? <MemberAvatar
@@ -737,7 +747,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                       ...visible.map((turn, i) => (
                       <Fragment key={turn.id}>
                         {compactionLine && i === insertBefore && compactionLine}
-                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={cliAgentName || partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? undefined} />
+                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={cliAgentName || partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? cliAgentAvatar ?? undefined} />
                       </Fragment>
                     )),
                       /* ⛔ 末尾插槽：手动压缩的锚点 = 压缩发生处（最后一回合之后） */
@@ -764,8 +774,8 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                         ⛔ 这里**不放**「正在处理 N 秒」：那段计时归真实回合的 .running-process-time，
                         两处都挂会各自从 0 计时、接管时数字跳回去。 */}
                     <div className="turn-head">
-                      <span className="turn-head-avatar">{partnerAvatar ?? <CodexAvatar size={22} />}</span>
-                      <span className="turn-head-name">{partnerRow?.name || codexIdentity.name}</span>
+                      <span className="turn-head-avatar">{partnerAvatar ?? cliAgentAvatar ?? <CodexAvatar size={22} />}</span>
+                      <span className="turn-head-name">{partnerRow?.name || cliAgentName || codexIdentity.name}</span>
                     </div>
                   </>}
                   {/* 插队消息的「待并入」气泡（11-05 用户令）：已点「立即」但还没交给引擎的那条，
