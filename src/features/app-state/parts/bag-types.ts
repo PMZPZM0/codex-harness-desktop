@@ -1022,6 +1022,7 @@ export interface Bag {
   listThreads: import("../../app-view/types.ts").Thread[];
   cliThreads: import("../../../lib/cli-session-store.mjs").CliSessionThreadView[];
   activeAgent: import("../../../lib/task-agent-store.mjs").TaskAgent;
+  cliRunningKey: string;
   dispatchCwdMap: Record<string, string>;
   viewTab: "projects" | "tasks" | "source";
   setViewTab: React.Dispatch<React.SetStateAction<"projects" | "tasks" | "source">>;

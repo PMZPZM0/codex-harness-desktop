@@ -236,3 +236,35 @@ export async function sendCliSessionMessage(input) {
 export async function stopCliSessionRun(id) {
   try { await window.codex.stopCliSession(id); } catch { /* ignore */ }
 }
+
+/** 当前正在运行的 CLI 会话 id 串（稳定字符串，供侧栏订阅；变化才触发重渲染）。 */
+export function getCliRunningKey() {
+  const ids = [];
+  for (const [id, state] of store.sessions) if (state.running) ids.push(id);
+  return ids.sort().join(",");
+}
+
+/**
+ * 侧栏会话列表按当前智能体过滤（12-25）：选内置主智能体 ⇒ 引擎会话；选某个 CLI ⇒ 该 CLI 的直连会话。
+ * ⛔ 正在运行中的会话（引擎回合或 CLI 子进程）**永远保留可见**，不管当前选中哪个智能体 ——
+ *    否则切换智能体后运行中的会话会从侧栏消失，看起来像"任务断了"（实际没断）。
+ */
+export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], activeAgent, isRunning } = {}) {
+  const running = typeof isRunning === "function" ? isRunning : () => false;
+  const dedupe = (list) => {
+    const seen = new Set();
+    return list.filter((entry) => {
+      const id = String(entry?.id ?? "");
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  };
+  if (activeAgent && activeAgent.kind === "cli") {
+    const mine = cliThreads.filter((entry) => entry.cliAgentId === activeAgent.id || running(entry.id));
+    const engineRunning = engineThreads.filter((entry) => running(entry.id));
+    return dedupe([...mine, ...engineRunning]);
+  }
+  const cliRunning = cliThreads.filter((entry) => running(entry.id));
+  return dedupe([...engineThreads, ...cliRunning]);
+}
