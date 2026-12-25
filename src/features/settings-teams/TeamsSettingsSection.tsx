@@ -6,14 +6,14 @@
  *     成员 chips / SOP / 工作目录 / 快捷指令 / 发起会话 / 编辑 / 删除 / 启停。
  *     ⛔ 这些细节不再铺在列表卡上（上一版一张卡能占到半屏）。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Briefcase, FolderOpen, MessageSquarePlus, PenLine, Plus, RefreshCw, Rocket, RotateCcw, Trash2, Users, Workflow, X, ArrowLeft } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AgentBadge } from "../../components/AgentBadge";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { expertRoleLabel } from "../../lib/expert-role-label";
-import { ExpertTeamEditorModal } from "../../features/experts-teams";
+import { ExpertTeamEditorModal, RoleEngineSelect } from "../../features/experts-teams";
 import { refreshWithReceipt } from "../../lib/refresh-receipt.mjs";
 
 export type TeamsSettingsSectionProps = { openNewExpertTeam: any; resetExpertTeams: any; refreshExpertTeams: any; resourceLoading: any; expertTeams: any; toggleExpertTeamEnabled: any; categoryLabel: any; expertTeamMemberRunning: any; expertTeamMemberDirect: any; startMemberDirectSession: any; teamCwdMap: any; workspace: any; chooseTeamCwd: any; clearTeamCwd: any; startTeamSession: any; expertTeamRunning: any; openEditExpertTeam: any; deleteExpertTeam: any; expertTeamEditorOpen: any; expertTeamDraft: any; setExpertTeamDraft: any; setExpertTeamEditorOpen: any; saveExpertTeam: any; setNotice: any; onBack?: () => void };
@@ -22,7 +22,36 @@ export type TeamsSettingsSectionProps = { openNewExpertTeam: any; resetExpertTea
 export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
   const { openNewExpertTeam, resetExpertTeams, refreshExpertTeams, resourceLoading, expertTeams, toggleExpertTeamEnabled, categoryLabel, expertTeamMemberRunning, expertTeamMemberDirect, startMemberDirectSession, teamCwdMap, workspace, chooseTeamCwd, clearTeamCwd, startTeamSession, expertTeamRunning, openEditExpertTeam, deleteExpertTeam, expertTeamEditorOpen, expertTeamDraft, setExpertTeamDraft, setExpertTeamEditorOpen, saveExpertTeam, setNotice, onBack } = props;
   const [previewId, setPreviewId] = useState("");
+  const [engineBusyKey, setEngineBusyKey] = useState("");
+  const [engineNotice, setEngineNotice] = useState("");
   const preview = expertTeams.find((team: any) => team.teamId === previewId) ?? null;
+  useEffect(() => { setEngineNotice(""); setEngineBusyKey(""); }, [previewId]);
+  /* 12-26：专家团预览弹窗也能逐个角色切换执行引擎（CLI 智能体）—— 与编辑弹窗共用 RoleEngineSelect / cliAgentId；
+     多成员团队主理人固定 Codex 引擎（要编排成员），与编辑弹窗同一条规则。 */
+  const changeTeamEngine = async (memberId: string, isLead: boolean, nextId: string) => {
+    if (!preview || engineBusyKey) return;
+    const busyKey = `${isLead ? "lead" : "member"}:${memberId}`;
+    const agentId = String(nextId ?? "").trim() || undefined;
+    const nextTeam = isLead
+      ? { ...preview, lead: { ...preview.lead, cliAgentId: agentId } }
+      : {
+          ...preview,
+          members: (Array.isArray(preview.members) ? preview.members : []).map((m: { id?: unknown }) =>
+            String(m?.id) === memberId ? { ...m, cliAgentId: agentId } : m,
+          ),
+        };
+    setEngineBusyKey(busyKey);
+    setEngineNotice("");
+    try {
+      await window.codex.saveExpertTeam(nextTeam);
+      void refreshExpertTeams?.();
+      setEngineNotice(agentId ? "已切换为该 CLI 智能体：下次派活 / 打开对话由它直接执行" : "已切回 Codex 引擎（默认）");
+    } catch (error: unknown) {
+      setEngineNotice(`切换失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setEngineBusyKey("");
+    }
+  };
   return (
     <>
       <section className="settings-section stack expert-team-center">
@@ -86,6 +115,28 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
                                 </button>
                               ))}
                             </div>
+                          </div>
+                          <div className="agent-preview-section">
+                            <span className="agent-preview-label">执行引擎（每个角色可各自选择 CLI 智能体）</span>
+                            <div className="team-preview-engines">
+                              {[preview.lead, ...(Array.isArray(preview.members) ? preview.members : [])].map((member) => {
+                                const isLead = member.id === preview.lead?.id;
+                                const busyKey = `${isLead ? "lead" : "member"}:${String(member.id ?? "")}`;
+                                const leadLocked = Boolean(isLead && (preview.members?.length ?? 0) > 0);
+                                return (
+                                  <RoleEngineSelect
+                                    key={busyKey}
+                                    value={member.cliAgentId}
+                                    label={expertRoleLabel(member, isLead)}
+                                    hint={leadLocked ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : "不选则 Codex 引擎"}
+                                    disabled={leadLocked || engineBusyKey === busyKey}
+                                    disabledText={leadLocked ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : ""}
+                                    onChange={(next) => void changeTeamEngine(String(member.id ?? ""), isLead, next)}
+                                  />
+                                );
+                              })}
+                            </div>
+                            {engineNotice ? <p className="expert-engine-notice" role="status">{engineNotice}</p> : null}
                           </div>
                           <div className="agent-preview-section">
                             <span className="agent-preview-label">工作目录</span>

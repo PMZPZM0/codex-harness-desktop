@@ -69,7 +69,8 @@ export function SubAgentEditorModal({ draft, onChange, onClose, onSave }: { draf
             {/* 12-26：执行引擎可选 CLI 智能体（默认 Codex 引擎）；选中后派活直接由该 CLI 执行。 */}
             <RoleEngineSelect
               value={draft.cliAgentId}
-              onChange={(next) => onChange({ ...draft, cliAgentId: next || undefined })}
+              /* ⛔ 选回 Codex 传空串（主进程 `input.cliAgentId !== undefined ? ... : 保留原值` ⇒ 传 undefined 清不掉旧 CLI）。 */
+              onChange={(next) => onChange({ ...draft, cliAgentId: next || "" })}
               label="执行引擎（CLI 智能体）"
               hint="默认 Codex 引擎；选某个 CLI 智能体后，派活由它直接执行"
             />

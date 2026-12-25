@@ -997,6 +997,15 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /多成员团队的主理人负责编排成员，固定 Codex 引擎/.test(expertCenterSrcForEngine)
     && /执行引擎（CLI 智能体）/.test(expertCenterSrcForEngine),
     "专家中心预览弹窗也能切换执行引擎（CLI 智能体）：与专家团编辑器共用 RoleEngineSelect，写回所属团 cliAgentId；多成员团队主理人仍固定 Codex 引擎");
+  const agentsSettingsSrcForEngine = readFileSync(join(ROOT, "src/features/settings-agents/AgentsSettingsSection.tsx"), "utf8");
+  const teamsSettingsSrcForEngine = readFileSync(join(ROOT, "src/features/settings-teams/TeamsSettingsSection.tsx"), "utf8");
+  ok(/RoleEngineSelect/.test(agentsSettingsSrcForEngine) && /changeSubAgentEngine/.test(agentsSettingsSrcForEngine)
+    && /saveSubAgent\(\{ \.\.\.preview, cliAgentId: agentId \}\)/.test(agentsSettingsSrcForEngine),
+    "子智能体预览弹窗也能切换执行引擎（CLI 智能体）：与编辑弹窗同一个 RoleEngineSelect / cliAgentId 字段，写回主进程即生效");
+  ok(/RoleEngineSelect/.test(teamsSettingsSrcForEngine) && /changeTeamEngine/.test(teamsSettingsSrcForEngine)
+    && /saveExpertTeam\(nextTeam\)/.test(teamsSettingsSrcForEngine) && /多成员团队的主理人负责编排成员，固定 Codex 引擎/.test(teamsSettingsSrcForEngine)
+    && /team-preview-engines/.test(teamsSettingsSrcForEngine),
+    "专家团预览弹窗也能逐个角色切换执行引擎（CLI 智能体）：写回 lead/member cliAgentId；多成员团队主理人固定 Codex 引擎");
   /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
   const cliSyncCss = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
   ok(/createPortal\(/.test(syncDialogSrc) && /document\.body/.test(syncDialogSrc)

@@ -7,7 +7,7 @@
  *
  * props = 该块用到的 App 状态与回调（tsc 驱动补齐，未做语义改动）。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Bot, Check, Code2, PenLine, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { AgentBadge } from "../../components/AgentBadge";
@@ -16,7 +16,7 @@ import { SettingsDialog } from "../../components/SettingsDialog";
 import { effortLabels } from "../../lib/effort-labels";
 import { normalizeSubagentEffort } from "../../lib/effort";
 import { SUBAGENT_APPROVAL_OPTIONS, SUBAGENT_SANDBOX_OPTIONS, subagentFieldLabel } from "../../lib/subagent-fields";
-import { SubAgentEditorModal } from "../../features/experts-teams";
+import { RoleEngineSelect, SubAgentEditorModal } from "../../features/experts-teams";
 import { refreshWithReceipt } from "../../lib/refresh-receipt.mjs";
 
 export type AgentsSettingsSectionProps = { openNewSubAgent: any; refreshSubAgents: any; resourceLoading: any; subAgents: any; toggleSubAgentEnabled: any; openEditSubAgent: any; deleteSubAgent: any; subAgentEditorOpen: any; subAgentDraft: any; setSubAgentDraft: any; setSubAgentEditorOpen: any; saveSubAgent: any; setNotice: any; onBack?: any };
@@ -25,7 +25,28 @@ export type AgentsSettingsSectionProps = { openNewSubAgent: any; refreshSubAgent
 export function AgentsSettingsSection(props: AgentsSettingsSectionProps) {
   const { openNewSubAgent, refreshSubAgents, resourceLoading, subAgents, toggleSubAgentEnabled, openEditSubAgent, deleteSubAgent, subAgentEditorOpen, subAgentDraft, setSubAgentDraft, setSubAgentEditorOpen, saveSubAgent, setNotice, onBack } = props;
   const [previewId, setPreviewId] = useState("");
+  const [engineBusy, setEngineBusy] = useState(false);
+  const [engineNotice, setEngineNotice] = useState("");
   const preview = subAgents.find((agent: any) => agent.id === previewId) ?? null;
+  useEffect(() => { setEngineNotice(""); }, [previewId]);
+  /* 12-26：预览弹窗也能切换执行引擎（CLI 智能体）—— 与子智能体编辑弹窗同一字段 cliAgentId，写回主进程即生效。 */
+  const changeSubAgentEngine = async (nextId: string) => {
+    if (!preview || engineBusy) return;
+    /* ⛔ 选回「Codex 引擎（默认）」必须传空串而不是 undefined：主进程按 `cliAgentId !== undefined` 判「未传保留原值」，
+       传 undefined 会把旧的 CLI 值原样保留（切不回 Codex）。空串才走 `String("").trim() || undefined` 清空。 */
+    const agentId = String(nextId ?? "").trim();
+    setEngineBusy(true);
+    setEngineNotice("");
+    try {
+      await window.codex.saveSubAgent({ ...preview, cliAgentId: agentId });
+      void refreshSubAgents?.();
+      setEngineNotice(agentId ? "已切换为该 CLI 智能体：下次派活由它直接执行" : "已切回 Codex 引擎（默认）");
+    } catch (error: unknown) {
+      setEngineNotice(`切换失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setEngineBusy(false);
+    }
+  };
   return (
     <>
       <section className="settings-section stack subagent-center">
@@ -79,6 +100,16 @@ export function AgentsSettingsSection(props: AgentsSettingsSectionProps) {
                               <span title="审批策略"><Check size={11} />{preview.inheritApproval ? "跟随主对话" : subagentFieldLabel(SUBAGENT_APPROVAL_OPTIONS, preview.approvalPolicy)}</span>
                               <span title="Codex 调用工具"><Bot size={11} />agent_invoke</span>
                             </div>
+                          </div>
+                          <div className="agent-preview-section">
+                            <RoleEngineSelect
+                              value={preview.cliAgentId}
+                              onChange={(next) => void changeSubAgentEngine(next)}
+                              label="执行引擎（CLI 智能体）"
+                              hint="默认 Codex 引擎；选某个 CLI 智能体后，派活由它直接执行"
+                              disabled={engineBusy}
+                            />
+                            {engineNotice ? <p className="expert-engine-notice" role="status">{engineNotice}</p> : null}
                           </div>
                           <label className="agent-preview-toggle">
                             <span>{preview.enabled ? "已接入 @ 与调度" : "已停用：不出现在 @ 候选里"}</span>
