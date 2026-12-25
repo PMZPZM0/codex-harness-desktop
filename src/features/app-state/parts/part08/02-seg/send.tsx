@@ -24,6 +24,7 @@ import { classifyUnit, buildSegments, buildOrderedToolRuns, foldItemStatus, comp
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../../../../lib/user-refs";
 import { formatInlineNotice, takeInlineNotices } from "../../../../../lib/inline-notices.mjs";
 import { bindThreadAgent, getActiveTaskAgent, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
+import { CLI_SESSION_PREFIX, getCliSessionThreads, isCliSessionId, registerCliSessionThread, sendCliSessionMessage } from "../../../../../lib/cli-session-store.mjs";
 import { BOSS_SEED_VERSION, TEAM_DISPATCH_SUPPLEMENT, TEAM_SEED_VERSION, isTeamLeadThread, markSeeded, needsSeed } from "../../../../../lib/prompt-seeds.mjs";
 import { effortLabels } from "../../../../../lib/effort-labels";
 import { clampEffortToLevels, effortLevelsForModel } from "../../../../../lib/model-specs";
@@ -66,6 +67,77 @@ export async function sendPrefilled(bag: Bag, input: { text: string; skill?: { n
   await send(bag);
 }
 
+/**
+ * CLI 直连会话发送（12-25 强切换）：选中的 CLI 直接接管会话，不起引擎回合、不让主智能体转派。
+ * ⛔ 只处理「当前会话是 CLI 直连会话」或「新任务且当前选中 CLI」；已有普通引擎会话不受顶栏选择影响。
+ */
+async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawValue: string): Promise<void> {
+  let cliText = rawValue;
+  const imgPaths = promptImagePaths(cliText);
+  if (imgPaths.length) cliText = stripImageTokens(cliText);
+  const inlineFiles = promptFilePaths(cliText);
+  if (inlineFiles.length) cliText = stripAttachmentTokens(cliText, ["file"]);
+  const attachPaths = [...new Set([...inlineFiles, ...imgPaths, ...(bag.attachedFiles ?? [])])];
+  const text = [cliText.trim(), attachPaths.length ? `[附件文件]\n${attachPaths.map((p) => `- ${p}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+  if (!text) return;
+
+  const current = bag.threadRef.current;
+  let sessionId = "";
+  let agentId = agent.id;
+  let agentName = agent.name;
+  /* ⛔ 不用 welcomeScratchDir：那是「等引擎 thread/start 时才创建」的待定临时目录，CLI 直跑时它未必存在，
+     spawn 的 cwd 指向不存在目录会直接失败 ⇒ 只认已存在的 workspace，没有就交给主进程回落用户主目录。 */
+  let cwd = String(bag.workspace ?? "");
+  if (current && isCliSessionId(current.id)) {
+    sessionId = current.id;
+    const entry = getCliSessionThreads().find((t) => t.id === sessionId);
+    agentId = entry?.cliAgentId || agentId;
+    agentName = entry?.cliAgentName || agentName;
+    cwd = cwd || String(current.cwd ?? "");
+  } else if (!current) {
+    sessionId = `${CLI_SESSION_PREFIX}${crypto.randomUUID()}`;
+    const thread = registerCliSessionThread({
+      id: sessionId,
+      agentId,
+      agentName,
+      name: text.replace(/\s+/g, " ").trim().slice(0, 32) || "CLI 会话",
+      preview: text.slice(0, 120),
+      cwd,
+      updatedAt: Date.now(),
+    });
+    if (thread) {
+      bag.threadRef.current = thread as unknown as Thread;
+      bag.threadCacheRef.current.set(sessionId, thread as unknown as Thread);
+      bag.setThread(thread as unknown as Thread);
+      try { localStorage.setItem("last-thread", sessionId); } catch { /* 隐私模式 */ }
+    }
+  } else {
+    return;
+  }
+
+  bag.setPrompt("");
+  bag.setQuoteItem(null);
+  bag.setContextItems([]);
+  bag.setSelectedSkills([]);
+  bag.setImages([]);
+  bag.clearDispatchMentions();
+  bag.setSending(true);
+  bag.markThreadRunning(sessionId);
+  bag.setWorkStartedAt(Date.now());
+  void sendCliSessionMessage({ sessionId, agentId, agentName, text, cwd }).then((res) => {
+    if (bag.threadRef.current?.id === sessionId) {
+      bag.setSending(false);
+      bag.setWorkStartedAt(null);
+    }
+    bag.markThreadStopped(sessionId);
+    if (!res?.ok && res?.error) bag.showToast(`${agentName} 未能执行`, String(res.error).slice(0, 160));
+  }).catch((error) => {
+    if (bag.threadRef.current?.id === sessionId) { bag.setSending(false); bag.setWorkStartedAt(null); }
+    bag.markThreadStopped(sessionId);
+    bag.showToast(`${agentName} 执行失败`, String((error as { message?: string })?.message ?? error).slice(0, 160));
+  });
+}
+
 /** 发送一条消息的主链路：处理自定义命令展开、`#技能` 提及、附件、排队与权限，再交给引擎。 */
 export async function send(bag: Bag, event?: FormEvent) {
     event?.preventDefault();
@@ -88,6 +160,20 @@ export async function send(bag: Bag, event?: FormEvent) {
       if (await bag.runSlashCommand(value)) return;
     }
     if (!value && bag.images.length === 0 && bag.attachedFiles.length === 0) return;
+    /* 12-25 强切换：当前会话是 CLI 直连会话，或新任务且顶栏选中 CLI ⇒ 直接由 CLI 进程接管，不进引擎。 */
+    const cliAgentForSend = (() => {
+      const cur = bag.threadRef.current;
+      if (cur && isCliSessionId(cur.id)) {
+        const entry = getCliSessionThreads().find((t) => t.id === cur.id);
+        return { id: entry?.cliAgentId || "", name: entry?.cliAgentName || "CLI 智能体" };
+      }
+      if (!cur) {
+        const active = getActiveTaskAgent();
+        if (active.kind === "cli") return { id: active.id, name: active.name };
+      }
+      return null;
+    })();
+    if (cliAgentForSend) { await sendCliTask(bag, cliAgentForSend, value); return; }
     if (bag.sendInFlightRef.current) return;
     /* ⛔ 原先这里有一道并发闸门（09-19）：消息会让该会话开始跑，若它没在跑就算新增一路并发、
        超限就拦。09-25 用户要求删除并发限制 ⇒ 移除。上游限流仍由引擎默认重试/退避兜底。 */

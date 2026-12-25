@@ -815,10 +815,11 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   ok(/\[CLI_KEY_ENV\]: key/.test(mainSrc) && providers.CLI_KEY_ENV === "HARNESS_CLI_API_KEY",
     "Key 经 CLI_KEY_ENV 进子进程环境（kimi 的 api_key_env 引它，配置文件里没有明文）");
   /* 三个派活入口都必须传协议族，漏一个就有一类 CLI 拿不到凭据。 */
-  const talkCliSrc = readFileSync(join(ROOT, "electron/features/group-talk/04-cli.ts"), "utf8");
+  /* 12-25：CLI 直跑的子进程环境抽到 electron/cli-direct-env.ts（群聊 CLI 成员与 CLI 直连会话共用）。 */
+  const directEnvSrc = readFileSync(join(ROOT, "electron/cli-direct-env.ts"), "utf8");
   const bossEnvSrc = readFileSync(join(ROOT, "electron/boss-groups/cli-env.ts"), "utf8");
   const bossRunSrc2 = readFileSync(join(ROOT, "electron/boss-groups/runner.ts"), "utf8");
-  ok(/protocol: cliProtocolOf\(cli\.bin\)/.test(talkCliSrc) && /protocol: cliProtocolOf\(input\?\.bin\)/.test(bossEnvSrc)
+  ok(/protocol: cliProtocolOf\(cli\.bin\)/.test(directEnvSrc) && /protocol: cliProtocolOf\(input\?\.bin\)/.test(bossEnvSrc)
     && /protocol: cliProtocolOf\(cliAgentBin\)/.test(delegationSrc)
     && /bin: cliBinOf\(member\.cliCommand \?\? ""\)/.test(bossRunSrc2),
     "群聊 / boss 群 / @ 调度三个入口都按协议族注入（⛔ 漏一处就有一类 CLI 拿不到凭据）");
@@ -836,9 +837,9 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   const manifestSrc = readFileSync(join(ROOT, "electron/ipc-channels.manifest.json"), "utf8");
   ok(/cliagents:sync-inspect/.test(ipcSrc) && /cliagents:sync-apply/.test(ipcSrc)
     && /cliagents:sync-inspect/.test(manifestSrc) && /cliagents:sync-apply/.test(manifestSrc)
-    /* 12-25：加 cliagents:login（官方 OAuth 登录）⇒ count 11→12。 */
-    && /prefix: "cliagents", count: 12/.test(registrySrc),
-    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12，⛔ 不改会被【2】/【107】报红）");
+    /* 12-25：加 cliagents:session-*（CLI 直连会话）⇒ count 12→18。 */
+    && /prefix: "cliagents", count: 18/.test(registrySrc),
+    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18，⛔ 不改会被【2】/【107】报红）");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

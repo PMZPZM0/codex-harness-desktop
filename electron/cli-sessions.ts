@@ -1,0 +1,270 @@
+/**
+ * CLI 会话直连（12-25，用户令「选了 CLI 就直接让 CLI 进程接管整个会话，不走主智能体转派」）。
+ *
+ * 与群聊 CLI 成员（features/group-talk/04-cli.ts）同一执行口径：单轮非交互命令直跑本机 bin，
+ * stdout 即回复，逐块广播流式增量。⛔ 不经引擎会话、不让主会话模型转交。
+ *
+ * 存储：`<userData>/cli-sessions/<会话id>.json`（会话 id 以 `cli-session:` 开头，由渲染层生成）；
+ * 每次发送把最近对话历史压平进 prompt（CLI 单轮命令没有上下文，历史只能随提示词带上）。
+ * 广播：`cli-session-live`（started / delta / finished）+ `cli-sessions-changed`（列表刷新）。
+ */
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { randomUUID } from "node:crypto";
+import { app } from "electron";
+import { binOnPath, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
+import { cliDirectShellEnv } from "./cli-direct-env";
+import { broadcastHarnessEvent } from "./features/window-bus";
+import { killTalkCliRuns, runTalkCliDirect } from "./features/group-talk/04-cli";
+
+/** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
+export const CLI_SESSION_PREFIX = "cli-session:";
+
+/** 一条会话消息（用户或 CLI 回复）。 */
+export type CliSessionMessage = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean };
+
+/** 一条 CLI 会话的完整落盘结构。 */
+export type CliSessionRecord = {
+  id: string;
+  agentId: string;
+  agentName: string;
+  name: string;
+  cwd: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: CliSessionMessage[];
+};
+
+/** 侧栏列表用的摘要（不含全文消息）。 */
+export type CliSessionSummary = {
+  id: string;
+  agentId: string;
+  agentName: string;
+  name: string;
+  preview: string;
+  cwd: string;
+  updatedAt: number;
+  messageCount: number;
+};
+
+const runningSessions = new Set<string>();
+const stoppedSessions = new Set<string>();
+
+function storeDir(): string {
+  return path.join(app.getPath("userData"), "cli-sessions");
+}
+
+function safeFileOf(id: string): string {
+  const bare = String(id ?? "").replace(CLI_SESSION_PREFIX, "").replace(/[^a-zA-Z0-9_-]/g, "_");
+  return path.join(storeDir(), `${bare || "invalid"}.json`);
+}
+
+function isSessionId(id: unknown): boolean {
+  return String(id ?? "").startsWith(CLI_SESSION_PREFIX) && String(id).length > CLI_SESSION_PREFIX.length;
+}
+
+async function writeRecord(record: CliSessionRecord): Promise<void> {
+  await fs.mkdir(storeDir(), { recursive: true });
+  await fs.writeFile(safeFileOf(record.id), JSON.stringify(record, null, 2), "utf8");
+}
+
+/** 读取一条 CLI 会话；不存在/损坏返回 null。 */
+export async function readCliSession(id: string): Promise<CliSessionRecord | null> {
+  if (!isSessionId(id)) return null;
+  try {
+    const raw = await fs.readFile(safeFileOf(id), "utf8");
+    const parsed = JSON.parse(raw) as CliSessionRecord;
+    if (!parsed || parsed.id !== id || !Array.isArray(parsed.messages)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** 列出全部 CLI 会话摘要（按最近活动倒序）。 */
+export async function listCliSessions(): Promise<CliSessionSummary[]> {
+  try {
+    const files = await fs.readdir(storeDir());
+    const out: CliSessionSummary[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".json")) continue;
+      try {
+        const parsed = JSON.parse(await fs.readFile(path.join(storeDir(), file), "utf8")) as CliSessionRecord;
+        if (!parsed || !isSessionId(parsed.id) || !Array.isArray(parsed.messages)) continue;
+        const lastText = [...parsed.messages].reverse().find((m) => String(m?.text ?? "").trim());
+        out.push({
+          id: parsed.id,
+          agentId: String(parsed.agentId ?? ""),
+          agentName: String(parsed.agentName ?? ""),
+          name: String(parsed.name ?? ""),
+          preview: String(lastText?.text ?? "").slice(0, 120),
+          cwd: String(parsed.cwd ?? ""),
+          updatedAt: Number(parsed.updatedAt ?? parsed.createdAt ?? 0),
+          messageCount: parsed.messages.length,
+        });
+      } catch { /* 单条损坏不影响其余 */ }
+    }
+    return out.sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+function previewName(text: string): string {
+  return String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 32) || "CLI 会话";
+}
+
+function buildPrompt(messages: CliSessionMessage[], agentName: string, currentText: string): string {
+  /* 只带最近 16 条、总量 ≤ 12000 字：CLI 单轮命令靠提示词携带上下文，太长会被各家截断/超限。 */
+  const picked: string[] = [];
+  let budget = 12000;
+  for (const msg of [...messages].reverse()) {
+    const text = String(msg?.text ?? "").trim();
+    if (!text) continue;
+    const line = msg.role === "user" ? `用户：${text}` : `${agentName}：${text}`;
+    if (line.length > budget) break;
+    budget -= line.length;
+    picked.unshift(line);
+    if (picked.length >= 16) break;
+  }
+  return [
+    `你正在 Codex Harness 桌面端里作为「${agentName}」直接与用户对话（本会话由你的本地 CLI 进程直接接管）。请直接回答用户最后一条消息，不要复述历史，也不要输出「${agentName}：」这类角色前缀。`,
+    picked.length ? `此前对话记录（仅供理解上下文）：\n${picked.join("\n")}` : "",
+    `用户的最新消息：\n${currentText}`,
+  ].filter(Boolean).join("\n");
+}
+
+function failRecord(record: CliSessionRecord, text: string): CliSessionRecord {
+  record.messages.push({ id: randomUUID(), role: "assistant", text, at: Date.now(), ok: false });
+  record.updatedAt = Date.now();
+  return record;
+}
+
+/** 发一条消息给 CLI 会话：首条自动建会话，随后直跑 CLI 并流式广播；返回最终结果。 */
+export async function runCliSessionTurn(input: {
+  sessionId?: string;
+  agentId?: string;
+  agentName?: string;
+  text?: string;
+  cwd?: string;
+}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }> {
+  const text = String(input?.text ?? "").trim();
+  if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
+  const sessionId = isSessionId(input?.sessionId) ? String(input?.sessionId) : `${CLI_SESSION_PREFIX}${randomUUID()}`;
+  if (runningSessions.has(sessionId)) return { ok: false, sessionId, error: "该会话正在运行，请先停止或等待完成" };
+
+  let record = await readCliSession(sessionId);
+  const agentId = String(record?.agentId || input?.agentId || "").trim();
+  const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+  const cli = agents.find((entry) => String(entry.id) === agentId);
+  if (!record && !cli) {
+    return { ok: false, sessionId, error: "找不到该 CLI 智能体（可能已停用或删除）。请到「设置 → 开发工具 → CLI 智能体」确认后再试。" };
+  }
+  if (!record) {
+    record = {
+      id: sessionId,
+      agentId: cli?.id ?? agentId,
+      agentName: cli?.name ?? String(input?.agentName ?? agentId),
+      name: previewName(text),
+      cwd: String(input?.cwd ?? "").trim(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+    };
+  }
+  const activeCli = cli ?? (await readUsableCliAgents().catch(() => [] as CliAgentDef[])).find((entry) => String(entry.id) === record!.agentId);
+  /* 先把用户这条消息记进存档（即便随后发现 CLI 不可用/未安装，重开会话也能看到用户问了什么）。 */
+  const history = record.messages.map((m) => ({ ...m }));
+  record.messages.push({ id: randomUUID(), role: "user", text, at: Date.now() });
+  if (!record.name) record.name = previewName(text);
+  record.updatedAt = Date.now();
+  if (!activeCli) {
+    failRecord(record, "该 CLI 智能体当前不可用（已停用/删除），请切换智能体或到设置里重新启用。");
+    await writeRecord(record);
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    return { ok: false, sessionId, error: "该 CLI 智能体当前不可用（已停用/删除）" };
+  }
+  if (!(await binOnPath(activeCli.bin).catch(() => false))) {
+    const message = `本机没有安装 ${activeCli.name}（命令 \`${activeCli.bin}\` 不在 PATH）。请到「设置 → 开发工具 → CLI 智能体」点「一键安装」${activeCli.installCmd ? `（${activeCli.installCmd}）` : ""}。`;
+    record.agentId = activeCli.id;
+    record.agentName = activeCli.name;
+    failRecord(record, message);
+    await writeRecord(record);
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    return { ok: false, sessionId, error: message };
+  }
+
+  record.agentId = activeCli.id;
+  record.agentName = activeCli.name;
+  record.updatedAt = Date.now();
+  await writeRecord(record);
+  broadcastHarnessEvent({ type: "cli-sessions-changed" });
+
+  const prompt = buildPrompt(history, activeCli.name, text);
+  runningSessions.add(sessionId);
+  stoppedSessions.delete(sessionId);
+  broadcastHarnessEvent({ type: "cli-session-live", phase: "started", sessionId, agentId: activeCli.id, agentName: activeCli.name, at: Date.now() });
+  try {
+    const shellEnv = await cliDirectShellEnv(activeCli);
+    const res = await runTalkCliDirect(activeCli, prompt, {
+      scopeId: sessionId,
+      cwd: record.cwd || os.homedir(),
+      shellEnv,
+      timeoutMs: 1_800_000,
+      onDelta: (delta) => broadcastHarnessEvent({ type: "cli-session-live", phase: "delta", sessionId, text: delta, at: Date.now() }),
+    });
+    const stopped = stoppedSessions.has(sessionId);
+    const finalText = res.text && res.text !== "（CLI 没有输出）" ? res.text : stopped ? "（已停止）" : res.text;
+    record.messages.push({ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok });
+    record.updatedAt = Date.now();
+    await writeRecord(record);
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: res.ok, stopped, text: finalText, at: Date.now() });
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    return { ok: res.ok, sessionId, text: finalText, ...(res.ok ? {} : { error: finalText }) };
+  } catch (error: any) {
+    const message = String(error?.message ?? error).slice(0, 400) || "CLI 执行失败";
+    failRecord(record, message);
+    record.updatedAt = Date.now();
+    await writeRecord(record).catch(() => undefined);
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: false, text: message, at: Date.now() });
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    return { ok: false, sessionId, error: message };
+  } finally {
+    runningSessions.delete(sessionId);
+    stoppedSessions.delete(sessionId);
+  }
+}
+
+/** 停止某个 CLI 会话正在跑的本地子进程；返回杀掉的进程数。 */
+export function stopCliSession(sessionId: string): number {
+  if (!isSessionId(sessionId)) return 0;
+  stoppedSessions.add(sessionId);
+  return killTalkCliRuns(sessionId);
+}
+
+/** 重命名一条 CLI 会话（只改本地会话存档）。 */
+export async function renameCliSession(id: string, name: string): Promise<{ ok: boolean; error?: string }> {
+  const next = String(name ?? "").trim();
+  if (!next) return { ok: false, error: "名字不能为空" };
+  const record = await readCliSession(id);
+  if (!record) return { ok: false, error: "会话不存在" };
+  record.name = next.slice(0, 120);
+  record.updatedAt = Date.now();
+  await writeRecord(record);
+  broadcastHarnessEvent({ type: "cli-sessions-changed" });
+  return { ok: true };
+}
+
+/** 删除一条 CLI 会话（先停掉子进程，再删存档）。 */
+export async function deleteCliSession(id: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isSessionId(id)) return { ok: false, error: "会话不存在" };
+  stopCliSession(id);
+  try {
+    await fs.rm(safeFileOf(id), { force: true });
+    broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    return { ok: true };
+  } catch (error: any) {
+    return { ok: false, error: String(error?.message ?? error) };
+  }
+}

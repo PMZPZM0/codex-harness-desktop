@@ -6,6 +6,7 @@ import { UpdateBadge, UpdateMenuRow } from "../../app-update/UpdateBadge";
 import { TaskAgentSwitcher } from "../../agent-switcher/TaskAgentSwitcher";
 import { InboxLauncher } from "../../inbox/InboxLauncher";
 import { ensureLaunchUpdateCheck, getBrandUpdateState, subscribeBrandUpdate } from "../../app-update/launch-check.mjs";
+import { getActiveTaskAgent, subscribeTaskAgent } from "../../../lib/task-agent-store.mjs";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThemeQuickSwitch } from "../../../components/ThemeQuickSwitch";
@@ -887,6 +888,8 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
   /* 12-25：品牌下方的版本号 + 更新绿点（启动只查一次，订阅 update 状态推送）。 */
   const brandUpdate = useSyncExternalStore(subscribeBrandUpdate, getBrandUpdateState, getBrandUpdateState);
   useEffect(() => { ensureLaunchUpdateCheck(); }, []);
+  /* 12-25：侧栏会话列表跟随当前智能体（选 CLI 时只列它的直连会话）—— 空列表给一句引导。 */
+  const activeSwitcherAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, () => ({ kind: "default" } as const));
 
   return (
     <>
@@ -1002,6 +1005,12 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                    所以只允许追加在既有插槽之后，不许插到既有按钮之间。*/}
             <Slot id="sidebar.middle" props={{ onOpenSettings }} loader={() => import("../../settings-devtools/DomainsPanel")} />
             <div className={`thread-list${viewTab === "tasks" ? " is-tasks" : ""}${listScrolling ? " is-scrolling" : ""}`} onScroll={markListScrolling}>
+              {!loading && activeSwitcherAgent.kind === "cli" && listThreads.length === 0 ? (
+                <div className="thread-list-empty-agent">
+                  <p>还没有 {activeSwitcherAgent.name} 的会话</p>
+                  <small>点「新建任务」发出第一条消息，就会由它直接执行</small>
+                </div>
+              ) : null}
               {loading ? Array.from({ length: 5 }).map((_, index) => <div className="thread-skeleton shimmer" key={index} />) : viewTab === "tasks" ? (
                 /* 10-25 用户令：「项目选项旁边加一个任务选项」= 平铺全部会话（置顶优先、按最近活动排；
                    与项目视图共用 renderDispatchedList 同一渲染器）。

@@ -10,11 +10,8 @@
  * ⛔ 流式：stdout 逐块广播 group-talk-live delta，群里"正在写"逐字上屏（与引擎成员同手感）。
  */
 import { spawn } from "node:child_process";
-import { safeStorage } from "electron";
-import { binOnPath, cliCodexHome, cliCodexHomeReady, cliModelEnv, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
-import { inboxRootPath } from "../../inbox";
-import { readCustomModel } from "../../main/01-model-catalog";
-import { isLocalBaseUrl, cliProtocolOf } from "../../../src/lib/cli-provider-config.mjs";
+import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
+import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
 import type { TalkMember } from "./01-channel";
 
@@ -38,20 +35,7 @@ export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | nul
       text: `本机没有安装 ${cli.name}（命令 \`${cli.bin}\` 不在 PATH）。安装方式：到应用「设置 → 开发工具 → CLI 智能体」点「一键安装」${cli.installCmd ? `（命令：${cli.installCmd}）` : ""}。装好后再 @ 我，回复你的就是真的 ${cli.name} 本地进程。`,
     };
   }
-  const custom = await readCustomModel().catch(() => null);
-  const provider = custom?.provider ?? "openai";
-  const apiKey = custom?.encryptedKey && safeStorage.isEncryptionAvailable()
-    ? safeStorage.decryptString(Buffer.from(custom.encryptedKey, "base64"))
-    : "";
-  /* 12-25：CLI 选了「仅官方登录」⇒ 不注入主会话模型环境、不设 CODEX_HOME（用它自己登录的官方账号）。 */
-  const shellEnv: Record<string, string> = cli.authSource === "official" ? { HARNESS_INBOX_DIR: inboxRootPath() } : {
-    /* ⛔ 按这个 CLI 的**协议族**注入（11-10 用户报障「群里 CLI 成员都用不了」）：
-       Claude Code 只认 ANTHROPIC_*（给它 OPENAI_* 等于没配 ⇒ `Not logged in`），
-       Kimi 走 config.toml 的 api_key_env、Codex 走自己的 home，Gemini 系认 GOOGLE_GEMINI_*。 */
-    ...cliModelEnv({ provider, baseUrl: custom?.baseUrl, model: custom?.model, local: isLocalBaseUrl(custom?.baseUrl), protocol: cliProtocolOf(cli.bin) }, apiKey),
-    ...(cliCodexHomeReady() ? { CODEX_HOME: cliCodexHome() } : {}),
-    HARNESS_INBOX_DIR: inboxRootPath(),
-  };
+  const shellEnv = await cliDirectShellEnv(cli);
   return { installed: true, cli, shellEnv };
 }
 
@@ -114,7 +98,7 @@ export function killTalkCliRuns(groupId: string, memberId?: string): number {
   const exact = memberId ? `${prefix}${memberId}` : "";
   let n = 0;
   for (const [key, set] of [...activeChildren]) {
-    if (exact ? key !== exact : !key.startsWith(prefix)) continue;
+    if (exact ? key !== exact : (key !== gid && !key.startsWith(prefix))) continue;
     activeChildren.delete(key);
     for (const child of set) {
       try { child.kill("SIGKILL"); n += 1; } catch { /* 已退出 */ }

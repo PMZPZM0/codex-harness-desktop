@@ -259,6 +259,18 @@ contextBridge.exposeInMainWorld("codex", {
   removeCliAgent: (id: string) => __ipc("cliagents:remove", 1, [id]),
   /* 新增/更新；内置项不可删只能关停 */
   saveCliAgent: (input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }) => __ipc("cliagents:save", 0, [input]),
+  /* 12-25 删除一条 CLI 直连会话（先杀子进程再删本地存档） */
+  deleteCliSession: (id: string) => __ipc("cliagents:session-delete", 1, [id]),
+  /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */
+  listCliSessions: () => __ipc("cliagents:session-list", 0, []),
+  /* 12-25 读取一条 CLI 直连会话的消息记录 */
+  readCliSession: (id: string) => __ipc("cliagents:session-read", 1, [id]),
+  /* 12-25 重命名 CLI 直连会话 */
+  renameCliSession: (input?: { id?: string; name?: string }) => __ipc("cliagents:session-rename", 0, [input]),
+  /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live */
+  sendCliSessionMessage: (input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => __ipc("cliagents:session-send", 0, [input]),
+  /* 12-25 停止 CLI 直连会话正在跑的子进程 */
+  stopCliSession: (id: string) => __ipc("cliagents:session-stop", 1, [id]),
   /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
   applyCliSync: (input?: { scope?: string; targetId?: string }) => __ipc("cliagents:sync-apply", 0, [input]),
   /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */

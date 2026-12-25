@@ -1,0 +1,83 @@
+/**
+ * CLI 直连会话渲染层状态测试（12-25）：
+ *   · 会话 id 识别 / 列表映射 / 快照稳定引用；
+ *   · 发送时的乐观消息 + 流式增量 + 结束后消息落定（不重复）；
+ *   · 主进程广播 cli-sessions-changed 时刷新列表。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const target = new EventTarget();
+const listeners = [];
+let listCalls = 0;
+let sendResult = { ok: true, sessionId: "cli-session:abc", text: "你好，我是 CLI" };
+
+globalThis.window = {
+  addEventListener: (type, fn) => target.addEventListener(type, fn),
+  removeEventListener: (type, fn) => target.removeEventListener(type, fn),
+  dispatchEvent: (event) => target.dispatchEvent(event),
+  codex: {
+    onHarnessEvent: (listener) => { listeners.push(listener); return () => {}; },
+    listCliSessions: async () => {
+      listCalls += 1;
+      return { items: [{ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话", preview: "你好", cwd: "D:/p", updatedAt: 123, messageCount: 2 }] };
+    },
+    readCliSession: async () => ({ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话", cwd: "D:/p", createdAt: 1, updatedAt: 2, messages: [{ id: "m1", role: "user", text: "在吗", at: 1 }, { id: "m2", role: "assistant", text: "在的", at: 2, ok: true }] }),
+    sendCliSessionMessage: async () => sendResult,
+    stopCliSession: async () => ({ ok: true, killed: 1 }),
+  },
+};
+
+const store = await import("../src/lib/cli-session-store.mjs");
+
+const fire = (event) => { for (const fn of listeners) fn(event); };
+
+test("会话 id 前缀识别与列表条目映射", () => {
+  assert.equal(store.isCliSessionId("cli-session:abc"), true);
+  assert.equal(store.isCliSessionId("cli-session:"), false);
+  assert.equal(store.isCliSessionId("0199-thread"), false);
+  const mapped = store.toCliSessionThread({ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "n", preview: "p", cwd: "D:/x", updatedAt: 10 });
+  assert.equal(mapped.cliAgentId, "qwen");
+  assert.equal(mapped.cliAgentName, "QwenPaw");
+  assert.deepEqual(mapped.turns, []);
+});
+
+test("登记新会话后列表快照更新且引用稳定", () => {
+  const first = store.registerCliSessionThread({ id: "cli-session:new1", agentId: "codex", agentName: "Codex CLI", name: "新会话", cwd: "D:/w", preview: "hi" });
+  assert.equal(first?.id, "cli-session:new1");
+  const snap1 = store.getCliSessionThreads();
+  const snap2 = store.getCliSessionThreads();
+  assert.equal(snap1, snap2);
+  assert.equal(snap1[0].cliAgentName, "Codex CLI");
+});
+
+test("发送：乐观用户消息 → 流式增量 → 结束落定且不重复", async () => {
+  store.registerCliSessionThread({ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话" });
+  const promise = store.sendCliSessionMessage({ sessionId: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", text: "在吗", cwd: "D:/p" });
+  const during = store.getCliSessionState("cli-session:abc");
+  assert.equal(during.running, true);
+  assert.equal(during.messages.at(-1).role, "user");
+  fire({ type: "cli-session-live", phase: "delta", sessionId: "cli-session:abc", text: "你好，" });
+  fire({ type: "cli-session-live", phase: "delta", sessionId: "cli-session:abc", text: "我是 CLI" });
+  assert.equal(store.getCliSessionState("cli-session:abc").liveText, "你好，我是 CLI");
+  fire({ type: "cli-session-live", phase: "finished", sessionId: "cli-session:abc", ok: true, text: "你好，我是 CLI" });
+  const res = await promise;
+  assert.equal(res.ok, true);
+  const after = store.getCliSessionState("cli-session:abc");
+  assert.equal(after.running, false);
+  assert.equal(after.liveText, "");
+  assert.equal(after.messages.filter((m) => m.role === "assistant").length, 1);
+  assert.equal(after.messages.at(-1).text, "你好，我是 CLI");
+});
+
+test("读取存档与列表刷新广播", async () => {
+  const loaded = await store.ensureCliSessionLoaded("cli-session:read1");
+  assert.equal(loaded.loaded, true);
+  assert.equal(loaded.messages.length, 2);
+  assert.equal(loaded.messages[1].text, "在的");
+  const before = listCalls;
+  fire({ type: "cli-sessions-changed" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(listCalls > before);
+  assert.equal(store.getCliSessionThreads()[0].name, "测试会话");
+});

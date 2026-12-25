@@ -13,6 +13,8 @@ import { getBossThreads, subscribeBossThreads } from "../../../../features/boss-
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../app-view/helpers";
 import type { Model, PendingRequest, SettingsPage, SystemEvent, Thread, TreeEntry } from "../../../app-view/types";
 import type { Bag } from "../bag-types";
+import { ensureCliSessionsLoaded, getCliSessionThreads, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
+import { getActiveTaskAgent, subscribeTaskAgent } from "../../../../lib/task-agent-store.mjs";
 
 /** bag 分片 03d：项目分组、工作目录与模型显示名（档位支持情况由 EffortPicker 自己读）。 */
 export function usePart03d(bag: Bag) {
@@ -91,7 +93,17 @@ bag.providerConfig = providerConfig as typeof bag.providerConfig;
 bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
 
   /* 10-25 用户令：「只看该项目」筛选整段删除（会话全量显示，项目只做分组不做过滤）。 */
-  const listThreads = bag.threads;
+  /* 12-25：侧栏会话跟着顶栏「当前智能体」刷新——选内置主智能体 ⇒ 引擎会话；选某个 CLI ⇒ 该 CLI 的直连会话。 */
+  const cliThreads = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
+  const activeAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, getActiveTaskAgent);
+  useEffect(() => { ensureCliSessionsLoaded(); }, []);
+  const listThreads = useMemo(() => {
+    if (activeAgent.kind === "cli") {
+      const mine = cliThreads.filter((entry) => entry.cliAgentId === activeAgent.id);
+      return mine as unknown as Thread[];
+    }
+    return [...bag.threads];
+  }, [bag.threads, cliThreads, activeAgent]);
 bag.listThreads = listThreads as typeof bag.listThreads;
 
   // 侧边栏视图模式：项目（按 cwd） vs 分类（按会话来源）；与 WorkBuddy 项目列表对齐

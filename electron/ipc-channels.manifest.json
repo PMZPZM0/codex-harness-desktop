@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 742,
+  "count": 748,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -1085,6 +1085,66 @@
       "invokeArgs": "input",
       "cast": null,
       "note": "新增/更新；内置项不可删只能关停"
+    },
+    {
+      "name": "deleteCliSession",
+      "channel": "cliagents:session-delete",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 删除一条 CLI 直连会话（先杀子进程再删本地存档）"
+    },
+    {
+      "name": "listCliSessions",
+      "channel": "cliagents:session-list",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ items: Array<{ id: string; agentId: string; agentName: string; name: string; preview: string; cwd: string; updatedAt: number; messageCount: number }> }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list）"
+    },
+    {
+      "name": "readCliSession",
+      "channel": "cliagents:session-read",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: \"user\" | \"assistant\"; text: string; at: number; ok?: boolean }> } | null>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 读取一条 CLI 直连会话的消息记录"
+    },
+    {
+      "name": "renameCliSession",
+      "channel": "cliagents:session-rename",
+      "paramsImpl": "input?: { id?: string; name?: string }",
+      "paramsDecl": "input?: { id?: string; name?: string }",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-25 重命名 CLI 直连会话"
+    },
+    {
+      "name": "sendCliSessionMessage",
+      "channel": "cliagents:session-send",
+      "paramsImpl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }",
+      "paramsDecl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }",
+      "returns": "Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live"
+    },
+    {
+      "name": "stopCliSession",
+      "channel": "cliagents:session-stop",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ ok: boolean; killed: number }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 停止 CLI 直连会话正在跑的子进程"
     },
     {
       "name": "applyCliSync",

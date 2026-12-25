@@ -17,6 +17,7 @@ import { broadcastHarnessEvent } from "./window-bus";
 import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
 import { launchCliLogin } from "../cli-login";
+import { deleteCliSession, listCliSessions, readCliSession, renameCliSession, runCliSessionTurn, stopCliSession } from "../cli-sessions";
 import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncOneCliProvider } from "../cli-agent-provider-sync";
 import { readCustomModel } from "../main/01-model-catalog";
 import { defineFeature } from "../context";
@@ -27,7 +28,7 @@ import type { IpcHost } from "../ipc-host";
      【266】禁止 features/** 直取）；解完直接交给同步函数，绝不回传渲染层
      （渲染层拿到就等于 Key 进了 DOM / 日志）。 */
 
-const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply"];
+const CLI_AGENTS_CHANNELS = ["cliagents:list", "cliagents:detect", "cliagents:save", "cliagents:remove", "cliagents:install", "cliagents:uninstall", "cliagents:check-updates", "cliagents:update", "cliagents:cancel", "cliagents:login", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete"];
 
 export const cliAgentsFeature = defineFeature<null>({
   id: "cliagents",
@@ -75,6 +76,14 @@ export const cliAgentsFeature = defineFeature<null>({
       }
       return syncAllCliProviders({ apiKey: await currentProviderApiKey() });
     });
+
+    /* 12-25：CLI 会话直连（选择了 CLI 智能体 ⇒ 新会话直接由本地 CLI 进程接管，不走主智能体转派）。 */
+    ipcHost.handle("cliagents:session-list", async () => ({ items: await listCliSessions() }));
+    ipcHost.handle("cliagents:session-read", async (_event, id: string) => readCliSession(String(id ?? "")));
+    ipcHost.handle("cliagents:session-send", async (_event, input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => runCliSessionTurn(input ?? {}));
+    ipcHost.handle("cliagents:session-stop", async (_event, id: string) => ({ ok: true, killed: stopCliSession(String(id ?? "")) }));
+    ipcHost.handle("cliagents:session-rename", async (_event, input?: { id?: string; name?: string }) => renameCliSession(String(input?.id ?? ""), String(input?.name ?? "")));
+    ipcHost.handle("cliagents:session-delete", async (_event, id: string) => deleteCliSession(String(id ?? "")));
 
     ctx.effect(() => {
       for (const ch of CLI_AGENTS_CHANNELS) ipcHost.removeHandler(ch);

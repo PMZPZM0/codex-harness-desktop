@@ -663,6 +663,18 @@ interface Window {
     removeCliAgent(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 新增/更新；内置项不可删只能关停 */
     saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;
+    /* 12-25 删除一条 CLI 直连会话（先杀子进程再删本地存档） */
+    deleteCliSession(id: string): Promise<{ ok: boolean; error?: string }>;
+    /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */
+    listCliSessions(): Promise<{ items: Array<{ id: string; agentId: string; agentName: string; name: string; preview: string; cwd: string; updatedAt: number; messageCount: number }> }>;
+    /* 12-25 读取一条 CLI 直连会话的消息记录 */
+    readCliSession(id: string): Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean }> } | null>;
+    /* 12-25 重命名 CLI 直连会话 */
+    renameCliSession(input?: { id?: string; name?: string }): Promise<{ ok: boolean; error?: string }>;
+    /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live */
+    sendCliSessionMessage(input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+    /* 12-25 停止 CLI 直连会话正在跑的子进程 */
+    stopCliSession(id: string): Promise<{ ok: boolean; killed: number }>;
     /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
     applyCliSync(input?: { scope?: string; targetId?: string }): Promise<{ ok: boolean; id?: string; name?: string; detail?: string; results?: Array<{ id?: string; name: string; ok: boolean; state?: "synced" | "current" | "auto" | "manual" | "failed"; detail: string }> }>;
     /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */

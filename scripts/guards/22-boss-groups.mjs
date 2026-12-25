@@ -584,8 +584,8 @@ if (state) {
   const sideSrc = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
   ok(!/app\.openThread\(home\)/.test(sideSrc),
     "⛔ 点「BOSS 会话」不再回到上一次的会话（每次都是全新会话）");
-  ok(/isBossOwnThread \? null : \([\s\S]{0,120}thread-archive-button/.test(read("src/features/app-state/parts/part02/02-goal-browser-notice/01-goal-review-file-browser/02-thread-attention-rows.tsx")),
-    "BOSS 会话不挂归档按钮（只保留删除）");
+  ok(/isBossOwnThread \|\| isCliSessionId\(entry\.id\) \? null : \([\s\S]{0,120}thread-archive-button/.test(read("src/features/app-state/parts/part02/02-goal-browser-notice/01-goal-review-file-browser/02-thread-attention-rows.tsx")),
+    "BOSS 会话与 CLI 直连会话都不挂归档按钮（只保留删除）");
   ok(/lastActivityAt/.test(read("electron/features/boss-groups-ipc.ts")),
     "群列表按最近活动排序（同一会话建过多个群时，弹窗要落在**现在这个**群上）");
   ok(!/REVIEW_PROMPT/.test(runnerSrc) && !/SYSTEM TASK · 独立评审/.test(runnerSrc),

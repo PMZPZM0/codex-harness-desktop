@@ -25,6 +25,7 @@ import type { Model, PendingRequest, SettingsPage, SystemEvent, Thread, TreeEntr
 import type { Bag } from "../bag-types";
 import { openThread as openThreadImpl } from "./01-seg/open-thread";
 import { setAliasSnapshot } from "../../../../lib/alias-store.mjs";
+import { isCliSessionId, removeCliSessionLocal, renameCliSessionLocal } from "../../../../lib/cli-session-store.mjs";
 
 /** 调度工具 `agent_invoke` 的**兜底描述**（描述还没算出来时用）。
  *  ⛔ 与 `electron/features/dispatch-core.ts` 里那条 MCP 孪生描述**逐字同源**
@@ -268,6 +269,11 @@ bag.cascadeTeamCluster = cascadeTeamCluster as typeof bag.cascadeTeamCluster;
     //    引擎重启窗口），异常在 unhandled rejection 里无声消失 —— 行不消失、无任何提示，
     //    观感就是「点了没反应」。修法 = 失败必须可见：弹错误 toast（带引擎原话），行保持原位。
     try {
+      /* 12-25：CLI 直连会话在本地存档、不在引擎里，归档没有落点 ⇒ 明确告知，不发无效引擎请求。 */
+      if (isCliSessionId(id)) {
+        bag.showToast("CLI 会话不支持归档", "本会话保存在本地 CLI 会话存档里；不需要时用会话菜单里的「删除」即可");
+        return;
+      }
       // 归档后提示（09-17 用户要求）：先取名字（归档后列表里就查不到了）
       const archivedName = bag.threadsRef.current.find((entry) => entry.id === id)?.name
         || bag.threadCacheRef.current.get(id)?.name
@@ -311,6 +317,22 @@ bag.archiveThread = archiveThread as typeof bag.archiveThread;
   async function renameThread(id: string, value: string) {
     const name = value.trim();
     if (!name) return;
+    /* 12-25：CLI 直连会话（本地存档，不在引擎里）—— 只改本地名字并同步主进程。 */
+    if (isCliSessionId(id)) {
+      bag.rememberThreadName(id, name);
+      renameCliSessionLocal(id, name);
+      const cachedCli = bag.threadCacheRef.current.get(id);
+      if (cachedCli) bag.threadCacheRef.current.set(id, { ...cachedCli, name });
+      if (bag.threadRef.current?.id === id) {
+        const nextCli = { ...bag.threadRef.current, name };
+        bag.threadRef.current = nextCli;
+        bag.setThread(nextCli);
+      }
+      void window.codex.renameCliSession({ id, name }).then((result) => {
+        if (!result?.ok) bag.showToast("重命名失败", result?.error ?? "未知错误");
+      }).catch((error) => bag.showToast("重命名失败", String((error as { message?: string })?.message ?? error)));
+      return;
+    }
     // ⛔ 名字**先落本地覆盖表**（它才是权威）：引擎那份 `name` 会被「该会话第一条用户消息」
     //    顶掉（实测，见 nameOverrides 注释），所以不能反过来依赖引擎回包来显示。
     bag.rememberThreadName(id, name);
@@ -404,6 +426,27 @@ bag.unarchiveThread = unarchiveThread as typeof bag.unarchiveThread;
   }
 
   async function deleteThreadCore(id: string, options?: { skipDelegates?: boolean }) {
+    /* 12-25：CLI 直连会话——停子进程 + 删本地存档 + 清内存态，不经引擎。 */
+    if (isCliSessionId(id)) {
+      void window.codex.deleteCliSession(id).catch(() => undefined);
+      removeCliSessionLocal(id);
+      bag.threadCacheRef.current.delete(id);
+      bag.threadProviderRef.current.delete(id);
+      bag.setThreads((current) => current.filter((entry) => entry.id !== id));
+      bag.markThreadStopped(id);
+      if (bag.threadRef.current?.id === id) {
+        bag.threadRef.current = null;
+        bag.setThread(null);
+        bag.setOptimisticInput(null);
+        bag.setActiveTurnId(null);
+        bag.setWorkStartedAt(null);
+        bag.setSending(false);
+        bag.setSystemEvents([]);
+        bag.setPlanSteps([]);
+        bag.setGoalText("");
+      }
+      return;
+    }
     /* 先删后代（`skipDelegates` 防重复递归：收集时已经展开过整棵树） */
     if (!options?.skipDelegates) {
       for (const childId of delegateDescendantsOf(id)) {

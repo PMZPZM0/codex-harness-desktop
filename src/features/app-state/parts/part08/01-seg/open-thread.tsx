@@ -17,6 +17,7 @@ import type { Bag } from "../../bag-types";
 /* ⛔ 切到任何**已有会话** ⇒ 不再是「刚点指挥中枢、还没落 id」的空会话，
    清掉那个过渡标记，否则普通新会话的欢迎页会被中枢引导卡顶掉（用户 10-25 点名）。 */
 import { setBossPending } from "../../../../boss-group-view";
+import { ensureCliSessionLoaded, getCliSessionState, getCliSessionThreads, isCliSessionId } from "../../../../../lib/cli-session-store.mjs";
 
 /** 切到一个会话：重置滚动与懒加载锁、载入历史、恢复会话级设置；`freshThread` 用于刚建好的会话直接注入。 */
 export async function openThread(bag: Bag, id: string, freshThread?: Thread | null) {
@@ -137,6 +138,35 @@ export async function openThread(bag: Bag, id: string, freshThread?: Thread | nu
         if (bag.switchHardTimerRef.current != null) { window.clearTimeout(bag.switchHardTimerRef.current); bag.switchHardTimerRef.current = null; }
       }, 180);
     };
+    /* 12-25：CLI 直连会话（cli-session: 前缀）—— 不走引擎 resume，直接读本地消息存档渲染。 */
+    if (isCliSessionId(id)) {
+      const cliEntry = getCliSessionThreads().find((t) => t.id === id);
+      const liveCwd = bag.effectiveCwd(id, cliEntry?.cwd);
+      if (liveCwd) bag.setWorkspace(liveCwd);
+      const local: Thread = {
+        id,
+        name: cliEntry?.name || null,
+        preview: cliEntry?.preview || "",
+        cwd: cliEntry?.cwd || bag.workspace || "",
+        updatedAt: cliEntry?.updatedAt || Date.now(),
+        status: null,
+        turns: [],
+      };
+      bag.threadRef.current = local;
+      bag.threadCacheRef.current.set(id, local);
+      bag.setThread(local);
+      const cliState = getCliSessionState(id);
+      const cliRunning = Boolean(cliState.running);
+      bag.setActiveTurnId(null);
+      bag.setSending(cliRunning);
+      bag.setWorkStartedAt(cliRunning ? Date.now() : null);
+      if (cliRunning) bag.markThreadRunning(id);
+      void ensureCliSessionLoaded(id);
+      requestAnimationFrame(() => requestAnimationFrame(() => jumpToBottom(bag.scrollRef.current, markSettled, bag.contentTailTarget)));
+      bag.setOpeningThread(null);
+      markSettled();
+      return;
+    }
     // 新建线程（主进程已 thread/start + turn/start）：本地直接落地，不走 resume——
     // 刚建的线程还没有 rollout，thread/resume 必报 "no rollout found"，会让界面掉回欢迎页。
     if (freshThread) {

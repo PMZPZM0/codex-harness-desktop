@@ -33,67 +33,164 @@
   flex: none;
 }
 
-/* ── 任务智能体切换器（新建任务上方） ── */
+/* ── 任务智能体切换器（新建任务上方）：一行触发行 + 富信息下拉 ── */
 .agent-switcher {
-  margin: 0 0 6px;
-  padding: 8px 10px 9px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 4%, var(--panel));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  margin: 0 0 4px;
 }
-.agent-switcher-head {
+.agent-switcher-trigger {
+  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
 }
-.agent-switcher-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.agent-switcher-state {
-  font-size: 10.5px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-  white-space: nowrap;
-}
-.agent-switcher-state.is-muted {
-  color: var(--faint);
+.agent-switcher-trigger:hover,
+.agent-switcher-trigger.is-open {
   background: var(--panel-2);
   border-color: var(--line);
 }
-.agent-switcher-row {
-  display: flex;
+.agent-switcher-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
-.agent-switcher-icon { flex: none; color: var(--accent); }
-.agent-switcher-row .app-select-trigger.agent-switcher-select {
+.agent-switcher-mark.is-cli {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.agent-switcher-text {
   flex: 1;
   min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 5px 8px;
-  min-height: 30px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
-.agent-switcher-row .app-select-trigger.agent-switcher-select:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+.agent-switcher-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-switcher-sub {
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-switcher-sub.is-warn { color: var(--orange); }
+.agent-switcher-caret {
+  flex: none;
+  color: var(--faint);
+  transition: transform .15s ease;
+}
+.agent-switcher-caret.is-open { transform: rotate(180deg); }
+.agent-menu {
+  position: fixed;
+  z-index: 1001;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.agent-menu-section {
+  padding: 7px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--faint);
+  letter-spacing: .2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-menu-section span {
+  font-weight: 400;
+  font-size: 10px;
+  color: var(--faint);
+  opacity: .85;
+}
+.agent-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.agent-menu-item:hover { background: var(--panel-2); }
+.agent-menu-item.is-selected { background: var(--accent-soft); }
+.agent-menu-item.is-disabled { opacity: .5; cursor: default; }
+.agent-menu-item.is-disabled:hover { background: transparent; }
+.agent-menu-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.agent-menu-icon.is-cli {
   background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.agent-menu-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.agent-menu-main strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-menu-main small {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-menu-check { flex: none; color: var(--accent); }
+.agent-menu-badge {
+  flex: none;
+  font-size: 10px;
+  color: var(--faint);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 6px;
 }
 
 /* ── 收件箱入口与面板 ── */
@@ -296,3 +393,160 @@
   gap: 6px;
   justify-content: flex-end;
 }
+
+/* ── CLI 直连会话对话区（12-25）：CLI 进程直接接管会话时的消息样式 ── */
+.cli-session-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 28px;
+}
+.cli-session-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cli-session-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cli-session-loading,
+.cli-session-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+  flex: 1;
+}
+.cli-session-loading { flex-direction: row; font-size: 12.5px; }
+.cli-session-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cli-session-empty p { margin: 4px 0 0; font-size: 13.5px; color: var(--text); }
+.cli-session-empty small { font-size: 11.5px; color: var(--faint); line-height: 1.6; }
+.cli-session-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--chat-column-max, 820px);
+  margin: 0 auto;
+}
+.cli-msg-user { display: flex; justify-content: flex-end; }
+.cli-msg-user-bubble {
+  max-width: 78%;
+  padding: 9px 13px;
+  border-radius: 13px 13px 4px 13px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cli-msg-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+}
+.cli-msg-assistant.is-error {
+  border-color: color-mix(in srgb, var(--red) 38%, var(--line));
+  background: color-mix(in srgb, var(--red) 5%, var(--panel));
+}
+.cli-msg-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cli-msg-head strong { color: var(--text); font-size: 12.5px; font-weight: 600; }
+.cli-msg-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.cli-msg-live-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cli-msg-stop {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.cli-msg-stop:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--line)); }
+.cli-msg-body {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text);
+  word-break: break-word;
+  min-width: 0;
+}
+.cli-msg-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* 侧栏：选中 CLI 智能体且暂无会话时的引导（12-25） */
+.thread-list-empty-agent {
+  margin: 10px 6px 4px;
+  padding: 16px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.thread-list-empty-agent p { margin: 0; font-size: 12.5px; color: var(--text); }
+.thread-list-empty-agent small { display: block; margin-top: 4px; font-size: 11px; color: var(--faint); line-height: 1.55; }

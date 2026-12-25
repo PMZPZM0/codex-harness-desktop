@@ -1,0 +1,238 @@
+/**
+ * CLI 直连会话的渲染层状态（12-25）。
+ *
+ * 语义：会话 id 以 `cli-session:` 开头 ⇒ 由本地 CLI 进程直接执行（主进程 electron/cli-sessions.ts 落盘），
+ * 不走引擎回合、不经主智能体转派。本模块负责：
+ *   · 侧栏会话列表（来自 cliagents:session-list，合并进既有会话列表并按当前智能体过滤）；
+ *   · 单个会话的消息状态（打开时读存档、运行中逐块收流式增量、结束后落定）；
+ *   · 订阅主进程广播 cli-session-live / cli-sessions-changed。
+ * ⛔ useSyncExternalStore 的快照必须是稳定引用：状态对象只在变更时整体替换。
+ */
+export const CLI_SESSION_PREFIX = "cli-session:";
+const EVENT = "harness:cli-session-change";
+
+/** @type {{ threads: any[], sessions: Map<string, any>, wired: boolean, loadedOnce: boolean }} */
+const store = { threads: [], sessions: new Map(), wired: false, loadedOnce: false };
+
+function emit() {
+  try { if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event(EVENT)); } catch { /* 无 window */ }
+}
+
+/** 判断某个 id 是否属于本地 CLI 直连会话。 */
+export function isCliSessionId(id) {
+  return String(id ?? "").startsWith(CLI_SESSION_PREFIX) && String(id).length > CLI_SESSION_PREFIX.length;
+}
+
+function emptyState() {
+  return { loaded: false, running: false, liveText: "", messages: [] };
+}
+
+function sessionOf(id) {
+  let state = store.sessions.get(id);
+  if (!state) { state = emptyState(); store.sessions.set(id, state); }
+  return state;
+}
+
+function setSession(id, next) {
+  store.sessions.set(id, next);
+  emit();
+}
+
+function appendAssistantOnce(id, text, ok, at) {
+  const cur = sessionOf(id);
+  const clean = String(text ?? "").trim();
+  if (!clean) return;
+  const last = cur.messages[cur.messages.length - 1];
+  if (last && last.role === "assistant" && last.text === clean) return;
+  setSession(id, {
+    ...cur,
+    messages: [...cur.messages, { id: `a-${at}-${Math.random().toString(36).slice(2, 7)}`, role: "assistant", text: clean, at, ok: ok !== false }],
+  });
+}
+
+function wire() {
+  if (store.wired || typeof window === "undefined") return;
+  store.wired = true;
+  try {
+    window.codex?.onHarnessEvent?.((event) => {
+      const type = String(event?.type ?? "");
+      if (type === "cli-sessions-changed") { void refreshCliSessionThreads(); return; }
+      if (type !== "cli-session-live") return;
+      const id = String(event.sessionId ?? "");
+      if (!id) return;
+      const s = sessionOf(id);
+      if (event.phase === "started") {
+        setSession(id, { ...s, loaded: true, running: true, liveText: "" });
+      } else if (event.phase === "delta") {
+        setSession(id, { ...s, running: true, liveText: `${s.liveText}${String(event.text ?? "")}` });
+      } else if (event.phase === "finished") {
+        const cur = sessionOf(id);
+        appendAssistantOnce(id, String(event.text ?? cur.liveText ?? ""), event.ok !== false, Number(event.at) || Date.now());
+        const after = sessionOf(id);
+        setSession(id, { ...after, running: false, liveText: "" });
+        void refreshCliSessionThreads();
+      }
+    });
+  } catch { /* 无 preload */ }
+}
+
+/** 订阅会话/列表变更；返回退订函数。 */
+export function subscribeCliSession(fn) {
+  wire();
+  const handler = () => { try { fn(); } catch { /* 单个订阅者异常不影响其余 */ } };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener(EVENT, handler);
+    return () => window.removeEventListener(EVENT, handler);
+  }
+  return () => {};
+}
+
+/** 读取某条 CLI 会话的状态快照（稳定引用）。 */
+export function getCliSessionState(id) {
+  return sessionOf(String(id ?? ""));
+}
+
+/** 把主进程返回的摘要转成侧栏可用的 Thread 形态（携带 cliAgentId / cliAgentName）。 */
+export function toCliSessionThread(item) {
+  return {
+    id: String(item?.id ?? ""),
+    name: String(item?.name ?? ""),
+    preview: String(item?.preview ?? ""),
+    cwd: String(item?.cwd ?? ""),
+    updatedAt: Number(item?.updatedAt ?? 0),
+    status: null,
+    turns: [],
+    cliAgentId: String(item?.agentId ?? ""),
+    cliAgentName: String(item?.agentName ?? ""),
+  };
+}
+
+/** 当前侧栏 CLI 会话列表快照（稳定引用）。 */
+export function getCliSessionThreads() {
+  return store.threads;
+}
+
+/** 拉取主进程 CLI 会话列表并更新快照。 */
+export async function refreshCliSessionThreads() {
+  try {
+    const res = await window.codex.listCliSessions();
+    const items = Array.isArray(res?.items) ? res.items : [];
+    const next = items.map(toCliSessionThread).filter((t) => isCliSessionId(t.id));
+    store.threads = next;
+    emit();
+    return next;
+  } catch {
+    return store.threads;
+  }
+}
+
+/** 首次使用时拉一次列表（之后靠 cli-sessions-changed 推送刷新）。 */
+export function ensureCliSessionsLoaded() {
+  wire();
+  if (store.loadedOnce) return;
+  store.loadedOnce = true;
+  void refreshCliSessionThreads();
+}
+
+/** 新建会话时先在本地登记（不等主进程落盘），返回完整 Thread 对象。 */
+export function registerCliSessionThread(input) {
+  const thread = {
+    id: String(input?.id ?? ""),
+    name: String(input?.name ?? ""),
+    preview: String(input?.preview ?? ""),
+    cwd: String(input?.cwd ?? ""),
+    updatedAt: Number(input?.updatedAt ?? Date.now()),
+    status: null,
+    turns: [],
+    cliAgentId: String(input?.agentId ?? ""),
+    cliAgentName: String(input?.agentName ?? ""),
+  };
+  if (!isCliSessionId(thread.id)) return null;
+  store.threads = [thread, ...store.threads.filter((t) => t.id !== thread.id)];
+  emit();
+  return thread;
+}
+
+/** 本地重命名（打开中的会话标题即时跟随）。 */
+export function renameCliSessionLocal(id, name) {
+  store.threads = store.threads.map((t) => (t.id === id ? { ...t, name } : t));
+  emit();
+}
+
+/** 本地移除（删除会话后侧栏即时消失）。 */
+export function removeCliSessionLocal(id) {
+  store.threads = store.threads.filter((t) => t.id !== id);
+  store.sessions.delete(id);
+  emit();
+}
+
+/** 读取某条 CLI 会话的完整消息（已加载则直接返回）。 */
+export async function ensureCliSessionLoaded(id) {
+  wire();
+  const state = sessionOf(id);
+  if (state.loaded) return state;
+  try {
+    const record = await window.codex.readCliSession(id);
+    const cur = sessionOf(id);
+    if (!record) {
+      setSession(id, { ...cur, loaded: true });
+      return sessionOf(id);
+    }
+    const messages = (Array.isArray(record.messages) ? record.messages : []).map((m) => ({
+      id: String(m.id ?? ""),
+      role: m.role === "assistant" ? "assistant" : "user",
+      text: String(m.text ?? ""),
+      at: Number(m.at ?? 0),
+      ok: m.ok !== false,
+    }));
+    // 运行中合并：保留正在流的文本，历史以存档为准
+    setSession(id, { ...cur, loaded: true, messages });
+    return sessionOf(id);
+  } catch {
+    setSession(id, { ...state, loaded: true });
+    return sessionOf(id);
+  }
+}
+
+/** 发送一条消息给 CLI 直连会话（乐观追加用户消息 + 等待主进程直跑结果）。 */
+export async function sendCliSessionMessage(input) {
+  wire();
+  const sessionId = String(input?.sessionId ?? "");
+  const text = String(input?.text ?? "").trim();
+  if (!isCliSessionId(sessionId) || !text) return { ok: false, sessionId, error: "会话或消息无效" };
+  const cur = sessionOf(sessionId);
+  if (cur.running) return { ok: false, sessionId, error: "该会话正在运行，请先停止或等待完成" };
+  setSession(sessionId, {
+    ...cur,
+    loaded: true,
+    running: true,
+    liveText: "",
+    messages: [...cur.messages, { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: "user", text, at: Date.now() }],
+  });
+  try {
+    const res = await window.codex.sendCliSessionMessage({
+      sessionId,
+      agentId: String(input?.agentId ?? ""),
+      agentName: String(input?.agentName ?? ""),
+      text,
+      cwd: String(input?.cwd ?? ""),
+    });
+    const after = sessionOf(sessionId);
+    if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now());
+    else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now());
+    const settled = sessionOf(sessionId);
+    if (settled.running || settled.liveText) setSession(sessionId, { ...settled, running: false, liveText: "" });
+    return res ?? { ok: false, sessionId, error: "无响应" };
+  } catch (error) {
+    const message = String(error?.message ?? error ?? "发送失败");
+    appendAssistantOnce(sessionId, message, false, Date.now());
+    const settled = sessionOf(sessionId);
+    setSession(sessionId, { ...settled, running: false, liveText: "" });
+    return { ok: false, sessionId, error: message };
+  }
+}
+
+/** 停止某条 CLI 会话正在运行的子进程。 */
+export async function stopCliSessionRun(id) {
+  try { await window.codex.stopCliSession(id); } catch { /* ignore */ }
+}

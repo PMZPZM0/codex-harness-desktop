@@ -10,6 +10,7 @@ import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextI
 import { Turn } from "../../../../lib/turn";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror, releaseTurnOverlays } from "../../../app-view/helpers";
 import type { Bag } from "../bag-types";
+import { isCliSessionId, stopCliSessionRun } from "../../../../lib/cli-session-store.mjs";
 
 /** bag 分片 08c：`/plan` 确认执行（把「按方案执行」以默认协作模式发进同一会话）。 */
 export function usePart08c(bag: Bag) {
@@ -57,6 +58,18 @@ bag.stopGoalLoop = stopGoalLoop as typeof bag.stopGoalLoop;
 
   async function interrupt() {
     if (!bag.thread) return;
+    /* 12-25：CLI 直连会话 —— 停止 = 真杀本地 CLI 子进程（引擎 turn/interrupt 管不到它）。 */
+    if (isCliSessionId(bag.thread.id)) {
+      const cliSessionId = bag.thread.id;
+      bag.setInterrupting(true);
+      bag.setSending(false);
+      bag.setActiveTurnId(null);
+      bag.setWorkStartedAt(null);
+      bag.markThreadStopped(cliSessionId);
+      await stopCliSessionRun(cliSessionId);
+      bag.setInterrupting(false);
+      return;
+    }
     const turnId = bag.activeTurnId ?? bag.runningTurnIdsRef.current.get(bag.thread.id);
     if (!turnId) return;
     bag.setInterrupting(true);

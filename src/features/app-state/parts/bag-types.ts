@@ -1020,6 +1020,8 @@ export interface Bag {
   usingCustomModel: boolean;
   providerConfig: { modelProvider: "harness"; config: { model_provider: "harness"; model_providers: { harness: { name: string; base_url: string; env_key: string; wire_api: "responses"; requires_openai_auth: boolean; }; }; }; } | { modelProvider?: undefined; config?: undefined; };
   listThreads: import("../../app-view/types.ts").Thread[];
+  cliThreads: import("../../../lib/cli-session-store.mjs").CliSessionThreadView[];
+  activeAgent: import("../../../lib/task-agent-store.mjs").TaskAgent;
   dispatchCwdMap: Record<string, string>;
   viewTab: "projects" | "tasks" | "source";
   setViewTab: React.Dispatch<React.SetStateAction<"projects" | "tasks" | "source">>;

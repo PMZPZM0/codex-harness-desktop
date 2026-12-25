@@ -11,6 +11,7 @@ import { DispatchMenu, DispatchBadge } from "../../../../../../features/dispatch
 import { getBossThreads } from "../../../../../../features/boss-group-view";
 import { getTeamTalkThreads, subscribeTeamTalkThreads } from "../../../../../../lib/team-talk-threads.mjs";
 import { getThreadAgent } from "../../../../../../lib/task-agent-store.mjs";
+import { isCliSessionId } from "../../../../../../lib/cli-session-store.mjs";
 import { setDialogAnchor, type DialogAnchorRect } from "../../../../../../lib/dialog-anchor";
 import {
   AlertTriangle,
@@ -352,8 +353,9 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
        ⛔ 不许按标题「伙伴·」猜（改名后就失效）。 */
     const talkInfo = talkThreads.byId[entry.id] ?? null;
     if (talkInfo) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`群聊伙伴会话${talkInfo.name ? `：${talkInfo.name}` : ""}`}>伙伴</span>);
-    const rowTaskAgent = getThreadAgent(entry.id);
-    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 CLI 智能体执行）`}>{rowTaskAgent.name}</span>);
+    const cliRowAgentName = isCliSessionId(entry.id) ? String((entry as unknown as { cliAgentName?: string }).cliAgentName ?? "") : "";
+    const rowTaskAgent = getThreadAgent(entry.id) ?? (cliRowAgentName ? { name: cliRowAgentName } : null);
+    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 CLI 智能体直接执行）`}>{rowTaskAgent.name}</span>);
     if (customTag) rowBadges.push(<span className="entity-tag thread-custom-tag" style={{ "--tag-color": customTag.color } as any} title={`标签：${customTag.text}`}>{customTag.text}</span>);
     if (!oneBadge && bag.delegateRecords[entry.id]) rowBadges.push(<DispatchBadge record={bag.delegateRecords[entry.id]} />);
     if (!oneBadge && extras?.badge) rowBadges.push(extras.badge);
@@ -385,7 +387,7 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
           <button className={`thread-pin-button ${bag.pinnedThreads.includes(entry.id) ? "pinned" : ""}`} title={bag.pinnedThreads.includes(entry.id) ? "取消置顶" : "置顶会话"} onClick={(event) => { event.stopPropagation(); bag.togglePinThread(entry.id); }}><Pin size={13} /></button>
           {/* ⛔ 10-25 用户令：「指挥中枢不要归档功能，有删除会话功能就行了」⇒ 指挥中枢不挂归档按钮
               （删除在「⋯」菜单里）。普通会话不受影响。 */}
-          {isBossOwnThread ? null : (
+          {isBossOwnThread || isCliSessionId(entry.id) ? null : (
           <button className="thread-archive-button" title="归档会话" onClick={(event) => { event.stopPropagation(); void bag.archiveThread(entry.id); }}><Archive size={13} /></button>
           )}
           <button className="thread-more-button" title="会话操作" aria-expanded={bag.threadRowMenu?.id === entry.id} onClick={(event) => {

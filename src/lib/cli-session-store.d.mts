@@ -1,0 +1,29 @@
+/** CLI 直连会话渲染层状态的类型声明（12-25） */
+export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean };
+export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; messages: CliSessionMessageView[] };
+export type CliSessionThreadView = {
+  id: string;
+  name: string;
+  preview: string;
+  cwd: string;
+  updatedAt: number;
+  status: null;
+  turns: never[];
+  cliAgentId: string;
+  cliAgentName: string;
+};
+
+export declare const CLI_SESSION_PREFIX: string;
+export declare function isCliSessionId(id: unknown): boolean;
+export declare function subscribeCliSession(fn: () => void): () => void;
+export declare function getCliSessionState(id: string): CliSessionStateView;
+export declare function toCliSessionThread(item: unknown): CliSessionThreadView;
+export declare function getCliSessionThreads(): CliSessionThreadView[];
+export declare function refreshCliSessionThreads(): Promise<CliSessionThreadView[]>;
+export declare function ensureCliSessionsLoaded(): void;
+export declare function registerCliSessionThread(input: { id?: string; agentId?: string; agentName?: string; name?: string; preview?: string; cwd?: string; updatedAt?: number }): CliSessionThreadView | null;
+export declare function renameCliSessionLocal(id: string, name: string): void;
+export declare function removeCliSessionLocal(id: string): void;
+export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
+export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+export declare function stopCliSessionRun(id: string): Promise<void>;
