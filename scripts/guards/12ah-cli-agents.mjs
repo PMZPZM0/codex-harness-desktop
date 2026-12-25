@@ -840,6 +840,19 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     /* 12-25：加 cliagents:session-*（CLI 直连会话）⇒ count 12→18。 */
     && /prefix: "cliagents", count: 22/.test(registrySrc),
     "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18，⛔ 不改会被【2】/【107】报红）");
+  /* 12-25 代码审查 high 回归：CLI 回合收尾/派活回执/重命名一律「重读最新 → 合并 → 写回」，
+     ⛔ 不得拿开局那份内存 record 整份覆盖（会冲掉跑几分钟期间并发写入的回执/重命名）。 */
+  const cliSessionsSrc = readFileSync(join(ROOT, "electron/cli-sessions.ts"), "utf8");
+  const directStaleWrites = (cliSessionsSrc.match(/await writeRecord\(record\)/g) ?? []).length;
+  ok(/session-record-merge/.test(cliSessionsSrc)
+    && /function withSessionLock[<(]/.test(cliSessionsSrc)
+    && /async function appendSessionMessages\(/.test(cliSessionsSrc)
+    && /await appendSessionMessages\(\s*sessionId,/.test(cliSessionsSrc)
+    && /appendSessionMessages\(sessionId, \[userMessage\]/.test(cliSessionsSrc)
+    && /appendSessionMessages\(parentId,/.test(cliSessionsSrc)
+    && /if \(existedRecord\) \{/.test(cliSessionsSrc)
+    && directStaleWrites === 4,
+    "会话记录并发写保护：开局已有记录/收尾/异常/派活回执/重命名都走 appendSessionMessages（重读合并 + 每会话串行锁）；⛔ 直接 writeRecord(record) 只允许早期两条失败路径 + 新记录首写 + 丢弃分支共 4 处");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

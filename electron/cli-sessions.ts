@@ -20,6 +20,7 @@ import { killTalkCliRuns, runTalkCliDirect } from "./features/group-talk/04-cli"
 import { createWorktree, gcWorktrees, mergeWorktree, removeWorktree, worktreeDiff } from "./worktree";
 import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
 import { sendInboxMessage } from "./inbox";
+import { mergeSessionMessages } from "./session-record-merge";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -86,6 +87,50 @@ function isSessionId(id: unknown): boolean {
 async function writeRecord(record: CliSessionRecord): Promise<void> {
   await fs.mkdir(storeDir(), { recursive: true });
   await fs.writeFile(safeFileOf(record.id), JSON.stringify(record, null, 2), "utf8");
+}
+
+/* ── 会话记录的并发写保护（12-25 代码审查 high 修复）──────────────────────────
+   CLI 回合可能跑几分钟；期间「派活回执」「重命名」等别的写者已把新内容写进同一个文件。
+   ⛔ 收尾时**不许**拿开局那份内存 record 整份覆盖（会把并发写入冲掉）；
+   一律走 mutateSessionRecord / appendSessionMessages：同一会话串行化 + 重读最新 → 只追加重合字段 → 写回。 */
+const sessionWriteChains = new Map<string, Promise<unknown>>();
+
+/** 同一会话记录的读-改-写串行化（promise 链，失败不阻塞后续）。 */
+function withSessionLock<T>(id: string, task: () => Promise<T>): Promise<T> {
+  const key = String(id ?? "");
+  const prev = sessionWriteChains.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const tail = next.catch(() => undefined);
+  sessionWriteChains.set(key, tail);
+  void tail.then(() => {
+    if (sessionWriteChains.get(key) === tail) sessionWriteChains.delete(key);
+  });
+  return next;
+}
+
+/** 串行地把一条会话记录「重读最新 → mutate → 写回」；记录不存在（已被删除）时返回 null 且不重建。 */
+async function mutateSessionRecord(id: string, mutate: (latest: CliSessionRecord) => void): Promise<CliSessionRecord | null> {
+  return withSessionLock(id, async () => {
+    const latest = await readCliSession(id);
+    if (!latest) return null;
+    mutate(latest);
+    latest.updatedAt = Date.now();
+    await writeRecord(latest);
+    return latest;
+  });
+}
+
+/** 把本轮新增消息合并进最新磁盘记录（按 id 去重），可同时叠加字段补丁；会话已被删除时返回 null（不复活）。 */
+async function appendSessionMessages(
+  id: string,
+  additions: CliSessionMessage[],
+  patch?: Partial<CliSessionRecord>,
+): Promise<CliSessionRecord | null> {
+  return mutateSessionRecord(id, (latest) => {
+    const merged = mergeSessionMessages(latest, additions, patch);
+    latest.messages = merged.messages;
+    if (patch) Object.assign(latest, patch);
+  });
 }
 
 /** 读取一条 CLI 会话；不存在/损坏返回 null。 */
@@ -179,6 +224,8 @@ export async function runCliSessionTurn(input: {
   if (runningSessions.has(sessionId)) return { ok: false, sessionId, error: "该会话正在运行，请先停止或等待完成" };
 
   let record = await readCliSession(sessionId);
+  /* 开局是否已有记录：已有记录的写入也要走「重读合并」（防覆盖并发写入）；新记录没文件可读，直接落盘。 */
+  const existedRecord = Boolean(record);
   const agentId = String(record?.agentId || input?.agentId || "").trim();
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const cli = agents.find((entry) => String(entry.id) === agentId);
@@ -201,7 +248,8 @@ export async function runCliSessionTurn(input: {
   const activeCli = cli ?? (await readUsableCliAgents().catch(() => [] as CliAgentDef[])).find((entry) => String(entry.id) === record!.agentId);
   /* 先把用户这条消息记进存档（即便随后发现 CLI 不可用/未安装，重开会话也能看到用户问了什么）。 */
   const history = record.messages.map((m) => ({ ...m }));
-  record.messages.push({ id: randomUUID(), role: "user", text, at: Date.now() });
+  const userMessage: CliSessionMessage = { id: randomUUID(), role: "user", text, at: Date.now() };
+  record.messages.push(userMessage);
   if (!record.name) record.name = previewName(text);
   record.updatedAt = Date.now();
   if (!activeCli) {
@@ -239,7 +287,16 @@ export async function runCliSessionTurn(input: {
       }
     }
   }
-  await writeRecord(record);
+  if (existedRecord) {
+    /* 已有记录：重读最新再合并本轮用户消息 + 字段（不整份覆盖——收尾期间的派活回执/重命名不能被冲掉）。 */
+    await appendSessionMessages(sessionId, [userMessage], {
+      agentId: activeCli.id,
+      agentName: activeCli.name,
+      ...(record.worktree ? { worktree: record.worktree, branch: record.branch ?? "", baseBranch: record.baseBranch ?? "", projectRoot: record.projectRoot ?? "" } : {}),
+    });
+  } else {
+    await writeRecord(record);
+  }
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
 
   const prompt = buildPrompt(history, activeCli.name, text);
@@ -258,17 +315,20 @@ export async function runCliSessionTurn(input: {
     });
     const stopped = stoppedSessions.has(sessionId);
     const finalText = res.text && res.text !== "（CLI 没有输出）" ? res.text : stopped ? "（已停止）" : res.text;
-    record.messages.push({ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok });
-    record.updatedAt = Date.now();
-    await writeRecord(record);
+    /* ⛔ 不能 `record.messages.push(...); writeRecord(record)`：那是开局快照，会覆盖本轮运行期间
+       并发写入的内容（派活回执 / 重命名等）。重读最新记录，只追加本轮这条助手消息（按 id 去重）。 */
+    await appendSessionMessages(
+      sessionId,
+      [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok }],
+      { agentId: activeCli.id, agentName: activeCli.name },
+    );
     broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: res.ok, stopped, text: finalText, at: Date.now() });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     return { ok: res.ok, sessionId, text: finalText, ...(res.ok ? {} : { error: finalText }) };
   } catch (error: any) {
     const message = String(error?.message ?? error).slice(0, 400) || "CLI 执行失败";
-    failRecord(record, message);
-    record.updatedAt = Date.now();
-    await writeRecord(record).catch(() => undefined);
+    await appendSessionMessages(sessionId, [{ id: randomUUID(), role: "assistant", text: message, at: Date.now(), ok: false }])
+      .catch(() => undefined);
     broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: false, text: message, at: Date.now() });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     return { ok: false, sessionId, error: message };
@@ -320,11 +380,10 @@ export async function dispatchCliSessionTask(input: {
       ok: res.ok !== false,
       text: res.text,
     });
-    const parentRecord = await readCliSession(parentId);
-    if (!parentRecord) return;
-    parentRecord.messages.push({ id: randomUUID(), role: "assistant", text: receipt, at: Date.now(), ok: res.ok !== false });
-    parentRecord.updatedAt = Date.now();
-    await writeRecord(parentRecord).catch(() => undefined);
+    /* 回执写回父会话也走同一把串行锁 + 重读合并：与父会话自己回合的收尾写盘互不覆盖。 */
+    const written = await appendSessionMessages(parentId, [{ id: randomUUID(), role: "assistant", text: receipt, at: Date.now(), ok: res.ok !== false }])
+      .catch(() => null);
+    if (!written) return;
     broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId: parentId, ok: res.ok !== false, text: receipt, at: Date.now() });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     /* 12-25：派活结果同时进收件箱（kind=result）—— 邮箱里能看到「谁完成了谁的子任务」，点开会话可查过程。 */
@@ -357,11 +416,8 @@ export function stopCliSession(sessionId: string): number {
 export async function renameCliSession(id: string, name: string): Promise<{ ok: boolean; error?: string }> {
   const next = String(name ?? "").trim();
   if (!next) return { ok: false, error: "名字不能为空" };
-  const record = await readCliSession(id);
-  if (!record) return { ok: false, error: "会话不存在" };
-  record.name = next.slice(0, 120);
-  record.updatedAt = Date.now();
-  await writeRecord(record);
+  const updated = await mutateSessionRecord(id, (record) => { record.name = next.slice(0, 120); });
+  if (!updated) return { ok: false, error: "会话不存在" };
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
   return { ok: true };
 }

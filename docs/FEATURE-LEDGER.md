@@ -1123,3 +1123,4 @@
 | 2026-12-25 | 收件箱接 Orca（唤醒 Orca 会话 / to 填智能体名派活 / 派活结果进收件箱） | 新增 | src/lib/inbox-core.mjs、electron/features/inbox-ipc.ts、electron/cli-sessions.ts、InboxLauncher.tsx | 邮箱成为 Orca 协作通道：outbox/收件箱可唤醒 Orca 会话或按 to 派活；结果自动进收件箱 | 本轮 |
 | 2026-12-25 | 修 Orca 会话消息竖排窄条 | 修复 | src/styles/72-agent-switcher-inbox.css | 纵向 flex 下 .timeline width:0 成真零宽；改 width:auto + align-self:stretch | 本轮 |
 | 2026-12-25 | Orca 会话接原生钉顶（发消息钉顶端部 36px + 正在处理计时 + 流式跟随/交棒） | 新增 | src/features/cli-session/CliSessionStage.tsx、src/lib/cli-session-store.mjs、72-agent-switcher-inbox.css | 复刻引擎 pinSentMessage 口径；实测 gap=36px、计时出现 | 本轮 |
+| 2026-12-25 | 修 CLI 会话记录并发写覆盖（审查 high：派活回执/重命名被收尾快照冲掉） | 修复 | electron/session-record-merge.ts、electron/cli-sessions.ts、tests/session-record-merge.test.mjs、12ah 守卫 | 每会话串行锁 + 重读合并写回；收尾/异常/回执/重命名全走 appendSessionMessages | 本轮 |
