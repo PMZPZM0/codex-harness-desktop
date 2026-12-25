@@ -167,6 +167,11 @@ import { RequestCard, ToolCard, VoiceSettingsBridge, admitThreadRuntimeRef, ago,
 import type { HarnessAppApi } from "../../../../app-state/useHarnessApp";
 import { Slot } from "../../../../../runtime/Slot";
 
+/** 欢迎页菜单「清空历史项目」：被隐藏的项目路径（归一化小写）记在这个 localStorage 键里。 */
+const WELCOME_CWD_HISTORY_DISMISSED_KEY = "welcome-cwd-history-dismissed-v1";
+/** 项目路径归一化键：去尾部斜杠 + 小写（Windows 大小写不敏感，同目录只算一条）。 */
+const projectPathKey = (cwd: string) => String(cwd || "").replace(/[\\/]+$/, "").toLowerCase();
+
 /** 输入框表单：文本/附件/提及/模型与档位；中枢会话的项目地址读**会话自己的目录**（⛔ 不读全局 workspace，会串项目）。 */
 export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
   /*指挥中枢上下文：指挥中枢的「项目地址」**不读全局 workspace**（那是别的会话的目录，会串项），
@@ -313,6 +318,32 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
   const composerFormRef = useRef<HTMLFormElement>(null);
   const composerObserverRef = useRef<ResizeObserver | null>(null);
   const [composerWidth, setComposerWidth] = useState(0);
+  /* 12-25 用户令（选「只清空菜单里的历史列表」）：欢迎页菜单「清空历史项目」只记住被清掉的项目路径
+     （localStorage），不删侧栏项目、会话与磁盘文件夹；用户重新选中/切到某项目时自动取消隐藏。 */
+  const [historyDismissed, setHistoryDismissed] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WELCOME_CWD_HISTORY_DISMISSED_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string" && Boolean(value)) : [];
+    } catch { return []; }
+  });
+  const persistHistoryDismissed = useCallback((next: string[]) => {
+    setHistoryDismissed(next);
+    try { localStorage.setItem(WELCOME_CWD_HISTORY_DISMISSED_KEY, JSON.stringify(next)); } catch { /* 隐私模式 */ }
+  }, []);
+  const prevWorkspaceKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = projectPathKey(workspace);
+    if (prevWorkspaceKeyRef.current === null) { prevWorkspaceKeyRef.current = key; return; }
+    if (prevWorkspaceKeyRef.current === key) return;
+    prevWorkspaceKeyRef.current = key;
+    if (!key) return;
+    setHistoryDismissed((current) => {
+      if (!current.includes(key)) return current;
+      const next = current.filter((item) => item !== key);
+      try { localStorage.setItem(WELCOME_CWD_HISTORY_DISMISSED_KEY, JSON.stringify(next)); } catch { /* 隐私模式 */ }
+      return next;
+    });
+  }, [workspace]);
   /* 回调 ref：元素真正挂上/卸载时才接/断观察器（StrictMode 下 effect 的 ref 时序不稳，
      直接 observe 在二次挂载时可能拿到 null 后不再触发）。 */
   const attachComposerForm = useCallback((el: HTMLFormElement | null) => {
@@ -449,13 +480,15 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
   const effortLevels = effortLevelsForModel(currentModelId);
   const shownEffort = clampEffortToLevels(effort, effortLevels);
   /* 12-24 用户：「历史项目好几个，这里自动选了一个改不了」——老版欢迎页只列当前 workspace 一项。
-     历史项目 = 侧栏 projectGroups 同源（按最近活动排序）+ 当前 workspace，去重后全部列出可选。 */
+     历史项目 = 侧栏 projectGroups 同源（按最近活动排序）+ 当前 workspace，去重后全部列出可选；
+     12-25：「清空历史项目」只清这份菜单（被清掉的项目记在 historyDismissed，侧栏/会话不动）。 */
   const historyProjects: string[] = (() => {
     const seen = new Set<string>();
+    const dismissed = new Set(historyDismissed);
     const list: string[] = [];
     const add = (cwd: string) => {
-      const key = String(cwd || "").replace(/[\\/]+$/, "").toLowerCase();
-      if (!key || seen.has(key)) return;
+      const key = projectPathKey(cwd);
+      if (!key || seen.has(key) || dismissed.has(key)) return;
       seen.add(key);
       list.push(cwd);
     };
@@ -472,7 +505,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     } catch { /* 忽略损坏的本地覆盖表 */ }
     return basename(cwd);
   };
-  const sameProjectPath = (a: string, b: string) => String(a || "").replace(/[\\/]+$/, "").toLowerCase() === String(b || "").replace(/[\\/]+$/, "").toLowerCase();
+  const sameProjectPath = (a: string, b: string) => projectPathKey(a) === projectPathKey(b);
   /** 欢迎页点选历史项目：切换本次会话的项目地址（state / ref / localStorage 三处同步，与侧栏「在项目新建任务」同口径）。 */
   const pickHistoryProject = (cwd: string) => {
     setWelcomeCwdMenuOpen(false);
@@ -482,6 +515,14 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     workspaceRef.current = cwd;
     try { localStorage.setItem("workspace", cwd); } catch { /* 隐私模式 */ }
     showToast("已切换项目地址", projectLabelOf(cwd));
+  };
+  /** 清空欢迎页菜单里的历史项目列表：只记住被清掉的项目路径，不删侧栏项目、会话与磁盘文件夹。 */
+  const clearHistoryProjects = () => {
+    setWelcomeCwdMenuOpen(false);
+    const keys = new Set(historyDismissed);
+    for (const cwd of historyProjects) keys.add(projectPathKey(cwd));
+    persistHistoryDismissed([...keys]);
+    showToast("已清空历史项目列表", "只清空这份菜单，侧栏项目与历史会话都保留");
   };
   return (
     <form ref={attachComposerForm} className={`composer${composerSizeClass}`} onSubmit={send}
@@ -559,6 +600,13 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                                   <FileQuestion size={15} />
                                   <span>不使用项目地址<small>自动创建独立临时目录（每个会话单独一个）</small></span>
                                 </button>
+                                {/* 12-25：清空这份菜单里的历史项目列表（只隐藏，不删会话/侧栏/文件夹） */}
+                                {historyProjects.length > 0 && (
+                                  <button type="button" role="menuitem" className="welcome-cwd-clear" onClick={clearHistoryProjects}>
+                                    <Trash2 size={15} />
+                                    <span>清空历史项目<small>只清空这份菜单的历史列表，侧栏项目与历史会话保留</small></span>
+                                  </button>
+                                )}
                               </div>
                             )}
                             </div>

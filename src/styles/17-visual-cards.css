@@ -1158,6 +1158,16 @@
 .welcome-cwd-menu button.active { background: var(--accent-soft); }
 .welcome-cwd-menu button svg { flex-shrink: 0; margin-top: 2px; color: var(--muted); }
 .welcome-cwd-menu button.active svg { color: var(--accent); }
+.welcome-cwd-menu button.welcome-cwd-clear {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+  color: var(--red);
+}
+.welcome-cwd-menu button.welcome-cwd-clear:hover { background: var(--panel-2); color: var(--red); }
+.welcome-cwd-menu button.welcome-cwd-clear svg { color: var(--red); }
+.welcome-cwd-menu button.welcome-cwd-clear small { color: var(--faint); }
 .welcome-cwd-menu button span { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
 .welcome-cwd-menu button small { color: var(--faint); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 

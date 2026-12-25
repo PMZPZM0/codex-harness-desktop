@@ -15,10 +15,23 @@ test("欢迎页历史项目地址：列出全部历史项目并可选", () => {
   assert.doesNotMatch(src, /已使用历史项目地址/, "旧版单一项「已使用历史项目地址」应已移除");
 });
 
+test("菜单「清空历史项目」：只清空菜单历史列表并持久化，不删会话/侧栏", () => {
+  assert.match(src, /WELCOME_CWD_HISTORY_DISMISSED_KEY = "welcome-cwd-history-dismissed-v1"/);
+  assert.match(src, /dismissed\.has\(key\)\) return/, "历史列表未按已清空集合过滤");
+  assert.match(src, /清空历史项目/, "菜单缺清空历史项目入口");
+  assert.match(src, /clearHistoryProjects/, "清空项未绑定处理函数");
+  assert.match(src, /只清空这份菜单，侧栏项目与历史会话都保留/, "清空提示未说明范围");
+  assert.match(src, /localStorage\.setItem\(WELCOME_CWD_HISTORY_DISMISSED_KEY/, "清空结果未落盘");
+  // 重新切到被清掉的项目时自动取消隐藏（否则菜单永远看不到它）
+  assert.match(src, /prevWorkspaceKeyRef\.current === key/, "缺 workspace 变化后取消隐藏的逻辑");
+  assert.doesNotMatch(src, /deleteThreadsByCwd|openAppConfirm/, "清空历史项目不得走删除会话/确认弹窗（非破坏性）");
+});
+
 test("欢迎页历史项目菜单：菜单可滚动 + 分隔线样式", () => {
   assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?max-height: min\(420px, 60vh\); overflow-y: auto;/);
   assert.match(css, /\.welcome-cwd-menu-sep \{/);
   assert.match(css, /\.welcome-cwd-menu-label \{/);
+  assert.match(css, /\.welcome-cwd-menu button\.welcome-cwd-clear \{/, "清空按钮缺样式");
   // 反例护栏：不许写死非语义颜色
   const block = css.slice(css.indexOf(".welcome-cwd-picker"), css.indexOf("/* ── /plan"));
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, "welcome-cwd 样式块不许出现写死色值");
