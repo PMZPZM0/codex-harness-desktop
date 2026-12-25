@@ -1054,7 +1054,7 @@
       "returns": "Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>",
       "invokeArgs": "",
       "cast": null,
-      "note": "10-29 Orca 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量）"
+      "note": "10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量）"
     },
     {
       "name": "loginCliAgent",
@@ -1184,7 +1184,7 @@
       "returns": "Promise<{ ok: boolean; childSessionId?: string; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "12-25 多智能体派活：把任务交给另一个 Orca 智能体的新子会话（独立 worktree），完成后回执写回父会话"
+      "note": "12-25 多智能体派活：把任务交给另一个 CLI 智能体的新子会话（独立 worktree），完成后回执写回父会话"
     },
     {
       "name": "applyCliSync",

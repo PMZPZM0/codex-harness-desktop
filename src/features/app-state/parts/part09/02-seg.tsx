@@ -363,7 +363,7 @@ bag.earlyView = earlyView as typeof bag.earlyView;
         它额外认「pending」：欢迎界面（还没发出第一条消息、连 thread id 都没有）时，
         顶栏的成员图标与「?」照样要在（用户要求：欢迎界面右上角要有这两个图标）。 */
   const isBossThread = isBossSessionContext(bossThreads, bag.thread?.id);
-  /* 12-25 六版：Orca（CLI 直连）会话在顶栏挂专属工具（派给其他智能体 + 有 worktree 时的胶囊），
+  /* 12-25 六版：CLI 智能体（直连）会话在顶栏挂专属工具（派给其他智能体 + 有 worktree 时的胶囊），
      时间线上方不再放整条 worktree 展示。key 按会话 id ⇒ 换会话时弹层/表单状态重置。 */
   const topbarActionsNode = (
     <>

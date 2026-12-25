@@ -97,7 +97,7 @@ export function DispatchMenu({ dispatch, targets, onChange, disabled, busy, topb
   }, 0);
   const subCount = countOf("subagent");
   const teamCount = countOf("team");
-  /* Orca 智能体（10-29 晚）：与专家 / 子智能体同待遇（默认可派、没有开关），只报个数让人知道有它。
+  /* CLI 智能体（10-29 晚）：与专家 / 子智能体同待遇（默认可派、没有开关），只报个数让人知道有它。
      ⛔ 0 个时**不显示**这一枚 chip —— 一个「CLI 0」只会让人以为哪里坏了。 */
   const cliCount = countOf("cli");
   /* 面板只有一个开关（专家团）⇒ 脏判定只看它。确认时 expert/subagent 一律写 true：
@@ -204,7 +204,7 @@ export function DispatchMenu({ dispatch, targets, onChange, disabled, busy, topb
             <span className="dispatch-chip" title="专家库里的每一位（主理人与成员）都是独立专家，都能单独使用">专家 <b>{expertCount}</b></span>
             <span className="dispatch-chip">子智能体 <b>{subCount}</b></span>
             {cliCount > 0 && (
-              <span className="dispatch-chip" title="在「设置 → 开发工具 → Orca 智能体」里接入的本机命令行工具">
+              <span className="dispatch-chip" title="在「设置 → 开发工具 → CLI 智能体」里接入的本机命令行工具">
                 CLI <b>{cliCount}</b>
               </span>
             )}

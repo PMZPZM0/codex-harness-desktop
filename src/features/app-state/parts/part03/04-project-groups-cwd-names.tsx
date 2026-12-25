@@ -97,7 +97,7 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
   const cliThreads = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
   const activeAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, getActiveTaskAgent);
   useEffect(() => { ensureCliSessionsLoaded(); }, []);
-  /* 12-25 用户令「直接把主对话框的前端接过去」：Orca 会话与引擎会话同一套主时间线 ——
+  /* 12-25 用户令「直接把主对话框的前端接过去」：CLI 会话与引擎会话同一套主时间线 ——
      订阅 cli-session-store，把流式增量（liveText 作为 inProgress agentMessage）/ 完成态 / 新消息
      同步进当前 CLI 会话的 thread.turns；真实用户消息进入 turns 后撤掉乐观气泡。 */
   useEffect(() => {

@@ -252,7 +252,7 @@ contextBridge.exposeInMainWorld("codex", {
   detectCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:detect", 0, [input]),
   /* 10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH */
   installCliAgent: (id: string) => __ipc("cliagents:install", 1, [id]),
-  /* 10-29 Orca 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
+  /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
   listCliAgents: () => __ipc("cliagents:list", 0, []),
   /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
   loginCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:login", 0, [input]),
@@ -277,7 +277,7 @@ contextBridge.exposeInMainWorld("codex", {
   cliSessionMerge: (id: string) => __ipc("cliagents:session-merge", 1, [id]),
   /* 12-25 丢弃会话 worktree 改动（删 worktree + 会话分支，会话保留） */
   cliSessionDiscard: (id: string) => __ipc("cliagents:session-discard", 1, [id]),
-  /* 12-25 多智能体派活：把任务交给另一个 Orca 智能体的新子会话（独立 worktree），完成后回执写回父会话 */
+  /* 12-25 多智能体派活：把任务交给另一个 CLI 智能体的新子会话（独立 worktree），完成后回执写回父会话 */
   cliSessionDispatch: (input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }) => __ipc("cliagents:session-dispatch", 0, [input]),
   /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
   applyCliSync: (input?: { scope?: string; targetId?: string }) => __ipc("cliagents:sync-apply", 0, [input]),

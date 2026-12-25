@@ -234,8 +234,8 @@ export function AppViewReviewPanel({ app }: { app: HarnessAppApi }) {
   /* 10-22 文件卡 → 右栏预览：订阅事件箱里的目标路径；树里点文件也走同一个选中态。 */
   const [workspaceFile, setWorkspaceFile] = useState<string>(() => getRightFile()?.path || "");
   useEffect(() => subscribeRightFile(({ path }) => setWorkspaceFile(path)), []);
-  /* 12-25：当前打开的是带 worktree 隔离的 Orca 会话 ⇒ 内置终端默认落在该会话的 worktree 里
-     （Orca 口径：每任务独立 worktree + 终端跟着任务走，多个 Agent 并行改代码互不踩脚）。 */
+  /* 12-25：当前打开的是带 worktree 隔离的 CLI 会话 ⇒ 内置终端默认落在该会话的 worktree 里
+     （口径：每任务独立 worktree + 终端跟着任务走，多个 Agent 并行改代码互不踩脚）。 */
   const [cliWorktree, setCliWorktree] = useState("");
   useEffect(() => {
     const read = () => {

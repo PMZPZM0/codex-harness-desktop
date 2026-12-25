@@ -1,8 +1,8 @@
 /**
- * Orca Runtime —— 所有 Orca 智能体（本机 CLI 智能体）的统一运行时门面（12-25 用户令）。
+ * Orca Runtime —— 所有 CLI 智能体（本机 CLI 智能体）的统一运行时门面（12-25 用户令）。
  *
  * 背景（对齐 Orca 的 Runtime 模型）：orca 把「项目 / 工作区 / 终端 / 智能体」收在一个 runtime 里，
- * 客户端只对一个运行时对象说话。我们只把 **Orca 智能体这一侧** 收进来（内置引擎会话不动）：
+ * 客户端只对一个运行时对象说话。我们只把 **CLI 智能体这一侧** 收进来（内置引擎会话不动）：
  *   · 目录面：orcaRuntime.listAgents() —— 统一的智能体描述（runtime / transport / 是否已安装）；
  *   · 会话面：orcaRuntime.sessionList / read / send / stop / rename / delete —— 渲染层通道只认这里；
  *   · 传输层：目前的唯一实现是 `cli-direct`（每次发送直接起本机 CLI 进程，见 cli-sessions.ts），
@@ -30,7 +30,7 @@ import {
 /** 会话 id 前缀 → 传输层标识（目前只有一种，以后多传输时按前缀/元数据分派）。 */
 export const ORCA_TRANSPORT_CLI_DIRECT = "cli-direct";
 
-/** 一个 Orca 智能体的统一描述（目录面：切换器 / 派活目录 / 多智能体编排都读它）。 */
+/** 一个 CLI 智能体的统一描述（目录面：切换器 / 派活目录 / 多智能体编排都读它）。 */
 export type OrcaAgentDescriptor = {
   id: string;
   name: string;
@@ -40,7 +40,7 @@ export type OrcaAgentDescriptor = {
   permissionTier: string;
   authSource: string;
   enabled: boolean;
-  /** 运行时标识：这一批都是 Orca 智能体（内置引擎智能体不在此列）。 */
+  /** 运行时标识：这一批都是 CLI 智能体（内置引擎智能体不在此列）。 */
   runtime: "orca";
   /** 传输层：这一批统一由本机 CLI 进程直跑。 */
   transport: typeof ORCA_TRANSPORT_CLI_DIRECT;
@@ -101,13 +101,13 @@ function describeOf(cli: CliAgentDef): OrcaAgentDescriptor {
   };
 }
 
-/** Orca 智能体目录（含已停用；调用方按 enabled 过滤）。 */
+/** CLI 智能体目录（含已停用；调用方按 enabled 过滤）。 */
 export async function listOrcaAgents(): Promise<OrcaAgentDescriptor[]> {
   const all = await readCliAgents().catch(() => [] as CliAgentDef[]);
   return all.map(describeOf);
 }
 
-/** 可用的 Orca 智能体（已启用）。 */
+/** 可用的 CLI 智能体（已启用）。 */
 export async function listUsableOrcaAgents(): Promise<OrcaAgentDescriptor[]> {
   const all = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   return all.map(describeOf);
@@ -130,6 +130,6 @@ export const orcaRuntime = {
   sessionMerge: (id: string) => mergeCliSession(String(id ?? "")),
   sessionDiscard: (id: string) => discardCliSessionWorktree(String(id ?? "")),
   gcWorktrees: () => gcCliSessionWorktrees(),
-  /* 12-25 多智能体协作：把任务派给另一个 Orca 智能体的子会话（独立 worktree，完成后回执写回父会话）。 */
+  /* 12-25 多智能体协作：把任务派给另一个 CLI 智能体的子会话（独立 worktree，完成后回执写回父会话）。 */
   dispatchTask: (input: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }) => dispatchCliSessionTask(input ?? {}),
 };

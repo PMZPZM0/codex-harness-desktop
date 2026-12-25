@@ -37,8 +37,8 @@ import { isCliSessionId, removeCliSessionLocal, renameCliSessionLocal } from "..
  *     会话级目录的唯一投递口 = 那条告知（按类逐段列 + 显式否定未开的类）。 */
 const DISPATCH_TOOL_DESC_FALLBACK =
   "⛔ **只有用户直接创建的主会话可以调度**；被调度会话 / 团队成员 / 群成员 / 子智能体 / CLI 会话没有调度权限，调用会被拒绝 —— 不要在这些会话里声称可以调度，也不要让用户去开开关。"
-  + "调度专家 / 专家团 / 子智能体 / Orca 智能体 执行一个独立子任务并拿回产出。"
-  + "⛔ **专家、子智能体、Orca 智能体随时可以直接派，不需要用户开任何开关**（别让用户去调度面板勾选）；"
+  + "调度专家 / 专家团 / 子智能体 / CLI 智能体 执行一个独立子任务并拿回产出。"
+  + "⛔ **专家、子智能体、CLI 智能体随时可以直接派，不需要用户开任何开关**（别让用户去调度面板勾选）；"
   + "**专家团默认关闭**，team / member 未开启时会被拒绝 —— 要团请用户打开「专家团」，别反复试。"
   + "本会话当前可派哪几类、各有哪些对象，以会话里那条「调度范围已更新」的告知为准。";
 
@@ -715,7 +715,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
           + "voice_announce（**立刻念一句话**给用户听，≤120 字，不必等本轮回复结束；实时语音通话中不可用）/ voice_announce_stop（立刻停止播报、清掉排队）/ voice_speak_reply（把**本条回复的正文**边写边念 —— 不是每条都念，由你判断何时值得开口）；"
           + "moss_voice_list / moss_voice_set（MOSS 音色：列通话与播报共用的音色并切换，可同时调语速 / 模型 / 开关；先 list 再 set，⛔ 别猜音色 id）；"
           + "workflow_read / workflow_writeback（工作流看板）；expert_list / expert_save / subagent_save（专家 / 专家团 / 子智能体管理）；"
-          + "cli_agent_list / cli_agent_detect（Orca 智能体目录 / 查装没装）；cli_agent_install / cli_agent_uninstall（一键装 / 卸 CLI —— ⛔ 必须先征得用户同意再传 confirm:true）；"
+          + "cli_agent_list / cli_agent_detect（CLI 智能体目录 / 查装没装）；cli_agent_install / cli_agent_uninstall（一键装 / 卸 CLI —— ⛔ 必须先征得用户同意再传 confirm:true）；"
           + "preview_3d（3D 模型预览：拿到 .glb/.gltf 后在应用内弹出可旋转查看的弹窗）；"
           + "media_source_search / media_source_detail / media_source_open（影视源检索 / 详情 / 直链内播）；media_preview（视频/音频/3D 统一预览）；"
           + "moekoe_status / moekoe_search / moekoe_play / moekoe_lyric / moekoe_qualities / moekoe_install（MoeKoe 音乐：状态 / 搜歌（可按专辑/歌手/歌单/MV） / 内播 / 歌词 / 音质权限 / 国内镜像安装）；"

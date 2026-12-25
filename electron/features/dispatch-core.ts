@@ -679,7 +679,7 @@ function dispatchMcpTools(): unknown[] {
         required: ["name", "systemPrompt"],
       },
     },
-    /* ── Orca 智能体四件套（10-31 用户令：「看看有没有配套工具，codex 可以新建智体、专家、专家团，
+    /* ── CLI 智能体四件套（10-31 用户令：「看看有没有配套工具，codex 可以新建智体、专家、专家团，
        安装 cli 智体工具」）──
        专家 / 专家团（expert_save，members≥1）/ 子智能体（subagent_save）此前已有；
        这里补上「装没装 / 一键装 / 卸载」的模型侧入口 —— 执行端复用主进程唯一实现
@@ -688,7 +688,7 @@ function dispatchMcpTools(): unknown[] {
           被委派会话（专家/子智能体/CLI）一律拒绝。 */
     {
       name: "cli_agent_list",
-      description: "列出本机 Orca 智能体目录（内置 + 用户新增）：id / 名称 / 可执行名 / 分类 / 是否已安装 / 能不能一键安装。用户问「有哪些 Orca 智能体」「装没装」时先调它。",
+      description: "列出本机 CLI 智能体目录（内置 + 用户新增）：id / 名称 / 可执行名 / 分类 / 是否已安装 / 能不能一键安装。用户问「有哪些 CLI 智能体」「装没装」时先调它。",
       inputSchema: { type: "object", properties: {} },
     },
     {
@@ -704,7 +704,7 @@ function dispatchMcpTools(): unknown[] {
     },
     {
       name: "cli_agent_install",
-      description: "一键安装一个 Orca 智能体（真的在这台机器上跑 npm/pip，可能几分钟）。⛔⛔ 调用前**必须先向用户说明要装哪个、执行哪条命令并征得同意**，然后才传 confirm:true —— 不传 confirm 直接拒绝。装完会真复核 PATH；失败原样转述，⛔ 不许假装成功。",
+      description: "一键安装一个 CLI 智能体（真的在这台机器上跑 npm/pip，可能几分钟）。⛔⛔ 调用前**必须先向用户说明要装哪个、执行哪条命令并征得同意**，然后才传 confirm:true —— 不传 confirm 直接拒绝。装完会真复核 PATH；失败原样转述，⛔ 不许假装成功。",
       inputSchema: {
         type: "object",
         properties: {
@@ -716,7 +716,7 @@ function dispatchMcpTools(): unknown[] {
     },
     {
       name: "cli_agent_uninstall",
-      description: "卸载一个 Orca 智能体（只动应用自己的工具目录，系统里用户自装的另一份不越界）。⛔ 同样必须先征得用户同意并传 confirm:true。",
+      description: "卸载一个 CLI 智能体（只动应用自己的工具目录，系统里用户自装的另一份不越界）。⛔ 同样必须先征得用户同意并传 confirm:true。",
       inputSchema: {
         type: "object",
         properties: {
@@ -949,7 +949,7 @@ let dispatchHttpReady: Promise<void> | null = null;
 
 
 /** 组装「可调度对象目录」（只含已启用的；单人专家 = 只有 lead 的团队，结构同型）
- *  10-29 晚追加：Orca 智能体（`cliagents` 域的用户配置）也进这份目录 —— 一类一个 `kind`，
+ *  10-29 晚追加：CLI 智能体（`cliagents` 域的用户配置）也进这份目录 —— 一类一个 `kind`，
  *  ⛔ 不塞进 subagent 冒充（那会让"关掉 CLI"变成一个它自己管不了的开关）。 */
 async function buildDispatchCatalog(): Promise<DispatchTarget[]> {
   const [teams, subs, clis] = await Promise.all([readUsableExpertTeams(), readSubAgents(), readUsableCliAgents()]);
@@ -1010,7 +1010,7 @@ async function buildDispatchCatalog(): Promise<DispatchTarget[]> {
     if (!sub.enabled) continue;
     targets.push({ kind: "subagent", key: sub.id, name: sub.name, profession: "", description: sub.description ?? "" });
   }
-  /* Orca 智能体：key = cliagents 条目的稳定 id（⛔ 不是 bin —— bin 改名/换版本时 id 不变，
+  /* CLI 智能体：key = cliagents 条目的稳定 id（⛔ 不是 bin —— bin 改名/换版本时 id 不变，
      否则点名与派活历史会对不上）。profession 用分类标签，让模型一眼看出这是"编码 CLI"还是"通用智能体 CLI"。
      ★ 10-30 用户令「没安装就不能选」：目录每条带 `installed`（批量检测有 5s 短缓存），
        @ 列表按它置灰 —— 未安装的**照样列出**，用户看得见、选不了。 */

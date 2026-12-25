@@ -164,7 +164,7 @@ export function DelegatedRail({ containerRef, runs, onOpen, activeId, onOpenOffi
      而用户要的正是"永远能在右侧轨道上开办公室"（原来只能挂在左下角浮动胶囊上）。
      ⇒ 现在只有「窄屏自动收」与「既没委托也没入口」两种情形不渲染。 */
   if (mode === "hidden" || (!runs.length && !onOpenOffice)) return null;
-  const kindLabel = (kind: string) => (kind === "team" ? "专家团" : kind === "subagent" ? "子智能体" : kind === "cli" ? "Orca 智能体" : "专家");
+  const kindLabel = (kind: string) => (kind === "team" ? "专家团" : kind === "subagent" ? "子智能体" : kind === "cli" ? "CLI 智能体" : "专家");
   return (
     /* aria-label 覆盖两种内容（10-05 起这条轨也承载办公室入口）：原来只写「调度中的对象」，
        在"没调度过、只有办公室一个节点"时是不准确的。 */

@@ -1,5 +1,5 @@
 /**
- * Orca 智能体的「单轮非交互」命令模板 —— 跨进程单一真相源。
+ * CLI 智能体的「单轮非交互」命令模板 —— 跨进程单一真相源。
  *
  * 背景（11-06 用户报障：QwenPaw 派活报 `No such option '-F'`）：
  * 宿主把 `{prompt}` 原样拼进命令，任务正文里只要有 `-First` 这类片段，就会被 shell
@@ -42,7 +42,7 @@ export const CLI_PROMPT_COMMANDS = {
   /* Trae CLI：官方文档明确「历史 `-p` 任务参数改用 `--print`」。 */
   traecli: 'traecli --print "{prompt}"',
   zcode: 'zcode -p "{prompt}"',
-  /* 12-25 对照 Orca 支持列表补齐的新 CLI（都对着官方文档/README 核实过非交互入口）：
+  /* 12-25 对照主流 CLI 支持列表补齐的新 CLI（都对着官方文档/README 核实过非交互入口）：
      · OpenCode：`opencode run [message..]`（opencode.ai/docs/zh-cn/cli）
      · GitHub Copilot CLI：`copilot -p "<任务>" -s`（docs.github.com Copilot CLI quickstart；-s 只输出回答）
      · Cursor CLI：`cursor-agent -p "<任务>"`（cursor.com/cli；cursor-agent 是官方二进制名）

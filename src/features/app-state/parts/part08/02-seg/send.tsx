@@ -211,7 +211,7 @@ export async function send(bag: Bag, event?: FormEvent) {
       const cur = bag.threadRef.current;
       if (cur && isCliSessionId(cur.id)) {
         const entry = getCliSessionThreads().find((t) => t.id === cur.id);
-        return { id: entry?.cliAgentId || "", name: entry?.cliAgentName || "Orca 智能体" };
+        return { id: entry?.cliAgentId || "", name: entry?.cliAgentName || "CLI 智能体" };
       }
       if (!cur) {
         const active = getActiveTaskAgent();
@@ -725,7 +725,7 @@ export async function send(bag: Bag, event?: FormEvent) {
         active = await bag.createEmptyThread();
         if (!active) throw new Error("创建新会话失败");
         createdThreadId = active.id;
-        /* 新任务创建：把所选 Orca 智能体绑定到这条会话（thread-agent-map，只记一次）。 */
+        /* 新任务创建：把所选 CLI 智能体绑定到这条会话（thread-agent-map，只记一次）。 */
         bindThreadAgent(active.id, getActiveTaskAgent());
       }
       bag.setPrompt("");

@@ -1,5 +1,5 @@
 /**
- * Orca 智能体「一键安装 / 配套卸载」的执行端（10-30 用户令：
+ * CLI 智能体「一键安装 / 配套卸载」的执行端（10-30 用户令：
  * 「cli 智能体界面加一个一键安装功能，而不是光复制指令自己去安装，还要配套卸载功能」）。
  *
  * 执行口径（照抄开发工具页 runNpmInstall 的成熟做法）：
@@ -250,7 +250,7 @@ export async function uninstallCliAgent(id: string): Promise<CliInstallOutcome> 
   }
 }
 
-/* ── 更新检查 / 一键更新 / 取消（11-06 用户令：「Orca 智能体加更新功能 + 安装进度条」）────────
+/* ── 更新检查 / 一键更新 / 取消（11-06 用户令：「CLI 智能体加更新功能 + 安装进度条」）────────
    · 最新版本：npm 走 `npm view <pkg> version --json`，pip 走 `pip index versions`；
      结果缓存 10 分钟（面板每次打开都会查，不打爆 registry）。
    · 一键更新：npm = `npm install -g <pkg>@latest`；pip = `pip install --upgrade <pkg>`；

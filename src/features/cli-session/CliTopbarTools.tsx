@@ -1,7 +1,7 @@
 /**
- * Orca（CLI 直连）会话的顶栏专属工具（12-25 六版，替换原先时间线上方的整条 worktree 条）：
- * 对话区仍完全交给主时间线 MainStageTimeline；这里只把 Orca 专属能力收进**顶栏**：
- *   · 「派给其他智能体」按钮（常驻）→ 弹层选目标 Orca 智能体 + 写任务，派给它的新子会话；
+ * CLI 智能体（直连）会话的顶栏专属工具（12-25 六版，替换原先时间线上方的整条 worktree 条）：
+ * 对话区仍完全交给主时间线 MainStageTimeline；这里只把 CLI 专属能力收进**顶栏**：
+ *   · 「派给其他智能体」按钮（常驻）→ 弹层选目标 CLI 智能体 + 写任务，派给它的新子会话；
  *   · worktree 胶囊（仅在真的有独立 worktree 时出现）→ 弹层查看改动 / 合并回主干 / 丢弃。
  * ⛔ 弹层必须 portal 到 body + fixed（.topbar 自带 z-index 层叠上下文，面板留在顶栏里会被吞）。
  */
@@ -83,7 +83,7 @@ export function CliTopbarTools({ threadId, app }: { threadId: string; app: CliTo
     };
   }, [pop]);
 
-  /* 派活目标 = 其它已安装可用的 Orca 智能体（排除本会话自己的智能体）。 */
+  /* 派活目标 = 其它已安装可用的 CLI 智能体（排除本会话自己的智能体）。 */
   const openDispatch = useCallback(async () => {
     const placed = popPlacement(dispatchBtnRef.current, DISPATCH_WIDTH);
     if (!placed) return;
@@ -180,7 +180,7 @@ export function CliTopbarTools({ threadId, app }: { threadId: string; app: CliTo
         ref={dispatchBtnRef}
         type="button"
         className="cli-tb-dispatch"
-        title="派给其他智能体：交给另一个 Orca 智能体的新子会话执行（独立 worktree，完成后回执写回本会话）"
+        title="派给其他智能体：交给另一个 CLI 智能体的新子会话执行（独立 worktree，完成后回执写回本会话）"
         aria-expanded={dispatchOpen}
         onClick={() => void openDispatch()}
       >
@@ -205,7 +205,7 @@ export function CliTopbarTools({ threadId, app }: { threadId: string; app: CliTo
             {dispatchOpen ? (
               <div className="cli-tb-pop-body">
                 <div className="cli-dispatch-row">
-                  <span className="cli-dispatch-label">目标 Orca 智能体</span>
+                  <span className="cli-dispatch-label">目标 CLI 智能体</span>
                   {targets.length ? (
                     <AppSelect
                       className="cli-dispatch-select"
@@ -215,7 +215,7 @@ export function CliTopbarTools({ threadId, app }: { threadId: string; app: CliTo
                       ariaLabel="选择派发目标智能体"
                     />
                   ) : (
-                    <span className="cli-worktree-note">没有其它可用的 Orca 智能体（先在设置里安装并启用）</span>
+                    <span className="cli-worktree-note">没有其它可用的 CLI 智能体（先在设置里安装并启用）</span>
                   )}
                 </div>
                 <textarea

@@ -232,7 +232,7 @@ export async function runCliSessionTurn(input: {
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const cli = agents.find((entry) => String(entry.id) === agentId);
   if (!record && !cli) {
-    return { ok: false, sessionId, error: "找不到该 Orca 智能体（可能已停用或删除）。请到「设置 → 开发工具 → Orca 智能体」确认后再试。" };
+    return { ok: false, sessionId, error: "找不到该 CLI 智能体（可能已停用或删除）。请到「设置 → 开发工具 → CLI 智能体」确认后再试。" };
   }
   if (!record) {
     record = {
@@ -256,13 +256,13 @@ export async function runCliSessionTurn(input: {
   if (!record.name) record.name = previewName(text);
   record.updatedAt = Date.now();
   if (!activeCli) {
-    failRecord(record, "该 Orca 智能体当前不可用（已停用/删除），请切换智能体或到设置里重新启用。");
+    failRecord(record, "该 CLI 智能体当前不可用（已停用/删除），请切换智能体或到设置里重新启用。");
     await writeRecord(record);
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: false, sessionId, error: "该 Orca 智能体当前不可用（已停用/删除）" };
+    return { ok: false, sessionId, error: "该 CLI 智能体当前不可用（已停用/删除）" };
   }
   if (!(await binOnPath(activeCli.bin).catch(() => false))) {
-    const message = `本机没有安装 ${activeCli.name}（命令 \`${activeCli.bin}\` 不在 PATH）。请到「设置 → 开发工具 → Orca 智能体」点「一键安装」${activeCli.installCmd ? `（${activeCli.installCmd}）` : ""}。`;
+    const message = `本机没有安装 ${activeCli.name}（命令 \`${activeCli.bin}\` 不在 PATH）。请到「设置 → 开发工具 → CLI 智能体」点「一键安装」${activeCli.installCmd ? `（${activeCli.installCmd}）` : ""}。`;
     record.agentId = activeCli.id;
     record.agentName = activeCli.name;
     failRecord(record, message);
@@ -274,7 +274,7 @@ export async function runCliSessionTurn(input: {
   record.agentId = activeCli.id;
   record.agentName = activeCli.name;
   record.updatedAt = Date.now();
-  /* 12-25：会话级 git worktree 隔离（对准 Orca：每任务独立 worktree + 分支）。
+  /* 12-25：会话级 git worktree 隔离（每任务独立 worktree + 分支）。
      首次发送时若项目是 git 仓库 ⇒ 建 `harness/<短id>` 分支的 worktree，之后本轮及后续都在里面跑；
      非 git 项目静默回退（继续用原 cwd），⛔ 不因此拒绝执行。 */
   if (!record.worktree) {
@@ -342,7 +342,7 @@ export async function runCliSessionTurn(input: {
 }
 
 /**
- * 多智能体派活（12-25）：把一条任务交给另一个 Orca 智能体的**新子会话**执行。
+ * 多智能体派活（12-25）：把一条任务交给另一个 CLI 智能体的**新子会话**执行。
  *   · 子会话独立 worktree/分支（种子 = 父会话的项目根，不共用父会话的工作树，避免并行踩脚）；
  *   · 立即返回 `{ ok, childSessionId }`，执行在后台继续（子会话流式事件照常广播，侧栏可见）；
  *   · 子会话结束后把最终回复作为「派发回执」追加到父会话，并经 `cli-session-live finished` 推给父会话界面。
@@ -358,7 +358,7 @@ export async function dispatchCliSessionTask(input: {
   const targetId = String(input?.targetAgentId ?? "").trim();
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const target = agents.find((entry) => String(entry.id) === targetId);
-  if (!target) return { ok: false, error: "找不到该 Orca 智能体（可能已停用或删除）" };
+  if (!target) return { ok: false, error: "找不到该 CLI 智能体（可能已停用或删除）" };
   const parentId = isSessionId(input?.fromSessionId) ? String(input?.fromSessionId) : "";
   const parent = parentId ? await readCliSession(parentId) : null;
   if (parentId && runningSessions.has(parentId)) { /* 父会话在跑也允许派活：回执会插进它的会话记录 */ }
@@ -393,7 +393,7 @@ export async function dispatchCliSessionTask(input: {
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     /* 12-25：派活结果同时进收件箱（kind=result）—— 邮箱里能看到「谁完成了谁的子任务」，点开会话可查过程。 */
     await sendInboxMessage({
-      from: String(parent?.agentName || "Orca 智能体"),
+      from: String(parent?.agentName || "CLI 智能体"),
       to: target.name,
       subject: `子会话完成：${String(live?.name ?? "子任务")}`,
       body: receipt.slice(0, 1200),
@@ -405,7 +405,7 @@ export async function dispatchCliSessionTask(input: {
   return { ok: true, childSessionId };
 }
 
-/** 某条 Orca 会话当前是否在跑（收件箱唤醒前判断忙闲）。 */
+/** 某条 CLI 会话当前是否在跑（收件箱唤醒前判断忙闲）。 */
 export function isCliSessionRunning(sessionId: string): boolean {
   return runningSessions.has(String(sessionId ?? ""));
 }

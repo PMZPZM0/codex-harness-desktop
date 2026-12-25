@@ -1,6 +1,6 @@
-// Orca 智能体板块（10-29 用户令）的判据：**真跑**编译产物，不是字符串比对。
+// CLI 智能体板块（10-29 用户令）的判据：**真跑**编译产物，不是字符串比对。
 //
-// 用户原话：「在开发工具界面新增一个「Orca 智能体」模块，用于统一管理和接入各类 CLI 工具…
+// 用户原话：「在开发工具界面新增一个「CLI 智能体」模块，用于统一管理和接入各类 CLI 工具…
 //   按类型对已接入的 CLI 进行分类管理，并提供搜索功能…同时将该 CLI 接入到「@」调用体系中，
 //   使其与子智能体、专家、专家团保持一致，可通过 @ 直接调用」。
 //
@@ -208,7 +208,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     "cli-agents 导出批量检测与缓存失效（单一真相源）");
   ok(/Date\.now\(\) - installedCache\.at < 5000/.test(mainSrc), "检测缓存 TTL = 5s（实时性 vs 子进程开销的折中，写死在这）");
   ok(/binOnPath\(cli\.bin\)/.test(delegationSrc), "⛔ 派活前现查 PATH（缓存拦不住模型凭参数硬调，执行侧必须重检）");
-  ok(/未安装：到 设置 → 开发工具 → Orca 智能体 点「一键安装」/.test(delegationSrc),
+  ok(/未安装：到 设置 → 开发工具 → CLI 智能体 点「一键安装」/.test(delegationSrc),
     "未装就拒并给可操作指引（不烧一回合让被委派会话自己发现）");
   ok(/cliModelEnv\(\{ provider, baseUrl: customModel\?\.baseUrl, model: effectiveModel,[\s\S]{0,160}?protocol: cliProtocolOf\(cliAgentBin\)/.test(delegationSrc),
     "派 CLI 时把主会话的供应商配置交给 cliModelEnv（base_url / key / model / local / 协议族）");
@@ -269,7 +269,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     "CLI 恒可派（面板没有它的开关，手改 false 也不生效）");
   ok(dp.filterTargetsBySwitch(probe, null).length === 1, "filterTargetsBySwitch 保留 CLI（否则目录给模型的清单里没有它）");
   const desc = dp.dispatchToolDescription([...probe, { kind: "team", key: "t1", name: "施工队", profession: "", description: "" }], { expert: true, team: false, subagent: true });
-  ok(/【Orca 智能体（本机命令行工具）】/.test(desc) && desc.includes('kind="cli"'), "工具描述有独立的 CLI 分节（模型知道有这一类、以及什么时候选它）");
+  ok(/【CLI 智能体（本机命令行工具）】/.test(desc) && desc.includes('kind="cli"'), "工具描述有独立的 CLI 分节（模型知道有这一类、以及什么时候选它）");
   ok(/kind=cli/.test(dp.dispatchToolDescription(probe, null)) || /命令行/.test(dp.dispatchToolDescription(probe, null)),
     "描述里说清 CLI 是「在本机调 shell 跑命令」，不是另一个专家");
 }
@@ -304,9 +304,9 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   const groups = mentionSrc.match(/kind: "(expert|subagent|cli|team)"/g)?.map((hit) => hit.split('"')[1]) ?? [];
   ok(order.every((kind) => groups.includes(kind)), `@ 候选四类都在（${groups.join(" / ")}）`);
   ok(groups.indexOf("cli") < groups.indexOf("team"), "CLI 排在专家团之前（重的类别放最后）");
-  ok(/kind=cli（Orca 智能体）/.test(mentionSrc) && /本机没装/.test(mentionSrc),
+  ok(/kind=cli（CLI 智能体）/.test(mentionSrc) && /本机没装/.test(mentionSrc),
     "点名指令块写明 CLI 的失败转述规则（装了没装都要如实回）");
-  ok(/Orca 智能体/.test(composerSrc), "@ 面板空态文案含 CLI（否则用户以为不支持）");
+  ok(/CLI 智能体/.test(composerSrc), "@ 面板空态文案含 CLI（否则用户以为不支持）");
   ok(/kind: "expert" \| "team" \| "member" \| "subagent" \| "cli"/.test(dts), "DispatchTargetEntry 的 kind 联合含 cli");
   ok(/enum: \["expert", "team", "member", "subagent", "cli"\]/.test(segSrc), "渲染层 agent_invoke 的 schema 枚举含 cli（漏了 = 模型被前端拒）");
   const requestSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part05/event-router/02-request.tsx"), "utf8");
@@ -406,7 +406,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   ok(/mentionKindLabel\(target\.kind\)/.test(readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx"), "utf8")),
     "芯片真的走 mentionKindLabel（映射写了不用 = 装饰品）");
 
-  /* ── ⑩e 卡通头像同源（10-31 用户令：「@ 面板 / 输入框芯片 / 右侧轨道 / Orca 智能体卡片都要头像」）──
+  /* ── ⑩e 卡通头像同源（10-31 用户令：「@ 面板 / 输入框芯片 / 右侧轨道 / CLI 智能体卡片都要头像」）──
      ⛔ 四处必须读同一份映射（agentAvatarKindOf）：各自写三元 ⇒ CLI 在一处显示成人、一处显示成机器人。 */
   const avatarLibSrc = readFileSync(join(ROOT, "src/lib/agent-avatars.mjs"), "utf8");
   ok(/value === "subagent" \|\| value === "cli"/.test(avatarLibSrc),
@@ -420,7 +420,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /kind="expert" seed=\{member\.id \|\| member\.name\}/.test(railSrc),
     "右侧轨道头像同源（成员轨 = 专家人物、调度轨 = 按 kind 映射，CLI 用机器人）");
   ok(/<AgentBadge/.test(panelSrc) && /agent-badge-grid/.test(panelSrc) && /kind="subagent"/.test(panelSrc),
-    "Orca 智能体列表 = 工作证小卡 + 机器人头像（10-31 卡片优化）");
+    "CLI 智能体列表 = 工作证小卡 + 机器人头像（10-31 卡片优化）");
   ok(/<SettingsDialog/.test(panelSrc) && /agent-preview/.test(panelSrc) && /size="sm"/.test(panelSrc),
     "CLI 点卡进入预览弹窗（安装状态 / 命令 / 装卸动作在弹窗里）");
   /* ★ 10-31 用户令：「把 cli 智能体入口放到设置-专家/专家团里面」。
@@ -434,9 +434,9 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     const registryPath = join(ROOT, "src/features/app-view/AppView/08-settings-sheet/01-settings-layout/00-settings-registry.tsx");
     const pagesSrc = existsSync(pagesPath) ? readFileSync(pagesPath, "utf8") : readFileSync(registryPath, "utf8");
     ok(!/CliAgentsPanel/.test(devtoolsSrc) && !/"cli-agents"/.test(devtoolsSrc),
-      "开发工具页已移除 Orca 智能体入口（不再有第二处）");
-    ok(/setSettingsPage\("cli-agents"\)/.test(hubSrc) && /Orca 智能体/.test(hubSrc),
-      "专家/专家团入口页有「Orca 智能体」卡片");
+      "开发工具页已移除 CLI 智能体入口（不再有第二处）");
+    ok(/setSettingsPage\("cli-agents"\)/.test(hubSrc) && /CLI 智能体/.test(hubSrc),
+      "专家/专家团入口页有「CLI 智能体」卡片");
     ok(/"cli-agents": \{ render: \(\) => <CliAgentsSettingsSection[^\n]*onBack=\{\(\) => setSettingsPage\("agentteam"\)\}/.test(pagesSrc),
       "注册了独立设置页 cli-agents，返回条回到专家/专家团");
   }
@@ -492,7 +492,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     "⛔ 先换平台命令再盖用户改动（反序 = 用户改过的安装命令被 mac 变体盖回去）");
 }
 
-/* ── 11-06 更新功能 + 安装进度条（用户令：「Orca 智能体加更新功能」「加一个安装进度条」）── */
+/* ── 11-06 更新功能 + 安装进度条（用户令：「CLI 智能体加更新功能」「加一个安装进度条」）── */
 {
   const installSrc = readFileSync(join(ROOT, "electron/cli-install.ts"), "utf8");
   const ver = await import(new URL("../../src/lib/cli-install.mjs", import.meta.url).href);
@@ -609,7 +609,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && !/\.replace\("\{prompt\}", promptForCli/.test(runnerSrc),
     "⛔ 派活执行端走「先 heal（11-28 起换成 safeCliTemplate = heal + 模板安全校验）→ 按档位追加参数 → 整体加引号」，不再裸 replace");
   ok(/readUsableCliAgents\(\)/.test(runnerSrc) && /cliAgentRegistry/.test(runnerSrc) && /if \(!command\) continue;/.test(runnerSrc),
-    "中枢可拉名单合并「Orca 智能体目录」：有规范单轮命令的都能拉，未核实的不进群（宿主没法替它探用法）");
+    "中枢可拉名单合并「CLI 智能体目录」：有规范单轮命令的都能拉，未核实的不进群（宿主没法替它探用法）");
   ok(/healCliCommand\(member\.cliCommand\)/.test(storeSrc),
     "老档案在 store.load 时自动修复 CLI 命令模板（用户不用删群重建）");
   ok(/单轮非交互命令/.test(mainSrc) && /任务全文整体放一个参数/.test(mainSrc),
@@ -824,7 +824,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /bin: cliBinOf\(member\.cliCommand \?\? ""\)/.test(bossRunSrc2),
     "群聊 / boss 群 / @ 调度三个入口都按协议族注入（⛔ 漏一处就有一类 CLI 拿不到凭据）");
 
-  /* ── 11-10「同步给 Orca 智能体」弹窗（模型配置页出口）────────────────────────── */
+  /* ── 11-10「同步给 CLI 智能体」弹窗（模型配置页出口）────────────────────────── */
   const syncUiSrc = readFileSync(join(ROOT, "electron/cli-agent-provider-sync.ts"), "utf8");
   ok(/export async function inspectCliSyncTargets/.test(syncUiSrc) && /if \(!installed\) continue;/.test(syncUiSrc),
     "同步弹窗只列**已安装**的 CLI（用户令「其他也是已安装的 cli 就都识别出来」）");
@@ -861,7 +861,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /getCliSessionState\(sessionId\)\.running/.test(sendSrcForCli)
     && /bag\.sendInFlightRef\.current = true/.test(sendSrcForCli),
     "派活回执走 phase=receipt（不动父会话运行态）；CLI 发送自设 sendInFlightRef 闸门，非运行态才清发送态");
-  /* 12-25 代码审查 medium 回归：切换器目录拉取瞬态失败不得重置用户选中的 Orca 智能体
+  /* 12-25 代码审查 medium 回归：切换器目录拉取瞬态失败不得重置用户选中的 CLI 智能体
      （回落只认「成功加载过」的目录，失败分支不清空列表、不置 loaded）。 */
   const switcherSrc = readFileSync(join(ROOT, "src/features/agent-switcher/TaskAgentSwitcher.tsx"), "utf8");
   ok(/fallbackDecisionAfterCatalog/.test(switcherSrc)
@@ -869,10 +869,10 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && !/\} catch \{[\s\S]{0,400}?setClis\(\[\]\)/.test(switcherSrc)
     && !/\} catch \{[\s\S]{0,400}?setLoaded\(true\)/.test(switcherSrc),
     "切换器目录拉取失败保留旧目录且不置 loaded（回落决策走 fallbackDecisionAfterCatalog，⛔ 瞬态失败不重置用户选择）");
-  /* 12-25 审查 low 两条回归：收件箱唤醒 Orca 会话前校验存档/智能体可用；钉顶判定抽成纯函数
+  /* 12-25 审查 low 两条回归：收件箱唤醒 CLI 会话前校验存档/智能体可用；钉顶判定抽成纯函数
      （只有追加用户消息 / 新会话首条发送才钉，打开历史会话不钉）。 */
   const inboxIpcSrcForWake = readFileSync(join(ROOT, "electron/features/inbox-ipc.ts"), "utf8");
-  /* 12-25 用户令：Orca 会话直接用主时间线（同一套前端），不再自建对话舞台；
+  /* 12-25 用户令：CLI 会话直接用主时间线（同一套前端），不再自建对话舞台；
      12-25 六版：时间线上方不再放整条 worktree 展示，派活按钮 / worktree 胶囊收进顶栏（part09 操作簇）。 */
   const mainStageSrcForCli = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage.tsx"), "utf8");
   const openThreadSrcForCli = readFileSync(join(ROOT, "src/features/app-state/parts/part08/01-seg/open-thread.tsx"), "utf8");
@@ -884,7 +884,7 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && !/CliSessionStage/.test(mainStageSrcForCli)
     && /buildCliConversationTurns/.test(openThreadSrcForCli)
     && /shouldPinCliAnchor/.test(storeSrcForReceipt),
-    "收件箱唤醒校验存档与智能体；Orca 会话直接走主时间线（无 CliSessionStage 分叉，时间线上方无 worktree 条），顶栏挂 CliTopbarTools，openThread 生成原生 Turn[]");
+    "收件箱唤醒校验存档与智能体；CLI 会话直接走主时间线（无 CliSessionStage 分叉，时间线上方无 worktree 条），顶栏挂 CliTopbarTools，openThread 生成原生 Turn[]");
   /* 12-25 用户令：切换智能体时对话框内容跟着换（pickThreadForAgent 决定开该智能体最近会话或回欢迎页）。 */
   const sidebarSrcForSwitch = readFileSync(join(ROOT, "src/features/app-view/AppView/01-sidebar-shell.tsx"), "utf8");
   ok(/pickThreadForAgent\(/.test(storeSrcForReceipt) && /pickThreadForAgent\(/.test(sidebarSrcForSwitch)

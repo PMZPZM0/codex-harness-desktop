@@ -1,7 +1,7 @@
 /**
- * cli-agents —— 「Orca 智能体」的数据层（10-29 用户令）。
+ * cli-agents —— 「CLI 智能体」的数据层（10-29 用户令）。
  *
- * 用户原话：「在开发工具界面新增一个「Orca 智能体」模块，用于统一管理和接入各类 CLI 工具，
+ * 用户原话：「在开发工具界面新增一个「CLI 智能体」模块，用于统一管理和接入各类 CLI 工具，
  *   支持安装 Claude CLI、OpenClaw CLI、Harness CLI 及其他主流 CLI。要求按类型对已接入的 CLI
  *   进行分类管理，并提供搜索功能…同时将该 CLI 接入到「@」调用体系中，使其与子智能体、专家、
  *   专家团保持一致，可通过 @ 直接调用」。
@@ -38,7 +38,7 @@ export type CliAuthSource = ReturnType<typeof cliAuthSourceOf>;
  *
  * ⛔⛔ mac 适配（10-30 审计）：GUI 进程的 PATH 是**精简的**（darwin 上通常只有
  *   `/usr/bin:/bin:/usr/sbin:/sbin`，没有 `/opt/homebrew/bin`、`~/.npm-global/bin`、nvm 的 bin）。
- *   而 Orca 智能体几乎都装在那些目录里 ⇒ 直接继承 `process.env.PATH` 的话：
+ *   而 CLI 智能体几乎都装在那些目录里 ⇒ 直接继承 `process.env.PATH` 的话：
  *     · `which claude` 找不到 ⇒ 面板整列显示「未检测到」（装得好好的）；
  *     · `sh -c "claude -p …"` 报 command not found ⇒ 派活必失败。
  *   症状极隐蔽（不报错，只是"没装"），所以**检测与执行必须用同一条增强 PATH**。
@@ -197,7 +197,7 @@ const RAW_BUILTIN_CLI_AGENTS: CliAgentDef[] = [
     builtin: true,
     createdAt: 0,
   },
-  /* ── 国产 Orca 智能体（10-31 用户令：「cli 智能体太少了，国内还有很多，比如 qwenpaw，其它再找找」）──
+  /* ── 国产 CLI 智能体（10-31 用户令：「cli 智能体太少了，国内还有很多，比如 qwenpaw，其它再找找」）──
      ⛔ installCmd 只写**已在官方来源核实过**的命令：
        · Qwen Code   = npm @qwen-code/qwen-code（qwen.ai 官方页 / 阿里云文档）
        · QwenPaw     = PyPI qwenpaw（AgentScope 官方 quickstart 的 pip 安装方式）
@@ -322,7 +322,7 @@ const RAW_BUILTIN_CLI_AGENTS: CliAgentDef[] = [
     builtin: true,
     createdAt: 0,
   },
-  /* ── 12-25 用户令「cli 更新一下，后续又出了一些 cli」：对照 Orca 支持的 40+ 智能体，
+  /* ── 12-25 用户令「cli 更新一下，后续又出了一些 cli」：对照主流 CLI 支持的 40+ 智能体，
      补一批官方 npm 包 / 官方文档可核实的新 CLI（⛔ 脚本安装的只留 docs，installCmd 留空）。 ── */
   {
     id: "builtin-opencode",
@@ -580,7 +580,7 @@ async function writeDoc(items: CliAgentDef[]): Promise<void> {
   await fs.writeFile(file, JSON.stringify({ version: 1, items: slim }, null, 2), "utf8");
 }
 
-/** 当前全部 Orca 智能体（内置 + 用户）。 */
+/** 当前全部 CLI 智能体（内置 + 用户）。 */
 export async function readCliAgents(): Promise<CliAgentDef[]> {
   const doc = await readDoc();
   return mergeCliAgents(BUILTIN_CLI_AGENTS, doc.items);
@@ -743,7 +743,7 @@ export async function cliInstalledFlags(entries: Array<Pick<CliAgentDef, "id" | 
 }
 
 /**
- * 「主会话的模型配置自动同步给 Orca 智能体」（10-30 用户令，方便小白不用再配一遍）。
+ * 「主会话的模型配置自动同步给 CLI 智能体」（10-30 用户令，方便小白不用再配一遍）。
  *
  * 做法：派活时把当前供应商的 base_url / key / model 以**环境变量**注入被委派会话的 shell
  * （`thread/start` 的 `shell_environment_policy.set`，引擎按它构造每次工具调用的环境）——
@@ -840,7 +840,7 @@ export function cliModelEnv(
 export { BUILTIN_CLI_AGENTS };
 
 /**
- * 派活时下发给被委派会话的角色提示（Orca 智能体的"身份"就是这段）。
+ * 派活时下发给被委派会话的角色提示（CLI 智能体的"身份"就是这段）。
  *
  * ⛔ 三条硬约束（与 dispatch 的告知同口径）：
  *   ① 先自检 CLI 在不在（`--help`），**不在就如实回报** —— 不许假装跑过；
@@ -856,7 +856,7 @@ export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "desc
   const tier = cliPermissionTierOf(cli?.permissionTier);
   const oneShot = cliPromptCommandFor(bin, tier).replace("{prompt}", "<任务全文>");
   return [
-    `你被当作「Orca 智能体 ${name}」派活：用本机命令行工具 \`${bin}\` 完成下面的任务。`,
+    `你被当作「CLI 智能体 ${name}」派活：用本机命令行工具 \`${bin}\` 完成下面的任务。`,
     desc ? `这个工具是什么：${desc}` : "",
     hint ? `怎么用：${hint}` : "",
     oneShot
@@ -871,10 +871,10 @@ export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "desc
     "⛔ **如果命令找不到 / 报「不是内部或外部命令」「command not found」**：立刻停下，如实回一句" +
       `「本机没有安装 ${name}」并给出下面的安装方式，**不要假装跑过、不要拿别的工具顶替**。`,
     install
-      ? `安装方式：到应用「设置 → 开发工具 → Orca 智能体」点「一键安装」；向发起方转述时原样带上这条命令：${install}。⛔ 不要自己在 shell 里执行安装。`
-      : "这个 CLI 没有可复制的一键安装命令 —— 按它自己的分发方式装（去「设置 → 开发工具 → Orca 智能体」），或让发起方换一个对象。",
+      ? `安装方式：到应用「设置 → 开发工具 → CLI 智能体」点「一键安装」；向发起方转述时原样带上这条命令：${install}。⛔ 不要自己在 shell 里执行安装。`
+      : "这个 CLI 没有可复制的一键安装命令 —— 按它自己的分发方式装（去「设置 → 开发工具 → CLI 智能体」），或让发起方换一个对象。",
     cliAuthSourceOf(cli?.authSource) === "official"
-      ? "认证：这个 CLI 已设为「仅用官方登录」—— 没有注入主会话的供应商环境变量，直接用它自己已登录的官方账号运行；若它报未登录，请用户在「设置 → 开发工具 → Orca 智能体」点「官方登录」完成授权，⛔ 不要向用户索要 API Key。"
+      ? "认证：这个 CLI 已设为「仅用官方登录」—— 没有注入主会话的供应商环境变量，直接用它自己已登录的官方账号运行；若它报未登录，请用户在「设置 → 开发工具 → CLI 智能体」点「官方登录」完成授权，⛔ 不要向用户索要 API Key。"
       : "模型配置：本会话已自动沿用主会话的供应商与模型（无需用户再配一遍）；若你的工具认 OpenAI 兼容环境变量"
         + "（OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL），环境里已就绪，直接用，不要向用户索要 Key。",
     "收件箱（异步消息）：需要给其它会话 / 上级 / 用户留消息或交活时，把 JSON 文件写到 $HARNESS_INBOX_DIR/outbox/<任意名>.json"

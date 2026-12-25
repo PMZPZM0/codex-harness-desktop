@@ -269,7 +269,7 @@ export async function mergeCliSessionWorktree(id) {
   }
 }
 
-/** 多智能体派活：把任务交给另一个 Orca 智能体的新子会话（立即返回 childSessionId，回执稍后写回本会话）。 */
+/** 多智能体派活：把任务交给另一个 CLI 智能体的新子会话（立即返回 childSessionId，回执稍后写回本会话）。 */
 export async function dispatchCliSessionTask(input) {
   try {
     return await window.codex.cliSessionDispatch(input ?? {});

@@ -26,13 +26,13 @@ export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | nul
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const cli = agents.find((a) => String(a.id) === key) ?? null;
   if (!cli) {
-    return { installed: false, text: `找不到 Orca 智能体「${key || member.name}」。请到「设置 → 开发工具 → Orca 智能体」确认后再 @ 我。` };
+    return { installed: false, text: `找不到 CLI 智能体「${key || member.name}」。请到「设置 → 开发工具 → CLI 智能体」确认后再 @ 我。` };
   }
   const installed = await binOnPath(cli.bin).catch(() => false);
   if (!installed) {
     return {
       installed: false,
-      text: `本机没有安装 ${cli.name}（命令 \`${cli.bin}\` 不在 PATH）。安装方式：到应用「设置 → 开发工具 → Orca 智能体」点「一键安装」${cli.installCmd ? `（命令：${cli.installCmd}）` : ""}。装好后再 @ 我，回复你的就是真的 ${cli.name} 本地进程。`,
+      text: `本机没有安装 ${cli.name}（命令 \`${cli.bin}\` 不在 PATH）。安装方式：到应用「设置 → 开发工具 → CLI 智能体」点「一键安装」${cli.installCmd ? `（命令：${cli.installCmd}）` : ""}。装好后再 @ 我，回复你的就是真的 ${cli.name} 本地进程。`,
     };
   }
   const shellEnv = await cliDirectShellEnv(cli);
@@ -188,7 +188,7 @@ const FAILURE_HINTS: Array<[RegExp, string]> = [
     "端口被占用：这个 CLI 上次可能没退干净。等几秒重试；还不行就重启一下应用再发。"],
 
   [/command not found|不是内部或外部命令|ENOENT/i,
-    "命令行入口找不到：到「设置 → 开发工具 → Orca 智能体」确认这个 CLI 已安装。"],
+    "命令行入口找不到：到「设置 → 开发工具 → CLI 智能体」确认这个 CLI 已安装。"],
   /* 12-25：QwenPaw 用自带的免费模型（kilo）时请求必超时 —— 现已改为跟随主会话供应商；
      若仍超时，说明当前供应商本身响应慢/不可用。 */
   [/Request timed out|APITimeoutError|timed out/i,

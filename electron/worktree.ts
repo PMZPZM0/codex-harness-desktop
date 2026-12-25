@@ -1,5 +1,5 @@
 /**
- * 会话级 git worktree 隔离（12-25，对齐 Orca：每个任务独立 worktree + 分支，多 Agent 并行改代码互不踩脚）。
+ * 会话级 git worktree 隔离（12-25，每个任务独立 worktree + 分支，多 Agent 并行改代码互不踩脚）。
  *
  * 约定：
  *   · 只在项目是 git 仓库时启用；非 git 项目调用方回退原 cwd（这里返回 reason:"not-git"）。

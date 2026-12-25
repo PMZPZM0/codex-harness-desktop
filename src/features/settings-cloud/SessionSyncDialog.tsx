@@ -43,7 +43,7 @@ const KIND_LABELS: Record<string, string> = {
   member: "团队成员",
   expert: "专家调度",
   subagent: "子智能体调度",
-  cli: "Orca 智能体调度",
+  cli: "CLI 智能体调度",
   "group-member": "群成员",
   internal: "内部会话（内省/蒸馏）",
 };

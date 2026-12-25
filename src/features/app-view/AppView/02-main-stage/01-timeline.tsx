@@ -305,7 +305,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
      历史回合也一样（渲染期解析，⛔ 不存快照、不用刷新）。 */
   const talkThreads = useSyncExternalStore(subscribeTeamTalkThreads, getTeamTalkThreads);
   const partnerRow = thread?.id ? (talkThreads.byId[thread.id] ?? null) : null;
-  /* 12-25：Orca（CLI 直连）会话也走主时间线 —— 回合头名字显示该会话所属的 Orca 智能体（不是全局 Codex）。 */
+  /* 12-25：CLI 智能体（直连）会话也走主时间线 —— 回合头名字显示该会话所属的 CLI 智能体（不是全局 Codex）。 */
   const cliThreadsForName = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
   const cliAgentName = useMemo(() => {
     const id = String(thread?.id ?? "");

@@ -355,7 +355,7 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
     if (talkInfo) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`群聊伙伴会话${talkInfo.name ? `：${talkInfo.name}` : ""}`}>伙伴</span>);
     const cliRowAgentName = isCliSessionId(entry.id) ? String((entry as unknown as { cliAgentName?: string }).cliAgentName ?? "") : "";
     const rowTaskAgent = getThreadAgent(entry.id) ?? (cliRowAgentName ? { name: cliRowAgentName } : null);
-    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 Orca 智能体直接执行）`}>{rowTaskAgent.name}</span>);
+    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 CLI 智能体直接执行）`}>{rowTaskAgent.name}</span>);
     if (customTag) rowBadges.push(<span className="entity-tag thread-custom-tag" style={{ "--tag-color": customTag.color } as any} title={`标签：${customTag.text}`}>{customTag.text}</span>);
     if (!oneBadge && bag.delegateRecords[entry.id]) rowBadges.push(<DispatchBadge record={bag.delegateRecords[entry.id]} />);
     if (!oneBadge && extras?.badge) rowBadges.push(extras.badge);

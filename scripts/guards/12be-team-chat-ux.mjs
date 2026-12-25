@@ -932,8 +932,8 @@ const catalog = [
     "选择器分两种变体：user 只给用户中心 8 张 / agent 才是智能体面孔（⛔ 两套不串）");
   ok(/variant === "agent" && \([\s\S]{0,200}?上传图片/.test(picker),
     "上传图片只属于智能体变体（用户头像走用户中心，不在群里另存一份）");
-  ok(/"子智能体", "Orca 智能体", "Codex"/.test(picker),
-    "选择器分三组：子智能体 / Orca 智能体 / Codex");
+  ok(/"子智能体", "CLI 智能体", "Codex"/.test(picker),
+    "选择器分三组：子智能体 / CLI 智能体 / Codex");
   const presets = read("src/lib/avatar-presets.ts");
   ok(/export const TEAM_AVATAR_PRESETS/.test(presets) && /codex-/.test(presets)
     && /agentAvatarFaceAt\("subagent"/.test(presets),
@@ -1815,7 +1815,7 @@ const catalog = [
     && /getTeamTalkThreads\(\)\.byId\[currentThreadId\]/.test(sidebar),
     "中枢登记守卫：过渡态已清 / 目标是伙伴会话 ⇒ 不登记（⛔ 点中枢后改点会话会把对方登记成中枢）");
   ok(/const partnerRow = thread\?\.id \? \(talkThreads\.byId\[thread\.id\] \?\? null\) : null/.test(timeline)
-    /* 12-25：Orca（CLI 直连）会话也走主时间线 ⇒ 回合头名字先取该会话所属智能体（cliAgentName，非 CLI 会话为空串），再回落伙伴台账。 */
+    /* 12-25：CLI 智能体（直连）会话也走主时间线 ⇒ 回合头名字先取该会话所属智能体（cliAgentName，非 CLI 会话为空串），再回落伙伴台账。 */
     && /assistantName=\{(?:cliAgentName \|\| )?partnerRow\?\.name \|\| undefined\} assistantAvatar=\{partnerAvatar \?\? undefined\}/.test(timeline)
     && /partnerRow\?\.name \|\| codexIdentity\.name/.test(timeline),
     "主时间线按伙伴台账传回合头身份（含乐观头）；历史回合渲染期解析 = 不刷新也跟随");

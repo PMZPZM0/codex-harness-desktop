@@ -101,10 +101,10 @@ test("接线：inbox 域已登记（manifest 6 通道 + registry count 6 + compo
   assert.match(feat, /turn\/start/);
   assert.match(feat, /thread\/queue\/add/);
   assert.match(feat, /matchThreadByWorktree/);
-  /* 12-25 审查 low 回归：唤醒 Orca 会话前先校验存档存在 + 所属智能体可用（否则「没跑」被标成已唤醒）。 */
+  /* 12-25 审查 low 回归：唤醒 CLI 会话前先校验存档存在 + 所属智能体可用（否则「没跑」被标成已唤醒）。 */
   assert.match(feat, /const record = await readCliSession\(sessionId\)/);
-  assert.match(feat, /该会话所属的 Orca 智能体当前不可用/);
-  assert.match(feat, /找不到该 Orca 会话/);
+  assert.match(feat, /该会话所属的 CLI 智能体当前不可用/);
+  assert.match(feat, /找不到该 CLI 会话/);
   assert.match(feat, /Notification/);
   assert.match(feat, /inbox-changed/);
   assert.match(feat, /startInboxWatcher/);
@@ -124,7 +124,7 @@ test("接线：inbox 域已登记（manifest 6 通道 + registry count 6 + compo
   assert.match(sidebar, /<InboxLauncher/);
 });
 
-test("收件箱路由：worktree 匹配 Orca 会话、to 匹配 Orca 智能体（邮箱利用起来）", async () => {
+test("收件箱路由：worktree 匹配 CLI 会话、to 匹配 CLI 智能体（邮箱利用起来）", async () => {
   const sessions = [
     { id: "cli-session:aaa11111", cwd: "D:/proj", worktree: "D:/ud/worktrees/abc/aaa11111" },
     { id: "engine-thread-1", cwd: "D:/other" },

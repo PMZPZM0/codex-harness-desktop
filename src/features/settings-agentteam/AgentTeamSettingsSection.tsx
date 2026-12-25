@@ -8,7 +8,7 @@ import { Bot, LayoutGrid, SquareTerminal, Users } from "lucide-react";
 
 export type AgentTeamSettingsSectionProps = { setSettingsPage: any };
 
-/** 智能体团队设置入口：三张卡跳到子智能体 / 专家团 / Orca 智能体。 */
+/** 智能体团队设置入口：三张卡跳到子智能体 / 专家团 / CLI 智能体。 */
 export function AgentTeamSettingsSection(props: AgentTeamSettingsSectionProps) {
   const { setSettingsPage } = props;
   return (
@@ -34,7 +34,7 @@ export function AgentTeamSettingsSection(props: AgentTeamSettingsSectionProps) {
                             它与专家 / 子智能体同为可 @ 派活的调度对象，从「开发工具」挪到这里。 */}
                         <button className="hub-card" onClick={() => setSettingsPage("cli-agents")}>
                           <span className="hub-card-icon"><SquareTerminal size={20} /></span>
-                          <strong>Orca 智能体</strong>
+                          <strong>CLI 智能体</strong>
                           <p>接入本机命令行 AI（Claude Code / Qwen Code / QwenPaw / iFlow / Kimi 等），一键安装后 @ 直接派活。</p>
                         </button>
                       </div>

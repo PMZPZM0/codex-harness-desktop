@@ -10,7 +10,7 @@
  * ⛔ 这里的 paths 必须真实存在（守卫【128】逐个 existsSync）；`$` `<` `%` `~` `*` 开头或绝对路径会被跳过校验，
  *    但正文里也不要写"计划中"的路径。
  * ⛔ 10-30 校准范围：补上一年来新增的板块（组合层 / 二级弹窗 / 内嵌浮窗 / 知识库后端 / 云账号 /
- *    技能包 / Orca 智能体 / 自动更新 / 开发工具目录 / 日志与台账），并修掉过期描述（工作区技能目录、
+ *    技能包 / CLI 智能体 / 自动更新 / 开发工具目录 / 日志与台账），并修掉过期描述（工作区技能目录、
  *    插件市场只有一家、个性化只讲应用侧等）。
  * ⛔ 11-21 二次校准：工具面改为「画像 + thread/start 定死 + MCP 懒加载网关」；补首回合上下文预算、
  *    外部语音引擎、Craft 全家桶、悬浮播报、主题/壁纸；修正技能索引与描述字数口径。
@@ -104,8 +104,8 @@ export const EXTENSIBILITY_ENTRIES = [
   {
     id: "capability",
     group: "接口与契约",
-    name: "外部能力（MCP / 连接器 / 插件市场 / Orca 智能体）",
-    purpose: "把外部能力接进来：MCP（懒加载网关，按需查/调）、连接器（OAuth）、两个插件市场、Orca 智能体，各自有注册与开关表。",
+    name: "外部能力（MCP / 连接器 / 插件市场 / CLI 智能体）",
+    purpose: "把外部能力接进来：MCP（懒加载网关，按需查/调）、连接器（OAuth）、两个插件市场、CLI 智能体，各自有注册与开关表。",
     where: [
       "electron/capability-registry.ts（能力快照与「当前链路」判定）",
       "electron/features/plugins-ipc.ts（插件安装 / 启停）",
@@ -117,11 +117,11 @@ export const EXTENSIBILITY_ENTRIES = [
     steps: [
       "MCP：走 mcp-servers:* 覆盖表启停；内置服务默认写 enabled=false 交给 mcp_tools/mcp_call 网关按需拉起；带用户「ask」规则的保持直连（不绕过审批）；工具级权限用 mcp-servers:set-tool-permission",
       "插件：Gitee 源走 plugins:market-*，官方源走 official-market 通道；装完整理本地清单后由引擎暴露",
-      "Orca 智能体：在「开发工具 → Orca 智能体」登记（启用 + 可执行名），之后 @ 直接派活（同 runDelegatedTask）",
+      "CLI 智能体：在「开发工具 → CLI 智能体」登记（启用 + 可执行名），之后 @ 直接派活（同 runDelegatedTask）",
       "能力现状统一在 capability-registry 汇总，界面「当前能力链路」读它（别各页自算）",
     ],
-    effect: "插件/连接器启停通常要重启引擎；Orca 智能体保存即生效（派活走新回合）。",
-    guards: "【2】通道三件套；【11i】能力网关；【239】Gitee 源锚定；【254】【255】官方市场；【12ah】Orca 智能体",
+    effect: "插件/连接器启停通常要重启引擎；CLI 智能体保存即生效（派活走新回合）。",
+    guards: "【2】通道三件套；【11i】能力网关；【239】Gitee 源锚定；【254】【255】官方市场；【12ah】CLI 智能体",
     pitfalls: [
       "两个插件源的 slug 有重名（linear / github）——安装进度事件 type 不许共用",
       "引擎 0.157+ 对 MCP 工具延迟暴露：`agent_invoke` 这类要同时挂 harness_tools 网关，裸名调不到",
@@ -386,7 +386,7 @@ export const EXTENSIBILITY_ENTRIES = [
   {
     id: "agent-dispatch",
     group: "智能体与能力",
-    name: "专家 / 专家团 / 子智能体 / Orca 智能体派活",
+    name: "专家 / 专家团 / 子智能体 / CLI 智能体派活",
     purpose: "把任务派给另一个会话执行：专家（单人）、专家团（主理人 + 成员）、子智能体、外部 CLI 共用同一条委派链。",
     where: [
       "electron/features/delegation.ts（runDelegatedTask：开独立会话 / 归属登记 / 产物回传）",
@@ -403,7 +403,7 @@ export const EXTENSIBILITY_ENTRIES = [
       "身份一律取引擎回传（params.threadId），不接受模型自报",
     ],
     effect: "工具面在 thread/start / resume 注入 ⇒ 新会话或切走再切回才出现；派活本身即时。",
-    guards: "【11i】能力网关与身份、【12ah】Orca 智能体、团队归属相关守卫",
+    guards: "【11i】能力网关与身份、【12ah】CLI 智能体、团队归属相关守卫",
     pitfalls: [
       "⛔ 被调度会话再建调度 = 套娃，restrictedThreadRole 已闸住",
       "⛔ 同一能力不要挂两个工具名（模型只用最直白的那个，另一套被绕过）",

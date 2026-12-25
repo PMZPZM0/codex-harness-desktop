@@ -97,12 +97,12 @@ async function resolveByWorktree(worktree: string): Promise<string> {
   }
 }
 
-/* ── 12-25：收件箱接 Orca（邮箱利用起来）──────────────────────────────────────
-   ① threadId 是 `cli-session:` ⇒ 唤醒 = 往该 Orca 会话投一条用户消息并直跑 CLI（不经引擎）；
-   ② 没有 threadId 时按 worktree/cwd 匹配 Orca 会话；
-   ③ 没有会话但 `to` 写成 Orca 智能体名/id 且勾了 wake ⇒ 给它派一个新子会话执行（邮箱派活，走 dispatch）。 */
+/* ── 12-25：收件箱接 CLI 会话（邮箱利用起来）──────────────────────────────────────
+   ① threadId 是 `cli-session:` ⇒ 唤醒 = 往该 CLI 会话投一条用户消息并直跑 CLI（不经引擎）；
+   ② 没有 threadId 时按 worktree/cwd 匹配 CLI 会话；
+   ③ 没有会话但 `to` 写成 CLI 智能体名/id 且勾了 wake ⇒ 给它派一个新子会话执行（邮箱派活，走 dispatch）。 */
 
-/** 按 worktree / cwd 匹配已有 Orca 会话。 */
+/** 按 worktree / cwd 匹配已有 CLI 会话。 */
 async function resolveOrcaByWorktree(worktree: string): Promise<string> {
   if (!worktree) return "";
   try {
@@ -113,27 +113,27 @@ async function resolveOrcaByWorktree(worktree: string): Promise<string> {
   }
 }
 
-/** 唤醒一条 Orca 会话：直接调用 CLI 直连回合（后台执行，流式事件照常广播）。
- *  ⛔ 先校验会话存档存在且所属 Orca 智能体仍可用，再返回成功 —— 否则收件箱会把「根本没跑」
+/** 唤醒一条 CLI 会话：直接调用 CLI 直连回合（后台执行，流式事件照常广播）。
+ *  ⛔ 先校验会话存档存在且所属 CLI 智能体仍可用，再返回成功 —— 否则收件箱会把「根本没跑」
  *     的消息标成已唤醒（12-25 审查 low）。 */
 async function wakeOrcaSession(sessionId: string, text: string): Promise<{ ok: boolean; method?: string; error?: string }> {
   if (!sessionId || !text.trim()) return { ok: false, error: "缺少目标会话或消息内容" };
   const record = await readCliSession(sessionId).catch(() => null);
-  if (!record) return { ok: false, error: `找不到该 Orca 会话（${sessionId}）` };
+  if (!record) return { ok: false, error: `找不到该 CLI 会话（${sessionId}）` };
   const agents = await readUsableCliAgents().catch(() => []);
   if (!agents.some((entry) => String(entry.id) === String(record.agentId))) {
-    return { ok: false, error: `该会话所属的 Orca 智能体当前不可用（已停用或删除）` };
+    return { ok: false, error: `该会话所属的 CLI 智能体当前不可用（已停用或删除）` };
   }
-  if (isCliSessionRunning(sessionId)) return { ok: false, error: "该 Orca 会话正在运行，请稍后再发" };
+  if (isCliSessionRunning(sessionId)) return { ok: false, error: "该 CLI 会话正在运行，请稍后再发" };
   void runCliSessionTurn({ sessionId, text }).catch(() => undefined);
   return { ok: true, method: "orca" };
 }
 
-/** 把消息派给某个 Orca 智能体的新子会话（独立 worktree，完成后回执写回子会话且进收件箱）。 */
+/** 把消息派给某个 CLI 智能体的新子会话（独立 worktree，完成后回执写回子会话且进收件箱）。 */
 async function dispatchInboxToOrcaAgent(to: string, text: string): Promise<{ ok: boolean; method?: string; threadId?: string; error?: string }> {
   const agents = await readUsableCliAgents().catch(() => []);
   const agentId = matchOrcaAgentByTo(agents, to);
-  if (!agentId) return { ok: false, error: `没有匹配到 Orca 智能体「${String(to ?? "").trim()}」` };
+  if (!agentId) return { ok: false, error: `没有匹配到 CLI 智能体「${String(to ?? "").trim()}」` };
   const res = await dispatchCliSessionTask({ targetAgentId: agentId, text });
   if (!res.ok) return { ok: false, error: res.error ?? "派发失败" };
   return { ok: true, method: "orca-dispatch", threadId: String(res.childSessionId ?? "") };
@@ -145,7 +145,7 @@ async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: st
   if (!threadId && message.worktree) {
     threadId = (await resolveByWorktree(message.worktree)) || (await resolveOrcaByWorktree(message.worktree));
   }
-  /* `to` 指向 Orca 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
+  /* `to` 指向 CLI 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
   if (!threadId && message.wake && message.to) {
     const dispatched = await dispatchInboxToOrcaAgent(message.to, inboxWakeText(message));
     return { ...(dispatched.threadId ? { threadId: dispatched.threadId } : {}), wakeOk: dispatched.ok, wakeMethod: dispatched.method, wakeError: dispatched.error };

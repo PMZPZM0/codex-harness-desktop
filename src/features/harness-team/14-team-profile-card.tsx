@@ -34,7 +34,7 @@ const KIND_LABEL: Record<string, string> = {
   team: "专家团",
   member: "团成员",
   subagent: "子智能体",
-  cli: "Orca 智能体",
+  cli: "CLI 智能体",
 };
 
 const CARD_W = 306;

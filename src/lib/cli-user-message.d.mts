@@ -1,4 +1,4 @@
-/** Orca 智能体（CLI 直连会话）用户消息拼装类型声明（12-25） */
+/** CLI 智能体（直连会话）用户消息拼装类型声明（12-25） */
 export type CliUserMessageInput = {
   coreText?: string;
   quote?: { text?: string } | null;

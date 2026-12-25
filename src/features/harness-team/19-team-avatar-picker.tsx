@@ -143,7 +143,7 @@ export function TeamAvatarPicker({
       <div className="team-avatar-picker__grid">
         {/* 11-07 用户令：「把 cli 智能体 和子智能体 和 codex 的头像放到这里，不要放用户的」
             —— 分三组；用户中心那 8 张动物头像不在这里（老群已选的仍按 preset 渲染）。 */}
-        {(["子智能体", "Orca 智能体", "Codex"] as const).map((group) => {
+        {(["子智能体", "CLI 智能体", "Codex"] as const).map((group) => {
           const list = TEAM_AVATAR_PRESETS.filter((preset) => preset.group === group);
           if (!list.length) return null;
           return (

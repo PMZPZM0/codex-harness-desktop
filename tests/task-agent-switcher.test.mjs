@@ -113,7 +113,7 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
   assert.match(panel, /onHarnessEvent/);
   assert.match(panel, /setLoaded\(true\)/);
   /* 12-25 审查 medium 回归：loadCatalog 的 catch 分支里**不得**清空列表或标记已加载 ——
-     否则一次瞬态失败就会触发回落，把用户选中的 Orca 智能体重置成默认并持久化。 */
+     否则一次瞬态失败就会触发回落，把用户选中的 CLI 智能体重置成默认并持久化。 */
   const iCatch = panel.indexOf("} catch {");
   const iEnd = panel.indexOf("}, []);", iCatch);
   const catchBlock = iCatch > 0 && iEnd > iCatch ? panel.slice(iCatch, iEnd) : "";

@@ -241,7 +241,7 @@ export function AppViewMainStage({ app }: { app: HarnessAppApi }) {
     <main className="workspace">
     
             {/* 12-25 六版用户令：时间线上方不再放 worktree 条（「下面这个展示就不要了」）——
-                Orca 专属能力（派给其他智能体 / worktree 胶囊）收进顶栏 CliTopbarTools（part09 操作簇）。 */}
+                CLI 专属能力（派给其他智能体 / worktree 胶囊）收进顶栏 CliTopbarTools（part09 操作簇）。 */}
             <MainStageTimeline app={app} />
     
             {/* 10-06 夜三轮：原「目标与进程」面板（MainStageGoalsBar）已按用户令整块撤掉 ——

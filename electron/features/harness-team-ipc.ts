@@ -66,7 +66,7 @@ import { getGroupReadCursor, markGroupRead } from "../group-read-cursors";
 import { consumeGroupRunBudget, GROUP_RUN_MAX_PER_DAY } from "../group-run-budget";
 /* ⛔ 11-10「异常落到责任人」的标记解析（纯函数，守卫真跑）。 */
 import { dutyKeyOf, parseDuty } from "../../src/lib/team-duty.mjs";
-/* ⛔ 11-10 群记忆：按「群类型 + 座位」注入（专家群 / 专家团群 / Orca 智能体群各一套）。
+/* ⛔ 11-10 群记忆：按「群类型 + 座位」注入（专家群 / 专家团群 / CLI 智能体群各一套）。
    ⛔ 判定与渲染都在 memory/ 域里，这里只取一段字符串 —— 群聊域不重新判一次群类型。 */
 import { buildGroupMemoryBlock } from "../memory/group-memory-inject";
 import { normalizeMenu, normalizeMenuPlacement, MENU_MAX_ITEMS } from "../../src/lib/team-menu.mjs";
