@@ -1122,3 +1122,4 @@
 | 2026-12-25 | Orca 多智能体派活（子会话 + 独立 worktree + 回执写回父会话） | 新增 | electron/orca-dispatch.ts、electron/cli-sessions.ts、electron/orca-runtime.ts、CliSessionStage.tsx、tests/orca-dispatch.test.mjs | Orca 会话顶部条「派给其他智能体」→ 目标智能体建子会话独立 worktree 后台执行，完成后回执进父会话；子会话可点开看过程 | 本轮 |
 | 2026-12-25 | 收件箱接 Orca（唤醒 Orca 会话 / to 填智能体名派活 / 派活结果进收件箱） | 新增 | src/lib/inbox-core.mjs、electron/features/inbox-ipc.ts、electron/cli-sessions.ts、InboxLauncher.tsx | 邮箱成为 Orca 协作通道：outbox/收件箱可唤醒 Orca 会话或按 to 派活；结果自动进收件箱 | 本轮 |
 | 2026-12-25 | 修 Orca 会话消息竖排窄条 | 修复 | src/styles/72-agent-switcher-inbox.css | 纵向 flex 下 .timeline width:0 成真零宽；改 width:auto + align-self:stretch | 本轮 |
+| 2026-12-25 | Orca 会话接原生钉顶（发消息钉顶端部 36px + 正在处理计时 + 流式跟随/交棒） | 新增 | src/features/cli-session/CliSessionStage.tsx、src/lib/cli-session-store.mjs、72-agent-switcher-inbox.css | 复刻引擎 pinSentMessage 口径；实测 gap=36px、计时出现 | 本轮 |

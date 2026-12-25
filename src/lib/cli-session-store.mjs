@@ -341,6 +341,12 @@ export function buildCliConversationTurns({ messages = [], liveText = "", runnin
       current.completedAt = Number(msg?.at ?? 0) || current.completedAt;
     }
   }
+  /* 回合耗时（与原生回合的「耗时 X」同源）：取该回合首条用户消息到最后一条助手回复的时间差。 */
+  for (const turn of turns) {
+    if (turn.status === "completed" && turn.startedAt && turn.completedAt && turn.completedAt >= turn.startedAt) {
+      turn.durationMs = turn.completedAt - turn.startedAt;
+    }
+  }
   if (running && current && !current.items.some((item) => item.type === "agentMessage")) {
     current.status = "inProgress";
     const live = String(liveText ?? "");

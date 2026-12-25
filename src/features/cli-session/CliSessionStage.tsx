@@ -9,7 +9,7 @@
  * 顶部条：worktree 分支（每任务独立 worktree · 分支 harness/<短id>）+ 查看改动 / 合并回主干 / 丢弃；
  * 以及「派给其他智能体」（多智能体协作：交给另一个 Orca 智能体的子会话执行，完成后回执写回本会话）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MemoTurnView } from "../session-turn";
 import type { FoldHandlers } from "../session-queue";
 import type { Turn } from "../../lib/turn";
@@ -36,6 +36,9 @@ type CliStageApp = {
 
 type DispatchOption = { id: string; name: string; installed: boolean };
 
+/** 钉顶落点：本次发送的用户消息顶边距对话区顶部 36px（与引擎时间线 ANCHOR_TOP_OFFSET_PX 同一个数值）。 */
+const ANCHOR_TOP_PX = 36;
+
 /** CLI 直连会话的对话区：原生 TurnView 渲染合成回合，交互回调复用主对话同一套 handlers。 */
 export function CliSessionStage({ threadId, app }: { threadId: string; app: CliStageApp }) {
   const state = useSyncExternalStore(subscribeCliSession, () => getCliSessionState(threadId), () => getCliSessionState(threadId));
@@ -56,11 +59,123 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
   const [dispatching, setDispatching] = useState(false);
 
   useEffect(() => { void ensureCliSessionLoaded(threadId); }, [threadId]);
-  useEffect(() => {
+
+  /* ── 钉顶 + 流式跟随（12-25 用户令「把原对话框的发消息行为接线一下」）────────────────
+     与引擎时间线同一套几何口径（src/features/app-state/parts/part03/01-remote-bot-pin/02-pin-scroll-anchor.tsx）：
+       · 发送后把「本次那条用户消息」钉在对话区顶部 36px 处，并在锚点下方补「只补缺口」的留白（anchor-pad）；
+       · 流式增量到达时维持 message 在顶部（gap 纠偏）；
+       · 回复长出视口（正文底部超出视口 > 4px）⇒ 钉顶交棒给贴底跟随，后续内容自动上滚；
+       · 用户手动滚动 ⇒ 释放钉顶（留白归零），贴底状态按当前位置重判。 */
+  const anchorPadRef = useRef<HTMLDivElement>(null);
+  const pinRef = useRef<{ handoff: boolean; selfScrollUntil: number; appliedTop: number }>({ handoff: false, selfScrollUntil: 0, appliedTop: -1 });
+  const stickRef = useRef(true);
+  const pinnedRef = useRef(false);
+  const prevMsgsRef = useRef<{ threadId: string; len: number }>({ threadId: "", len: 0 });
+  const lastThreadRef = useRef(threadId);
+
+  const setPadHeight = (h: number) => { const pad = anchorPadRef.current; if (pad) pad.style.height = `${Math.max(0, Math.round(h))}px`; };
+  const scrollToBottomInstant = () => {
+    const contentRefEl = contentRef.current;
+    if (!contentRefEl) return;
+    pinRef.current.selfScrollUntil = Date.now() + 250;
+    contentRefEl.scrollTop = contentRefEl.scrollHeight - contentRefEl.clientHeight;
+    pinRef.current.appliedTop = contentRefEl.scrollTop;
+  };
+  const lastUserAnchor = (el: HTMLElement): HTMLElement | null => {
+    const groups = el.querySelectorAll<HTMLElement>(".turn-group");
+    const lastGroup = groups[groups.length - 1];
+    if (!lastGroup) return null;
+    const list = lastGroup.querySelectorAll<HTMLElement>(".user-message");
+    return list[list.length - 1] ?? null;
+  };
+
+  /* 切会话：清钉顶留白、恢复贴底（不把上一条会话的锚点留白带给新会话）。 */
+  useLayoutEffect(() => {
+    if (lastThreadRef.current === threadId) return;
+    lastThreadRef.current = threadId;
+    pinnedRef.current = false;
+    pinRef.current = { handoff: false, selfScrollUntil: 0, appliedTop: -1 };
+    stickRef.current = true;
+    setPadHeight(0);
+  }, [threadId]);
+
+  /* 新追加一条用户消息（发送/派发回执后的新提问）⇒ 钉顶：留白只补缺口，滚到底时该消息正好落在顶部 36px。 */
+  useLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [threadId, state.messages.length, state.liveText, state.running]);
+    const msgs = state.messages;
+    const prev = prevMsgsRef.current;
+    const isAppend = prev.threadId === threadId && msgs.length === prev.len + 1;
+    prevMsgsRef.current = { threadId, len: msgs.length };
+    if (!isAppend) return;
+    const last = msgs[msgs.length - 1];
+    if (!last || last.role !== "user") return;
+    const anchor = lastUserAnchor(el);
+    if (!anchor) return;
+    /* 用户消息自身超一屏 ⇒ 钉顶没意义，直接贴底让用户看回复。 */
+    if (anchor.getBoundingClientRect().height > el.clientHeight) { setPadHeight(0); stickRef.current = true; scrollToBottomInstant(); return; }
+    const pad = anchorPadRef.current;
+    if (!pad) return;
+    const anchorTopScroll = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const shNoPad = el.scrollHeight - pad.offsetHeight;
+    const need = Math.max(0, Math.round(anchorTopScroll - shNoPad + el.clientHeight - ANCHOR_TOP_PX));
+    pad.style.height = `${need}px`;
+    const err = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - ANCHOR_TOP_PX;
+    pinnedRef.current = true;
+    pinRef.current = { handoff: false, selfScrollUntil: Date.now() + 250, appliedTop: -1 };
+    stickRef.current = false;
+    el.scrollTop = Math.max(0, Math.min(el.scrollTop + err, el.scrollHeight - el.clientHeight));
+    pinRef.current.appliedTop = el.scrollTop;
+  }, [state.messages, threadId]);
+
+  /* 流式增量 / 运行状态变化：钉顶期间维持消息在顶部；正文长出视口后交棒贴底；未钉顶则贴底跟随。 */
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const pin = pinRef.current;
+    if (pinnedRef.current && !pin.handoff) {
+      const anchor = lastUserAnchor(el);
+      if (anchor) {
+        const padH = anchorPadRef.current?.offsetHeight ?? 0;
+        const overflow = (el.scrollHeight - padH) - el.scrollTop - el.clientHeight;
+        if (overflow > 4) {
+          pin.handoff = true;
+          setPadHeight(0);
+          scrollToBottomInstant();
+          return;
+        }
+        const err = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - ANCHOR_TOP_PX;
+        if (Math.abs(err) > 4) {
+          const max = el.scrollHeight - el.clientHeight;
+          let want = el.scrollTop + err;
+          if (want > max + 1) {
+            /* 锚点上方高度变了 ⇒ 缺口还给留白（与原生 pin-fix 同口径）。 */
+            const pad = anchorPadRef.current;
+            if (pad) {
+              pad.style.height = `${Math.round(pad.offsetHeight + (want - max))}px`;
+              want = Math.min(want, el.scrollHeight - el.clientHeight);
+            }
+          }
+          pin.selfScrollUntil = Date.now() + 250;
+          el.scrollTop = Math.max(0, want);
+          pin.appliedTop = el.scrollTop;
+        }
+        return;
+      }
+    }
+    if (stickRef.current) scrollToBottomInstant();
+  }, [state.messages.length, state.liveText, state.running, state.progressText, state.loaded]);
+
+  /* 用户手动滚动 ⇒ 释放钉顶；贴底状态按当前位置重判。程序滚动（appliedTop / 时间窗内）不算。 */
+  const onCliScroll = () => {
+    const el = contentRef.current;
+    if (!el) return;
+    const pin = pinRef.current;
+    if (Date.now() < pin.selfScrollUntil) return;
+    if (Math.abs(el.scrollTop - pin.appliedTop) < 1) return;
+    if (pinnedRef.current) { pinnedRef.current = false; pin.handoff = true; setPadHeight(0); }
+    stickRef.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 8;
+  };
 
   const hasWorktree = Boolean(entry?.worktree);
   const refreshWt = useCallback(async () => {
@@ -241,7 +356,7 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
           </div>
         ) : null}
       </div>
-      <div className="timeline cli-session-timeline" ref={contentRef}>
+      <div className="timeline cli-session-timeline" ref={contentRef} onScroll={onCliScroll}>
         {!state.loaded && state.messages.length === 0 ? (
           <div className="cli-session-loading" role="status"><LoaderCircle size={14} className="spin" />正在读取会话记录…</div>
         ) : turns.length === 0 && !state.running ? (
@@ -267,6 +382,8 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
             ) : null}
           </>
         )}
+        {/* 锚顶留白：钉顶期间由钉顶逻辑按「只补缺口」写高度；非钉顶为 0，不参与内容底计算之外任何事。 */}
+        <div className="timeline-bottom-spacer anchor-pad" ref={anchorPadRef} style={{ height: 0 }} aria-hidden />
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ export declare function buildCliConversationTurns(input?: {
   messages?: CliSessionMessageView[];
   liveText?: string;
   running?: boolean;
-}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text: string }> }> }>;
+}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; durationMs?: number; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text: string }> }> }>;
 export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];
