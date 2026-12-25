@@ -1145,6 +1145,21 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /activeAgent\.kind === "agent"/.test(storeSrcForReceipt) && /customAgentId/.test(cliSessionsSrc)
     && /agentPresetPersonaPrompt/.test(readFileSync(join(ROOT, "src/features/app-state/parts/part08/02-seg/send.tsx"), "utf8")),
     "专家选择区域（+ → 专家）追加 CLI 智能体可直接进入会话；新建智能体（CLI 引擎型）走角色提示词 + customAgentId 归属");
+  /* 12-26 用户令：机器人连接（微信 / 飞书等）从远控面板迁入智能体管理，按智能体独立配置与管理。 */
+  const botDialogSrcForPresets = readFileSync(join(ROOT, "src/features/agent-bots/AgentBotsDialog.tsx"), "utf8");
+  const remotePanelForBots = readFileSync(join(ROOT, "src/features/app-view/AppView/04-remote-approval.tsx"), "utf8");
+  const botMainRouteSrc = readFileSync(join(ROOT, "electron/agent-bots.ts"), "utf8");
+  const inboundSrcForBots = readFileSync(join(ROOT, "electron/features/im-inbound.ts"), "utf8");
+  ok(/BotBindCard/.test(botDialogSrcForPresets) && /channelOccupantFor/.test(botDialogSrcForPresets)
+    && /新增机器人/.test(botDialogSrcForPresets) && /断开连接/.test(botDialogSrcForPresets) && /保存名称/.test(botDialogSrcForPresets),
+    "智能体机器人连接：弹窗支持新增 / 修改 / 断开连接（渠道占用互斥；只操作当前智能体名下的机器人）");
+  ok(/机器人连接/.test(presetSectionSrc) && /AgentBotsDialog/.test(presetSectionSrc) && /BUILTIN_AGENT_NAME/.test(presetSectionSrc)
+    && /botsOfAgent/.test(presetSectionSrc) && /agent-bot-chip/.test(presetSectionSrc),
+    "智能体管理：内置默认智能体 + 每张卡片「机器人连接」+ 机器人状态 chips；老配置归默认智能体、删除智能体转交机器人");
+  ok(/resolveChannelBotAgent/.test(botMainRouteSrc) && /bots\.json/.test(botMainRouteSrc) && /channelOwnerBotOf/.test(botMainRouteSrc)
+    && /channelBotAgentInputPrefix/.test(inboundSrcForBots) && /resolveChannelBotAgent/.test(inboundSrcForBots)
+    && !remotePanelForBots.includes("setBotManagerOpen(true)") && !existsSync(join(ROOT, "src/features/app-view/AppView/05-remote-console.tsx")),
+    "机器人连接迁移收口：旧入口移除、入站消息按渠道归属机器人注入所属智能体人设；老数据（无 agentId）仍走默认智能体");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

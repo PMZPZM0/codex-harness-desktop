@@ -197,12 +197,13 @@ export function AppViewRemoteApproval({ app }: { app: HarnessAppApi }) {
     pairPending,
     remoteQr,
     remoteUrl,
-    setBotManagerOpen,
     setMobileRemoteOpen,
     setPairCode,
     setPairPending,
     setRemoteQr,
     setNotice,
+    setSettingsOpen,
+    setSettingsPage,
   } = app;
 
   /* 刷新配对码 / 二维码（10-16 刷新回执）：原来配对码那条是 `.catch(() => undefined)` —— 失败静默；
@@ -307,18 +308,11 @@ export function AppViewRemoteApproval({ app }: { app: HarnessAppApi }) {
                   </div>
                 )}
                   <div className="remote-col">
-                    <div className="remote-col-title"><Link2 size={15} /><strong>使用 Bot Channel</strong></div>
-                    <p className="remote-col-desc">连接聊天 Bot，适合更长时间的移动端访问。</p>
-                    {[["微信", "", "从微信会话打开这个工作区。"], ["飞书", "中国", "在飞书群里 @机器人 打开这个工作区。"]].map(([name, region, desc]) => (
-                      <div className="bot-channel-card" key={name}>
-                        <div className="bot-channel-head">
-                          <strong>{name}{region && <span className="bot-region">{region}</span>}</strong>
-                          <button className="bot-config-link" onClick={() => { setMobileRemoteOpen(false); setBotManagerOpen(true); }}>去配置</button>
-                        </div>
-                        <small>{desc}</small>
-                      </div>
-                    ))}
-                    <button className="remote-manage-btn" onClick={() => setBotManagerOpen(true)}><Link2 size={13} />机器人管理</button>
+                    {/* 12-26：机器人连接（微信 / 飞书等）已从本面板迁到「设置 → 专家/专家团 → 智能体管理」，
+                        统一按智能体独立配置；这里只留跳转，避免两处入口状态漂移。 */}
+                    <div className="remote-col-title"><Link2 size={15} /><strong>机器人连接</strong></div>
+                    <p className="remote-col-desc">微信 / 飞书等机器人连接已迁至「智能体管理」，每个智能体独立配置、互不影响。</p>
+                    <button className="remote-manage-btn" onClick={() => { setMobileRemoteOpen(false); setSettingsPage("agent-presets"); setSettingsOpen(true); }}><Link2 size={13} />前往智能体管理</button>
                   </div>
                 </div>
                 <div className="remote-side remote-side-qr">

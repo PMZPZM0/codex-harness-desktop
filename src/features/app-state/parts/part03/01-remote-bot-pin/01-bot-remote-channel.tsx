@@ -52,12 +52,12 @@ export function usePart03a1(bag: Bag) {
     if (first) { bag.setActiveBotId(first.id); bag.setBotChannelPick(null); }
   }, [bag.botManagerOpen, bag.bots, bag.activeBotId]);
 
+  // 12-26：机器人连接弹窗迁到智能体管理页后不再依赖旧 botManagerOpen 开关 ⇒ 启动即加载绑定并订阅变更
   useEffect(() => {
-    if (!bag.botManagerOpen) return;
     void window.codex.botBindingGet?.().then(bag.setBotBindings).catch(() => undefined);
     const off = window.codex.onBotBindingChanged?.((bindings) => bag.setBotBindings({ wechat: (bindings as any)?.wechat ?? null, telegram: (bindings as any)?.telegram ?? null }));
     return () => { off?.(); };
-  }, [bag.botManagerOpen]);
+  }, []);
 
   const [botChannelPick, setBotChannelPick] = useState<string | null>(null);
 bag.botChannelPick = botChannelPick as typeof bag.botChannelPick; bag.setBotChannelPick = setBotChannelPick as typeof bag.setBotChannelPick;

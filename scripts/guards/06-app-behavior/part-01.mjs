@@ -833,15 +833,17 @@ console.log(C.bold("\n【25】思考等级：展示 低/中/高/最高/极高，
   (!bootTs.includes("ensurePonytailPlugin") ? ok : bootHealGated ? ok : fail)(
     "ponytail 启动不自动种（09-27 按需安装；10-30 起只允许「写代码模式 ≠ off」时自愈，且必须紧跟模式判断）"
   );
-  /* ★ 10-30 用户实测「这个界面没有返回功能」（机器人面板）：
-     返回键与其它内页同款（左箭头 + 次要按钮，放标题行最左）；Esc 等效且必须捕获阶段拦，
-     否则同一个 Esc 会把底下的面板/搜索一起关掉。 */
-  const botConsole = codeOnly(readFileSync(join(ROOT, "src/features/app-view/AppView/05-remote-console.tsx"), "utf8"));
-  (botConsole.includes('className="secondary-setting bot-back"') && /setBotManagerOpen\(false\); setMobileRemoteOpen\(true\)/.test(botConsole) ? ok : fail)(
-    "机器人面板「返回」= 回到「移动端远程控制」面板（⛔ 不是又一个关闭按钮）"
+  /* ★ 12-26 用户令：机器人连接（微信/飞书等）从「移动端远程控制」迁入「智能体管理」——
+     每张智能体卡片都有「机器人连接」入口，弹窗用统一设置弹窗壳（Esc 走全局 ESC 栈，点遮罩关闭）；
+     ⛔ 旧入口（远控面板里的机器人管理 + 原 05-remote-console.tsx）一并移除，避免两处入口状态漂移。 */
+  const botDialog = codeOnly(readFileSync(join(ROOT, "src/features/agent-bots/AgentBotsDialog.tsx"), "utf8"));
+  const presetSectionBot = codeOnly(readFileSync(join(ROOT, "src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx"), "utf8"));
+  const remotePanelBot = codeOnly(readFileSync(join(ROOT, "src/features/app-view/AppView/04-remote-approval.tsx"), "utf8"));
+  (/SettingsDialog[\s\S]{0,200}onClose=\{onClose\}/.test(botDialog) && /className="agent-bots-dialog"/.test(botDialog) && /refreshWithReceipt/.test(botDialog) ? ok : fail)(
+    "智能体机器人连接弹窗：统一设置弹窗壳（Esc 走全局 ESC 栈可关）+ 按智能体隔离的机器人面板 + 配对码刷新回执"
   );
-  (/if \(!botManagerOpen\) return;[\s\S]{0,240}event\.key !== "Escape"[\s\S]{0,240}stopPropagation\(\)[\s\S]{0,240}setBotManagerOpen\(false\)/.test(botConsole) ? ok : fail)(
-    "机器人面板 Esc 可关（捕获阶段 stopPropagation，不误关底下面板）"
+  (/机器人连接/.test(presetSectionBot) && /AgentBotsDialog/.test(presetSectionBot) && !remotePanelBot.includes("setBotManagerOpen(true)") && !existsSync(join(ROOT, "src/features/app-view/AppView/05-remote-console.tsx")) ? ok : fail)(
+    "旧入口已移除：远控面板不再有机器人管理入口、原 05-remote-console.tsx 已删；每张智能体卡片提供「机器人连接」"
   );
   // ⛔ 09-16 实测教训：引擎对 config/value/write 要求**必填** mergeStrategy，缺了整条请求被拒
   //    （Invalid request: missing field `mergeStrategy`）。这些调用普遍带 .catch(() => undefined)

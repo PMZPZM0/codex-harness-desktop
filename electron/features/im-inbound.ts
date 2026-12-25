@@ -18,6 +18,7 @@ import { server } from "../runtime-refs";
 import { botPairing } from "../main";
 import { ensureProjectAgentsMd } from "../project-conventions";
 import { isTurnEndMethod } from "../turn-end";
+import { channelBotAgentInputPrefix, resolveChannelBotAgent } from "../agent-bots";
 
 /** 渠道回合的权限口径（11-05）：机器人可以绑定**已有桌面会话**，而那个会话可能建在
  *  workspace-write / read-only 沙箱下 —— 只按线程继承的话，QQ/微信发过去的指令能聊不能做
@@ -223,7 +224,9 @@ export async function handleWeixinMessage(message: { from: string; text: string;
     channelLog("info", `wechat 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
         /* 换会话后的第一条消息：带上上一段的最近摘要（⛔ 只消费一次，之后不再注入）。 */
     const handoff = createdNew ? takeChannelHandoff("wechat") : "";
-    const inputText = handoff ? `${handoff}\n\n[微信用户] ${message.text}` : `[微信用户] ${message.text}`;
+    /* 12-26：渠道归属机器人 → 所属智能体的人设隐藏指令（默认智能体/无归属返回空串，与迁移前一致）。 */
+    const agentPrefix = channelBotAgentInputPrefix(await resolveChannelBotAgent("wechat").catch(() => null));
+    const inputText = `${agentPrefix}${handoff ? `${handoff}\n\n[微信用户] ${message.text}` : `[微信用户] ${message.text}`}`;
     rememberChannelTurn(threadId, inputText, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputText, text_elements: [] }], model: model.model, effort: "high" });
   } catch (error: any) {
@@ -282,7 +285,8 @@ export async function handleTelegramMessage(message: { from: string; chatId: num
     stopTurnWatch = onTurnDone(threadId, (text) => telegramGateway.sendText(chatId, text).catch((error: any) => channelLog("error", `telegram 回信失败：${error?.message ?? error}`)));
     channelLog("info", `telegram 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
         const handoffTg = createdNewTg ? takeChannelHandoff("telegram") : "";
-    const inputTg = handoffTg ? `${handoffTg}\n\n${message.text}` : message.text;
+    const agentPrefixTg = channelBotAgentInputPrefix(await resolveChannelBotAgent("telegram").catch(() => null));
+    const inputTg = `${agentPrefixTg}${handoffTg ? `${handoffTg}\n\n${message.text}` : message.text}`;
     rememberChannelTurn(threadId, inputTg, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputTg, text_elements: [] }], model: model.model, effort: "high" });
   } catch (error: any) {
@@ -363,7 +367,8 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
     channelLog("info", `${channel} 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
     stopTurnWatch = onTurnDone(threadId, (text) => void reply(text));
         const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
-    const inputCh = handoffCh ? `${handoffCh}\n\n${text}` : text;
+    const agentPrefixCh = channelBotAgentInputPrefix(await resolveChannelBotAgent(channel).catch(() => null));
+    const inputCh = `${agentPrefixCh}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
     rememberChannelTurn(threadId, inputCh, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputCh, text_elements: [] }], model: model.model, effort: "high" });
   } catch (error: any) {

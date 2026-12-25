@@ -158,7 +158,7 @@ const REFRESH_ENTRIES = [
   ["src/features/app-view/AppView/01-sidebar-shell.tsx", ["刷新会话列表"]],
   ["src/features/app-view/AppView/08-settings-sheet/01-settings-layout/02-settings-content.tsx", ["刷新设置资源"]],
   ["src/features/app-view/AppView/04-remote-approval.tsx", ["刷新配对码", "刷新二维码"]],
-  ["src/features/app-view/AppView/05-remote-console.tsx", ["刷新配对码"]],
+  ["src/features/agent-bots/AgentBotsDialog.tsx", ["刷新配对码"]],
   ["src/features/settings-mcp/McpSettingsSection.tsx", ["刷新 MCP 状态"]],
   ["src/features/settings-hooks/HooksSettingsSection.tsx", ["刷新钩子"]],
   ["src/features/settings-agents/AgentsSettingsSection.tsx", ["刷新子智能体"]],
@@ -197,8 +197,8 @@ ok(!/catch \{ setStatus\(null\)\s*;?\s*\}/.test(codeOnly(read("src/features/sett
 ok(!/catch \{ setStatus\(null\)\s*;?\s*\}/.test(codeOnly(read("src/features/settings-memory/BackendConsolePanel.tsx"))),
   "⛔ 负向：记忆后端面板不许回到 `catch { setStatus(null) }`");
 ok(!/remotePairRotate\(\)\s*\.then\(\(r\) => setPairCode\(r\.code\)\)\s*\.catch\(\(\) => undefined\)/
-  .test(codeOnly(read("src/features/app-view/AppView/05-remote-console.tsx"))),
-  "⛔ 负向：机器人面板的「换配对码」不许回到 `.catch(() => undefined)`（全仓最典型的静默失败）");
+  .test(codeOnly(read("src/features/agent-bots/AgentBotsDialog.tsx"))),
+  "⛔ 负向：机器人连接弹窗的「换配对码」不许回到 `.catch(() => undefined)`（全仓最典型的静默失败）");
 
 /* ⑤-5 侧栏视图工具条：刷新按钮必须真的在按钮上（10-25 用户实测「会话刷新按键被挤掉了」）。
    ⛔ 上面 ⑤-2 只验「label 落在 refreshWithReceipt 实参里」——按钮被整段删掉时那条仍可能绿，

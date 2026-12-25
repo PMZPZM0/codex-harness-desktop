@@ -164,7 +164,6 @@ import { AppViewSidebarShell } from "./AppView/01-sidebar-shell";
 import { AppViewMainStage } from "./AppView/02-main-stage";
 import { AppViewReviewPanel } from "./AppView/03-review-panel";
 import { AppViewRemoteApproval } from "./AppView/04-remote-approval";
-import { AppViewRemoteConsole } from "./AppView/05-remote-console";
 import { AppViewTaskComposer } from "./AppView/06-task-composer";
 import { TeamOfficePreview } from "../team-office";
 import { PetFocusBridge } from "../pet";
@@ -747,7 +746,7 @@ export function AppView({ app }: { app: HarnessAppApi }) {
           ⛔ 与 plugin-slots.tsx 那个自检出口不同：这个有真实消费者（用户能放 JSON 进来）。 */}
       <DeclaredPluginSlots />
       <AppViewRemoteApproval app={app} />
-      <AppViewRemoteConsole app={app} />
+{/* 12-26：机器人连接管理已从远控面板迁入「设置 → 智能体管理」的机器人连接弹窗（原旧面板组件已删除）。 */}
 {/* 更新到新版本后的「新功能介绍」（whats-new 域）：自包含，该不该弹由主进程判定 ⇒
     这里**无条件挂载**、组件自己决定画不画。⛔ 别在 AppView 里再判一次版本（判定只能一处）。 */}
       <WhatsNewDialog />

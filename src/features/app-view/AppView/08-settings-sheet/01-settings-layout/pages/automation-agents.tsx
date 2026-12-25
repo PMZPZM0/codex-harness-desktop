@@ -30,7 +30,11 @@ const ExpertMarketSection = lazy(() => import("../../../../../expert-market/Expe
 export function automationAgentsPages(app: HarnessAppApi): Partial<Record<SettingsPage, SettingsPageEntry>> {
   const {
     approvalPolicy,
+    botBindings,
+    botStream,
+    bots,
     browserHome,
+    channelOnline,
     changeApproval,
     changePersonality,
     changeSandbox,
@@ -54,9 +58,19 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
     importSshEntries,
     keepAwake,
     linkedBusy,
+    loadPairStates,
     localSkills,
     modelId,
     openAppConfirm,
+    pairCode,
+    pairPending,
+    showToast,
+    threads,
+    updateBotStream,
+    setBotBinding,
+    setBotsPersist,
+    setChannelOnline,
+    setPairPending,
     openAppPrompt,
     openEditExpertTeam,
     openEditSubAgent,
@@ -154,6 +168,14 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
     "expert-center": { render: () => expertMarketOpen ? <ExpertMarketSection localSkills={localSkills} onBack={() => setExpertMarketOpen(false)} onInstalled={() => void refreshExpertCenterData()} onNotice={(m) => setNotice(m)} /> : <><ExpertCenterSection expertTeams={expertTeams} EXPERT_CATEGORY_DEFS={EXPERT_CATEGORY_DEFS} expertTeamMemberDirect={expertTeamMemberDirect} startMemberDirectSession={startMemberDirectSession} onOpenMarket={() => setExpertMarketOpen(true)} saveExpertTeam={saveExpertTeam} refreshExpertTeams={() => void refreshExpertCenterData()} onBack={() => setSettingsPage("agentteam")} /></> },
     /* 10-31 用户令：CLI 智能体入口从「开发工具」挪到「专家/专家团」（它是调度对象，不是开发工具）。 */
     "cli-agents": { render: () => <CliAgentsSettingsSection setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} onOpenModelSettings={() => setSettingsPage("model")} /> },
-    "agent-presets": { render: () => <AgentPresetsSettingsSection setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} /> },
+    "agent-presets": {
+      render: () => (
+        <AgentPresetsSettingsSection
+          setNotice={setNotice}
+          onBack={() => setSettingsPage("agentteam")}
+          botCtx={{ bots, setBotsPersist, channelOnline, setChannelOnline, threads, botBindings, setBotBinding, botStream, updateBotStream, openAppConfirm, showToast, loadPairStates, pairCode, pairPending, setPairPending }}
+        />
+      ),
+    },
   };
 }

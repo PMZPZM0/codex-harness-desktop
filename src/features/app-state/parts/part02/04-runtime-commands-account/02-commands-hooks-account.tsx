@@ -288,15 +288,14 @@ bag.botManagerOpenRef = botManagerOpenRef as typeof bag.botManagerOpenRef;
   }, []);
 
 
-  // 频道机器人流式回复设置（全局，主进程 bot-stream.json）：弹窗打开时加载
+  // 频道机器人流式回复设置（全局，主进程 bot-stream.json）：启动时加载（机器人连接弹窗在智能体管理页，常驻可用）
   const [botStream, setBotStream] = useState<{ enabled: boolean; thinking: boolean; tools: boolean }>({ enabled: true, thinking: true, tools: true });
 bag.botStream = botStream as typeof bag.botStream; bag.setBotStream = setBotStream as typeof bag.setBotStream;
 
 
   useEffect(() => {
-    if (!bag.botManagerOpen) return;
     void window.codex.botStreamGet?.().then(bag.setBotStream).catch(() => undefined);
-  }, [bag.botManagerOpen]);
+  }, []);
 
 
   const updateBotStream = (next: { enabled: boolean; thinking: boolean; tools: boolean }) => {
@@ -315,9 +314,8 @@ bag.botBindings = botBindings as typeof bag.botBindings; bag.setBotBindings = se
 
 
   useEffect(() => {
-    if (!bag.botManagerOpen) return;
     void window.codex.botBindingGet?.().then(bag.setBotBindings).catch(() => undefined);
-  }, [bag.botManagerOpen]);
+  }, []);
 
 
   const setBotBinding = async (channel: "wechat" | "telegram", threadId: string | null, title?: string) => {

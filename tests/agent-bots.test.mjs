@@ -1,0 +1,129 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  BOT_CHANNELS,
+  BOT_CHANNEL_STATUS_KEY,
+  BUILTIN_AGENT_ID,
+  BUILTIN_AGENT_NAME,
+  botAgentIdOf,
+  botChannelLabel,
+  botChannelOnlineOf,
+  botChannelStatusKeyOf,
+  botConnectionLabel,
+  botConnectionStateOf,
+  botsOfAgent,
+  channelOccupantFor,
+  channelOwnerBotOf,
+  normalizeBotChannel,
+  normalizeBotEntry,
+} from "../src/lib/agent-bots.mjs";
+
+const LEGACY = { id: "b-legacy", name: "老微信机器人", channel: "wechat", enabled: true };
+const AGENT_A = { id: "b-a", name: "A 微信", channel: "wechat", enabled: false, agentId: "agent:a" };
+const AGENT_B = { id: "b-b", name: "B 飞书", channel: "feishu", enabled: true, agentId: "agent:b" };
+const BOTS = [LEGACY, AGENT_A, AGENT_B];
+const ONLINE = { weixin: true, telegram: false, feishu: true, dingtalk: false, qq: false, "wecom-webhook": false };
+
+test("渠道目录齐全（微信/Telegram/飞书/钉钉/QQ/企微推送）与状态键映射", () => {
+  assert.deepEqual(BOT_CHANNELS.map((entry) => entry.id), ["wechat", "telegram", "feishu", "dingtalk", "qq", "wecom-webhook"]);
+  assert.equal(botChannelLabel("wechat"), "微信");
+  assert.equal(botChannelLabel("feishu"), "飞书");
+  assert.equal(botChannelLabel(""), "");
+  assert.equal(normalizeBotChannel("weixin"), "wechat");
+  assert.equal(normalizeBotChannel("unknown"), "");
+  assert.equal(botChannelStatusKeyOf("wechat"), "weixin");
+  assert.equal(BOT_CHANNEL_STATUS_KEY.feishu, "feishu");
+});
+
+test("agentId 归一：老数据缺省归内置默认智能体（不改写原对象）", () => {
+  assert.equal(botAgentIdOf(LEGACY), BUILTIN_AGENT_ID);
+  assert.equal(botAgentIdOf({ id: "x", agentId: "  " }), BUILTIN_AGENT_ID);
+  assert.equal(botAgentIdOf({ id: "x", agentId: "agent:a" }), "agent:a");
+  assert.equal(BUILTIN_AGENT_ID, "default");
+  assert.match(BUILTIN_AGENT_NAME, /Codex（默认）/);
+  const normalized = normalizeBotEntry(LEGACY);
+  assert.equal(normalized.agentId, BUILTIN_AGENT_ID);
+  assert.equal(normalized.channel, "wechat");
+  assert.equal(normalizeBotEntry({ name: "缺 id" }), null);
+  assert.equal(normalizeBotEntry({ id: "x", channel: "weixin" }).channel, "wechat");
+});
+
+test("按智能体隔离：每个智能体只看到自己的机器人；默认视图兼容老数据并收容孤儿", () => {
+  const known = ["agent:a", "agent:b"];
+  assert.deepEqual(botsOfAgent(BOTS, "agent:a", known).map((b) => b.id), ["b-a"]);
+  assert.deepEqual(botsOfAgent(BOTS, "agent:b", known).map((b) => b.id), ["b-b"]);
+  // 默认视图：老数据（无 agentId）在，别的智能体的机器人不在
+  assert.deepEqual(botsOfAgent(BOTS, BUILTIN_AGENT_ID, known).map((b) => b.id), ["b-legacy"]);
+  // 已不在预设列表里的孤儿机器人归到默认视图（不隐身，仍可断开/删除）
+  const orphan = { id: "b-orphan", name: "孤儿", channel: "qq", enabled: false, agentId: "agent:gone" };
+  assert.deepEqual(botsOfAgent([...BOTS, orphan], BUILTIN_AGENT_ID, known).map((b) => b.id), ["b-legacy", "b-orphan"]);
+  assert.deepEqual(botsOfAgent([...BOTS, orphan], "agent:gone", known).map((b) => b.id), ["b-orphan"]);
+});
+
+test("渠道占用：同一渠道只认第一条启用中的机器人；停用/别的机器人不影响", () => {
+  const owner = channelOwnerBotOf(BOTS, "wechat");
+  assert.equal(owner.id, "b-legacy");
+  assert.equal(channelOwnerBotOf(BOTS, "feishu").id, "b-b");
+  assert.equal(channelOwnerBotOf(BOTS, "qq"), null);
+  // 占用检查：排除自己后仍找到另一个启用的同渠道机器人
+  const busy = [...BOTS, { id: "b-a2", name: "A2 微信", channel: "wechat", enabled: true, agentId: "agent:a" }];
+  assert.equal(channelOccupantFor(busy, "wechat", "b-a2").id, "b-legacy");
+  assert.equal(channelOccupantFor(busy, "wechat", "b-legacy").id, "b-a2");
+  // 停用的同渠道机器人不算占用
+  const idle = [AGENT_A, AGENT_B];
+  assert.equal(channelOccupantFor(idle, "wechat", "someone-else"), null);
+  assert.equal(channelOccupantFor(idle, "feishu", "b-a").id, "b-b");
+});
+
+test("连接状态判定：已连接 / 已启用未连接 / 未启用 / 未选择渠道 / 渠道被占用", () => {
+  assert.equal(botConnectionStateOf({ id: "x", channel: "", enabled: false }, [], ONLINE), "unconfigured");
+  assert.equal(botConnectionStateOf(AGENT_A, BOTS, ONLINE), "disabled");
+  assert.equal(botConnectionStateOf(LEGACY, BOTS, ONLINE), "connected");
+  assert.equal(botConnectionStateOf(AGENT_B, BOTS, ONLINE), "connected");
+  assert.equal(botConnectionStateOf(AGENT_B, BOTS, { ...ONLINE, feishu: false }), "enabled");
+  // 同一渠道被第一条启用机器人占用 ⇒ 后面的同渠道启用机器人显示「渠道被占用」
+  const dup = { id: "b-dup", name: "重复微信", channel: "wechat", enabled: true, agentId: "agent:c" };
+  const withDup = [...BOTS, dup];
+  assert.equal(botConnectionStateOf(dup, withDup, ONLINE), "occupied");
+  assert.equal(botConnectionStateOf(LEGACY, withDup, ONLINE), "connected");
+  assert.equal(botConnectionLabel("connected"), "已连接");
+  assert.equal(botConnectionLabel("occupied"), "渠道被占用");
+  // 状态查询键映射：微信在 channels:status 里叫 weixin
+  assert.equal(botChannelOnlineOf(LEGACY, ONLINE), true);
+  assert.equal(botChannelOnlineOf(AGENT_A, ONLINE), true);
+  assert.equal(botChannelOnlineOf(AGENT_B, ONLINE), true);
+});
+
+test("接线：机器人连接迁入智能体管理（弹窗 / 每卡机器人连接 / 旧入口移除 / 入站归属智能体）", () => {
+  const dialog = fs.readFileSync("src/features/agent-bots/AgentBotsDialog.tsx", "utf8");
+  assert.match(dialog, /SettingsDialog/);
+  assert.match(dialog, /机器人连接/);
+  assert.match(dialog, /新增机器人/);
+  assert.match(dialog, /断开连接/);
+  assert.match(dialog, /BotBindCard/);
+  assert.match(dialog, /channelOccupantFor/);
+  const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.match(section, /机器人连接/);
+  assert.match(section, /AgentBotsDialog/);
+  assert.match(section, /BUILTIN_AGENT_NAME/);
+  assert.match(section, /botsOfAgent/);
+  const pages = fs.readFileSync(
+    "src/features/app-view/AppView/08-settings-sheet/01-settings-layout/pages/automation-agents.tsx",
+    "utf8",
+  );
+  assert.match(pages, /AgentPresetsSettingsSection[\s\S]{0,200}botCtx/);
+  const remote = fs.readFileSync("src/features/app-view/AppView/04-remote-approval.tsx", "utf8");
+  assert.doesNotMatch(remote, /setBotManagerOpen\(true\)/);
+  assert.match(remote, /前往智能体管理/);
+  const appView = fs.readFileSync("src/features/app-view/AppView.tsx", "utf8");
+  assert.doesNotMatch(appView, /05-remote-console/);
+  const mainRoute = fs.readFileSync("electron/agent-bots.ts", "utf8");
+  assert.match(mainRoute, /resolveChannelBotAgent/);
+  assert.match(mainRoute, /bots\.json/);
+  const inbound = fs.readFileSync("electron/features/im-inbound.ts", "utf8");
+  assert.match(inbound, /resolveChannelBotAgent/);
+  assert.match(inbound, /channelBotAgentInputPrefix/);
+  assert.match(mainRoute, /formatInlineNotice/);
+  assert.match(mainRoute, /agentPresetEngineInstruction/);
+});
