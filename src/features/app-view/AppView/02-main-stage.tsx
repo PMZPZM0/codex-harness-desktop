@@ -5,7 +5,7 @@
 import type { HarnessAppApi } from "../../app-state/useHarnessApp";
 import { MainStageTimeline } from "./02-main-stage/01-timeline";
 import { MainStageComposer } from "./02-main-stage/03-composer";
-import { CliSessionStage } from "../../cli-session";
+import { CliSessionBar } from "../../cli-session";
 import { isCliSessionId } from "../../../lib/cli-session-store.mjs";
 
 /** 主舞台：只有「正常对话框」一种形态（中枢群聊覆盖层已按用户令整块删除）。 */
@@ -242,8 +242,10 @@ export function AppViewMainStage({ app }: { app: HarnessAppApi }) {
   return (
     <main className="workspace">
     
-            {/* 12-25：CLI 直连会话走专用对话区（无引擎回合）；普通会话仍走引擎时间线。 */}
-            {thread && isCliSessionId(thread.id) ? <CliSessionStage threadId={thread.id} app={app} /> : <MainStageTimeline app={app} />}
+            {/* 12-25 用户令「直接把主对话框的前端接过去」：Orca 会话与引擎会话**同一套主时间线**渲染；
+                 Orca 专属的 worktree 条 / 派活面板作为时间线上方的独立工具条。 */}
+            {thread && isCliSessionId(thread.id) ? <CliSessionBar threadId={thread.id} app={app} /> : null}
+            <MainStageTimeline app={app} />
     
             {/* 10-06 夜三轮：原「目标与进程」面板（MainStageGoalsBar）已按用户令整块撤掉 ——
                 任务清单改由输入框上方的回合状态胶囊承载（「步骤 N/M · X 个文件已修改」，悬停展开）。 */}

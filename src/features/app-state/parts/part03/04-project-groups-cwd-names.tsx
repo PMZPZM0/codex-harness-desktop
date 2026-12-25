@@ -13,7 +13,7 @@ import { getBossThreads, subscribeBossThreads } from "../../../../features/boss-
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../app-view/helpers";
 import type { Model, PendingRequest, SettingsPage, SystemEvent, Thread, TreeEntry } from "../../../app-view/types";
 import type { Bag } from "../bag-types";
-import { ensureCliSessionsLoaded, filterThreadsForAgent, getCliRunningKey, getCliSessionState, getCliSessionThreads, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
+import { buildCliConversationTurns, ensureCliSessionsLoaded, filterThreadsForAgent, getCliRunningKey, getCliSessionState, getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
 import { getActiveTaskAgent, subscribeTaskAgent } from "../../../../lib/task-agent-store.mjs";
 
 /** bag 分片 03d：项目分组、工作目录与模型显示名（档位支持情况由 EffortPicker 自己读）。 */
@@ -99,6 +99,39 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
   /* 运行中的 CLI 会话 id 串：变化即重渲染，保证切智能体时运行中的会话仍留在列表里（见 filterThreadsForAgent）。 */
   const cliRunningKey = useSyncExternalStore(subscribeCliSession, getCliRunningKey, getCliRunningKey);
   useEffect(() => { ensureCliSessionsLoaded(); }, []);
+  /* 12-25 用户令「直接把主对话框的前端接过去」：Orca 会话与引擎会话同一套主时间线 ——
+     订阅 cli-session-store，把流式增量（liveText 作为 inProgress agentMessage）/ 完成态 / 新消息
+     同步进当前 CLI 会话的 thread.turns；真实用户消息进入 turns 后撤掉乐观气泡。 */
+  useEffect(() => {
+    let lastState: unknown = null;
+    let lastId = "";
+    const sync = () => {
+      const cur = bag.threadRef.current;
+      const id = cur?.id ?? "";
+      if (!isCliSessionId(id)) { lastId = ""; lastState = null; return; }
+      const state = getCliSessionState(id);
+      if (!state.loaded) return;
+      if (id === lastId && state === lastState) return;
+      lastId = id;
+      lastState = state;
+      const turns = buildCliConversationTurns({ messages: state.messages, running: state.running, liveText: state.liveText }) as unknown as Thread["turns"];
+      const next: Thread = { ...(cur as unknown as Thread), turns, updatedAt: Date.now() };
+      bag.threadRef.current = next;
+      bag.threadCacheRef.current.set(id, next);
+      bag.setThread(next);
+      if (state.running) {
+        bag.markThreadRunning(id);
+        if (state.messages.some((m) => m.role === "user")) bag.setOptimisticInput(null);
+      } else {
+        bag.markThreadStopped(id);
+      }
+    };
+    const off = subscribeCliSession(sync);
+    sync();
+    return off;
+    /* ⛔ 依赖数组留空（同本文件其它 effect）：bag 组合根对象可能每次渲染重建，放 deps 会反复重订阅+重跑 sync。 */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const listThreads = useMemo(() => filterThreadsForAgent({
     engineThreads: bag.threads,
     cliThreads,

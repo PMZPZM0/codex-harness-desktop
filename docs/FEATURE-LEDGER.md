@@ -1128,3 +1128,4 @@
 | 2026-12-25 | 修切换器目录拉取瞬态失败重置用户选中的 Orca 智能体（审查 medium 第 3 条） | 修复 | src/lib/task-agent-store.mjs、TaskAgentSwitcher.tsx、tests/task-agent-switcher.test.mjs、12ah 守卫 | fallbackDecisionAfterCatalog + 失败不清空/不置 loaded | 本轮 |
 | 2026-12-25 | 处理审查 low 两条：收件箱唤醒校验存在性/可用性；钉顶判定抽 shouldPinCliAnchor（历史首载不误钉、新会话首条补钉） | 修复 | electron/features/inbox-ipc.ts、src/lib/cli-session-store.mjs、CliSessionStage.tsx、tests 两处、12ah 守卫 | 唤醒先验存档与智能体；钉顶判定纯函数化并测试覆盖 | 本轮 |
 | 2026-12-25 | 切换智能体时对话框内容跟着换 | 新增 | src/lib/cli-session-store.mjs（pickThreadForAgent）、01-sidebar-shell.tsx、tests 两处、12ah 守卫 | 切换时开到该智能体最近会话；无会话回欢迎页；已属于它/欢迎页保持 | 本轮 |
+| 2026-12-25 | Orca 会话直接用主对话框前端（删 CliSessionStage，走主时间线同一套） | 重构 | 02-main-stage.tsx、open-thread.tsx、part03/04、CliSessionBar.tsx、send.tsx、01-timeline.tsx | Turn[] 进 thread.turns + 原生乐观气泡/钉顶；worktree 条独立为 CliSessionBar | 本轮 |

@@ -447,7 +447,9 @@ console.log(C.bold("\n【10】滚动与锚定状态：单一 owner + 默认值�
   //   （false：释放失败时撤回该意图）—— 二者同属"**发送意图**"的生命周期，与正常发送的
   //   send-arm 是同一件事的两个方向；写滚动条 / 留白的 owner 仍然只有 `pinSentMessage` 一处
   //   （本文件下面那条"落点全部经 contentTailTarget"的断言仍在把这件事钉死）。
-  const ANCHOR_WRITER_BUDGET = 9; // 发送 2 处 + releaseToUser + 长消息 + 切换分支 + 声明初始化 + 队列 arm/disarm
+  /* 预算 9 → 10（12-25）：Orca/CLI 会话发送接主时间线，与原生 send-arm 同一个「发送意图」写者
+     （sendCliTask 设 anchorTopRef=true；落点/留白 owner 仍只有 pinSentMessage 一处）。 */
+  const ANCHOR_WRITER_BUDGET = 10; // 发送 3 处（含 CLI 发送）+ releaseToUser + 长消息 + 切换分支 + 声明初始化 + 队列 arm/disarm
   anchorWriters.length <= ANCHOR_WRITER_BUDGET
     ? ok(`锚定状态写者 ${anchorWriters.length} 处（预算 ${ANCHOR_WRITER_BUDGET}）—— 没有新增第二 owner`)
     : fail(`锚定状态写者增到 ${anchorWriters.length} 处（预算 ${ANCHOR_WRITER_BUDGET}）：${anchorWriters.map((w) => `L${w.no}`).join(", ")} —— 请先确认是不是又出现了第二个 owner，再调预算`);

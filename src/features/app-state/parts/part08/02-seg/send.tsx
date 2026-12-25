@@ -33,6 +33,7 @@ import { justSentIds } from "../../../../../lib/just-sent-ids";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../../app-view/helpers";
 import type { Model, PendingRequest, SettingsPage, SystemEvent, Thread, TreeEntry } from "../../../../app-view/types";
 import { saveMessageOriginal } from "../../../../../lib/user-message-originals.mjs";
+import { buildCliUserMessage } from "../../../../../lib/cli-user-message.mjs";
 import type { Bag } from "../../bag-types";
 
 /* ⛔⛔ 发送前校验：模型 id 必须属于**当前生效供应商**的可用清单（10-17 用户实测：旧会话全坏、新会话正常）。
@@ -75,14 +76,35 @@ async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawVal
   /* 12-25 审查 medium：CLI 分支在引擎的 sendInFlightRef 闸门之前就 return 了 ⇒ 这里自己挡住重入
      （快速双击 / 按键重复），否则第二次会被 store 以「正在运行」拒掉，回调却把运行中会话的发送态清掉。 */
   if (bag.sendInFlightRef.current) return;
+  /* 12-25 用户令：CLI 对话框与原生对话框接同一套组件 —— 用户消息按**原生同协议**拼装：
+     引用（> 前缀）/ 技能（[本轮已引用技能]）/ 上下文（[用户指定的对话上下文]）/ @点名（dispatchMentionBlock）/
+     附件（[附件文件]…[附件结束]，文件+图片+视频路径），并保留图片 localImage parts；
+     这样 UserMessageView 的 parseUserRefs 会解析出与原生一模一样的 chip（附件/图片/视频/技能/上下文/引用）。 */
   let cliText = rawValue;
-  const imgPaths = promptImagePaths(cliText);
-  if (imgPaths.length) cliText = stripImageTokens(cliText);
+  const inlineImagePaths = promptImagePaths(cliText);
+  if (inlineImagePaths.length) cliText = stripImageTokens(cliText);
   const inlineFiles = promptFilePaths(cliText);
   if (inlineFiles.length) cliText = stripAttachmentTokens(cliText, ["file"]);
-  const attachPaths = [...new Set([...inlineFiles, ...imgPaths, ...(bag.attachedFiles ?? [])])];
-  const text = [cliText.trim(), attachPaths.length ? `[附件文件]\n${attachPaths.map((p) => `- ${p}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
-  if (!text) return;
+  const coreText = cliText.trim();
+  /* 一次性技能只对这一次发送生效（与原生 send 同口径：读完即清）。 */
+  const pendingSkill = bag.pendingSkillRef?.current ?? null;
+  if (pendingSkill) bag.pendingSkillRef.current = null;
+  const skillsForSend = pendingSkill ? [...(bag.selectedSkills ?? []), pendingSkill] : [...(bag.selectedSkills ?? [])];
+  const images = [...new Set([...inlineImagePaths, ...(bag.images ?? [])])];
+  const attachPaths = [...new Set([...inlineFiles, ...images, ...(bag.attachedFiles ?? [])])];
+  const built = buildCliUserMessage({
+    coreText,
+    quote: bag.quoteItem,
+    contexts: bag.contextItems,
+    skills: skillsForSend,
+    mentionBlock: bag.dispatchMentionBlock?.() ?? "",
+    attachPaths,
+    images,
+  });
+  const text = built.text;
+  if (!text.trim()) return;
+  /* 注解 chip 原始位置（用户在输入框里放哪就渲染在哪）—— 与原生 send 同一个 localStorage 注解机制。 */
+  saveMessageOriginal(built.coreText, rawValue);
 
   const current = bag.threadRef.current;
   let sessionId = "";
@@ -124,11 +146,25 @@ async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawVal
   bag.setSelectedSkills([]);
   bag.setImages([]);
   bag.clearDispatchMentions();
+  /* 12-25 用户令「直接把主对话框的前端接过去」：CLI 发送也走**原生乐观气泡 + 钉顶**机制
+     （optimisticInput 渲染的是同一个 ItemView/UserMessageView；钉顶由主时间线的 pinSentMessage 接管）。
+     真实用户消息进入 turns 后由 store 订阅自动撤掉乐观气泡。 */
+  bag.optimisticBaselineRef.current = { threadId: bag.threadRef.current?.id ?? null, turnIds: new Set((bag.threadRef.current?.turns ?? []).map((turn) => String(turn?.id ?? ""))) };
+  bag.setOptimisticInput({
+    id: `local-${Date.now()}`,
+    type: "userMessage",
+    content: [
+      { type: "text", text, text_elements: [] },
+      ...images.map((path) => ({ type: "localImage", path })),
+    ],
+  });
+  bag.anchorTopRef.current = true;
+  bag.stickToBottomRef.current = false;
   bag.setSending(true);
   bag.markThreadRunning(sessionId);
   bag.setWorkStartedAt(Date.now());
   bag.sendInFlightRef.current = true;
-  void sendCliSessionMessage({ sessionId, agentId, agentName, text, cwd }).then((res) => {
+  void sendCliSessionMessage({ sessionId, agentId, agentName, text, images, cwd }).then((res) => {
     bag.sendInFlightRef.current = false;
     /* 只有该会话确实不在跑时才清发送态：若这轮被拒（如收件箱/别处正在跑同一会话，store 回「正在运行」），
        运行中的那一轮不能被误标成已结束（保持停止按钮与计时）。 */

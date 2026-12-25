@@ -25,8 +25,8 @@ import { mergeSessionMessages } from "./session-record-merge";
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
 
-/** 一条会话消息（用户或 CLI 回复）。 */
-export type CliSessionMessage = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean };
+/** 一条会话消息（用户或 CLI 回复）；user 消息可带图片路径（渲染成与原生相同的图片 chip）。 */
+export type CliSessionMessage = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[] };
 
 /** 一条 CLI 会话的完整落盘结构。 */
 export type CliSessionRecord = {
@@ -214,6 +214,8 @@ export async function runCliSessionTurn(input: {
   agentId?: string;
   agentName?: string;
   text?: string;
+  /** 用户消息附带的图片路径（本地文件；与原生 localImage parts 同义）。 */
+  images?: string[];
   cwd?: string;
   /** 派活血缘：由哪个父会话派发（仅子会话首次创建时写入）。 */
   parentSessionId?: string;
@@ -248,7 +250,8 @@ export async function runCliSessionTurn(input: {
   const activeCli = cli ?? (await readUsableCliAgents().catch(() => [] as CliAgentDef[])).find((entry) => String(entry.id) === record!.agentId);
   /* 先把用户这条消息记进存档（即便随后发现 CLI 不可用/未安装，重开会话也能看到用户问了什么）。 */
   const history = record.messages.map((m) => ({ ...m }));
-  const userMessage: CliSessionMessage = { id: randomUUID(), role: "user", text, at: Date.now() };
+  const images = (Array.isArray(input?.images) ? input.images : []).map((p) => String(p ?? "").trim()).filter(Boolean);
+  const userMessage: CliSessionMessage = { id: randomUUID(), role: "user", text, at: Date.now(), ...(images.length ? { images } : {}) };
   record.messages.push(userMessage);
   if (!record.name) record.name = previewName(text);
   record.updatedAt = Date.now();

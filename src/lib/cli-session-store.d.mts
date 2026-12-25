@@ -1,5 +1,5 @@
 /** CLI 直连会话渲染层状态的类型声明（12-25） */
-export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean };
+export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[] };
 export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; messages: CliSessionMessageView[] };
 export type CliSessionThreadView = {
   id: string;
@@ -28,7 +28,7 @@ export declare function registerCliSessionThread(input: { id?: string; agentId?:
 export declare function renameCliSessionLocal(id: string, name: string): void;
 export declare function removeCliSessionLocal(id: string): void;
 export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
-export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
 export declare function getCliRunningKey(): string;
 export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };
@@ -47,7 +47,7 @@ export declare function buildCliConversationTurns(input?: {
   messages?: CliSessionMessageView[];
   liveText?: string;
   running?: boolean;
-}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; durationMs?: number; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text: string }> }> }>;
+}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; durationMs?: number; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text?: string; path?: string }> }> }>;
 export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];

@@ -9,6 +9,7 @@ import { resolveCompactionAnchor } from "../../../../lib/compaction-anchor.mjs";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { BossThreadIntro, getBossPanelState, getBossThreads, resolveSelectedGroup, subscribeBossPanel, subscribeBossThreads } from "../../../boss-group-view";
 import { avatarToneOf, AVATAR_GRADIENTS, registerThreadTeam, unregisterThreadTeam, resolveTeamMember } from "../../../../lib/entity-avatar";
+import { getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
 import {
   AlertTriangle,
   Archive,
@@ -304,6 +305,13 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
      历史回合也一样（渲染期解析，⛔ 不存快照、不用刷新）。 */
   const talkThreads = useSyncExternalStore(subscribeTeamTalkThreads, getTeamTalkThreads);
   const partnerRow = thread?.id ? (talkThreads.byId[thread.id] ?? null) : null;
+  /* 12-25：Orca（CLI 直连）会话也走主时间线 —— 回合头名字显示该会话所属的 Orca 智能体（不是全局 Codex）。 */
+  const cliThreadsForName = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
+  const cliAgentName = useMemo(() => {
+    const id = String(thread?.id ?? "");
+    if (!id || !isCliSessionId(id)) return "";
+    return cliThreadsForName.find((entry) => entry.id === id)?.cliAgentName || "";
+  }, [thread?.id, cliThreadsForName]);
   const partnerAvatar = useMemo(
     () => (partnerRow
       ? <MemberAvatar
@@ -729,7 +737,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                       ...visible.map((turn, i) => (
                       <Fragment key={turn.id}>
                         {compactionLine && i === insertBefore && compactionLine}
-                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? undefined} />
+                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={cliAgentName || partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? undefined} />
                       </Fragment>
                     )),
                       /* ⛔ 末尾插槽：手动压缩的锚点 = 压缩发生处（最后一回合之后） */

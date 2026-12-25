@@ -193,6 +193,7 @@ export async function ensureCliSessionLoaded(id) {
       text: String(m.text ?? ""),
       at: Number(m.at ?? 0),
       ok: m.ok !== false,
+      ...(Array.isArray(m.images) && m.images.length ? { images: m.images.map(String) } : {}),
     }));
     // 运行中合并：保留正在流的文本，历史以存档为准
     setSession(id, { ...cur, loaded: true, messages });
@@ -211,13 +212,14 @@ export async function sendCliSessionMessage(input) {
   if (!isCliSessionId(sessionId) || !text) return { ok: false, sessionId, error: "会话或消息无效" };
   const cur = sessionOf(sessionId);
   if (cur.running) return { ok: false, sessionId, error: "该会话正在运行，请先停止或等待完成" };
+  const imageList = (Array.isArray(input?.images) ? input.images : []).map((p) => String(p ?? "").trim()).filter(Boolean);
   setSession(sessionId, {
     ...cur,
     loaded: true,
     running: true,
     liveText: "",
     progressText: "",
-    messages: [...cur.messages, { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: "user", text, at: Date.now() }],
+    messages: [...cur.messages, { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: "user", text, at: Date.now(), ...(imageList.length ? { images: imageList } : {}) }],
   });
   try {
     const res = await window.codex.sendCliSessionMessage({
@@ -226,6 +228,7 @@ export async function sendCliSessionMessage(input) {
       agentName: String(input?.agentName ?? ""),
       text,
       cwd: String(input?.cwd ?? ""),
+      ...(imageList.length ? { images: imageList } : {}),
     });
     const after = sessionOf(sessionId);
     if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now());
@@ -361,12 +364,18 @@ export function buildCliConversationTurns({ messages = [], liveText = "", runnin
   for (const msg of Array.isArray(messages) ? messages : []) {
     const role = msg?.role === "assistant" ? "assistant" : "user";
     if (role === "user") {
+      /* 图片 parts 与原生同形（`localImage` + path）：UserMessageView 直接渲染成与引擎会话相同的图片 chip/预览。 */
+      const userContent = [{ type: "text", text: String(msg?.text ?? "") }];
+      for (const path of Array.isArray(msg?.images) ? msg.images : []) {
+        const clean = String(path ?? "").trim();
+        if (clean) userContent.push({ type: "localImage", path: clean });
+      }
       current = {
         id: `cli-turn-${String(msg?.id ?? "")}`,
         status: "completed",
         startedAt: Number(msg?.at ?? 0) || null,
         completedAt: null,
-        items: [{ id: `cli-u-${String(msg?.id ?? "")}`, type: "userMessage", content: [{ type: "text", text: String(msg?.text ?? "") }] }],
+        items: [{ id: `cli-u-${String(msg?.id ?? "")}`, type: "userMessage", content: userContent }],
       };
       turns.push(current);
     } else {
