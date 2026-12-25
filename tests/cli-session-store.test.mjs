@@ -82,7 +82,7 @@ test("读取存档与列表刷新广播", async () => {
   assert.equal(store.getCliSessionThreads()[0].name, "测试会话");
 });
 
-test("切换智能体过滤：运行中的会话永远保留可见（不会像断了）", () => {
+test("切换智能体过滤：只列当前智能体自己的会话（运行中也不跨智能体显示）", () => {
   const engine = [{ id: "engine-run" }, { id: "engine-idle" }];
   const cli = [
     { id: "cli-session:run", cliAgentId: "qwen", cliAgentName: "QwenPaw" },
@@ -91,21 +91,12 @@ test("切换智能体过滤：运行中的会话永远保留可见（不会像�
   ];
   const running = new Set(["engine-run", "cli-session:run"]);
   const isRunning = (id) => running.has(id);
-  // 选中某 CLI：只列它的会话 + 任何运行中的会话（含引擎会话）
+  // 选中某 CLI：只列它自己的会话（不混入引擎会话，也不混入别家 CLI 会话）
   const underCli = store.filterThreadsForAgent({ engineThreads: engine, cliThreads: cli, activeAgent: { kind: "cli", id: "qwen", name: "QwenPaw" }, isRunning });
-  assert.deepEqual(underCli.map((t) => t.id), ["cli-session:run", "cli-session:idle", "engine-run"]);
-  // 选中内置主智能体：引擎会话 + 运行中的 CLI 会话（空闲 CLI 会话不显示）
+  assert.deepEqual(underCli.map((t) => t.id), ["cli-session:run", "cli-session:idle"]);
+  // 选中内置主智能体：只列引擎会话（运行中的 CLI 会话留在它自己的智能体名下）
   const underDefault = store.filterThreadsForAgent({ engineThreads: engine, cliThreads: cli, activeAgent: { kind: "default" }, isRunning });
-  assert.deepEqual(underDefault.map((t) => t.id), ["engine-run", "engine-idle", "cli-session:run"]);
-});
-
-test("运行中 id 串随会话状态变化（稳定字符串）", async () => {
-  const before = store.getCliRunningKey();
-  const promise = store.sendCliSessionMessage({ sessionId: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", text: "跑起来", cwd: "D:/p" });
-  assert.ok(store.getCliRunningKey().includes("cli-session:abc"));
-  // 等待 mock 立即 resolve 并收尾
-  await promise;
-  assert.equal(store.getCliRunningKey(), before);
+  assert.deepEqual(underDefault.map((t) => t.id), ["engine-run", "engine-idle"]);
 });
 
 test("CLI 消息转原生回合：每条用户消息起回合，assistant 并入；运行中带流式增量", () => {

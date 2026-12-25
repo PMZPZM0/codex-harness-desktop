@@ -287,13 +287,6 @@ export async function discardCliSessionWorktree(id) {
   }
 }
 
-/** 当前正在运行的 CLI 会话 id 串（稳定字符串，供侧栏订阅；变化才触发重渲染）。 */
-export function getCliRunningKey() {
-  const ids = [];
-  for (const [id, state] of store.sessions) if (state.running) ids.push(id);
-  return ids.sort().join(",");
-}
-
 /**
  * 钉顶触发判定（12-25）：只有「本会话刚追加了一条用户消息」或「新建会话的首条发送（首挂载即 running）」
  * 才把该消息钉到顶部；⛔ 打开历史会话（哪怕只有一条用户消息）不钉顶，走贴底。
@@ -305,12 +298,12 @@ export function shouldPinCliAnchor({ prevThreadId = "", prevLen = 0, threadId = 
 }
 
 /**
- * 侧栏会话列表按当前智能体过滤（12-25）：选内置主智能体 ⇒ 引擎会话；选某个 CLI ⇒ 该 CLI 的直连会话。
- * ⛔ 正在运行中的会话（引擎回合或 CLI 子进程）**永远保留可见**，不管当前选中哪个智能体 ——
- *    否则切换智能体后运行中的会话会从侧栏消失，看起来像"任务断了"（实际没断）。
+ * 侧栏会话列表按当前智能体过滤（12-25 六版修正）：**只列属于当前智能体的会话** ——
+ * 选内置主智能体 ⇒ 仅引擎会话；选某个 CLI ⇒ 仅该 CLI 自己的直连会话。
+ * ⛔ 不因「正在运行」跨智能体显示（用户实测：切到内置主智能体后，QwenPaw 的运行中会话仍混在列表里）。
+ *    切走不会中断任务，会话留在它自己的智能体名下继续跑。
  */
-export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], activeAgent, isRunning } = {}) {
-  const running = typeof isRunning === "function" ? isRunning : () => false;
+export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], activeAgent } = {}) {
   const dedupe = (list) => {
     const seen = new Set();
     return list.filter((entry) => {
@@ -321,19 +314,17 @@ export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], act
     });
   };
   if (activeAgent && activeAgent.kind === "cli") {
-    const mine = cliThreads.filter((entry) => entry.cliAgentId === activeAgent.id || running(entry.id));
-    const engineRunning = engineThreads.filter((entry) => running(entry.id));
-    return dedupe([...mine, ...engineRunning]);
+    const agentId = String(activeAgent.id ?? "");
+    return dedupe(cliThreads.filter((entry) => String(entry?.cliAgentId ?? "") === agentId));
   }
-  const cliRunning = cliThreads.filter((entry) => running(entry.id));
-  return dedupe([...engineThreads, ...cliRunning]);
+  return dedupe(engineThreads.filter((entry) => !String(entry?.id ?? "").startsWith("cli-session:")));
 }
 
 /**
  * 切换智能体后，对话框应该切到哪个会话（12-25 用户令：「切换智能体，对话框里面的会话内容也要跟着变」）。
  * 返回 { keep: true }（当前打开的会话已属于新智能体，保持不动）/ { keep:false, threadId }（切到该智能体最近
  * 的会话；threadId 为空表示该智能体还没有会话 ⇒ 调用方回欢迎页/新建任务，由它执行）。
- * ⛔ 没打开任何会话（欢迎页）时保持不动，不主动跳走；别的智能体正在跑的会话也不抢（它仍留在侧栏可点）。
+ * ⛔ 没打开任何会话（欢迎页）时保持不动，不主动跳走；别的智能体正在跑的会话也不抢（它留在原智能体名下继续跑）。
  */
 export function pickThreadForAgent({ activeAgent, currentThreadId = "", engineThreads = [], cliThreads = [] } = {}) {
   const current = String(currentThreadId ?? "");

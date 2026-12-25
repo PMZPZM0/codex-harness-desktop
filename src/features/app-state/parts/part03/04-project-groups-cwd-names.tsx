@@ -13,7 +13,7 @@ import { getBossThreads, subscribeBossThreads } from "../../../../features/boss-
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../app-view/helpers";
 import type { Model, PendingRequest, SettingsPage, SystemEvent, Thread, TreeEntry } from "../../../app-view/types";
 import type { Bag } from "../bag-types";
-import { buildCliConversationTurns, ensureCliSessionsLoaded, filterThreadsForAgent, getCliRunningKey, getCliSessionState, getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
+import { buildCliConversationTurns, ensureCliSessionsLoaded, filterThreadsForAgent, getCliSessionState, getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
 import { getActiveTaskAgent, subscribeTaskAgent } from "../../../../lib/task-agent-store.mjs";
 
 /** bag 分片 03d：项目分组、工作目录与模型显示名（档位支持情况由 EffortPicker 自己读）。 */
@@ -96,8 +96,6 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
   /* 12-25：侧栏会话跟着顶栏「当前智能体」刷新——选内置主智能体 ⇒ 引擎会话；选某个 CLI ⇒ 该 CLI 的直连会话。 */
   const cliThreads = useSyncExternalStore(subscribeCliSession, getCliSessionThreads, getCliSessionThreads);
   const activeAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, getActiveTaskAgent);
-  /* 运行中的 CLI 会话 id 串：变化即重渲染，保证切智能体时运行中的会话仍留在列表里（见 filterThreadsForAgent）。 */
-  const cliRunningKey = useSyncExternalStore(subscribeCliSession, getCliRunningKey, getCliRunningKey);
   useEffect(() => { ensureCliSessionsLoaded(); }, []);
   /* 12-25 用户令「直接把主对话框的前端接过去」：Orca 会话与引擎会话同一套主时间线 ——
      订阅 cli-session-store，把流式增量（liveText 作为 inProgress agentMessage）/ 完成态 / 新消息
@@ -132,12 +130,12 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
     /* ⛔ 依赖数组留空（同本文件其它 effect）：bag 组合根对象可能每次渲染重建，放 deps 会反复重订阅+重跑 sync。 */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /* 12-25 六版：只列当前智能体自己的会话（运行中也不跨智能体显示；切走不中断，留在原智能体名下继续跑）。 */
   const listThreads = useMemo(() => filterThreadsForAgent({
     engineThreads: bag.threads,
     cliThreads,
     activeAgent,
-    isRunning: (id) => bag.runningThreadIds.has(id) || Boolean(getCliSessionState(id).running),
-  }) as unknown as Thread[], [bag.threads, bag.runningThreadIds, cliThreads, activeAgent, cliRunningKey]);
+  }) as unknown as Thread[], [bag.threads, cliThreads, activeAgent]);
 bag.listThreads = listThreads as typeof bag.listThreads;
 
   // 侧边栏视图模式：项目（按 cwd） vs 分类（按会话来源）；与 WorkBuddy 项目列表对齐

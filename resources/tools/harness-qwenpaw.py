@@ -18,12 +18,98 @@
 """
 from __future__ import annotations
 
+import os
 import sys
 
 _PATCH_FLAG = "_harness_headless_workspace_patch"
 _STREAM_FLAG = "_harness_stream_patch"
+_HOST_FLAG = "_harness_host_provider_patch"
 _MARK_DELTA = "@@HARNESS_DELTA@@"
 _MARK_STATUS = "@@HARNESS_STATUS@@"
+_HOST_PROVIDER_ID = "harness"
+_HOST_ENV_BASE = "HARNESS_QWENPAW_BASE_URL"
+_HOST_ENV_KEY = "HARNESS_QWENPAW_API_KEY"
+_HOST_ENV_MODEL = "HARNESS_QWENPAW_MODEL"
+
+
+def _configure_host_provider() -> None:
+    """让 QwenPaw 跟随宿主的当前供应商（12-25 六版，根因修复）。
+
+    现象：QwenPaw 首次启动只配了自带的免费模型（kilo），它**不读 OPENAI_* 环境变量**，
+    于是主会话的供应商对它完全无效 —— 实测每次请求 70 多秒后报 `Request timed out.`，
+    stdout 打出一坨 `{status:error,...}` 原始信封。
+    做法：宿主经环境变量给出当前供应商（三个 HARNESS_QWENPAW_*）并把 QWENPAW_SECRET_DIR
+    指到应用自己的隔离目录 ⇒ 本函数用 QwenPaw 自己的 ProviderManager 写一个自定义
+    provider `harness` 并激活为当前模型。⛔ 不碰用户自己的 ~/.qwenpaw.secret。
+    ⛔ 任何一步失败都放行（退回它自己的模型配置），绝不因为包装器让任务跑不了。
+    """
+    base = os.environ.get(_HOST_ENV_BASE, "").strip().rstrip("/")
+    key = os.environ.get(_HOST_ENV_KEY, "").strip()
+    model = os.environ.get(_HOST_ENV_MODEL, "").strip()
+    if not (base and key and model):
+        return
+    try:
+        import asyncio
+
+        from qwenpaw.config.config import ModelSlotConfig
+        from qwenpaw.providers.model_info import ModelInfo
+        from qwenpaw.providers.provider import ProviderInfo
+        from qwenpaw.providers.provider_manager import ProviderManager
+
+        manager = ProviderManager.get_instance()
+        if getattr(manager, _HOST_FLAG, False):
+            return
+
+        async def ensure() -> None:
+            provider = manager.get_provider(_HOST_PROVIDER_ID)
+            if provider is None:
+                await manager.add_custom_provider(
+                    ProviderInfo(
+                        id=_HOST_PROVIDER_ID,
+                        name="Harness",
+                        base_url=base,
+                        api_key=key,
+                        is_custom=True,
+                        chat_model="OpenAIChatModel",
+                        models=[
+                            ModelInfo(
+                                id=model,
+                                name=model,
+                                source="user",
+                                supports_tool_calling=True,
+                            ),
+                        ],
+                    ),
+                )
+            else:
+                if (
+                    str(getattr(provider, "base_url", "") or "") != base
+                    or str(getattr(provider, "api_key", "") or "") != key
+                    or not getattr(provider, "enabled", True)
+                ):
+                    manager.update_provider(
+                        _HOST_PROVIDER_ID,
+                        {"base_url": base, "api_key": key, "enabled": True},
+                    )
+                current = manager.get_provider(_HOST_PROVIDER_ID)
+                if current is not None and not current.has_model(model):
+                    await manager.add_model_to_provider(
+                        _HOST_PROVIDER_ID,
+                        ModelInfo(id=model, name=model, source="user"),
+                    )
+            active = manager.get_active_model()
+            if (
+                active is None
+                or active.provider_id != _HOST_PROVIDER_ID
+                or active.model != model
+            ):
+                await manager.activate_model(_HOST_PROVIDER_ID, model)
+
+        asyncio.run(ensure())
+        setattr(manager, _HOST_FLAG, True)
+    except Exception:
+        # 包装器自身的问题不许影响 CLI：退回它自己的模型配置。
+        pass
 
 
 def _patch_builder() -> None:
@@ -142,6 +228,7 @@ def _patch_streaming() -> None:
 def main() -> None:
     _patch_builder()
     _patch_streaming()
+    _configure_host_provider()
     import runpy
 
     runpy.run_module("qwenpaw", run_name="__main__")

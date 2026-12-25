@@ -806,6 +806,17 @@ export function cliModelEnv(
       env.OPENAI_API_BASE = baseUrl;
     }
     if (model) env.OPENAI_MODEL = model;
+    /* QwenPaw 不读 OPENAI_*（用的是自己的 provider 库，首次启动只有自带免费模型 kilo ⇒
+       实测每次 70 多秒后 Request timed out）。派活时把当前供应商交给包装器 harness-qwenpaw.py，
+       由它写进**应用自己的隔离密钥目录**并设为活动模型（⛔ 不碰用户自己的 ~/.qwenpaw.secret）。 */
+    if (baseUrl && key && model) {
+      try {
+        env.HARNESS_QWENPAW_BASE_URL = baseUrl;
+        env.HARNESS_QWENPAW_API_KEY = key;
+        env.HARNESS_QWENPAW_MODEL = model;
+        env.QWENPAW_SECRET_DIR = path.join(app.getPath("userData"), "qwenpaw-secret");
+      } catch { /* app 未就绪（纯函数测试）时不注，退回 QwenPaw 自己的配置 */ }
+    }
   }
   if (wantAnthropic) {
     const root = stripV1Suffix(baseUrl);

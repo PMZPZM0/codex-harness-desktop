@@ -30,7 +30,6 @@ export declare function removeCliSessionLocal(id: string): void;
 export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
 export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
-export declare function getCliRunningKey(): string;
 export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };
 export declare function fetchCliSessionWorktree(id: string): Promise<CliWorktreeInfoView>;
 export declare function mergeCliSessionWorktree(id: string): Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }>;
@@ -52,5 +51,4 @@ export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];
   activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name: string; bin?: string };
-  isRunning?: (id: string) => boolean;
 }): Array<{ id: string; [key: string]: unknown }>;

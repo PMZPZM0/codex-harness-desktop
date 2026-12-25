@@ -329,9 +329,9 @@ export async function inspectCliSyncTargets(): Promise<{
     }
     if (bin === "qwenpaw") {
       targets.push({
-        id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "own",
-        action: "用它自己的模型配置（qwenpaw models）",
-        status: "不跟随主会话：它不读 OPENAI_*，用的是自己配的 provider（在它自己的终端里配一次/登录一次即可，本弹窗不代登录）",
+        id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "env",
+        action: "派活时由包装器注入当前供应商（写入应用自己的隔离密钥目录）",
+        status: "派活时自动注入：QwenPaw 不读 OPENAI_*，由 harness-qwenpaw.py 把当前供应商/模型写进隔离目录并设为活动模型（不碰你自己的 QwenPaw 配置；仅官方登录模式除外）",
       });
       continue;
     }

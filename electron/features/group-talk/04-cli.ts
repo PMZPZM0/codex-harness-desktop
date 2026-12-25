@@ -65,6 +65,27 @@ function tryJson(text: string): unknown {
   try { return JSON.parse(t); } catch { return undefined; }
 }
 
+/**
+ * 「最终 JSON 信封」CLI 的失败回执（12-25 六版，根因修复）：QwenPaw 出错/超时时 `response` 为空，
+ * 只打 `{status:"error", error:"Request timed out.", elapsed_seconds, usage}`；
+ * ⛔ 不能把这坨原始信封当助手正文上屏（用户看到的是一屏 JSON，不知道发生了什么）。
+ * 返回可读中文说明；不是失败信封返回空串。
+ */
+function describeCliEnvelopeFailure(node: unknown): string {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return "";
+  const obj = node as Record<string, unknown>;
+  const status = String(obj.status ?? "").toLowerCase();
+  if (status !== "error" && status !== "timeout" && status !== "failed") return "";
+  const elapsed = Number(obj.elapsed_seconds ?? 0);
+  const waited = Number.isFinite(elapsed) && elapsed > 0 ? ` ${elapsed.toFixed(1)} 秒` : "";
+  if (status === "timeout") {
+    const limit = Number(obj.timeout_seconds ?? 0);
+    return `执行超时：等了${waited || " 较长时间"}仍未完成${Number.isFinite(limit) && limit > 0 ? `（上限 ${limit} 秒）` : ""}，本轮没有产出回复。`;
+  }
+  const reason = String(obj.error ?? "").trim() || "未知错误";
+  return `执行失败${waited ? `（耗时${waited}）` : ""}：${reason}`;
+}
+
 /** CLI 的机器可读输出要把正文剥出来（11-09 用户截图：QwenPaw 直接回了一坨
  *  `{status, elapsed_seconds, response, usage}` JSON）。⛔ 覆盖同类：OpenClaw `--json`、
  *  Comate `--display event-stream`（NDJSON 事件流）等，最后再退回原始文本。 */
@@ -72,7 +93,11 @@ function unwrapCliStdout(raw: string): string {
   const clean = stripAnsi(String(raw ?? "")).trim();
   if (!clean) return "";
   const whole = tryJson(clean);
-  if (whole !== undefined) return pickText(whole).trim() || clean;
+  if (whole !== undefined) {
+    const failure = describeCliEnvelopeFailure(whole);
+    if (failure) return failure;
+    return pickText(whole).trim() || clean;
+  }
   /* NDJSON / 事件流：逐行解析，汇总文本字段（兼容"累计重复"与"增量 delta"两种事件形态）。 */
   const objects = clean.split(/\r?\n/).map((line) => tryJson(line)).filter((value) => value !== undefined);
   if (objects.length) {
@@ -81,6 +106,10 @@ function unwrapCliStdout(raw: string): string {
       let merged = "";
       for (const part of parts) merged = part.includes(merged) ? part : merged + part;
       if (merged.trim()) return merged.trim();
+    }
+    for (const value of objects) {
+      const failure = describeCliEnvelopeFailure(value);
+      if (failure) return failure;
     }
   }
   return clean;
@@ -160,6 +189,10 @@ const FAILURE_HINTS: Array<[RegExp, string]> = [
 
   [/command not found|不是内部或外部命令|ENOENT/i,
     "命令行入口找不到：到「设置 → 开发工具 → Orca 智能体」确认这个 CLI 已安装。"],
+  /* 12-25：QwenPaw 用自带的免费模型（kilo）时请求必超时 —— 现已改为跟随主会话供应商；
+     若仍超时，说明当前供应商本身响应慢/不可用。 */
+  [/Request timed out|APITimeoutError|timed out/i,
+    "模型请求超时：当前模型服务在限定时间内没有响应。到「设置 → 账号与模型」确认这个供应商可用（换一个能用的，或检查网络/代理）后再发一次。"],
 ];
 
 function cliFailureHint(text: string, cli: CliAgentDef): string {
@@ -200,6 +233,8 @@ export async function runTalkCliDirect(
     const scope = clean.includes(" | ") ? (clean.split("|").pop() ?? "").trim() : clean;
     const tool = scope.match(/governance decision:\s*tool=(\S+)/i);
     if (tool) return `正在使用工具 ${tool[1]}`;
+    /* QwenPaw 模型调用失败会自动重试（默认 4 次）——把重试打成进度行，别让用户对着空白干等。 */
+    if (/LLM call failed \(attempt|All \d+ attempt\(s\) failed/i.test(clean)) return "模型请求失败，正在重试…";
     return "";
   };
   return await new Promise((resolve) => {
@@ -324,10 +359,12 @@ export async function runTalkCliDirect(
         .join("\n")
         .trim();
       const text = unwrapCliStdout(out.trim()) || unwrapCliStdout(stderrText);
+      /* 「执行失败/超时」信封：即使进程 exit=0 也按失败回报（⛔ 不能把失败当成功记）。 */
+      const envelopeFailed = /^(执行失败|执行超时)/.test(text);
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
-      const hint = ok && out.trim() ? "" : cliFailureHint(`${text}\n${errOut}`, cli);
+      const hint = ok && out.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errOut}`, cli);
       const body = text || "（CLI 没有输出）";
-      resolve({ ok: ok || Boolean(text), text: hint ? `${body}\n\n—— ${hint}` : body });
+      resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body });
     };
     child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false); });
     child.on("close", (code) => finish(code === 0));
