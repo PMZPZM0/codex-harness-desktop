@@ -16,3 +16,5 @@ export declare function parseOutboxText(raw: string, fallbackFrom?: string): Inb
 export declare function inboxWakeText(message: unknown): string;
 export declare function pathKey(value: unknown): string;
 export declare function matchThreadByWorktree(threads: Array<{ id?: string; cwd?: string; workingDirectory?: string }>, worktree: unknown): string;
+export declare function matchSessionByWorktree(sessions: Array<{ id?: string; cwd?: string; worktree?: string }>, worktree: unknown): string;
+export declare function matchOrcaAgentByTo(agents: Array<{ id?: string; name?: string }>, to: unknown): string;

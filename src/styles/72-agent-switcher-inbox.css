@@ -556,3 +556,18 @@
 .cli-dispatch-input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .cli-dispatch-actions { display: flex; align-items: center; gap: 6px; }
 .cli-dispatch-actions .cli-worktree-note { margin-right: auto; font-size: 11px; }
+
+/* 收件箱收件人输入（12-25：填 Orca 智能体名 + 唤醒 = 派活） */
+.inbox-compose-row { flex-wrap: wrap; }
+.inbox-compose-row .inbox-compose-thread { min-width: 140px; }
+.inbox-compose-row .inbox-compose-to { flex: 0 1 168px; }
+
+/* ⛔ 12-25 修「消息被挤成一列竖排窄条」：.timeline 在基础样式里是 `width: 0; flex: 1 1 0`（靠**横向** flex 撑开），
+   而 .cli-session-wrap 改成了纵向 flex（顶部条 + 对话区）⇒ width:0 变成真的零宽，文字只能逐字换行。
+   这里显式恢复横向占满（纵向仍由 flex:1 撑高）。 */
+.cli-session-wrap > .cli-session-timeline {
+  width: auto;
+  align-self: stretch;
+  flex: 1 1 0;
+  min-height: 0;
+}

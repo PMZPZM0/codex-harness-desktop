@@ -1120,3 +1120,5 @@
 | 2026-12-25 | Orca 智能体改名 + Orca Runtime 统一门面（仅 CLI 侧） | 重命名+重构 | electron/orca-runtime.ts、electron/features/cli-agents-ipc.ts、全仓文案 | CLI 智能体统一称 Orca 智能体；会话与目录面收进 Orca Runtime 门面，传输层可注册 | 本轮 |
 | 2026-12-25 | Orca 会话级 worktree 隔离（每任务独立 worktree + 分支 + 终端跟随 + 合并/丢弃） | 新增 | electron/worktree.ts、electron/cli-sessions.ts、electron/orca-runtime.ts、CliSessionStage.tsx、tests/worktree.test.mjs | 首条消息自动建 harness/<id> 分支 worktree，非 git 回退；主舞台可看改动/合并/丢弃；内置终端跟随会话 worktree | 本轮 |
 | 2026-12-25 | Orca 多智能体派活（子会话 + 独立 worktree + 回执写回父会话） | 新增 | electron/orca-dispatch.ts、electron/cli-sessions.ts、electron/orca-runtime.ts、CliSessionStage.tsx、tests/orca-dispatch.test.mjs | Orca 会话顶部条「派给其他智能体」→ 目标智能体建子会话独立 worktree 后台执行，完成后回执进父会话；子会话可点开看过程 | 本轮 |
+| 2026-12-25 | 收件箱接 Orca（唤醒 Orca 会话 / to 填智能体名派活 / 派活结果进收件箱） | 新增 | src/lib/inbox-core.mjs、electron/features/inbox-ipc.ts、electron/cli-sessions.ts、InboxLauncher.tsx | 邮箱成为 Orca 协作通道：outbox/收件箱可唤醒 Orca 会话或按 to 派活；结果自动进收件箱 | 本轮 |
+| 2026-12-25 | 修 Orca 会话消息竖排窄条 | 修复 | src/styles/72-agent-switcher-inbox.css | 纵向 flex 下 .timeline width:0 成真零宽；改 width:auto + align-self:stretch | 本轮 |

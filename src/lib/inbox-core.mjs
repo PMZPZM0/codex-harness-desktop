@@ -113,3 +113,29 @@ export function matchThreadByWorktree(threads, worktree) {
   const hit = (Array.isArray(threads) ? threads : []).find((thread) => pathKey(thread?.cwd ?? thread?.workingDirectory ?? "") === key);
   return String(hit?.id ?? "");
 }
+
+/**
+ * 按 worktree / cwd 匹配 Orca 会话（`cli-session:` 前缀）—— 给没有 threadId 的 outbox 消息找 Orca 目标。
+ * 优先匹配 worktree 字段（隔离工作树路径），其次 cwd；返回会话 id，未命中空串。
+ */
+export function matchSessionByWorktree(sessions, worktree) {
+  const key = pathKey(worktree);
+  if (!key) return "";
+  const list = Array.isArray(sessions) ? sessions : [];
+  const idOf = (s) => String(s?.id ?? "");
+  const hit = list.find((s) => idOf(s).startsWith("cli-session:") && (pathKey(s?.worktree ?? "") === key || pathKey(s?.cwd ?? "") === key))
+    || list.find((s) => pathKey(s?.worktree ?? "") === key || pathKey(s?.cwd ?? "") === key);
+  return String(hit?.id ?? "");
+}
+
+/**
+ * 按收件人（消息 `to` 字段）匹配 Orca 智能体：支持智能体 id、名称（忽略大小写），
+ * 也接受 `orca:<id|名称>` / `@名称` 写法；返回智能体 id，未命中空串。
+ */
+export function matchOrcaAgentByTo(agents, to) {
+  const raw = String(to ?? "").trim().replace(/^(orca:)/i, "").replace(/^@/, "").trim().toLowerCase();
+  if (!raw) return "";
+  const list = Array.isArray(agents) ? agents : [];
+  const hit = list.find((a) => String(a?.id ?? "").trim().toLowerCase() === raw || String(a?.name ?? "").trim().toLowerCase() === raw);
+  return String(hit?.id ?? "");
+}

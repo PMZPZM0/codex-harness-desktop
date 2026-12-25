@@ -19,6 +19,7 @@ import { broadcastHarnessEvent } from "./features/window-bus";
 import { killTalkCliRuns, runTalkCliDirect } from "./features/group-talk/04-cli";
 import { createWorktree, gcWorktrees, mergeWorktree, removeWorktree, worktreeDiff } from "./worktree";
 import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
+import { sendInboxMessage } from "./inbox";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -326,8 +327,23 @@ export async function dispatchCliSessionTask(input: {
     await writeRecord(parentRecord).catch(() => undefined);
     broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId: parentId, ok: res.ok !== false, text: receipt, at: Date.now() });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
+    /* 12-25：派活结果同时进收件箱（kind=result）—— 邮箱里能看到「谁完成了谁的子任务」，点开会话可查过程。 */
+    await sendInboxMessage({
+      from: String(parent?.agentName || "Orca 智能体"),
+      to: target.name,
+      subject: `子会话完成：${String(live?.name ?? "子任务")}`,
+      body: receipt.slice(0, 1200),
+      kind: "result",
+      threadId: parentId,
+      wake: false,
+    }, { source: "ipc" }).catch(() => undefined);
   })();
   return { ok: true, childSessionId };
+}
+
+/** 某条 Orca 会话当前是否在跑（收件箱唤醒前判断忙闲）。 */
+export function isCliSessionRunning(sessionId: string): boolean {
+  return runningSessions.has(String(sessionId ?? ""));
 }
 
 /** 停止某个 CLI 会话正在跑的本地子进程；返回杀掉的进程数。 */

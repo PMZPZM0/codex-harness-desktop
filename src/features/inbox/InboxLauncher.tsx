@@ -34,6 +34,7 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [targetThread, setTargetThread] = useState("");
+  const [targetTo, setTargetTo] = useState("");
   const [wakeTarget, setWakeTarget] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -93,19 +94,32 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
     setBusy(true);
     try {
       const threadId = targetThread.trim();
-      const res = await window.codex.sendInbox?.({ from: "我", to: threadId ? threadId.slice(0, 12) : "收件箱", body, ...(threadId ? { threadId } : {}), wake: threadId ? wakeTarget : false });
+      const toAgent = targetTo.trim();
+      const res = await window.codex.sendInbox?.({
+        from: "我",
+        to: toAgent || (threadId ? threadId.slice(0, 12) : "收件箱"),
+        body,
+        ...(threadId ? { threadId } : {}),
+        /* 有目标会话就唤醒它；没有会话但填了 Orca 智能体名 ⇒ 也允许唤醒（= 派活给该智能体新建子会话）。 */
+        wake: threadId ? wakeTarget : Boolean(toAgent) && wakeTarget,
+      });
       if (!res?.ok) { onNotice?.("发送失败", res?.error ?? "请填写正文"); return; }
       setDraft("");
       const w = res.wake;
-      if (threadId && wakeTarget) {
-        if (w?.ok) onNotice?.("消息已发送并唤醒", w.method === "steer" ? "已追加到正在运行的回合" : "已让目标会话开始处理");
-        else onNotice?.("消息已发送（未唤醒）", w?.error ?? "目标会话没有活跃引擎");
+      if ((threadId || toAgent) && wakeTarget) {
+        if (w?.ok) {
+          const how = w.method === "steer" ? "已追加到正在运行的回合"
+            : w.method === "orca" ? "已投给该 Orca 会话开始执行"
+            : w.method === "orca-dispatch" ? "已派给该 Orca 智能体的新子会话执行"
+            : "已让目标会话开始处理";
+          onNotice?.("消息已发送并唤醒", how);
+        } else onNotice?.("消息已发送（未唤醒）", w?.error ?? "目标会话或智能体不可用");
       } else {
         onNotice?.("消息已放入收件箱");
       }
       await refresh();
     } finally { setBusy(false); }
-  }, [draft, targetThread, wakeTarget, busy, onNotice, refresh]);
+  }, [draft, targetThread, targetTo, wakeTarget, busy, onNotice, refresh]);
 
   const sorted = useMemo(() => [...messages].sort((a, b) => b.createdAt - a.createdAt), [messages]);
 
@@ -142,7 +156,7 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
               <textarea
                 className="inbox-compose-body"
                 rows={2}
-                placeholder="给收件箱写一条消息（可填目标会话 ID 并勾选唤醒，让那个会话开始处理）"
+                placeholder="给收件箱写一条消息（填目标会话 ID 可唤醒该会话；没有会话时把收件人填成 Orca 智能体名 = 派活给它）"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
               />
@@ -151,12 +165,19 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
                   className="inbox-compose-thread"
                   value={targetThread}
                   onChange={(e) => setTargetThread(e.target.value)}
-                  placeholder="目标会话 ID（可空，仅进收件箱）"
+                  placeholder="目标会话 ID（可空；Orca 会话以 cli-session: 开头）"
+                  spellCheck={false}
+                />
+                <input
+                  className="inbox-compose-thread inbox-compose-to"
+                  value={targetTo}
+                  onChange={(e) => setTargetTo(e.target.value)}
+                  placeholder="或填 Orca 智能体名（唤醒=派活）"
                   spellCheck={false}
                 />
                 <label className="inbox-compose-wake">
                   <input type="checkbox" checked={wakeTarget} onChange={(e) => setWakeTarget(e.target.checked)} />
-                  <span>唤醒该会话</span>
+                  <span>唤醒</span>
                 </label>
                 <button type="button" className="inbox-btn primary" disabled={busy || !draft.trim()} onClick={() => void send()}><Send size={12} />发送</button>
               </div>
@@ -167,7 +188,8 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
                 <strong>还没有消息</strong>
                 <p>
                   CLI 代理可以把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>（字段 from / to / subject / body / threadId / worktree / wake），
-                  宿主会收进这里、弹系统通知，并在带有目标会话时自动唤醒它。
+                  宿主会收进这里、弹系统通知，并自动唤醒目标会话（Orca 会话与引擎会话都支持；
+                  <code>to</code> 填 Orca 智能体名且 <code>wake: true</code> 时直接给它派一个新子会话执行）。
                 </p>
               </div>
             ) : (

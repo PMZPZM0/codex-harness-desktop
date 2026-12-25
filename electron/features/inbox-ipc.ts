@@ -19,7 +19,9 @@ import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import { broadcastHarnessEvent } from "./window-bus";
 import { mainWindow, readCustomModel, server, engineActiveTurnIds } from "../runtime-refs";
-import { inboxWakeText, matchThreadByWorktree, type InboxMessage } from "../../src/lib/inbox-core.mjs";
+import { inboxWakeText, matchOrcaAgentByTo, matchSessionByWorktree, matchThreadByWorktree, type InboxMessage } from "../../src/lib/inbox-core.mjs";
+import { readUsableCliAgents } from "../cli-agents";
+import { dispatchCliSessionTask, isCliSessionRunning, listCliSessions, runCliSessionTurn } from "../cli-sessions";
 import {
   clearInbox,
   markInboxRead,
@@ -95,6 +97,64 @@ async function resolveByWorktree(worktree: string): Promise<string> {
   }
 }
 
+/* ── 12-25：收件箱接 Orca（邮箱利用起来）──────────────────────────────────────
+   ① threadId 是 `cli-session:` ⇒ 唤醒 = 往该 Orca 会话投一条用户消息并直跑 CLI（不经引擎）；
+   ② 没有 threadId 时按 worktree/cwd 匹配 Orca 会话；
+   ③ 没有会话但 `to` 写成 Orca 智能体名/id 且勾了 wake ⇒ 给它派一个新子会话执行（邮箱派活，走 dispatch）。 */
+
+/** 按 worktree / cwd 匹配已有 Orca 会话。 */
+async function resolveOrcaByWorktree(worktree: string): Promise<string> {
+  if (!worktree) return "";
+  try {
+    const sessions = await listCliSessions();
+    return matchSessionByWorktree(sessions, worktree);
+  } catch {
+    return "";
+  }
+}
+
+/** 唤醒一条 Orca 会话：直接调用 CLI 直连回合（后台执行，流式事件照常广播）。 */
+async function wakeOrcaSession(sessionId: string, text: string): Promise<{ ok: boolean; method?: string; error?: string }> {
+  if (!sessionId || !text.trim()) return { ok: false, error: "缺少目标会话或消息内容" };
+  if (isCliSessionRunning(sessionId)) return { ok: false, error: "该 Orca 会话正在运行，请稍后再发" };
+  void runCliSessionTurn({ sessionId, text }).catch(() => undefined);
+  return { ok: true, method: "orca" };
+}
+
+/** 把消息派给某个 Orca 智能体的新子会话（独立 worktree，完成后回执写回子会话且进收件箱）。 */
+async function dispatchInboxToOrcaAgent(to: string, text: string): Promise<{ ok: boolean; method?: string; threadId?: string; error?: string }> {
+  const agents = await readUsableCliAgents().catch(() => []);
+  const agentId = matchOrcaAgentByTo(agents, to);
+  if (!agentId) return { ok: false, error: `没有匹配到 Orca 智能体「${String(to ?? "").trim()}」` };
+  const res = await dispatchCliSessionTask({ targetAgentId: agentId, text });
+  if (!res.ok) return { ok: false, error: res.error ?? "派发失败" };
+  return { ok: true, method: "orca-dispatch", threadId: String(res.childSessionId ?? "") };
+}
+
+/** 收件箱消息路由（自动投递与手动唤醒共用同一套）：返回解析出的目标会话与唤醒结果。 */
+async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string }> {
+  let threadId = message.threadId;
+  if (!threadId && message.worktree) {
+    threadId = (await resolveByWorktree(message.worktree)) || (await resolveOrcaByWorktree(message.worktree));
+  }
+  /* `to` 指向 Orca 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
+  if (!threadId && message.wake && message.to) {
+    const dispatched = await dispatchInboxToOrcaAgent(message.to, inboxWakeText(message));
+    return { ...(dispatched.threadId ? { threadId: dispatched.threadId } : {}), wakeOk: dispatched.ok, wakeMethod: dispatched.method, wakeError: dispatched.error };
+  }
+  const result: { threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string } = {};
+  if (threadId && threadId !== message.threadId) result.threadId = threadId;
+  if (threadId && message.wake) {
+    const woken = threadId.startsWith("cli-session:")
+      ? await wakeOrcaSession(threadId, inboxWakeText(message))
+      : await wakeThreadById(threadId, inboxWakeText(message));
+    result.wakeOk = woken.ok;
+    result.wakeMethod = woken.method;
+    result.wakeError = woken.error;
+  }
+  return result;
+}
+
 function notifyMessage(message: InboxMessage, source: "ipc" | "outbox"): void {
   try {
     if (!Notification.isSupported()) return;
@@ -129,16 +189,7 @@ export const inboxFeature = defineFeature<null>({
 
     setInboxRuntime({
       deliver: async (message, source) => {
-        let threadId = message.threadId;
-        if (!threadId && message.worktree) threadId = await resolveByWorktree(message.worktree);
-        let result: { threadId?: string; wakeOk?: boolean; wakeMethod?: string; wakeError?: string } = {};
-        if (threadId && threadId !== message.threadId) result.threadId = threadId;
-        if (threadId && message.wake) {
-          const woken = await wakeThreadById(threadId, inboxWakeText(message));
-          result.wakeOk = woken.ok;
-          result.wakeMethod = woken.method;
-          result.wakeError = woken.error;
-        }
+        const result = await routeInboxMessage(message);
         notifyMessage(message, source);
         return result;
       },
@@ -170,18 +221,17 @@ export const inboxFeature = defineFeature<null>({
       const { messages } = await readInbox();
       const message = messages.find((item) => item.id === String(id ?? ""));
       if (!message) return { ok: false, error: "消息不存在" };
-      let threadId = message.threadId;
-      if (!threadId && message.worktree) threadId = await resolveByWorktree(message.worktree);
-      if (!threadId) return { ok: false, error: "这条消息没有关联会话（缺少 threadId，且 worktree 没匹配到已有会话）" };
-      const woken = await wakeThreadById(threadId, inboxWakeText(message));
+      const routed = await routeInboxMessage({ ...message, wake: true });
+      const threadId = routed.threadId ?? message.threadId;
+      if (!threadId) return { ok: false, error: routed.wakeError || "这条消息没有关联会话（缺少 threadId，且 worktree 没匹配到已有会话）", method: routed.wakeMethod };
       await patchInboxMessage(message.id, {
         threadId,
-        wokenAt: woken.ok ? Date.now() : message.wokenAt,
-        wakeMethod: woken.method ?? message.wakeMethod,
-        wakeError: woken.ok ? "" : String(woken.error ?? "唤醒失败"),
+        wokenAt: routed.wakeOk ? Date.now() : message.wokenAt,
+        wakeMethod: routed.wakeMethod ?? message.wakeMethod,
+        wakeError: routed.wakeOk ? "" : String(routed.wakeError ?? "唤醒失败"),
         readAt: message.readAt ?? Date.now(),
       });
-      return { ok: woken.ok, method: woken.method, error: woken.error, threadId };
+      return { ok: Boolean(routed.wakeOk), method: routed.wakeMethod, error: routed.wakeError, threadId };
     });
 
     ctx.effect(() => {

@@ -6,6 +6,8 @@ import {
   clearInboxMessages,
   inboxWakeText,
   markInboxRead,
+  matchOrcaAgentByTo,
+  matchSessionByWorktree,
   matchThreadByWorktree,
   normalizeInboxMessage,
   parseOutboxText,
@@ -103,7 +105,8 @@ test("接线：inbox 域已登记（manifest 6 通道 + registry count 6 + compo
   assert.match(feat, /inbox-changed/);
   assert.match(feat, /startInboxWatcher/);
 
-  for (const f of ["electron/features/delegation.ts", "electron/boss-groups/cli-env.ts", "electron/features/group-talk/04-cli.ts"]) {
+  /* 12-25：CLI 直跑环境抽到 electron/cli-direct-env.ts（群聊 CLI 成员与 CLI 直连会话共用）。 */
+  for (const f of ["electron/features/delegation.ts", "electron/boss-groups/cli-env.ts", "electron/cli-direct-env.ts"]) {
     const src = fs.readFileSync(f, "utf8");
     assert.match(src, /HARNESS_INBOX_DIR: inboxRootPath\(\)/, `${f} 缺收件箱目录环境变量`);
   }
@@ -115,4 +118,23 @@ test("接线：inbox 域已登记（manifest 6 通道 + registry count 6 + compo
   assert.match(panel, /wakeInbox/);
   const sidebar = fs.readFileSync("src/features/app-view/AppView/01-sidebar-shell.tsx", "utf8");
   assert.match(sidebar, /<InboxLauncher/);
+});
+
+test("收件箱路由：worktree 匹配 Orca 会话、to 匹配 Orca 智能体（邮箱利用起来）", async () => {
+  const sessions = [
+    { id: "cli-session:aaa11111", cwd: "D:/proj", worktree: "D:/ud/worktrees/abc/aaa11111" },
+    { id: "engine-thread-1", cwd: "D:/other" },
+  ];
+  assert.equal(matchSessionByWorktree(sessions, "D:/ud/worktrees/abc/aaa11111/"), "cli-session:aaa11111");
+  assert.equal(matchSessionByWorktree(sessions, "d:/ud/worktrees/abc/aaa11111"), "cli-session:aaa11111");
+  assert.equal(matchSessionByWorktree(sessions, "D:/proj"), "cli-session:aaa11111");
+  assert.equal(matchSessionByWorktree(sessions, "D:/nope"), "");
+
+  const agents = [{ id: "builtin-qwenpaw", name: "QwenPaw" }, { id: "codex-cli", name: "Codex CLI" }];
+  assert.equal(matchOrcaAgentByTo(agents, "QwenPaw"), "builtin-qwenpaw");
+  assert.equal(matchOrcaAgentByTo(agents, " qwenpaw "), "builtin-qwenpaw");
+  assert.equal(matchOrcaAgentByTo(agents, "@Codex CLI"), "codex-cli");
+  assert.equal(matchOrcaAgentByTo(agents, "orca:builtin-qwenpaw"), "builtin-qwenpaw");
+  assert.equal(matchOrcaAgentByTo(agents, "不存在"), "");
+  assert.equal(matchOrcaAgentByTo(agents, ""), "");
 });
