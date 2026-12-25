@@ -107,3 +107,34 @@ test("运行中 id 串随会话状态变化（稳定字符串）", async () => {
   await promise;
   assert.equal(store.getCliRunningKey(), before);
 });
+
+test("CLI 消息转原生回合：每条用户消息起回合，assistant 并入；运行中带流式增量", () => {
+  const turns = store.buildCliConversationTurns({
+    messages: [
+      { id: "u1", role: "user", text: "哈喽", at: 10 },
+      { id: "a1", role: "assistant", text: "你好", at: 20 },
+      { id: "u2", role: "user", text: "你是谁", at: 30 },
+    ],
+    running: true,
+    liveText: "我是",
+  });
+  assert.equal(turns.length, 2);
+  const [t1, t2] = turns;
+  assert.equal(t1.status, "completed");
+  assert.equal(t1.items[0].type, "userMessage");
+  assert.equal(t1.items[0].content[0].text, "哈喽");
+  assert.equal(t1.items[1].type, "agentMessage");
+  assert.equal(t1.items[1].text, "你好");
+  assert.equal(t2.status, "inProgress");
+  assert.equal(t2.items.at(-1).type, "agentMessage");
+  assert.equal(t2.items.at(-1).text, "我是");
+  assert.equal(t2.items.at(-1).status, "inProgress");
+  // 没有流式文本时运行中回合只保留用户消息（不造空 agentMessage）
+  const quiet = store.buildCliConversationTurns({ messages: [{ id: "u3", role: "user", text: "在吗", at: 1 }], running: true, liveText: "" });
+  assert.equal(quiet[0].status, "inProgress");
+  assert.equal(quiet[0].items.length, 1);
+  // 结束后回到 completed
+  const done = store.buildCliConversationTurns({ messages: [{ id: "u3", role: "user", text: "在吗", at: 1 }, { id: "a3", role: "assistant", text: "在", at: 2 }], running: false });
+  assert.equal(done[0].status, "completed");
+  assert.equal(done[0].items.at(-1).text, "在");
+});

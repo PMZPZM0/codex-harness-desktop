@@ -268,3 +268,41 @@ export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], act
   const cliRunning = cliThreads.filter((entry) => running(entry.id));
   return dedupe([...engineThreads, ...cliRunning]);
 }
+
+/**
+ * 把 CLI 会话消息转成原生回合结构（Turn[]），交给引擎时间线同款 `TurnView` 渲染（12-25 用户令：
+ * CLI 会话也用 Codex Harness 原生对话展示，不再自绘气泡）。
+ *   · 每条用户消息起一个回合，后续 assistant 消息并入该回合的 agentMessage；
+ *   · 正在运行：把最后一个只有用户消息的回合置为 inProgress，并把流式 liveText 作为 inProgress agentMessage；
+ *   · 失败（ok:false）的回复仍按普通 agentMessage 渲染（文案本身已说明原因），不额外造引擎错误条。
+ */
+export function buildCliConversationTurns({ messages = [], liveText = "", running = false } = {}) {
+  const turns = [];
+  let current = null;
+  for (const msg of Array.isArray(messages) ? messages : []) {
+    const role = msg?.role === "assistant" ? "assistant" : "user";
+    if (role === "user") {
+      current = {
+        id: `cli-turn-${String(msg?.id ?? "")}`,
+        status: "completed",
+        startedAt: Number(msg?.at ?? 0) || null,
+        completedAt: null,
+        items: [{ id: `cli-u-${String(msg?.id ?? "")}`, type: "userMessage", content: [{ type: "text", text: String(msg?.text ?? "") }] }],
+      };
+      turns.push(current);
+    } else {
+      if (!current) {
+        current = { id: `cli-turn-${String(msg?.id ?? "")}`, status: "completed", startedAt: Number(msg?.at ?? 0) || null, completedAt: null, items: [] };
+        turns.push(current);
+      }
+      current.items.push({ id: `cli-a-${String(msg?.id ?? "")}`, type: "agentMessage", text: String(msg?.text ?? "") });
+      current.completedAt = Number(msg?.at ?? 0) || current.completedAt;
+    }
+  }
+  if (running && current && !current.items.some((item) => item.type === "agentMessage")) {
+    current.status = "inProgress";
+    const live = String(liveText ?? "");
+    if (live.trim()) current.items.push({ id: `cli-live-${current.id}`, type: "agentMessage", text: live, status: "inProgress" });
+  }
+  return turns;
+}

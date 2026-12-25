@@ -28,6 +28,11 @@ export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionSt
 export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
 export declare function getCliRunningKey(): string;
+export declare function buildCliConversationTurns(input?: {
+  messages?: CliSessionMessageView[];
+  liveText?: string;
+  running?: boolean;
+}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text: string }> }> }>;
 export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];

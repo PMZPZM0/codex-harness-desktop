@@ -243,7 +243,7 @@ export function AppViewMainStage({ app }: { app: HarnessAppApi }) {
     <main className="workspace">
     
             {/* 12-25：CLI 直连会话走专用对话区（无引擎回合）；普通会话仍走引擎时间线。 */}
-            {thread && isCliSessionId(thread.id) ? <CliSessionStage threadId={thread.id} /> : <MainStageTimeline app={app} />}
+            {thread && isCliSessionId(thread.id) ? <CliSessionStage threadId={thread.id} app={app} /> : <MainStageTimeline app={app} />}
     
             {/* 10-06 夜三轮：原「目标与进程」面板（MainStageGoalsBar）已按用户令整块撤掉 ——
                 任务清单改由输入框上方的回合状态胶囊承载（「步骤 N/M · X 个文件已修改」，悬停展开）。 */}
