@@ -12,11 +12,11 @@
  *   行 = 图标 + 名称/标签 + 一句说明 + 右侧状态/按钮；⛔ 不再有顶部结果卡和整段说明文字。
  */
 import { useCallback, useEffect, useState } from "react";
-import { Check, CircleAlert, ExternalLink, RefreshCw, Terminal, X } from "lucide-react";
+import { Check, CircleAlert, ExternalLink, KeyRound, LogIn, RefreshCw, Terminal, X } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 
-type SyncTarget = {
+export type SyncTarget = {
   id: string;
   name: string;
   bin: string;
@@ -42,11 +42,11 @@ type Snapshot = {
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const KIND_LABEL: Record<SyncTarget["kind"], string> = {
-  claude: "需单独写 Key",
-  keyed: "写配置（含 Key）",
-  config: "配置文件",
-  env: "环境变量",
-  own: "它自己管",
+  claude: "写配置（含 API Key）",
+  keyed: "写配置（含 API Key）",
+  config: "写配置（不含 Key）",
+  env: "自动注入 API / Key",
+  own: "需官方登录",
 };
 
 /** 单条回执的状态（主进程已给 state；单点同步只有 ok，按文案归一到同一套）。 */
@@ -79,11 +79,18 @@ export type CliSyncDialogProps = {
   open: boolean;
   onClose: () => void;
   onNotice?: (message: string) => void;
+  /** 从某张 CLI 卡片点「配置模型」进来时，高亮那一行。 */
+  focusId?: string;
+  /** 去「账号与模型」修改主会话的 API / Key（由宿主设置页提供导航；单独使用时可不传）。 */
+  onOpenAccountModel?: () => void;
+  /** 需官方登录的 CLI：直接发起它的官方登录（需宿主传入哪些 id 有核实过的登录命令）。 */
+  loginIds?: string[];
+  onLogin?: (target: SyncTarget) => void;
 };
 
 /** 「同步给 Orca 智能体」弹窗：一张列表卡，行内完成「看说明 → 同步 → 看结果」。
  *  ⛔ 只读展示 + 触发同步；识别与写入全在主进程（渲染层不自己探测、不碰 Key）。 */
-export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
+export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountModel, loginIds, onLogin }: CliSyncDialogProps) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -163,7 +170,6 @@ export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
   const targets = snapshot?.targets ?? [];
   const provider = snapshot?.provider;
   const claude = targets.find((target) => target.kind === "claude") ?? null;
-  const ownCount = targets.filter((target) => target.kind === "own").length;
 
   const runClaude = async () => {
     if (!confirmClaude) { setConfirmClaude(true); return; }
@@ -216,6 +222,92 @@ export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
     }
   };
 
+  /** 单行渲染（两组共用）。⛔ 按键按每个 CLI 自己的跟随方式定制：
+   *  claude / keyed = 写含 Key 的文件（先要一次确认）/ config = 写不含 Key 的配置 /
+   *  env = 派活时自动注入（没有文件可写）/ own = 只能它自己登录。 */
+  const renderRow = (target: SyncTarget) => {
+    const isClaude = target.kind === "claude";
+    const canWrite = isClaude || target.kind === "keyed" || target.kind === "config";
+    const needConfirm = isClaude || target.kind === "keyed";
+    const confirming = isClaude ? confirmClaude : confirmKeyed === target.id;
+    const busyThis = isClaude ? busy === "claude" : busyTarget === target.id;
+    const entry = feedback[target.id];
+    const claudeState = isClaude && !entry ? claudeChip(target.status) : null;
+    const focused = Boolean(focusId && focusId === target.id);
+    return (
+      <div className={`cli-sync-row${focused ? " is-focus" : ""}`} key={target.id} data-kind={target.kind}>
+        <span className="cli-sync-avatar"><Terminal size={13} /></span>
+        <div className="cli-sync-row-main">
+          <div className="cli-sync-row-head">
+            <b>{target.name}</b>
+            <span className="cli-sync-kind" data-kind={target.kind}>{KIND_LABEL[target.kind]}</span>
+            <code>{target.bin}</code>
+          </div>
+          <div className="cli-sync-row-note" title={target.status}>{target.action}</div>
+          {confirming && (
+            <div className="cli-sync-confirm">
+              ⚠ 会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）。再点一次确认。
+            </div>
+          )}
+          {entry?.state === "failed" && <div className="cli-sync-row-error">{entry.text}</div>}
+        </div>
+        <div className="cli-sync-row-action">
+          {claudeState && (
+            <span className={`cli-sync-step is-${claudeState.tone}`} title={target.status}>
+              {claudeState.tone === "ok" ? <Check size={11} /> : claudeState.tone === "warn" ? <CircleAlert size={11} /> : null}
+              {claudeState.text}
+            </span>
+          )}
+          {entry && canWrite && (
+            <span
+              className={`cli-sync-step ${entry.state === "failed" ? "is-bad" : "is-ok"}`}
+              title={entry.text}
+              data-state={entry.state}
+            >
+              {entry.state === "failed" ? <CircleAlert size={11} /> : <Check size={11} />}
+              {entry.state === "failed" ? "失败" : entry.state === "current" ? "已是最新" : "已同步"}
+            </span>
+          )}
+          {canWrite ? (
+            <button
+              className={confirming ? "danger-setting" : "secondary-setting"}
+              disabled={busy !== "" || busyTarget !== "" || !provider?.ready}
+              title={needConfirm ? "这一步会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）" : "按当前供应商重写它的配置文件"}
+              onClick={() => void (isClaude ? runClaude() : runOne(target, needConfirm))}
+            >
+              {busyThis
+                ? <><Spinner />写入中…</>
+                : confirming ? "确认写入" : needConfirm && !isClaude ? "同步（含 Key）" : "同步"}
+            </button>
+          ) : target.kind === "env" ? (
+            <span className="cli-sync-step is-idle">自动注入</span>
+          ) : (
+            <>
+              <span className="cli-sync-step is-idle">需自己登录</span>
+              {onLogin && loginIds?.includes(target.id) && (
+                <button className="secondary-setting" disabled={busy !== "" || busyTarget !== ""} onClick={() => onLogin(target)}>
+                  <LogIn size={12} />官方登录
+                </button>
+              )}
+              {target.docs && (
+                <button
+                  className="cli-sync-doc"
+                  title="在浏览器打开它的官方文档（登录方式在里面）"
+                  onClick={() => void window.codex.openExternal(String(target.docs))}
+                >
+                  <ExternalLink size={11} />官方文档
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const configurable = targets.filter((target) => target.kind !== "own");
+  const official = targets.filter((target) => target.kind === "own");
+
   if (!open) return null;
 
   return (
@@ -242,99 +334,46 @@ export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
             <div className="cli-sync-warn"><CircleAlert size={13} /> {error}</div>
           )}
 
+          {snapshot && !provider?.ready && (
+            <div className="cli-sync-warn cli-sync-provider-warn">
+              <CircleAlert size={13} />
+              <span>主会话还没配置供应商或模型 —— 「可配置 API 和 Key」的 CLI 需要先把 API 地址与 Key 填好。</span>
+              {onOpenAccountModel && (
+                <button className="secondary-setting" onClick={onOpenAccountModel}><KeyRound size={12} />去配置 API / Key</button>
+              )}
+            </div>
+          )}
+
           {targets.length > 0 && (
             <>
-              <div className="cli-sync-section-bar">
-                <span><Terminal size={13} />已安装的 CLI</span>
-                <em>{targets.length} 个</em>
-              </div>
+              {configurable.length > 0 && (
+                <>
+                  <div className="cli-sync-section-bar">
+                    <span><Terminal size={13} />可配置 API 和 Key（跟随主会话供应商）</span>
+                    <em>{configurable.length} 个</em>
+                  </div>
+                  <div className="cli-sync-card">{configurable.map(renderRow)}</div>
+                </>
+              )}
 
-              <div className="cli-sync-card">
-                {targets.map((target) => {
-                  /* 每个 CLI 的按键按它自己的跟随方式定制（用户令「定制模型同步按键」）：
-                     claude / keyed = 写含 Key 的文件（先要一次确认）/ config = 写不含 Key 的配置 /
-                     env = 派活时自动注入（没有文件可写）/ own = 只能用它自己的登录。 */
-                  const isClaude = target.kind === "claude";
-                  const canWrite = isClaude || target.kind === "keyed" || target.kind === "config";
-                  const needConfirm = isClaude || target.kind === "keyed";
-                  const confirming = isClaude ? confirmClaude : confirmKeyed === target.id;
-                  const busyThis = isClaude ? busy === "claude" : busyTarget === target.id;
-                  const entry = feedback[target.id];
-                  /* 同步结果优先；还没点过时，Claude 显示它当前落盘状态（切换供应商后靠它提示手动补一次）。 */
-                  const claudeState = isClaude && !entry ? claudeChip(target.status) : null;
-                  return (
-                    <div className="cli-sync-row" key={target.id} data-kind={target.kind}>
-                      <span className="cli-sync-avatar">
-                        <Terminal size={13} />
-                      </span>
-                      <div className="cli-sync-row-main">
-                        <div className="cli-sync-row-head">
-                          <b>{target.name}</b>
-                          <span className="cli-sync-kind" data-kind={target.kind}>{KIND_LABEL[target.kind]}</span>
-                          <code>{target.bin}</code>
-                        </div>
-                        <div className="cli-sync-row-note" title={target.status}>{target.action}</div>
-                        {confirming && (
-                          <div className="cli-sync-confirm">
-                            ⚠ 会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）。再点一次确认。
-                          </div>
-                        )}
-                        {entry?.state === "failed" && <div className="cli-sync-row-error">{entry.text}</div>}
-                      </div>
-                      <div className="cli-sync-row-action">
-                        {claudeState && (
-                          <span className={`cli-sync-step is-${claudeState.tone}`} title={target.status}>
-                            {claudeState.tone === "ok" ? <Check size={11} /> : claudeState.tone === "warn" ? <CircleAlert size={11} /> : null}
-                            {claudeState.text}
-                          </span>
-                        )}
-                        {entry && canWrite && (
-                          <span
-                            className={`cli-sync-step ${entry.state === "failed" ? "is-bad" : "is-ok"}`}
-                            title={entry.text}
-                            data-state={entry.state}
-                          >
-                            {entry.state === "failed" ? <CircleAlert size={11} /> : <Check size={11} />}
-                            {entry.state === "failed" ? "失败" : entry.state === "current" ? "已是最新" : "已同步"}
-                          </span>
-                        )}
-                        {canWrite ? (
-                          <button
-                            className={confirming ? "danger-setting" : "secondary-setting"}
-                            disabled={busy !== "" || busyTarget !== "" || !provider?.ready}
-                            title={needConfirm ? "这一步会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）" : "按当前供应商重写它的配置文件"}
-                            onClick={() => void (isClaude ? runClaude() : runOne(target, needConfirm))}
-                          >
-                            {busyThis
-                              ? <><Spinner />写入中…</>
-                              : confirming ? "确认写入" : needConfirm && !isClaude ? "同步（含 Key）" : "同步"}
-                          </button>
-                        ) : target.kind === "env" ? (
-                          <span className="cli-sync-step is-idle">自动注入</span>
-                        ) : (
-                          <>
-                            <span className="cli-sync-step is-idle">需自己登录</span>
-                            {target.docs && (
-                              <button
-                                className="cli-sync-doc"
-                                title="在浏览器打开它的官方文档（登录方式在里面）"
-                                onClick={() => void window.codex.openExternal(String(target.docs))}
-                              >
-                                <ExternalLink size={11} />官方文档
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              {official.length > 0 && (
+                <>
+                  <div className="cli-sync-section-bar">
+                    <span><KeyRound size={13} />需官方登录（用各 CLI 自己的账号）</span>
+                    <em>{official.length} 个</em>
+                  </div>
+                  <div className="cli-sync-card">{official.map(renderRow)}</div>
+                  <p className="cli-sync-footnote">
+                    「需官方登录」的 CLI 只认它自己的账号：在它的终端登录一次即可，登录后群里就能用；这里的同步只写模型配置，<b>不会代登录</b>（需自己登录，或点行内「官方登录」）。
+                  </p>
+                </>
+              )}
 
-              {ownCount > 0 && (
-                <p className="cli-sync-footnote">
-                  「需自己登录」的 CLI 只认它自己的账号：在它的终端登录一次即可，登录后群里就能用；这里的同步只写模型配置，<b>不会代登录</b>。
-                </p>
+              {onOpenAccountModel && (
+                <div className="cli-sync-account-row">
+                  <span>要改主会话的 API 地址 / Key / 模型？</span>
+                  <button className="secondary-setting" onClick={onOpenAccountModel}><KeyRound size={12} />打开「账号与模型」</button>
+                </div>
               )}
             </>
           )}

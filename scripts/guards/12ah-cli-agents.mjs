@@ -945,6 +945,17 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   ok(/provider-activated/.test(syncDialogSrc) && /addEventListener\("focus"/.test(syncDialogSrc)
     && /claudeChip/.test(syncDialogSrc) && /与当前不一致/.test(syncDialogSrc),
     "切换供应商后仍可手动同步：provider-activated / 窗口聚焦重读快照，Claude 行标出「与当前不一致」");
+  /* 12-25 用户令「在 cli 智能体界面加上配置模型功能，那些可以配置 api 和 key，那些需要官方登录」：
+     面板工具栏 + 预览弹窗都有入口；弹窗按两组呈现（可配置 API 和 Key / 需官方登录），并能直达账号与模型改 API/Key。 */
+  const cliSettingsSectionSrc = readFileSync(join(ROOT, "src/features/settings-cli-agents/CliAgentsSettingsSection.tsx"), "utf8");
+  const automationAgentsPageSrc = readFileSync(join(ROOT, "src/features/app-view/AppView/08-settings-sheet/01-settings-layout/pages/automation-agents.tsx"), "utf8");
+  ok(/配置模型/.test(cliPanelSrc) && /<CliSyncDialog/.test(cliPanelSrc)
+    && /可配置 API 和 Key/.test(cliPanelSrc) && /需官方登录/.test(cliPanelSrc)
+    && /onOpenModelSettings/.test(cliSettingsSectionSrc)
+    && /<CliAgentsSettingsSection[^\n]*onOpenModelSettings/.test(automationAgentsPageSrc)
+    && /可配置 API 和 Key/.test(syncDialogSrc) && /需官方登录/.test(syncDialogSrc)
+    && /configurable\.map\(renderRow\)/.test(syncDialogSrc) && /official\.map\(renderRow\)/.test(syncDialogSrc),
+    "CLI 智能体界面有「配置模型」：工具栏与预览弹窗有入口，弹窗分「可配置 API 和 Key」/「需官方登录」两组，预览按主进程分类显示，可直达「账号与模型」改 API/Key");
   /* ⛔⛔ 11-10 技能审查（数据丢失）：原来 `readFile(...).then(JSON.parse).catch(() => null)`
      把「文件不存在」和「文件坏了」混成一种，坏 JSON 会被当成空对象 ⇒ 用户原有 settings.json
      被整个覆盖。Claude 还直接 fs.writeFile 没有备份。两条都钉住。 */

@@ -11,16 +11,18 @@ import { CliAgentsPanel } from "../cli-agents";
 export type CliAgentsSettingsSectionProps = {
   setNotice?: (text: string, detail?: string) => void;
   onBack?: () => void;
+  /** 配置模型弹窗里的「去配置 API / Key」→ 切到「账号与模型」设置页。 */
+  onOpenModelSettings?: () => void;
 };
 
 /** Orca 智能体设置页（含返回上一级）。 */
-export function CliAgentsSettingsSection({ setNotice, onBack }: CliAgentsSettingsSectionProps) {
+export function CliAgentsSettingsSection({ setNotice, onBack, onOpenModelSettings }: CliAgentsSettingsSectionProps) {
   return (
     <section className="settings-section stack cli-agents-page">
       <div className="settings-toolbar-row">
         {onBack && <button type="button" className="settings-back-row" onClick={onBack}><ArrowLeft size={14} />返回专家/专家团</button>}
       </div>
-      <CliAgentsPanel setNotice={setNotice} />
+      <CliAgentsPanel setNotice={setNotice} onOpenModelSettings={onOpenModelSettings} />
     </section>
   );
 }

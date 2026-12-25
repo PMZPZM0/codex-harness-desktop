@@ -11,7 +11,7 @@
  *   装完复核）。面板只调 IPC —— 本文件出现任何子进程调用都是绕过实现的双份。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Download, LoaderCircle, LogIn, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, KeyRound, LoaderCircle, LogIn, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { AppSelect } from "../../components/AppSelect";
 import { SettingsDialog } from "../../components/SettingsDialog";
@@ -20,6 +20,7 @@ import { AgentBadge } from "../../components/AgentBadge";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { countCliAgents, groupCliAgents, type CliCategory } from "../../lib/cli-agents.mjs";
 import { cliAuthSourceOf, cliPermissionTierOf, cliSupportsPermissionTier } from "../../lib/cli-command.mjs";
+import { CliSyncDialog, type SyncTarget } from "../settings-cli-sync";
 
 type DetectState = { state: "idle" | "busy" | "ok" | "miss"; version?: string; path?: string };
 
@@ -35,8 +36,8 @@ type Draft = { id: string; name: string; category: string; bin: string; installC
 
 const EMPTY_DRAFT = (category: string): Draft => ({ id: "", name: "", category, bin: "", installCmd: "", docs: "", description: "" });
 
-/** Orca 智能体面板：列表 + 分类 + 搜索 + 安装检测状态。 */
-export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detail?: string) => void }) {
+/** Orca 智能体面板：列表 + 分类 + 搜索 + 安装检测状态 + 配置模型（API/Key 与官方登录分类）。 */
+export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?: (text: string, detail?: string) => void; onOpenModelSettings?: () => void }) {
   const [items, setItems] = useState<CliAgentEntry[]>([]);
   const [categories, setCategories] = useState<CliCategory[]>([]);
   const [query, setQuery] = useState("");
@@ -62,6 +63,10 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
   const [logs, setLogs] = useState<{ id: string; text: string }[]>([]);
   /** 卸载确认弹窗（SettingsDialog：设置页里 AppView 的 confirm 会被 sheet 压住看不见）。 */
   const [uninstallId, setUninstallId] = useState("");
+  /** 12-25：配置模型弹窗（哪些 CLI 可填 API + Key、哪些需官方登录）与预览里的模型配置分类。 */
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncFocusId, setSyncFocusId] = useState("");
+  const [syncTargets, setSyncTargets] = useState<SyncTarget[]>([]);
 
   const notify = useCallback((text: string, detail?: string) => { if (text) setNotice?.(detail ? `${text} —— ${detail}` : text); }, [setNotice]);
 
@@ -142,6 +147,18 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
       })();
     }
   }), [refreshUpdates, runDetect]);
+
+  /* 12-25：预览弹窗的「模型配置」分类来自主进程 inspectCliSyncTargets（单一真相源，渲染层不自己判 bin）。 */
+  const refreshSyncTargets = useCallback(async () => {
+    try {
+      const snap = await window.codex.inspectCliSyncTargets();
+      setSyncTargets(Array.isArray(snap?.targets) ? (snap.targets as SyncTarget[]) : []);
+    } catch { /* 读取失败时预览里显示「安装后自动识别」，不阻塞面板 */ }
+  }, []);
+  useEffect(() => {
+    if (!previewId) return;
+    void refreshSyncTargets();
+  }, [previewId, items, refreshSyncTargets]);
 
   const groups = useMemo(() => groupCliAgents(items, categories, query), [items, categories, query]);
   const counts = useMemo(() => countCliAgents(items, categories, query), [items, categories, query]);
@@ -380,6 +397,9 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
             <button type="button" className="cli-agents-clear" title="清空搜索" onClick={() => setQuery("")}><X size={12} /></button>
           ) : null}
         </label>
+        <button type="button" className="cli-agents-btn" title="配置模型：哪些 CLI 可填 API 和 Key（跟随主会话供应商）、哪些需官方登录" onClick={() => { setSyncFocusId(""); setSyncOpen(true); }}>
+          <KeyRound size={13} /> 配置模型
+        </button>
         <button type="button" className="cli-agents-btn" disabled={checkingAll || Boolean(busyId)} title="检查已安装 CLI 的最新版本" onClick={() => void checkAll()}>
           {checkingAll ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />} 检查更新
         </button>
@@ -447,6 +467,10 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
         const installed = status?.state === "ok";
         const busy = busyId === preview.id;
         const previewLogs = logs.filter((entry) => entry.id === preview.id).slice(-4);
+        const syncTarget = syncTargets.find((entry) => entry.id === preview.id) ?? null;
+        const modelKind = syncTarget
+          ? (syncTarget.kind === "own" ? "official" : "api")
+          : (cliAuthSourceOf(preview.authSource) === "official" ? "official" : installed ? "" : "unknown");
         return (
           <SettingsDialog
             title={preview.name}
@@ -539,6 +563,27 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                   <div className="agent-preview-meta"><span>该 CLI 没有核实过的官方登录命令：按它的官方文档用 API Key 或首次启动配置</span></div>
                 )}
               </div>
+              {/* 12-25 用户令：在 CLI 智能体界面加「配置模型」——明确区分「可配置 API + Key」与「需官方登录」。 */}
+              <div className="agent-preview-section">
+                <span className="agent-preview-label">模型配置</span>
+                <div className="agent-preview-meta">
+                  {modelKind === "api" ? (
+                    <span className="is-ok"><KeyRound size={11} />可配置 API 和 Key · 跟随主会话供应商</span>
+                  ) : modelKind === "official" ? (
+                    <span className="is-warn"><KeyRound size={11} />需官方登录 · 用它的官方账号</span>
+                  ) : modelKind === "unknown" ? (
+                    <span>未检测到已安装 —— 装好后再看它可配置 API 还是需官方登录</span>
+                  ) : (
+                    <span>正在识别它的模型配置方式…（点下方「配置模型」）</span>
+                  )}
+                </div>
+                {syncTarget ? <div className="agent-preview-meta"><span>{syncTarget.status}</span></div> : null}
+                <div className="agent-preview-actions">
+                  <button className="secondary-setting" onClick={() => { setSyncFocusId(preview.id); setSyncOpen(true); }}>
+                    <KeyRound size={12} />配置模型
+                  </button>
+                </div>
+              </div>
               <label className="agent-preview-toggle">
                 <span>{preview.enabled ? "已接入 @ 与调度" : "已停用：不出现在 @ 候选里"}</span>
                 <ToggleSwitch checked={preview.enabled} onChange={(next) => void toggle(preview, next)} title={preview.enabled ? "停用后不再出现在 @ 候选" : "启用后可被 @ 点名"} />
@@ -611,6 +656,25 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
           </div>
         </SettingsDialog>
       )}
+
+      {/* ── 配置模型弹窗（12-25）：可配置 API + Key / 需官方登录 两组 ── */}
+      <CliSyncDialog
+        open={syncOpen}
+        focusId={syncFocusId || undefined}
+        onClose={() => { setSyncOpen(false); setSyncFocusId(""); void refreshSyncTargets(); }}
+        onNotice={(message) => notify(message)}
+        onOpenAccountModel={onOpenModelSettings ? () => { setSyncOpen(false); setSyncFocusId(""); onOpenModelSettings(); } : undefined}
+        loginIds={items.filter((entry) => Boolean(entry.loginCmd)).map((entry) => entry.id)}
+        onLogin={async (target) => {
+          try {
+            const res = await window.codex.loginCliAgent({ id: target.id });
+            if (!res?.ok) notify(res?.error ?? "启动官方登录失败");
+            else notify("已打开官方登录终端", res.detail || "");
+          } catch (e) {
+            notify(`启动官方登录失败：${(e as Error)?.message ?? e}`);
+          }
+        }}
+      />
 
       {/* ── 编辑 / 新增 CLI（三级弹窗：设置 → 卡片详情 → 这里）──────────────────
           ⛔ 11-07 用户令：「去掉界面最上面那个编辑，做成卡片里面的三级弹窗编辑」。

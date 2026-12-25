@@ -255,6 +255,32 @@
   font-size: 11.5px;
   color: var(--danger);
 }
+/* 12-25：主会话还没配供应商时的提示（可配置 API+Key 的 CLI 需要它）+ 去账号与模型改 API/Key */
+.cli-sync-provider-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line-soft));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 5%, var(--panel));
+  flex-wrap: wrap;
+}
+.cli-sync-provider-warn > span { flex: 1; min-width: 160px; line-height: 1.5; }
+.cli-sync-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+/* 从某张 CLI 卡片点「配置模型」进来时高亮对应行 */
+.cli-sync-row.is-focus {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .cli-sync-empty {
   padding: 10px 0;
   font-size: 12px;
