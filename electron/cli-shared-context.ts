@@ -1,0 +1,217 @@
+/**
+ * CLI 直连会话的「共享库上下文」（12-26 用户令：「技能、插件、工具库、指令都要跟 Codex 引擎共享一套」）。
+ *
+ * CLI 是外部进程，看不到引擎的系统提示词 ⇒ 把与 Codex 引擎**同一份目录**的库内容以只读文本喂给它：
+ *   · 技能库：`<codexHome>/skills`（全局）+ `<cwd>/.codex/skills`（项目）里启用中的技能（名字 + 一句说明）；
+ *     本轮 `#技能` 引用到的技能额外附上 SKILL.md 正文（让 CLI 真的按技能流程执行，而不只是知道名字）；
+ *   · 指令库：`<codexHome>/commands` + `<cwd>/.codex/commands` 的自定义斜杠命令（名字 / 参数提示 / 说明）；
+ *   · 插件库：已安装的 Codex 市场插件（名字 + 说明，来自 `codexMarketDir` 的权威清单）。
+ * ⛔ 只读、不写盘、不执行；每段都有字符预算上限，防止把 CLI 提示词顶爆。
+ * ⛔ 任何读取失败都降级成空段（不影响 CLI 正常跑）。
+ */
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { codexHome } from "./runtime-refs";
+import { codexMarketDir, listInstalledMarketPlugins } from "./codex-market";
+import { parseReferencedSkillNames } from "../src/lib/cli-tool-parse.mjs";
+
+/** 一条可共享给 CLI 的技能（与 Codex 技能目录同源）。 */
+export type CliSharedSkill = { name: string; description: string; path: string; scope: "global" | "project" };
+/** 一条可共享给 CLI 的自定义指令。 */
+export type CliSharedCommand = { name: string; description: string; hint: string; scope: "global" | "project" };
+
+const SKILL_BODY_MAX = 6000;
+const SKILL_BODIES_TOTAL = 9000;
+const SKILL_CATALOG_MAX = 1800;
+const COMMAND_CATALOG_MAX = 900;
+const PLUGIN_CATALOG_MAX = 700;
+
+function clip(value: string, max: number): string {
+  const text = String(value ?? "");
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/** 解析 Markdown 头部 YAML frontmatter（只取单行标量：name / description / argument-hint）。 */
+function frontmatterOf(content: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(content ?? ""));
+  if (!match) return out;
+  for (const line of match[1].split(/\r?\n/)) {
+    const hit = /^([A-Za-z0-9_-]+)\s*:\s*(.+?)\s*$/.exec(line.trim());
+    if (!hit) continue;
+    if (out[hit[1]] !== undefined) continue;
+    out[hit[1]] = hit[2].replace(/^["']|["']$/g, "").trim();
+  }
+  return out;
+}
+
+/** 读一个技能目录（启用中 = 有 SKILL.md；SKILL.md.disabled 视为停用，不共享）。 */
+export async function readCliSkillDir(dir: string, scope: "global" | "project"): Promise<CliSharedSkill[]> {
+  let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: CliSharedSkill[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const file = path.join(dir, entry.name, "SKILL.md");
+    let content = "";
+    try {
+      content = await fs.readFile(file, "utf8");
+    } catch {
+      continue;
+    }
+    const meta = frontmatterOf(content);
+    const name = String(meta.name || entry.name).trim();
+    if (!name) continue;
+    const description = String(meta.description || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    out.push({ name, description, path: file, scope });
+  }
+  return out;
+}
+
+/** 收集并去重全部技能（项目级同名覆盖全局级）。 */
+export async function collectCliSkills(input: { cwd?: string; home?: string } = {}): Promise<CliSharedSkill[]> {
+  const home = String(input.home ?? codexHome ?? "");
+  const cwd = String(input.cwd ?? "").trim();
+  const globalDir = home ? path.join(home, "skills") : "";
+  const projectDir = cwd ? path.join(cwd, ".codex", "skills") : "";
+  const project = projectDir ? await readCliSkillDir(projectDir, "project") : [];
+  const global = globalDir ? await readCliSkillDir(globalDir, "global") : [];
+  const byName = new Map<string, CliSharedSkill>();
+  for (const skill of global) byName.set(skill.name.toLowerCase(), skill);
+  for (const skill of project) byName.set(skill.name.toLowerCase(), skill);
+  return [...byName.values()];
+}
+
+/** 读命令目录里的 .md 自定义指令（不共享正文，只共享名字与说明）。 */
+export async function readCliCommandDir(dir: string, scope: "global" | "project"): Promise<CliSharedCommand[]> {
+  let files: string[] = [];
+  try {
+    files = (await fs.readdir(dir)).filter((name) => /\.md$/i.test(name));
+  } catch {
+    return [];
+  }
+  const out: CliSharedCommand[] = [];
+  for (const file of files) {
+    let content = "";
+    try {
+      content = await fs.readFile(path.join(dir, file), "utf8");
+    } catch {
+      continue;
+    }
+    const meta = frontmatterOf(content);
+    const name = String(meta.name || file.replace(/\.md$/i, "")).trim();
+    if (!name) continue;
+    out.push({
+      name,
+      description: String(meta.description || "").replace(/\s+/g, " ").trim().slice(0, 100),
+      hint: String(meta["argument-hint"] || meta.argumentHint || "").trim().slice(0, 60),
+      scope,
+    });
+  }
+  return out;
+}
+
+/** 收集自定义指令（项目级覆盖全局级）。 */
+export async function collectCliCommands(input: { cwd?: string; home?: string } = {}): Promise<CliSharedCommand[]> {
+  const home = String(input.home ?? codexHome ?? "");
+  const cwd = String(input.cwd ?? "").trim();
+  const global = home ? await readCliCommandDir(path.join(home, "commands"), "global") : [];
+  const project = cwd ? await readCliCommandDir(path.join(cwd, ".codex", "commands"), "project") : [];
+  const byName = new Map<string, CliSharedCommand>();
+  for (const cmd of global) byName.set(cmd.name.toLowerCase(), cmd);
+  for (const cmd of project) byName.set(cmd.name.toLowerCase(), cmd);
+  return [...byName.values()];
+}
+
+/** 收集已安装插件（Codex 同一套市场目录；缺目录回空）。 */
+export async function collectCliPlugins(home?: string): Promise<Array<{ name: string; description: string }>> {
+  const base = String(home ?? codexHome ?? "");
+  if (!base) return [];
+  try {
+    const installed = await listInstalledMarketPlugins(codexMarketDir(base));
+    return [...installed.entries()].map(([name, meta]) => ({
+      name,
+      description: String(meta?.description ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 组装给 CLI 的共享库上下文（空字符串 = 没有可共享的条目 / 读取全失败）。
+ * `skillNames` 可显式指定引用技能；缺省从本轮文本的 `[本轮已引用技能]` 段解析（与对话框 `#技能` 同源）。
+ */
+export async function buildCliSharedContext(input: { cwd?: string; text?: string; skillNames?: string[]; home?: string } = {}): Promise<string> {
+  const home = String(input.home ?? codexHome ?? "");
+  const cwd = String(input.cwd ?? "").trim();
+  const explicit = (Array.isArray(input.skillNames) ? input.skillNames : []).map((name) => String(name ?? "").trim()).filter(Boolean);
+  const referenced = [...new Set([...explicit, ...parseReferencedSkillNames(input.text).map(String)])];
+  const [skills, commands, plugins] = await Promise.all([
+    collectCliSkills({ cwd, home }).catch(() => [] as CliSharedSkill[]),
+    collectCliCommands({ cwd, home }).catch(() => [] as CliSharedCommand[]),
+    collectCliPlugins(home).catch(() => [] as Array<{ name: string; description: string }>),
+  ]);
+  const sections: string[] = [];
+
+  if (referenced.length) {
+    const bodies: string[] = [];
+    let remaining = SKILL_BODIES_TOTAL;
+    for (const wanted of referenced) {
+      const hit = skills.find((skill) => skill.name.toLowerCase() === wanted.toLowerCase()) ?? skills.find((skill) => skill.name.toLowerCase().includes(wanted.toLowerCase()));
+      if (!hit || remaining <= 0) continue;
+      let content = "";
+      try { content = await fs.readFile(hit.path, "utf8"); } catch { continue; }
+      const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
+      if (!body) continue;
+      const clipped = clip(body, Math.min(SKILL_BODY_MAX, remaining));
+      remaining -= clipped.length;
+      bodies.push(`### 技能：${hit.name}\n${clipped}`);
+    }
+    if (bodies.length) {
+      sections.push(`【本轮已引用技能（完整说明，请严格按上述技能的工作流执行）】\n${bodies.join("\n\n")}`);
+    }
+  }
+
+  if (skills.length) {
+    const lines: string[] = [];
+    let used = 0;
+    for (const skill of skills) {
+      const line = `- ${skill.name}${skill.description ? `：${skill.description}` : ""}`;
+      if (used + line.length > SKILL_CATALOG_MAX) { lines.push(`- …另有 ${skills.length - lines.length} 个技能未列出`); break; }
+      used += line.length;
+      lines.push(line);
+    }
+    sections.push(`【共享技能库（与 Codex 引擎同一份目录；需要时用 shell 读取对应 SKILL.md 再按流程执行）】\n${lines.join("\n")}`);
+  }
+
+  if (commands.length) {
+    const lines: string[] = [];
+    let used = 0;
+    for (const cmd of commands) {
+      const line = `- /${cmd.name}${cmd.hint ? ` ${cmd.hint}` : ""}${cmd.description ? ` — ${cmd.description}` : ""}`;
+      if (used + line.length > COMMAND_CATALOG_MAX) break;
+      used += line.length;
+      lines.push(line);
+    }
+    if (lines.length) sections.push(`【共享自定义指令（与 Codex 引擎同一份 commands 目录；用户输入 /指令 调用）】\n${lines.join("\n")}`);
+  }
+
+  if (plugins.length) {
+    const lines: string[] = [];
+    let used = 0;
+    for (const plugin of plugins) {
+      const line = `- ${plugin.name}${plugin.description ? `：${plugin.description}` : ""}`;
+      if (used + line.length > PLUGIN_CATALOG_MAX) break;
+      used += line.length;
+      lines.push(line);
+    }
+    if (lines.length) sections.push(`【共享插件库（Codex 引擎同一套已安装插件）】\n${lines.join("\n")}`);
+  }
+
+  return sections.length ? `【Codex Harness 共享库（与 Codex 引擎同一套技能 / 指令 / 插件；只读）】\n${sections.join("\n\n")}` : "";
+}

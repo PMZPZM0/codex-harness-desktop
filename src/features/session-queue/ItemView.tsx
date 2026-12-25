@@ -157,12 +157,13 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
     // ★ 技能归属（09-24 用户：「使用了技能类似没看见」）：`desktop_screenshot` / `markitdown`
     //   这类调用原本只显示成「调用 nuphus/desktop_screenshot」，看不出在用技能、更看不出用哪个。
     //   命中技能 ⇒ 动词改「正在使用技能 / 已使用技能」+ 显示**中文技能名**（工具原名仍在展开里）。
-    //   ⚠️ 来源要分清（09-24 用户：「技能，插件，mcp 等等都要展示出来怎么用了」）：
-    //     mcpToolCall = MCP 服务器；dynamicToolCall = 插件注册的**动态工具**；
-    //     命中技能特征（desktop_* / markitdown …）的一律按**技能**算（技能优先于来源）。
+    /* ⚠️ 来源要分清（09-24 用户：「技能，插件，mcp 等等都要展示出来怎么用了」）：
+       mcpToolCall = MCP 服务器；dynamicToolCall = 插件注册的**动态工具**；
+       origin="cli"（12-26）= 本机 CLI 进程调用的自身工具（与引擎同一张工具卡，但来源是「工具」不是「插件」）；
+       命中技能特征（desktop_* / markitdown …）的一律按**技能**算（技能优先于来源）。 */
     const skill = skillOfItem(item);
     const isMcp = item.type === "mcpToolCall";
-    const source = skill ? "技能" : isMcp ? "MCP" : "插件";
+    const source = skill ? "技能" : isMcp ? "MCP" : item.origin === "cli" ? "工具" : "插件";
     const how = argSummary(item.arguments);
     /* 折叠行的短目标（10-22 用户：「读取/编辑这类精确到文件，不要再地址」）：
        取入参里那个值**再剥成最后一段**（`D:\a\src\x.ts` ⇒ `x.ts`），完整入参仍在展开体。 */

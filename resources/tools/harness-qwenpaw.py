@@ -26,6 +26,8 @@ _STREAM_FLAG = "_harness_stream_patch"
 _HOST_FLAG = "_harness_host_provider_patch"
 _MARK_DELTA = "@@HARNESS_DELTA@@"
 _MARK_STATUS = "@@HARNESS_STATUS@@"
+_MARK_TOOL = "@@HARNESS_TOOL@@"
+_MARK_THINK = "@@HARNESS_THINK@@"
 _HOST_PROVIDER_ID = "harness"
 _HOST_ENV_BASE = "HARNESS_QWENPAW_BASE_URL"
 _HOST_ENV_KEY = "HARNESS_QWENPAW_API_KEY"
@@ -175,6 +177,18 @@ def _emit_marker(marker: str, text: str) -> None:
         pass
 
 
+def _emit_payload(marker: str, payload: dict) -> None:
+    """把结构化事件（工具调用 / 思考增量）按标记写到 stderr；stdout 仍保持最终 JSON 不变。
+    宿主（runTalkCliDirect）把这些事件转成与 Codex 引擎同形的回合条目（工具卡 / 思考卡 / 折叠过程）。"""
+    try:
+        import json
+
+        sys.stderr.write(marker + json.dumps(payload, ensure_ascii=False) + "\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
 def _patch_streaming() -> None:
     """让 agent.reply 走内部事件流，实时把文本增量/工具调用打到 stderr。
 
@@ -213,10 +227,36 @@ def _patch_streaming() -> None:
                 delta = getattr(chunk, "delta", "") or ""
                 if delta:
                     _emit_marker(_MARK_DELTA, str(delta))
+            elif name == "ThinkingBlockDeltaEvent":
+                delta = getattr(chunk, "delta", "") or ""
+                if delta:
+                    _emit_payload(_MARK_THINK, {"delta": str(delta)})
             elif name == "ToolCallStartEvent":
                 tool = str(getattr(chunk, "tool_call_name", "") or "").strip()
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
                 if tool:
                     _emit_marker(_MARK_STATUS, "正在使用工具 " + tool)
+                    _emit_payload(_MARK_TOOL, {"phase": "start", "id": call_id, "name": tool})
+            elif name == "ToolCallDeltaEvent":
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
+                delta = str(getattr(chunk, "delta", "") or "")
+                if delta:
+                    _emit_payload(_MARK_TOOL, {"phase": "args", "id": call_id, "delta": delta})
+            elif name == "ToolCallEndEvent":
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
+                _emit_payload(_MARK_TOOL, {"phase": "end", "id": call_id})
+            elif name == "ToolResultStartEvent":
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
+                _emit_payload(_MARK_TOOL, {"phase": "result-start", "id": call_id})
+            elif name == "ToolResultTextDeltaEvent":
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
+                delta = str(getattr(chunk, "delta", "") or "")
+                if delta:
+                    _emit_payload(_MARK_TOOL, {"phase": "result", "id": call_id, "delta": delta})
+            elif name == "ToolResultEndEvent":
+                call_id = str(getattr(chunk, "tool_call_id", "") or "").strip()
+                state = str(getattr(chunk, "state", "") or "").strip()
+                _emit_payload(_MARK_TOOL, {"phase": "result-end", "id": call_id, "state": state})
         if final_msg is None:
             raise RuntimeError("Agent did not produce a final message.")
         return final_msg

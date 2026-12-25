@@ -26,7 +26,25 @@ export function isCliSessionId(id) {
 }
 
 function emptyState() {
-  return { loaded: false, running: false, liveText: "", progressText: "", messages: [] };
+  return { loaded: false, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "", messages: [] };
+}
+
+/** 归一一条工具调用（存档 / 实时事件共用；缺字段容错，⛔ 不为旧数据造假）。 */
+function normalizeToolCall(raw, index = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id ?? "").trim() || `tool-${index + 1}`;
+  const statusRaw = String(raw.status ?? "completed");
+  const status = statusRaw === "failed" ? "failed" : statusRaw === "running" ? "running" : "completed";
+  const durationMs = Number(raw.durationMs);
+  return {
+    id,
+    name: String(raw.name ?? "").trim() || "工具",
+    arguments: String(raw.arguments ?? ""),
+    result: String(raw.result ?? ""),
+    status,
+    startedAt: Number(raw.startedAt ?? 0) || 0,
+    ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
+  };
 }
 
 function sessionOf(id) {
@@ -40,15 +58,27 @@ function setSession(id, next) {
   emit();
 }
 
-function appendAssistantOnce(id, text, ok, at) {
+function appendAssistantOnce(id, text, ok, at, meta = {}) {
   const cur = sessionOf(id);
   const clean = String(text ?? "").trim();
   if (!clean) return;
   const last = cur.messages[cur.messages.length - 1];
   if (last && last.role === "assistant" && last.text === clean) return;
+  const tools = (Array.isArray(meta?.tools) ? meta.tools : []).map((tool, index) => normalizeToolCall(tool, index)).filter(Boolean);
+  const thinking = String(meta?.thinking ?? "").trim();
+  const durationMs = Number(meta?.durationMs);
   setSession(id, {
     ...cur,
-    messages: [...cur.messages, { id: `a-${at}-${Math.random().toString(36).slice(2, 7)}`, role: "assistant", text: clean, at, ok: ok !== false }],
+    messages: [...cur.messages, {
+      id: `a-${at}-${Math.random().toString(36).slice(2, 7)}`,
+      role: "assistant",
+      text: clean,
+      at,
+      ok: ok !== false,
+      ...(tools.length ? { tools } : {}),
+      ...(thinking ? { thinking: thinking.slice(0, 20000) } : {}),
+      ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
+    }],
   });
 }
 
@@ -64,11 +94,22 @@ function wire() {
       if (!id) return;
       const s = sessionOf(id);
       if (event.phase === "started") {
-        setSession(id, { ...s, loaded: true, running: true, liveText: "", progressText: "" });
+        setSession(id, { ...s, loaded: true, running: true, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
       } else if (event.phase === "delta") {
         setSession(id, { ...s, running: true, liveText: `${s.liveText}${String(event.text ?? "")}` });
       } else if (event.phase === "progress") {
         setSession(id, { ...s, running: true, progressText: String(event.text ?? "") });
+      } else if (event.phase === "tool") {
+        /* 12-26：工具调用实时增量（按 id 归并；与 Codex 引擎回合过程项同口径展示成工具卡）。 */
+        const incoming = normalizeToolCall(event.tool, (s.liveTools ?? []).length);
+        if (incoming) {
+          const cur = s.liveTools ?? [];
+          const at = cur.findIndex((tool) => tool.id === incoming.id);
+          const next = at >= 0 ? cur.map((tool, index) => (index === at ? { ...tool, ...incoming } : tool)) : [...cur, incoming];
+          setSession(id, { ...s, running: true, liveTools: next });
+        }
+      } else if (event.phase === "thinking") {
+        setSession(id, { ...s, running: true, liveThinking: String(event.text ?? "").slice(0, 20000) });
       } else if (event.phase === "receipt") {
         /* 派活回执（12-25）：只追加一条助手消息 + 刷新列表；⛔ 不动 running/liveText/progressText ——
            父会话可能正跑着自己的一轮，回执到达不等于该轮结束。 */
@@ -76,9 +117,13 @@ function wire() {
         void refreshCliSessionThreads();
       } else if (event.phase === "finished") {
         const cur = sessionOf(id);
-        appendAssistantOnce(id, String(event.text ?? cur.liveText ?? ""), event.ok !== false, Number(event.at) || Date.now());
+        appendAssistantOnce(id, String(event.text ?? cur.liveText ?? ""), event.ok !== false, Number(event.at) || Date.now(), {
+          tools: event.tools ?? cur.liveTools,
+          thinking: event.thinking ?? cur.liveThinking,
+          durationMs: event.durationMs,
+        });
         const after = sessionOf(id);
-        setSession(id, { ...after, running: false, liveText: "", progressText: "" });
+        setSession(id, { ...after, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
         void refreshCliSessionThreads();
       }
     });
@@ -192,14 +237,22 @@ export async function ensureCliSessionLoaded(id) {
       setSession(id, { ...cur, loaded: true });
       return sessionOf(id);
     }
-    const messages = (Array.isArray(record.messages) ? record.messages : []).map((m) => ({
-      id: String(m.id ?? ""),
-      role: m.role === "assistant" ? "assistant" : "user",
-      text: String(m.text ?? ""),
-      at: Number(m.at ?? 0),
-      ok: m.ok !== false,
-      ...(Array.isArray(m.images) && m.images.length ? { images: m.images.map(String) } : {}),
-    }));
+    const messages = (Array.isArray(record.messages) ? record.messages : []).map((m) => {
+      const tools = (Array.isArray(m.tools) ? m.tools : []).map((tool, index) => normalizeToolCall(tool, index)).filter(Boolean);
+      const thinking = String(m.thinking ?? "").trim();
+      const durationMs = Number(m.durationMs);
+      return {
+        id: String(m.id ?? ""),
+        role: m.role === "assistant" ? "assistant" : "user",
+        text: String(m.text ?? ""),
+        at: Number(m.at ?? 0),
+        ok: m.ok !== false,
+        ...(Array.isArray(m.images) && m.images.length ? { images: m.images.map(String) } : {}),
+        ...(tools.length ? { tools } : {}),
+        ...(thinking ? { thinking } : {}),
+        ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
+      };
+    });
     // 运行中合并：保留正在流的文本，历史以存档为准
     setSession(id, { ...cur, loaded: true, messages });
     return sessionOf(id);
@@ -224,6 +277,8 @@ export async function sendCliSessionMessage(input) {
     running: true,
     liveText: "",
     progressText: "",
+    liveTools: [],
+    liveThinking: "",
     messages: [...cur.messages, { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: "user", text, at: Date.now(), ...(imageList.length ? { images: imageList } : {}) }],
   });
   try {
@@ -239,16 +294,20 @@ export async function sendCliSessionMessage(input) {
       ...(String(input?.customAgentId ?? "").trim() ? { customAgentId: String(input.customAgentId) } : {}),
     });
     const after = sessionOf(sessionId);
-    if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now());
-    else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now());
+    const meta = { tools: res?.tools, thinking: res?.thinking, durationMs: res?.durationMs };
+    if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now(), meta);
+    else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now(), meta);
     const settled = sessionOf(sessionId);
-    if (settled.running || settled.liveText || settled.progressText) setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "" });
+    if (settled.running || settled.liveText || settled.progressText || settled.liveThinking || (settled.liveTools ?? []).length) {
+      setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
+    }
     return res ?? { ok: false, sessionId, error: "无响应" };
   } catch (error) {
     const message = String(error?.message ?? error ?? "发送失败");
-    appendAssistantOnce(sessionId, message, false, Date.now());
+    const cur = sessionOf(sessionId);
+    appendAssistantOnce(sessionId, message, false, Date.now(), { tools: cur.liveTools, thinking: cur.liveThinking });
     const settled = sessionOf(sessionId);
-    setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "" });
+    setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
     return { ok: false, sessionId, error: message };
   }
 }
@@ -389,9 +448,35 @@ export function pickThreadForAgent({ activeAgent, currentThreadId = "", engineTh
  *   · 正在运行：把最后一个只有用户消息的回合置为 inProgress，并把流式 liveText 作为 inProgress agentMessage；
  *   · 失败（ok:false）的回复仍按普通 agentMessage 渲染（文案本身已说明原因），不额外造引擎错误条。
  */
-export function buildCliConversationTurns({ messages = [], liveText = "", running = false } = {}) {
+export function buildCliConversationTurns({ messages = [], liveText = "", running = false, liveTools = [], liveThinking = "" } = {}) {
   const turns = [];
   let current = null;
+  /** 工具入参 → 对象（解析失败按纯文本放进 input，供工具卡的 argSummary 摘要显示）。 */
+  const parseToolArgs = (raw) => {
+    const text = String(raw ?? "").trim();
+    if (!text) return {};
+    try {
+      const parsed = JSON.parse(text);
+      return parsed && typeof parsed === "object" ? parsed : { input: parsed };
+    } catch { return { input: text }; }
+  };
+  /** 一条 CLI 工具调用 → 与 Codex 引擎同形的工具过程项（dynamicToolCall；origin="cli" 区分文案为「工具」）。 */
+  const toolItem = (tool, keyPrefix, index, forceRunning = false) => {
+    const normalized = normalizeToolCall(tool, index);
+    if (!normalized) return null;
+    const status = forceRunning && normalized.status === "running" ? "inProgress" : normalized.status === "running" ? "inProgress" : normalized.status === "failed" ? "failed" : "completed";
+    const result = String(normalized.result ?? "").trim();
+    return {
+      id: `cli-t-${keyPrefix}-${normalized.id}`,
+      type: "dynamicToolCall",
+      origin: "cli",
+      tool: normalized.name,
+      arguments: parseToolArgs(normalized.arguments),
+      status,
+      ...(result ? { progress: result } : {}),
+      ...(Number(normalized.durationMs) > 0 ? { durationMs: Number(normalized.durationMs) } : {}),
+    };
+  };
   for (const msg of Array.isArray(messages) ? messages : []) {
     const role = msg?.role === "assistant" ? "assistant" : "user";
     if (role === "user") {
@@ -414,18 +499,37 @@ export function buildCliConversationTurns({ messages = [], liveText = "", runnin
         current = { id: `cli-turn-${String(msg?.id ?? "")}`, status: "completed", startedAt: Number(msg?.at ?? 0) || null, completedAt: null, items: [] };
         turns.push(current);
       }
-      current.items.push({ id: `cli-a-${String(msg?.id ?? "")}`, type: "agentMessage", text: String(msg?.text ?? "") });
+      const msgKey = String(msg?.id ?? "");
+      /* 12-26：思考 / 工具过程项按发生顺序排在最终回复之前 ⇒ TurnFoldStream 与 Codex 会话一样把它们
+         收进「已完成 · 耗时 X」折叠组（工具卡 / 折叠箭头 / 耗时分隔线全部复用同一套渲染）。 */
+      const thinking = String(msg?.thinking ?? "").trim();
+      if (thinking) {
+        current.items.push({ id: `cli-r-${msgKey}`, type: "reasoning", summary: [], content: [thinking], status: "completed" });
+      }
+      (Array.isArray(msg?.tools) ? msg.tools : []).forEach((tool, index) => {
+        const item = toolItem(tool, msgKey, index);
+        if (item) current.items.push(item);
+      });
+      current.items.push({ id: `cli-a-${msgKey}`, type: "agentMessage", text: String(msg?.text ?? "") });
       current.completedAt = Number(msg?.at ?? 0) || current.completedAt;
+      const explicit = Number(msg?.durationMs);
+      if (Number.isFinite(explicit) && explicit > 0) current.durationMs = explicit;
     }
   }
-  /* 回合耗时（与原生回合的「耗时 X」同源）：取该回合首条用户消息到最后一条助手回复的时间差。 */
+  /* 回合耗时（与原生回合的「耗时 X」同源）：优先用主进程记录的耗时，老存档回落到时间差。 */
   for (const turn of turns) {
-    if (turn.status === "completed" && turn.startedAt && turn.completedAt && turn.completedAt >= turn.startedAt) {
+    if (turn.status === "completed" && !(Number(turn.durationMs) > 0) && turn.startedAt && turn.completedAt && turn.completedAt >= turn.startedAt) {
       turn.durationMs = turn.completedAt - turn.startedAt;
     }
   }
   if (running && current && !current.items.some((item) => item.type === "agentMessage")) {
     current.status = "inProgress";
+    const liveThink = String(liveThinking ?? "").trim();
+    if (liveThink) current.items.push({ id: `cli-live-r-${current.id}`, type: "reasoning", summary: [], content: [liveThink], status: "inProgress" });
+    (Array.isArray(liveTools) ? liveTools : []).forEach((tool, index) => {
+      const item = toolItem(tool, `live-${current.id}`, index, true);
+      if (item) current.items.push(item);
+    });
     const live = String(liveText ?? "");
     if (live.trim()) current.items.push({ id: `cli-live-${current.id}`, type: "agentMessage", text: live, status: "inProgress" });
   }

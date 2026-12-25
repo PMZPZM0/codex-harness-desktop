@@ -164,7 +164,7 @@ export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, wa
   const hasRealContent = foldItems.some((item: any) =>
     item?.type === "agentMessage" ? Boolean(String(item.text ?? "").trim())
       : item?.type === "reasoning" ? Boolean([...(item.summary ?? []), ...(item.content ?? [])].join("").trim())
-        : item?.type === "commandExecution" || item?.type === "fileChange" || item?.type === "mcpToolCall" || item?.type === "webSearch",
+        : item?.type === "commandExecution" || item?.type === "fileChange" || item?.type === "mcpToolCall" || item?.type === "dynamicToolCall" || item?.type === "webSearch",
   );
   if (userItems.length === 0 && !hasRealContent) return null;
   /* ⛔⛔ 插队分段渲染（10-31）：第一条用户消息**之前就有响应项**（插队/排队并进的回合）

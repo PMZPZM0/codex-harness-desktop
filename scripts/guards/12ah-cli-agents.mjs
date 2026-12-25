@@ -1175,8 +1175,35 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     "智能体管理：内置默认智能体 + 每张卡片「机器人连接」+ 机器人状态 chips；老配置归默认智能体、删除智能体转交机器人");
   ok(/resolveChannelBotAgent/.test(botMainRouteSrc) && /bots\.json/.test(botMainRouteSrc) && /channelOwnerBotOf/.test(botMainRouteSrc)
     && /channelBotAgentInputPrefix/.test(inboundSrcForBots) && /resolveChannelBotAgent/.test(inboundSrcForBots)
-    && !remotePanelForBots.includes("setBotManagerOpen(true)") && !existsSync(join(ROOT, "src/features/app-view/AppView/05-remote-console.tsx")),
+    &&     !remotePanelForBots.includes("setBotManagerOpen(true)") && !existsSync(join(ROOT, "src/features/app-view/AppView/05-remote-console.tsx")),
     "机器人连接迁移收口：旧入口移除、入站消息按渠道归属机器人注入所属智能体人设；老数据（无 agentId）仍走默认智能体");
+  /* 12-26 用户令：CLI 会话与 Codex 引擎共享同一套回合状态机（工具使用记录 / 耗时线 / 回合折叠）。 */
+  const cliRunSrc = readFileSync(join(ROOT, "electron/features/group-talk/04-cli.ts"), "utf8");
+  const cliStoreSrc = readFileSync(join(ROOT, "src/lib/cli-session-store.mjs"), "utf8");
+  const cliItemViewSrc = readFileSync(join(ROOT, "src/features/session-queue/ItemView.tsx"), "utf8");
+  const cliTurnViewSrc = readFileSync(join(ROOT, "src/features/session-turn/SessionTurn/03-turn-view.tsx"), "utf8");
+  const qwenWrapperSrc = readFileSync(join(ROOT, "resources/tools/harness-qwenpaw.py"), "utf8");
+  ok(/CliToolCall/.test(cliSessionsSrc) && /phase: "tool"/.test(cliSessionsSrc) && /phase: "thinking"/.test(cliSessionsSrc)
+    && /onTool:/.test(cliSessionsSrc) && /durationMs: Math\.max\(0, Date\.now\(\) - turnStartedAt\)/.test(cliSessionsSrc)
+    && /buildCliConversationTurns/.test(cliStoreSrc) && /dynamicToolCall/.test(cliStoreSrc) && /origin: "cli"/.test(cliStoreSrc)
+    && /liveTools/.test(cliStoreSrc) && /item\.origin === "cli" \? "工具"/.test(cliItemViewSrc)
+    && /item\?\.type === "dynamicToolCall"/.test(cliTurnViewSrc)
+    && /_MARK_TOOL/.test(qwenWrapperSrc) && /_MARK_THINK/.test(qwenWrapperSrc) && /ToolResultTextDeltaEvent/.test(qwenWrapperSrc)
+    && /toolSignalsFromJson/.test(cliRunSrc) && /options\.onThinking/.test(cliRunSrc),
+    "CLI 会话共享 Codex 回合状态机：采集工具/思考/耗时 → 转成 reasoning + dynamicToolCall 过程项（origin=cli）→ 同一套工具卡/折叠/耗时线");
+  /* 12-26 用户令：技能 / 插件 / 指令共享同一份目录（CLI 是外部进程，以提示词上下文只读共享）。 */
+  const sharedCtxSrc = readFileSync(join(ROOT, "electron/cli-shared-context.ts"), "utf8");
+  const toolParseSrc = readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8");
+  ok(/buildCliSharedContext/.test(sharedCtxSrc) && /collectCliSkills/.test(sharedCtxSrc) && /collectCliCommands/.test(sharedCtxSrc)
+    && /collectCliPlugins/.test(sharedCtxSrc) && /codexMarketDir/.test(sharedCtxSrc)
+    && /buildCliSharedContext/.test(cliSessionsSrc) && /parseReferencedSkillNames/.test(toolParseSrc)
+    && /sharedContext \?/.test(cliSessionsSrc),
+    "CLI 共享库上下文：与 Codex 同一份技能/指令/插件目录注入提示词（#技能 附 SKILL.md 全文，预算封顶、失败降级）");
+  const slashCmdSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part07/01-seg/01-command-review-workspace.tsx"), "utf8");
+  ok(/isCliSessionId/.test(slashCmdSrc) && /CLI 会话不支持/.test(slashCmdSrc)
+    && /deleteThread\(cliThreadId, \{ confirmed: true \}\)/.test(slashCmdSrc)
+    && /getCliSessionState\(cliThreadId\)\.running/.test(slashCmdSrc),
+    "CLI 对话框斜杠指令接线：/stop 走 CLI 进程停止；/clear /delete 走 deleteThread 的 CLI 分支；引擎专属指令明确提示不支持");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

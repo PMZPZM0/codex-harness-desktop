@@ -148,7 +148,7 @@ export async function openThread(bag: Bag, id: string, freshThread?: Thread | nu
       await ensureCliSessionLoaded(id).catch(() => undefined);
       if (seq !== bag.switchSeqRef.current) return;
       const cliState = getCliSessionState(id);
-      const turns = buildCliConversationTurns({ messages: cliState.messages, running: cliState.running, liveText: cliState.liveText }) as unknown as Thread["turns"];
+      const turns = buildCliConversationTurns({ messages: cliState.messages, running: cliState.running, liveText: cliState.liveText, liveTools: cliState.liveTools, liveThinking: cliState.liveThinking }) as unknown as Thread["turns"];
       const local: Thread = {
         id,
         name: cliEntry?.name || null,

@@ -13,7 +13,11 @@ import { spawn } from "node:child_process";
 import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
 import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
+import { toolSignalsFromJson } from "../../../src/lib/cli-tool-parse.mjs";
 import type { TalkMember } from "./01-channel";
+
+/** 工具/思考事件（CLI 直跑 → 会话层）：与 Codex 引擎回合过程项同口径采集。 */
+export type CliRunToolSignal = { phase: string; id?: string; name?: string; arguments?: string; delta?: string; state?: string };
 
 export type TalkCliPlan =
   | { installed: true; cli: CliAgentDef; shellEnv: Record<string, string> }
@@ -213,7 +217,18 @@ function cliFailureHint(text: string, cli: CliAgentDef): string {
 export async function runTalkCliDirect(
   cli: CliAgentDef,
   input: string,
-  options: { scopeId?: string; cwd?: string; shellEnv?: Record<string, string>; onDelta?: (text: string) => void; onProgress?: (text: string) => void; timeoutMs?: number },
+  options: {
+    scopeId?: string;
+    cwd?: string;
+    shellEnv?: Record<string, string>;
+    onDelta?: (text: string) => void;
+    onProgress?: (text: string) => void;
+    /** 结构化工具调用事件（12-26）：QwenPaw 包装器 @@HARNESS_TOOL@@ / 各 CLI 的 NDJSON 工具事件 / stderr 治理日志兜底。 */
+    onTool?: (signal: CliRunToolSignal) => void;
+    /** 思考增量（12-26）：QwenPaw 包装器 @@HARNESS_THINK@@。 */
+    onThinking?: (delta: string) => void;
+    timeoutMs?: number;
+  },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
   const template = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
@@ -222,10 +237,20 @@ export async function runTalkCliDirect(
   const isWin = process.platform === "win32";
   const MARK_DELTA = "@@HARNESS_DELTA@@";
   const MARK_STATUS = "@@HARNESS_STATUS@@";
+  const MARK_TOOL = "@@HARNESS_TOOL@@";
+  const MARK_THINK = "@@HARNESS_THINK@@";
   const markerText = (line: string, marker: string): string => {
     const at = line.indexOf(marker);
     if (at < 0) return "";
     try { const payload = JSON.parse(line.slice(at + marker.length).trim()); return String(payload?.text ?? ""); } catch { return ""; }
+  };
+  const markerPayload = (line: string, marker: string): Record<string, unknown> | null => {
+    const at = line.indexOf(marker);
+    if (at < 0) return null;
+    try {
+      const payload = JSON.parse(line.slice(at + marker.length).trim());
+      return payload && typeof payload === "object" ? payload as Record<string, unknown> : null;
+    } catch { return null; }
   };
   const progressOfLog = (raw: string): string => {
     const clean = stripAnsi(raw).trim();
@@ -245,6 +270,9 @@ export async function runTalkCliDirect(
     let streamMode: "" | "text" | "json" = "";
     let streamedText = "";
     let lastProgress = "";
+    /** 结构化工具标记（@@HARNESS_TOOL@@）出现过 ⇒ 不再拿 stderr 治理日志兜底造重复工具。
+     *  ⚠️ 声明必须早于 child spawn 回调闭包使用（hoist：let 在下方声明会 TDZ，故提到这里）。 */
+    let sawToolMarker = false;
     let settled = false;
     let forceTimer: ReturnType<typeof setTimeout> | null = null;
     const child = spawn(isWin ? "cmd" : "/bin/sh", [isWin ? "/c" : "-c", command], {
@@ -288,6 +316,11 @@ export async function runTalkCliDirect(
     const emitJsonLine = (line: string) => {
       let parsed: unknown;
       try { parsed = JSON.parse(line); } catch { return; }
+      /* 12-26：先认工具事件（Claude Code / Codex CLI / Gemini 等事件流），再按正文处理。 */
+      for (const signal of toolSignalsFromJson(parsed)) {
+        if (signal.phase === "start") sawToolMarker = true;
+        options.onTool?.(signal);
+      }
       const candidate = pickText(parsed).trim();
       if (!candidate) return;
       if (!streamedText) { streamedText = candidate; emitDelta(candidate); return; }
@@ -329,11 +362,35 @@ export async function runTalkCliDirect(
         if (!rawLine) continue;
         const delta = markerText(rawLine, MARK_DELTA);
         if (delta) { emitDelta(delta); continue; }
+        const toolPayload = markerPayload(rawLine, MARK_TOOL);
+        if (toolPayload) {
+          sawToolMarker = true;
+          options.onTool?.({
+            phase: String(toolPayload.phase ?? ""),
+            id: String(toolPayload.id ?? ""),
+            name: String(toolPayload.name ?? ""),
+            arguments: String(toolPayload.arguments ?? toolPayload.delta ?? ""),
+            delta: String(toolPayload.delta ?? ""),
+            state: String(toolPayload.state ?? ""),
+          });
+          continue;
+        }
+        const thinkPayload = markerPayload(rawLine, MARK_THINK);
+        if (thinkPayload) {
+          const thought = String(thinkPayload.delta ?? thinkPayload.text ?? "");
+          if (thought) options.onThinking?.(thought);
+          continue;
+        }
         const status = markerText(rawLine, MARK_STATUS);
         if (status) { emitProgress(status); continue; }
         if (errOut.length < MAX_OUT) errOut += `${rawLine}\n`;
         const progress = progressOfLog(rawLine);
-        if (progress) emitProgress(progress);
+        if (progress) {
+          emitProgress(progress);
+          /* 没有结构化工具标记时（其他 CLI / 旧包装器）：治理日志里的 tool=X 兜底记成一条工具调用。 */
+          const toolHit = /^正在使用工具\s+(\S+)/.exec(progress);
+          if (toolHit && !sawToolMarker) options.onTool?.({ phase: "call", id: "", name: toolHit[1] });
+        }
       }
     });
     const finish = (ok: boolean, exitCode: number | null = null) => {

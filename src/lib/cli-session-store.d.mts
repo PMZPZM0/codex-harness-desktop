@@ -1,6 +1,15 @@
-/** CLI 直连会话渲染层状态的类型声明（12-25） */
-export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[] };
-export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; messages: CliSessionMessageView[] };
+/** CLI 直连会话渲染层状态的类型声明（12-25；12-26 加工具/思考/耗时的过程项）。 */
+export type CliToolCallView = {
+  id: string;
+  name: string;
+  arguments?: string;
+  result?: string;
+  status: "running" | "completed" | "failed";
+  startedAt?: number;
+  durationMs?: number;
+};
+export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[]; tools?: CliToolCallView[]; thinking?: string; durationMs?: number };
+export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; liveTools: CliToolCallView[]; liveThinking: string; messages: CliSessionMessageView[] };
 export type CliSessionThreadView = {
   id: string;
   name: string;
@@ -29,7 +38,7 @@ export declare function registerCliSessionThread(input: { id?: string; agentId?:
 export declare function renameCliSessionLocal(id: string, name: string): void;
 export declare function removeCliSessionLocal(id: string): void;
 export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
-export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCallView[]; thinking?: string; durationMs?: number }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
 export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };
 export declare function fetchCliSessionWorktree(id: string): Promise<CliWorktreeInfoView>;
@@ -47,7 +56,16 @@ export declare function buildCliConversationTurns(input?: {
   messages?: CliSessionMessageView[];
   liveText?: string;
   running?: boolean;
-}): Array<{ id: string; status: string; startedAt: number | null; completedAt: number | null; durationMs?: number; items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text?: string; path?: string }> }> }>;
+  liveTools?: CliToolCallView[];
+  liveThinking?: string;
+}): Array<{
+  id: string;
+  status: string;
+  startedAt: number | null;
+  completedAt: number | null;
+  durationMs?: number;
+  items: Array<{ id: string; type: string; text?: string; status?: string; content?: Array<{ type: string; text?: string; path?: string }>; [key: string]: unknown }>;
+}>;
 export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];

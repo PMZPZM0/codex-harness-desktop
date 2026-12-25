@@ -21,12 +21,37 @@ import { createWorktree, gcWorktrees, mergeWorktree, removeWorktree, worktreeDif
 import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
 import { sendInboxMessage } from "./inbox";
 import { mergeSessionMessages } from "./session-record-merge";
+import { buildCliSharedContext } from "./cli-shared-context";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
 
-/** 一条会话消息（用户或 CLI 回复）；user 消息可带图片路径（渲染成与原生相同的图片 chip）。 */
-export type CliSessionMessage = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[] };
+/** CLI 一轮里的一次工具调用（12-26：与 Codex 引擎回合过程项同口径 —— 工具卡 / 耗时 / 折叠）。 */
+export type CliToolCall = {
+  id: string;
+  name: string;
+  /** 入参（JSON 文本或纯文本；上游 ToolCallDelta 逐段拼接）。 */
+  arguments?: string;
+  /** 结果文本（ToolResultTextDelta 拼接，上限 4000 字）。 */
+  result?: string;
+  status: "running" | "completed" | "failed";
+  startedAt: number;
+  durationMs?: number;
+};
+
+/** 一条会话消息（用户或 CLI 回复）；user 消息可带图片路径（渲染成与原生相同的图片 chip）。
+ *  12-26：assistant 消息新增可选 `tools` / `thinking` / `durationMs`（老存档没有这些字段 ⇒ 照旧渲染纯文本）。 */
+export type CliSessionMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  at: number;
+  ok?: boolean;
+  images?: string[];
+  tools?: CliToolCall[];
+  thinking?: string;
+  durationMs?: number;
+};
 
 /** 一条 CLI 会话的完整落盘结构。 */
 export type CliSessionRecord = {
@@ -241,8 +266,9 @@ function buildPrompt(messages: CliSessionMessage[], agentName: string, currentTe
   ].filter(Boolean).join("\n");
 }
 
-function failRecord(record: CliSessionRecord, text: string): CliSessionRecord {
-  record.messages.push({ id: randomUUID(), role: "assistant", text, at: Date.now(), ok: false });
+/** 记一条失败回执（可附带本轮已跑过的工具 / 思考 / 耗时；老调用不传照旧）。 */
+function failRecord(record: CliSessionRecord, text: string, extra: Partial<Pick<CliSessionMessage, "tools" | "thinking" | "durationMs">> = {}): CliSessionRecord {
+  record.messages.push({ id: randomUUID(), role: "assistant", text, at: Date.now(), ok: false, ...extra });
   record.updatedAt = Date.now();
   return record;
 }
@@ -262,7 +288,7 @@ export async function runCliSessionTurn(input: {
   rolePrompt?: string;
   roleLabel?: string;
   customAgentId?: string;
-}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }> {
+}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCall[]; thinking?: string; durationMs?: number }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
   const sessionId = isSessionId(input?.sessionId) ? String(input?.sessionId) : `${CLI_SESSION_PREFIX}${randomUUID()}`;
@@ -351,10 +377,80 @@ export async function runCliSessionTurn(input: {
   const rolePrefix = record.rolePrompt
     ? `【角色设定${record.roleLabel ? ` · ${record.roleLabel}` : ""}】\n${record.rolePrompt}\n\n`
     : "";
-  const prompt = `${rolePrefix}${buildPrompt(history, activeCli.name, text)}`;
+  /* 12-26 共享库上下文（与 Codex 引擎同一套技能 / 指令 / 插件目录；读取失败降级为空串，不影响 CLI 执行）。 */
+  const sharedContext = await buildCliSharedContext({
+    cwd: record.worktree || record.cwd || String(input?.cwd ?? "").trim(),
+    text,
+  }).catch(() => "");
+  const prompt = `${rolePrefix}${sharedContext ? `${sharedContext}\n\n` : ""}${buildPrompt(history, activeCli.name, text)}`;
   runningSessions.add(sessionId);
   stoppedSessions.delete(sessionId);
-  broadcastHarnessEvent({ type: "cli-session-live", phase: "started", sessionId, agentId: activeCli.id, agentName: activeCli.name, at: Date.now() });
+  const turnStartedAt = Date.now();
+  const turnTools: CliToolCall[] = [];
+  let turnThinking = "";
+  /** 把一条工具信号并入本轮工具表（按 id 归并；只有 result 没 start 时补建，不丢记录）。 */
+  const applyToolSignal = (signal: { phase?: string; id?: string; name?: string; arguments?: string; delta?: string; state?: string }): CliToolCall => {
+    const phase = String(signal?.phase ?? "");
+    const rawId = String(signal?.id ?? "").trim();
+    if (phase === "call" || phase === "start") {
+      const id = rawId || `tool-${turnTools.length + 1}-${Date.now()}`;
+      const existing = turnTools.find((t) => t.id === id);
+      if (existing) {
+        if (signal?.name) existing.name = String(signal.name);
+        if (signal?.arguments) existing.arguments = `${existing.arguments ?? ""}${String(signal.arguments)}`;
+      } else {
+        turnTools.push({
+          id,
+          name: String(signal?.name ?? "工具"),
+          arguments: String(signal?.arguments ?? ""),
+          result: "",
+          status: phase === "call" ? "completed" : "running",
+          startedAt: Date.now(),
+          ...(phase === "call" ? { durationMs: 0 } : {}),
+        });
+      }
+      return turnTools.find((t) => t.id === id)!;
+    }
+    let target = rawId ? turnTools.find((t) => t.id === rawId) : [...turnTools].reverse()[0];
+    if (!target) {
+      target = {
+        id: rawId || `tool-${turnTools.length + 1}-${Date.now()}`,
+        name: String(signal?.name ?? "工具"),
+        arguments: "",
+        result: "",
+        status: "running",
+        startedAt: Date.now(),
+      };
+      turnTools.push(target);
+    }
+    if (phase === "args") target.arguments = `${target.arguments ?? ""}${String(signal?.arguments ?? signal?.delta ?? "")}`;
+    else if (phase === "end") {
+      if (target.status === "running") {
+        target.status = "completed";
+        if (target.durationMs == null) target.durationMs = Math.max(0, Date.now() - target.startedAt);
+      }
+    } else if (phase === "result" || phase === "result-start") {
+      if (phase === "result") target.result = `${target.result ?? ""}${String(signal?.delta ?? "")}`.slice(0, 4000);
+    } else if (phase === "result-end") {
+      const failed = /error|fail|denied|timeout|cancel|abort/i.test(String(signal?.state ?? ""));
+      target.status = failed ? "failed" : "completed";
+      if (target.durationMs == null) target.durationMs = Math.max(0, Date.now() - target.startedAt);
+    }
+    return target;
+  };
+  const finishTurnExtras = () => {
+    for (const tool of turnTools) {
+      if (tool.status === "running") tool.status = "completed";
+      if (tool.durationMs == null) tool.durationMs = Math.max(0, Date.now() - tool.startedAt);
+    }
+    const thinking = turnThinking.trim();
+    return {
+      ...(turnTools.length ? { tools: turnTools.map((tool) => ({ ...tool })) } : {}),
+      ...(thinking ? { thinking: thinking.slice(0, 20000) } : {}),
+      durationMs: Math.max(0, Date.now() - turnStartedAt),
+    };
+  };
+  broadcastHarnessEvent({ type: "cli-session-live", phase: "started", sessionId, agentId: activeCli.id, agentName: activeCli.name, at: turnStartedAt });
   try {
     const shellEnv = await cliDirectShellEnv(activeCli);
     const res = await runTalkCliDirect(activeCli, prompt, {
@@ -363,27 +459,39 @@ export async function runCliSessionTurn(input: {
       shellEnv,
       timeoutMs: 1_800_000,
       onDelta: (delta) => broadcastHarnessEvent({ type: "cli-session-live", phase: "delta", sessionId, text: delta, at: Date.now() }),
-      onProgress: (text) => broadcastHarnessEvent({ type: "cli-session-live", phase: "progress", sessionId, text, at: Date.now() }),
+      onProgress: (progress) => broadcastHarnessEvent({ type: "cli-session-live", phase: "progress", sessionId, text: progress, at: Date.now() }),
+      /* 12-26：工具调用 / 思考增量实时广播（CLI 会话回合与 Codex 引擎共享同一套过程项状态机）。 */
+      onTool: (signal) => {
+        const tool = applyToolSignal(signal);
+        broadcastHarnessEvent({ type: "cli-session-live", phase: "tool", sessionId, tool: { ...tool }, at: Date.now() });
+      },
+      onThinking: (delta) => {
+        if (!delta) return;
+        turnThinking = `${turnThinking}${delta}`;
+        broadcastHarnessEvent({ type: "cli-session-live", phase: "thinking", sessionId, text: turnThinking.slice(0, 20000), at: Date.now() });
+      },
     });
     const stopped = stoppedSessions.has(sessionId);
     const finalText = res.text && res.text !== "（CLI 没有输出）" ? res.text : stopped ? "（已停止）" : res.text;
+    const extras = finishTurnExtras();
     /* ⛔ 不能 `record.messages.push(...); writeRecord(record)`：那是开局快照，会覆盖本轮运行期间
        并发写入的内容（派活回执 / 重命名等）。重读最新记录，只追加本轮这条助手消息（按 id 去重）。 */
     await appendSessionMessages(
       sessionId,
-      [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok }],
+      [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok, ...extras }],
       { agentId: activeCli.id, agentName: activeCli.name },
     );
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: res.ok, stopped, text: finalText, at: Date.now() });
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: res.ok, stopped, text: finalText, at: Date.now(), ...extras });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: res.ok, sessionId, text: finalText, ...(res.ok ? {} : { error: finalText }) };
+    return { ok: res.ok, sessionId, text: finalText, ...extras, ...(res.ok ? {} : { error: finalText }) };
   } catch (error: any) {
     const message = String(error?.message ?? error).slice(0, 400) || "CLI 执行失败";
-    await appendSessionMessages(sessionId, [{ id: randomUUID(), role: "assistant", text: message, at: Date.now(), ok: false }])
+    const extras = finishTurnExtras();
+    await appendSessionMessages(sessionId, [{ id: randomUUID(), role: "assistant", text: message, at: Date.now(), ok: false, ...extras }])
       .catch(() => undefined);
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: false, text: message, at: Date.now() });
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: false, text: message, at: Date.now(), ...extras });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: false, sessionId, error: message };
+    return { ok: false, sessionId, error: message, ...extras };
   } finally {
     runningSessions.delete(sessionId);
     stoppedSessions.delete(sessionId);

@@ -237,3 +237,47 @@ test("新建智能体（CLI 引擎型）：会话按归属预设过滤/切换（
   /* 原有 CLI 智能体路径不变：按引擎 id 列出它的全部会话 */
   assert.deepEqual(store.filterThreadsForAgent({ engineThreads: [], cliThreads, activeAgent: { kind: "cli", id: "qwenpaw", name: "QwenPaw" } }).map((t) => t.id), ["cli-session:q1", "cli-session:q2", "cli-session:q3"]);
 });
+
+test("工具与思考事件：实时进 liveTools/liveThinking，落定进存档并产出与 Codex 同形的过程项（工具卡/折叠/耗时）", async () => {
+  const id = "cli-session:tools";
+  const tool = { id: "t1", name: "Bash", arguments: "{\"command\":\"ls\"}", result: "a.txt", status: "completed", startedAt: 110, durationMs: 25 };
+  sendResult = { ok: true, sessionId: id, text: "结果来了", tools: [tool], thinking: "先想一想", durationMs: 90 };
+  const p = store.sendCliSessionMessage({ sessionId: id, agentId: "qwen", agentName: "QwenPaw", text: "查资料", cwd: "" });
+  fire({ type: "cli-session-live", phase: "started", sessionId: id, at: 100 });
+  fire({ type: "cli-session-live", phase: "thinking", sessionId: id, text: "先想一想" });
+  fire({ type: "cli-session-live", phase: "tool", sessionId: id, tool: { id: "t1", name: "Bash", arguments: "{\"command\":\"ls\"}", status: "running", startedAt: 110 } });
+  fire({ type: "cli-session-live", phase: "tool", sessionId: id, tool });
+  const mid = store.getCliSessionState(id);
+  assert.equal(mid.liveThinking, "先想一想");
+  assert.equal(mid.liveTools.length, 1);
+  assert.equal(mid.liveTools[0].status, "completed");
+  const liveTurns = store.buildCliConversationTurns({ messages: mid.messages, running: true, liveText: "", liveTools: mid.liveTools, liveThinking: mid.liveThinking });
+  const liveItems = liveTurns.at(-1).items;
+  assert.deepEqual(liveItems.map((item) => item.type), ["userMessage", "reasoning", "dynamicToolCall"]);
+  assert.equal(liveItems[1].content[0], "先想一想");
+  assert.equal(liveItems[2].origin, "cli");
+  assert.equal(liveItems[2].tool, "Bash");
+  assert.equal(liveItems[2].arguments.command, "ls");
+  assert.equal(liveItems[2].progress, "a.txt");
+  assert.equal(liveItems[2].status, "completed");
+  fire({ type: "cli-session-live", phase: "finished", sessionId: id, ok: true, text: "结果来了", at: 200, tools: [tool], thinking: "先想一想", durationMs: 90 });
+  await p;
+  const after = store.getCliSessionState(id);
+  assert.equal(after.liveTools.length, 0);
+  assert.equal(after.liveThinking, "");
+  const msg = after.messages.at(-1);
+  assert.equal(msg.text, "结果来了");
+  assert.equal(msg.tools.length, 1);
+  assert.equal(msg.thinking, "先想一想");
+  assert.equal(msg.durationMs, 90);
+  const turns = store.buildCliConversationTurns({ messages: after.messages, running: false });
+  assert.equal(turns.length, 1);
+  assert.deepEqual(turns[0].items.map((item) => item.type), ["userMessage", "reasoning", "dynamicToolCall", "agentMessage"]);
+  assert.equal(turns[0].status, "completed");
+  assert.equal(turns[0].durationMs, 90);
+  /* 老存档（无 tools/thinking/durationMs）照旧：只有 userMessage + agentMessage，耗时回落时间差 */
+  const legacy = store.buildCliConversationTurns({ messages: [{ id: "u9", role: "user", text: "问", at: 100 }, { id: "a9", role: "assistant", text: "答", at: 160 }], running: false });
+  assert.deepEqual(legacy[0].items.map((item) => item.type), ["userMessage", "agentMessage"]);
+  assert.equal(legacy[0].durationMs, 60);
+  sendResult = { ok: true, sessionId: "cli-session:abc", text: "你好，我是 CLI" };
+});

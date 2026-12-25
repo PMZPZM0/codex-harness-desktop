@@ -12,6 +12,7 @@ import { effortLabels } from "../../../../../lib/effort-labels";
 import { ThreadItem } from "../../../../../lib/thread-item";
 import { itemText } from "../../../../../lib/item-text";
 import { resetTurnHistory } from "../../../../../lib/turn-history.mjs";
+import { getCliSessionState, getCliSessionThreads, isCliSessionId } from "../../../../../lib/cli-session-store.mjs";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../../app-view/helpers";
 import type { Bag } from "../../bag-types";
 
@@ -46,13 +47,34 @@ export function usePart07a1(bag: Bag) {
     }
     bag.setPrompt("");
     try {
+      /* 12-26：CLI 直连会话（本机 CLI 进程执行，不走引擎）—— 斜杠命令按 CLI 语义分流：
+         引擎专属命令（/compact /fork /review 等）明确提示不支持（不再拿 CLI 会话 id 去发引擎请求必败）；
+         /clear /delete 走 deleteThread（内部有 CLI 分支：停进程 + 删本地存档 + 清状态）；/status 报 CLI 真实状态。 */
+      const cliThreadId = isCliSessionId(bag.thread?.id) ? String(bag.thread?.id ?? "") : "";
+      if (cliThreadId && ["compact", "fork", "review"].includes(name)) {
+        bag.showToast(`CLI 会话不支持 /${name}`, "这些能力只在 Codex 引擎会话里生效；CLI 会话由本机 CLI 进程直接执行");
+        return true;
+      }
+      if (cliThreadId && name === "diff") {
+        bag.showToast("CLI 会话的改动在顶栏 worktree 胶囊里", "点顶栏的分支胶囊查看改动 / 合并回主干 / 丢弃");
+        return true;
+      }
+      if (cliThreadId && name === "context") {
+        bag.setInfoModal({ title: "上下文占用", body: "CLI 会话由本机 CLI 进程直接执行，上下文占用由该 CLI 自行管理（不走 Codex 引擎的上下文统计）。" });
+        return true;
+      }
       if (name === "model" || name === "permissions") bag.setSettingsOpen(true);
       else if (name === "new") bag.startNewThread();
       else if (name === "resume") { bag.setMobileNav(true); bag.showToast("历史任务", "从左侧任务列表选择要恢复的会话"); }
       else if (name === "cd") await bag.chooseWorkspace();
       else if (name === "pwd") bag.setInfoModal({ title: "当前工作目录", body: bag.workspace || "尚未选择工作区" });
       else if (name === "diff") { bag.setRightOpen(true); bag.showToast("文件改动", "已在右侧面板展示本轮 diff"); }
-      else if (name === "status") bag.setInfoModal({ title: "任务状态", body: `模型：${bag.customModel?.model ?? "未配置"}\n思考：${effortLabels[bag.effort] ?? bag.effort}\n风格：${({ pragmatic: "务实", friendly: "友好", inquiry: "需求询问", challenge: "敢于反驳" } as Record<string, string>)[String(bag.personality)] ?? "默认"}\n线程：${bag.thread?.status?.type ?? "未开始"}\n回合：${bag.thread?.turns.at(-1)?.status ?? "无"}\n工作区：${bag.workspace || "未选择"}` });
+      else if (name === "status") bag.setInfoModal({
+        title: "任务状态",
+        body: cliThreadId
+          ? `执行方式：CLI 直连（本机 CLI 进程）\nCLI 智能体：${getCliSessionThreads().find((entry) => entry.id === cliThreadId)?.cliAgentName || "CLI 智能体"}\n状态：${getCliSessionState(cliThreadId).running ? "运行中" : "空闲"}\n会话：${cliThreadId}\n工作区：${bag.workspace || "未选择"}`
+          : `模型：${bag.customModel?.model ?? "未配置"}\n思考：${effortLabels[bag.effort] ?? bag.effort}\n风格：${({ pragmatic: "务实", friendly: "友好", inquiry: "需求询问", challenge: "敢于反驳" } as Record<string, string>)[String(bag.personality)] ?? "默认"}\n线程：${bag.thread?.status?.type ?? "未开始"}\n回合：${bag.thread?.turns.at(-1)?.status ?? "无"}\n工作区：${bag.workspace || "未选择"}`,
+      });
       else if (name === "help") bag.setInfoModal({ title: "可用命令", body: builtinCommandCatalog.map((cmd) => `/${cmd.name}${cmd.hint ? " " + cmd.hint : ""} — ${cmd.description}`).join("\n") });
       else if (name === "context") bag.setInfoModal({ title: "上下文占用", body: bag.contextUsageText() });
       else if (name === "doctor") await bag.runEnvironmentCheck();
@@ -63,10 +85,19 @@ export function usePart07a1(bag: Bag) {
         // 同族的 /delete 一直有确认，这条漏了。
         const confirmed = await bag.openAppConfirm(
           "永久删除当前会话？",
-          `「${cleanThreadDisplayTitle(bag.thread?.name, { preview: bag.thread?.preview }) || "当前会话"}」的消息与工具记录会被删除，且无法恢复。\n（只是想清空上下文继续聊，请用 /compact 或直接新建会话。）`,
+          `「${cleanThreadDisplayTitle(bag.thread?.name, { preview: bag.thread?.preview }) || "当前会话"}」的消息与工具记录会被删除，且无法恢复。\n${cliThreadId ? "（只是想清空上下文继续聊，请直接新建会话。）" : "（只是想清空上下文继续聊，请用 /compact 或直接新建会话。）"}`,
           "永久删除",
         );
-        if (confirmed) await bag.clearCurrentConversation();
+        if (confirmed) {
+          if (cliThreadId) {
+            /* CLI 直连会话：停子进程 + 删本地存档 + 清状态（走 deleteThread 的 CLI 分支）；再回到新会话。 */
+            await bag.deleteThread(cliThreadId, { confirmed: true });
+            bag.startNewThread();
+            bag.showToast("CLI 会话已删除", "本地 CLI 会话存档已清除，可重新开始对话");
+          } else {
+            await bag.clearCurrentConversation();
+          }
+        }
       }
       else if (name === "copy") { const last = bag.thread?.turns.flatMap((turn) => turn.items).filter((item) => item.type === "agentMessage").at(-1); await bag.copyMessage(itemText(last ?? ({} as ThreadItem))); }
       else if (name === "memory") { bag.setSettingsOpen(true); bag.setSettingsPage("memory"); }
@@ -99,9 +130,14 @@ export function usePart07a1(bag: Bag) {
         if (name === "archive") await bag.archiveThread(bag.thread.id);
         else if (name === "delete") {
           if (await bag.openAppConfirm("清空当前对话", "当前会话及其中的消息将被永久删除，此操作无法撤销。", "永久删除")) {
-            await window.codex.request("thread/delete", { threadId: bag.thread.id });
-            bag.setThreads((current) => current.filter((entry) => entry.id !== bag.thread!.id));
-            bag.setThread(null);
+            if (cliThreadId) {
+              await bag.deleteThread(cliThreadId, { confirmed: true });
+              bag.startNewThread();
+            } else {
+              await window.codex.request("thread/delete", { threadId: bag.thread.id });
+              bag.setThreads((current) => current.filter((entry) => entry.id !== bag.thread!.id));
+              bag.setThread(null);
+            }
           }
         } else if (name === "rename") {
           if (!argument) bag.showToast("用法", "/rename 新名称");

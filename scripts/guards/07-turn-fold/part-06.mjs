@@ -293,8 +293,8 @@ export async function run() {
     );
     /* ── 技能 / 插件 / MCP 「怎么用的」（09-24 用户：「技能，插件，mcp 等等都要展示出来怎么用了」）── */
     (/export function argSummary\(/.test(toolCode) ? ok : fail)("【127】argSummary 纯函数存在（从入参提炼「怎么用了」）");
-    (/const source = skill \? "技能" : isMcp \? "MCP" : "插件";/.test(itemCode) ? ok : fail)(
-      "【127】工具卡标明来源：技能 / MCP / 插件（mcpToolCall=MCP，dynamicToolCall=插件动态工具）"
+    (/const source = skill \? "技能" : isMcp \? "MCP" : item\.origin === "cli" \? "工具" : "插件";/.test(itemCode) ? ok : fail)(
+      "【127】工具卡标明来源：技能 / MCP / 插件 / 工具（mcpToolCall=MCP，dynamicToolCall=插件动态工具；CLI 会话的自身工具 origin=cli ⇒「工具」）"
     );
     (/className="action-arg"/.test(itemCode) ? ok : fail)("【127】工具卡显示关键入参（用了什么 url/路径/查询词）");
     /* ── ⑱ 工具卡标题 = 模型自己写的「这一步在干什么」（10-21，参照 WorkBuddy 的工具卡形态）────

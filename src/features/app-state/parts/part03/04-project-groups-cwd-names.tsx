@@ -112,7 +112,7 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
       if (id === lastId && state === lastState) return;
       lastId = id;
       lastState = state;
-      const turns = buildCliConversationTurns({ messages: state.messages, running: state.running, liveText: state.liveText }) as unknown as Thread["turns"];
+      const turns = buildCliConversationTurns({ messages: state.messages, running: state.running, liveText: state.liveText, liveTools: state.liveTools, liveThinking: state.liveThinking }) as unknown as Thread["turns"];
       const next: Thread = { ...(cur as unknown as Thread), turns, updatedAt: Date.now() };
       bag.threadRef.current = next;
       bag.threadCacheRef.current.set(id, next);
