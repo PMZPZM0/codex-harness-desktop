@@ -6,6 +6,12 @@
       不引入未定义变量（【160】盯这条）；颜色不写死 —— 暗色靠令牌自动跟随。
    ⛔ 层级：走 .modal-backdrop（400 档），与全局模态同一档，⛔ 不要自己造 z-index。 */
 
+/* 12-26 窗口层级：可被 SettingsDialog（z 900，portal 到 body）里的「配置模型」按钮打开 ⇒ 取 950 档压过它，
+   低于轻浮层（1000/1001）与 toast（9999+）。⛔ 不要靠 DOM 顺序（预览弹窗后挂载就会盖住它）。 */
+.cli-sync-layer {
+  z-index: 950;
+}
+
 .cli-sync-modal {
   width: min(640px, calc(100vw - 48px));
   max-height: min(78vh, 740px);

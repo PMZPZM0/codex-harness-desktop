@@ -956,6 +956,12 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /可配置 API 和 Key/.test(syncDialogSrc) && /需官方登录/.test(syncDialogSrc)
     && /configurable\.map\(renderRow\)/.test(syncDialogSrc) && /official\.map\(renderRow\)/.test(syncDialogSrc),
     "CLI 智能体界面有「配置模型」：工具栏与预览弹窗有入口，弹窗分「可配置 API 和 Key」/「需官方登录」两组，预览按主进程分类显示，可直达「账号与模型」改 API/Key");
+  /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
+  const cliSyncCss = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
+  ok(/createPortal\(/.test(syncDialogSrc) && /document\.body/.test(syncDialogSrc)
+    && /cli-sync-layer/.test(syncDialogSrc)
+    && /\.cli-sync-layer\s*\{[^}]*z-index:\s*950/.test(cliSyncCss),
+    "配置模型弹窗 portal 到 body 且层级 950（压过预览弹窗 SettingsDialog 的 900，低于轻浮层 1000 / toast）");
   /* ⛔⛔ 11-10 技能审查（数据丢失）：原来 `readFile(...).then(JSON.parse).catch(() => null)`
      把「文件不存在」和「文件坏了」混成一种，坏 JSON 会被当成空对象 ⇒ 用户原有 settings.json
      被整个覆盖。Claude 还直接 fs.writeFile 没有备份。两条都钉住。 */

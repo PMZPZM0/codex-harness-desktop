@@ -12,6 +12,7 @@
  *   行 = 图标 + 名称/标签 + 一句说明 + 右侧状态/按钮；⛔ 不再有顶部结果卡和整段说明文字。
  */
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, CircleAlert, ExternalLink, KeyRound, LogIn, RefreshCw, Terminal, X } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
@@ -310,8 +311,12 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
 
   if (!open) return null;
 
-  return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  /* ⛔ 12-26 窗口层级修复：本弹窗可被「CLI 卡片预览弹窗」（SettingsDialog，portal 到 body + z 900）里的
+     「配置模型」按钮打开 —— 留在设置页 DOM 里会被预览弹窗压住（用户截图：预览盖在配置模型上面）。
+     ⇒ 一律 portal 到 body，并取 DESIGN.md 层级带的 950 档（压过 SettingsDialog 900 / elevated 950 同级后挂，
+     低于轻浮层 1000 与 toast）。⛔ 点遮罩空白才关。 */
+  return createPortal(
+    <div className="modal-backdrop cli-sync-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="cli-sync-modal" role="dialog" aria-modal="true" aria-label="同步给 Orca 智能体" data-testid="cli-sync">
         <header className="cli-sync-head">
           <span className="cli-sync-head-icon"><Terminal size={16} /></span>
@@ -397,6 +402,7 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
           </div>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
