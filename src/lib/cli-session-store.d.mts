@@ -35,6 +35,12 @@ export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranc
 export declare function fetchCliSessionWorktree(id: string): Promise<CliWorktreeInfoView>;
 export declare function mergeCliSessionWorktree(id: string): Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }>;
 export declare function discardCliSessionWorktree(id: string): Promise<{ ok: boolean; error?: string }>;
+export declare function pickThreadForAgent(input?: {
+  activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name?: string };
+  currentThreadId?: string;
+  engineThreads?: Array<{ id?: string; updatedAt?: number }>;
+  cliThreads?: Array<{ id?: string; cliAgentId?: string; updatedAt?: number }>;
+}): { keep: boolean; threadId: string };
 export declare function shouldPinCliAnchor(input?: { prevThreadId?: string; prevLen?: number; threadId?: string; len?: number; lastRole?: string; running?: boolean }): boolean;
 export declare function dispatchCliSessionTask(input: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; childSessionId?: string; error?: string }>;
 export declare function buildCliConversationTurns(input?: {

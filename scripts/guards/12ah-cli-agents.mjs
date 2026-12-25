@@ -877,6 +877,11 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /readUsableCliAgents\(\)/.test(inboxIpcSrcForWake)
     && /shouldPinCliAnchor/.test(storeSrcForReceipt) && /shouldPinCliAnchor/.test(cliStageSrcForPin),
     "收件箱唤醒 Orca 会话前校验存档与智能体可用；钉顶触发走 shouldPinCliAnchor（⛔ 历史会话首载不误钉）");
+  /* 12-25 用户令：切换智能体时对话框内容跟着换（pickThreadForAgent 决定开该智能体最近会话或回欢迎页）。 */
+  const sidebarSrcForSwitch = readFileSync(join(ROOT, "src/features/app-view/AppView/01-sidebar-shell.tsx"), "utf8");
+  ok(/pickThreadForAgent\(/.test(storeSrcForReceipt) && /pickThreadForAgent\(/.test(sidebarSrcForSwitch)
+    && /void openThread\(target\.threadId\)/.test(sidebarSrcForSwitch) && /else startNewThread\(\)/.test(sidebarSrcForSwitch),
+    "切换智能体时对话框跟着换：pickThreadForAgent 选目标会话（已属于它保持 / 否则开最近会话 / 无会话回欢迎页）");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

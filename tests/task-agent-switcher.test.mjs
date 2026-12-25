@@ -98,6 +98,10 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
   const iNewTask = sidebar.indexOf("新建任务</span>");
   assert.ok(iSwitcher > 0 && iNewTask > 0 && iSwitcher < iNewTask, "切换器必须在新建任务上方");
   assert.match(sidebar, /onNotice=\{\(title, detail\) => showToast\(title, detail\)\}/);
+  /* 12-25 用户令：切换智能体对话框内容跟着变 —— 侧栏在切换时按 pickThreadForAgent 决定开哪个会话或回欢迎页 */
+  assert.match(sidebar, /pickThreadForAgent\(/);
+  assert.match(sidebar, /void openThread\(target\.threadId\)/);
+  assert.match(sidebar, /else startNewThread\(\)/);
 
   const send = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
   assert.match(send, /taskAgentNoticeForThread\(String\(bag\.thread\?\.id \?\? ""\)\)/);

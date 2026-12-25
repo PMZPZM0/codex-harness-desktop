@@ -198,3 +198,31 @@ test("钉顶判定（12-25 审查 low）：只有刚追加用户消息 / 新会�
   assert.equal(store.shouldPinCliAnchor({}), false);
   assert.equal(store.shouldPinCliAnchor(), false);
 });
+
+test("切换智能体后对话框跟着换（12-25 用户令）：切到该智能体最近会话 / 没有则回欢迎页 / 已属于它则保持", () => {
+  const cliThreads = [
+    { id: "cli-session:a", cliAgentId: "qwen", updatedAt: 5 },
+    { id: "cli-session:b", cliAgentId: "qwen", updatedAt: 9 },
+    { id: "cli-session:c", cliAgentId: "codex", updatedAt: 99 },
+  ];
+  const engineThreads = [
+    { id: "engine-1", updatedAt: 3 },
+    { id: "engine-2", updatedAt: 8 },
+    { id: "cli-session:c", updatedAt: 99 },
+  ];
+  const qwen = { kind: "cli", id: "qwen", name: "QwenPaw" };
+  /* 从引擎会话切到 QwenPaw ⇒ 切到它最近（updatedAt 最大）的会话，不碰别的智能体更新的会话 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: qwen, currentThreadId: "engine-1", engineThreads, cliThreads }), { keep: false, threadId: "cli-session:b" });
+  /* 当前已经是 QwenPaw 的会话 ⇒ 保持 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: qwen, currentThreadId: "cli-session:b", engineThreads, cliThreads }), { keep: true, threadId: "cli-session:b" });
+  /* 该智能体还没有会话 ⇒ threadId 空（调用方回欢迎页新建） */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "cli", id: "aider", name: "Aider" }, currentThreadId: "engine-1", engineThreads, cliThreads }), { keep: false, threadId: "" });
+  /* 从 CLI 会话切回内置主智能体 ⇒ 切到最近引擎会话（排除 cli-session: 条目） */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "cli-session:b", engineThreads, cliThreads }), { keep: false, threadId: "engine-2" });
+  /* 当前已是引擎会话 ⇒ 保持 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "engine-1", engineThreads, cliThreads }), { keep: true, threadId: "engine-1" });
+  /* 欢迎页（没有打开会话）⇒ 保持不动 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: qwen, currentThreadId: "", engineThreads, cliThreads }), { keep: true, threadId: "" });
+  /* 没有任何引擎会话 ⇒ threadId 空 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "cli-session:b", engineThreads: [], cliThreads }), { keep: false, threadId: "" });
+});

@@ -327,6 +327,28 @@ export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], act
 }
 
 /**
+ * 切换智能体后，对话框应该切到哪个会话（12-25 用户令：「切换智能体，对话框里面的会话内容也要跟着变」）。
+ * 返回 { keep: true }（当前打开的会话已属于新智能体，保持不动）/ { keep:false, threadId }（切到该智能体最近
+ * 的会话；threadId 为空表示该智能体还没有会话 ⇒ 调用方回欢迎页/新建任务，由它执行）。
+ * ⛔ 没打开任何会话（欢迎页）时保持不动，不主动跳走；别的智能体正在跑的会话也不抢（它仍留在侧栏可点）。
+ */
+export function pickThreadForAgent({ activeAgent, currentThreadId = "", engineThreads = [], cliThreads = [] } = {}) {
+  const current = String(currentThreadId ?? "");
+  if (!current) return { keep: true, threadId: "" };
+  const recentFirst = (list) => [...list].sort((a, b) => Number(b?.updatedAt ?? 0) - Number(a?.updatedAt ?? 0))[0];
+  if (activeAgent && activeAgent.kind === "cli") {
+    const agentId = String(activeAgent.id ?? "");
+    const mine = (Array.isArray(cliThreads) ? cliThreads : []).filter((t) => String(t?.cliAgentId ?? "") === agentId);
+    if (mine.some((t) => String(t?.id ?? "") === current)) return { keep: true, threadId: current };
+    return { keep: false, threadId: String(recentFirst(mine)?.id ?? "") };
+  }
+  /* 内置主智能体：当前是引擎会话（非 cli-session: 前缀）就保持；否则切到最近的引擎会话。 */
+  if (!current.startsWith(CLI_SESSION_PREFIX)) return { keep: true, threadId: current };
+  const engineOnly = (Array.isArray(engineThreads) ? engineThreads : []).filter((t) => !String(t?.id ?? "").startsWith(CLI_SESSION_PREFIX));
+  return { keep: false, threadId: String(recentFirst(engineOnly)?.id ?? "") };
+}
+
+/**
  * 把 CLI 会话消息转成原生回合结构（Turn[]），交给引擎时间线同款 `TurnView` 渲染（12-25 用户令：
  * CLI 会话也用 Codex Harness 原生对话展示，不再自绘气泡）。
  *   · 每条用户消息起一个回合，后续 assistant 消息并入该回合的 agentMessage；

@@ -7,6 +7,7 @@ import { TaskAgentSwitcher } from "../../agent-switcher/TaskAgentSwitcher";
 import { InboxLauncher } from "../../inbox/InboxLauncher";
 import { ensureLaunchUpdateCheck, getBrandUpdateState, subscribeBrandUpdate } from "../../app-update/launch-check.mjs";
 import { getActiveTaskAgent, subscribeTaskAgent } from "../../../lib/task-agent-store.mjs";
+import { getCliSessionThreads, pickThreadForAgent } from "../../../lib/cli-session-store.mjs";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThemeQuickSwitch } from "../../../components/ThemeQuickSwitch";
@@ -408,6 +409,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
     mobileNav,
     narrow,
     openFeedbackPage,
+    openThread,
     pinnedThreads,
     popoutThreadId,
     projectGroups,
@@ -890,6 +892,26 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
   useEffect(() => { ensureLaunchUpdateCheck(); }, []);
   /* 12-25：侧栏会话列表跟随当前智能体（选 CLI 时只列它的直连会话）—— 空列表给一句引导。 */
   const activeSwitcherAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, () => ({ kind: "default" } as const));
+  /* 12-25 用户令：「切换智能体，对话框里面的会话内容也要跟着变」——
+     切换后（且只在切换那一刻）：当前打开的会话已属于新智能体就保持；否则切到该智能体最近的会话；
+     该智能体还没有会话 ⇒ startNewThread() 回欢迎页（新任务的 cwd/归属由当前智能体决定）。
+     ⛔ 不碰别的智能体正在跑的会话（仍留在侧栏，用户可点开）；欢迎页（没有会话）时保持不动。 */
+  const prevSwitcherAgentRef = useRef(activeSwitcherAgent);
+  useEffect(() => {
+    const prev = prevSwitcherAgentRef.current;
+    prevSwitcherAgentRef.current = activeSwitcherAgent;
+    const same = prev.kind === activeSwitcherAgent.kind && (prev.kind !== "cli" || activeSwitcherAgent.kind !== "cli" || prev.id === activeSwitcherAgent.id);
+    if (same) return;
+    const target = pickThreadForAgent({
+      activeAgent: activeSwitcherAgent,
+      currentThreadId,
+      engineThreads: threads,
+      cliThreads: getCliSessionThreads(),
+    });
+    if (target.keep) return;
+    if (target.threadId) void openThread(target.threadId);
+    else startNewThread();
+  }, [activeSwitcherAgent, currentThreadId, threads, openThread, startNewThread]);
 
   return (
     <>
