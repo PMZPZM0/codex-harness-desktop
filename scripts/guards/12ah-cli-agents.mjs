@@ -853,6 +853,14 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /if \(existedRecord\) \{/.test(cliSessionsSrc)
     && directStaleWrites === 4,
     "会话记录并发写保护：开局已有记录/收尾/异常/派活回执/重命名都走 appendSessionMessages（重读合并 + 每会话串行锁）；⛔ 直接 writeRecord(record) 只允许早期两条失败路径 + 新记录首写 + 丢弃分支共 4 处");
+  /* 12-25 代码审查 medium 回归：派活回执用专属 phase="receipt"（不改运行中父会话的 running/流式态）；
+     CLI 发送分支自设 sendInFlightRef 重入闸门，且只有会话确实不在跑时才清发送态。 */
+  const storeSrcForReceipt = readFileSync(join(ROOT, "src/lib/cli-session-store.mjs"), "utf8");
+  const sendSrcForCli = readFileSync(join(ROOT, "src/features/app-state/parts/part08/02-seg/send.tsx"), "utf8");
+  ok(/phase: "receipt"/.test(cliSessionsSrc) && /phase === "receipt"/.test(storeSrcForReceipt)
+    && /getCliSessionState\(sessionId\)\.running/.test(sendSrcForCli)
+    && /bag\.sendInFlightRef\.current = true/.test(sendSrcForCli),
+    "派活回执走 phase=receipt（不动父会话运行态）；CLI 发送自设 sendInFlightRef 闸门，非运行态才清发送态");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

@@ -24,7 +24,7 @@ import { classifyUnit, buildSegments, buildOrderedToolRuns, foldItemStatus, comp
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../../../../lib/user-refs";
 import { formatInlineNotice, takeInlineNotices } from "../../../../../lib/inline-notices.mjs";
 import { bindThreadAgent, getActiveTaskAgent, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
-import { CLI_SESSION_PREFIX, getCliSessionThreads, isCliSessionId, registerCliSessionThread, sendCliSessionMessage } from "../../../../../lib/cli-session-store.mjs";
+import { CLI_SESSION_PREFIX, getCliSessionState, getCliSessionThreads, isCliSessionId, registerCliSessionThread, sendCliSessionMessage } from "../../../../../lib/cli-session-store.mjs";
 import { BOSS_SEED_VERSION, TEAM_DISPATCH_SUPPLEMENT, TEAM_SEED_VERSION, isTeamLeadThread, markSeeded, needsSeed } from "../../../../../lib/prompt-seeds.mjs";
 import { effortLabels } from "../../../../../lib/effort-labels";
 import { clampEffortToLevels, effortLevelsForModel } from "../../../../../lib/model-specs";
@@ -72,6 +72,9 @@ export async function sendPrefilled(bag: Bag, input: { text: string; skill?: { n
  * ⛔ 只处理「当前会话是 CLI 直连会话」或「新任务且当前选中 CLI」；已有普通引擎会话不受顶栏选择影响。
  */
 async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawValue: string): Promise<void> {
+  /* 12-25 审查 medium：CLI 分支在引擎的 sendInFlightRef 闸门之前就 return 了 ⇒ 这里自己挡住重入
+     （快速双击 / 按键重复），否则第二次会被 store 以「正在运行」拒掉，回调却把运行中会话的发送态清掉。 */
+  if (bag.sendInFlightRef.current) return;
   let cliText = rawValue;
   const imgPaths = promptImagePaths(cliText);
   if (imgPaths.length) cliText = stripImageTokens(cliText);
@@ -124,16 +127,23 @@ async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawVal
   bag.setSending(true);
   bag.markThreadRunning(sessionId);
   bag.setWorkStartedAt(Date.now());
+  bag.sendInFlightRef.current = true;
   void sendCliSessionMessage({ sessionId, agentId, agentName, text, cwd }).then((res) => {
-    if (bag.threadRef.current?.id === sessionId) {
+    bag.sendInFlightRef.current = false;
+    /* 只有该会话确实不在跑时才清发送态：若这轮被拒（如收件箱/别处正在跑同一会话，store 回「正在运行」），
+       运行中的那一轮不能被误标成已结束（保持停止按钮与计时）。 */
+    const stillRunning = Boolean(getCliSessionState(sessionId).running);
+    if (bag.threadRef.current?.id === sessionId && !stillRunning) {
       bag.setSending(false);
       bag.setWorkStartedAt(null);
     }
-    bag.markThreadStopped(sessionId);
+    if (!stillRunning) bag.markThreadStopped(sessionId);
     if (!res?.ok && res?.error) bag.showToast(`${agentName} 未能执行`, String(res.error).slice(0, 160));
   }).catch((error) => {
-    if (bag.threadRef.current?.id === sessionId) { bag.setSending(false); bag.setWorkStartedAt(null); }
-    bag.markThreadStopped(sessionId);
+    bag.sendInFlightRef.current = false;
+    const stillRunning = Boolean(getCliSessionState(sessionId).running);
+    if (bag.threadRef.current?.id === sessionId && !stillRunning) { bag.setSending(false); bag.setWorkStartedAt(null); }
+    if (!stillRunning) bag.markThreadStopped(sessionId);
     bag.showToast(`${agentName} 执行失败`, String((error as { message?: string })?.message ?? error).slice(0, 160));
   });
 }

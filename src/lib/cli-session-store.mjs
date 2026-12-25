@@ -67,6 +67,11 @@ function wire() {
         setSession(id, { ...s, running: true, liveText: `${s.liveText}${String(event.text ?? "")}` });
       } else if (event.phase === "progress") {
         setSession(id, { ...s, running: true, progressText: String(event.text ?? "") });
+      } else if (event.phase === "receipt") {
+        /* 派活回执（12-25）：只追加一条助手消息 + 刷新列表；⛔ 不动 running/liveText/progressText ——
+           父会话可能正跑着自己的一轮，回执到达不等于该轮结束。 */
+        appendAssistantOnce(id, String(event.text ?? ""), event.ok !== false, Number(event.at) || Date.now());
+        void refreshCliSessionThreads();
       } else if (event.phase === "finished") {
         const cur = sessionOf(id);
         appendAssistantOnce(id, String(event.text ?? cur.liveText ?? ""), event.ok !== false, Number(event.at) || Date.now());

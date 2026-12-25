@@ -384,7 +384,9 @@ export async function dispatchCliSessionTask(input: {
     const written = await appendSessionMessages(parentId, [{ id: randomUUID(), role: "assistant", text: receipt, at: Date.now(), ok: res.ok !== false }])
       .catch(() => null);
     if (!written) return;
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId: parentId, ok: res.ok !== false, text: receipt, at: Date.now() });
+    /* ⛔ 用专属 phase="receipt" 而不是 "finished"：父会话可能正跑着自己的一轮，finished 会把它的
+       running/liveText/progressText 误清（12-25 代码审查 medium）。渲染层对 receipt 只追加回执消息。 */
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "receipt", sessionId: parentId, ok: res.ok !== false, text: receipt, at: Date.now() });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     /* 12-25：派活结果同时进收件箱（kind=result）—— 邮箱里能看到「谁完成了谁的子任务」，点开会话可查过程。 */
     await sendInboxMessage({

@@ -150,3 +150,32 @@ test("实时进度：progress 事件更新 progressText，结束后清空", asyn
   assert.equal(s.progressText, "");
   assert.equal(s.running, false);
 });
+
+test("派活回执（phase=receipt）不打断运行中的父会话：只追加回执消息，重复回执只记一次", () => {
+  store.subscribeCliSession(() => {});
+  const id = "cli-session:receipt1";
+  fire({ type: "cli-session-live", phase: "started", sessionId: id, at: Date.now() });
+  fire({ type: "cli-session-live", phase: "delta", sessionId: id, text: "父会话正在输出" });
+  fire({ type: "cli-session-live", phase: "receipt", sessionId: id, ok: true, text: "【派发回执】QwenPaw · 子会话「子任务」", at: 500 });
+  const s = store.getCliSessionState(id);
+  assert.equal(s.running, true, "回执到达不等于父会话本轮结束");
+  assert.equal(s.liveText, "父会话正在输出", "流式正文不能被回执清空");
+  assert.equal(s.messages.at(-1).role, "assistant");
+  assert.match(s.messages.at(-1).text, /派发回执/);
+  fire({ type: "cli-session-live", phase: "receipt", sessionId: id, ok: true, text: "【派发回执】QwenPaw · 子会话「子任务」", at: 600 });
+  assert.equal(store.getCliSessionState(id).messages.filter((m) => /派发回执/.test(m.text)).length, 1);
+  // 父会话自己的回合收尾仍然正常落定
+  fire({ type: "cli-session-live", phase: "finished", sessionId: id, ok: true, text: "父会话最终回复", at: 700 });
+  const done = store.getCliSessionState(id);
+  assert.equal(done.running, false);
+  assert.equal(done.liveText, "");
+  assert.equal(done.messages.at(-1).text, "父会话最终回复");
+});
+
+test("回执到达空闲会话：追加消息且不改运行态", () => {
+  const id = "cli-session:idle9";
+  fire({ type: "cli-session-live", phase: "receipt", sessionId: id, ok: true, text: "【派发回执】Codex CLI · 子会话「X」", at: 800 });
+  const s = store.getCliSessionState(id);
+  assert.equal(s.running, false);
+  assert.equal(s.messages.at(-1).text.includes("派发回执"), true);
+});
