@@ -85,7 +85,7 @@ export const cliAgentsFeature = defineFeature<null>({
     /* 12-25：session-* 全部经 Orca Runtime 门面（electron/orca-runtime.ts）—— 换/加运行时只动传输层。 */
     ipcHost.handle("cliagents:session-list", async () => ({ items: await orcaRuntime.sessionList() }));
     ipcHost.handle("cliagents:session-read", async (_event, id: string) => orcaRuntime.sessionRead(String(id ?? "")));
-    ipcHost.handle("cliagents:session-send", async (_event, input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => orcaRuntime.sessionSend(input ?? {}));
+    ipcHost.handle("cliagents:session-send", async (_event, input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }) => orcaRuntime.sessionSend(input ?? {}));
     ipcHost.handle("cliagents:session-stop", async (_event, id: string) => ({ ok: true, killed: orcaRuntime.sessionStop(String(id ?? "")) }));
     ipcHost.handle("cliagents:session-rename", async (_event, input?: { id?: string; name?: string }) => orcaRuntime.sessionRename(String(input?.id ?? ""), String(input?.name ?? "")));
     ipcHost.handle("cliagents:session-delete", async (_event, id: string) => orcaRuntime.sessionDelete(String(id ?? "")));

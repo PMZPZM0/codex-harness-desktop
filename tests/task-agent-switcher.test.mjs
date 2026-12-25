@@ -132,3 +132,11 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
   assert.ok(!/CLI 直接执行/.test(panel));
   assert.match(sidebar, /<TaskAgentSwitcher/);
 });
+
+test("默认智能体头像与用户中心 Codex 头像同步（CodexAvatar，不再固定 subagent seed）", () => {
+  const panel = fs.readFileSync("src/features/agent-switcher/TaskAgentSwitcher.tsx", "utf8");
+  assert.match(panel, /import \{ CodexAvatar \} from "\.\.\/\.\.\/components\/CodexAvatar"/);
+  assert.match(panel, /<CodexAvatar size=\{26\} \/>/);
+  assert.match(panel, /<CodexAvatar size=\{24\} \/>/);
+  assert.ok(!/seed=\{DEFAULT_AVATAR_SEED\}/.test(panel));
+});

@@ -21,6 +21,7 @@ const ScheduleSettingsSection = lazy(() => import("../../../../../settings-sched
 const AgentsSettingsSection = lazy(() => import("../../../../../settings-agents/AgentsSettingsSection").then((m) => ({ default: m.AgentsSettingsSection })));
 const ExpertCenterSection = lazy(() => import("../../../../../settings-expert-center/ExpertCenterSection").then((m) => ({ default: m.ExpertCenterSection })));
 const CliAgentsSettingsSection = lazy(() => import("../../../../../settings-cli-agents/CliAgentsSettingsSection").then((m) => ({ default: m.CliAgentsSettingsSection })));
+const AgentPresetsSettingsSection = lazy(() => import("../../../../../settings-agent-presets/AgentPresetsSettingsSection").then((m) => ({ default: m.AgentPresetsSettingsSection })));
 const ComputerSettingsSection = lazy(() => import("../../../../../settings-computer/ComputerSettingsSection").then((m) => ({ default: m.ComputerSettingsSection })));
 const BossGroupsSection = lazy(() => import("../../../../../settings-boss-groups/BossGroupsSection").then((m) => ({ default: m.BossGroupsSection })));
 const ExpertMarketSection = lazy(() => import("../../../../../expert-market/ExpertMarketSection").then((m) => ({ default: m.ExpertMarketSection })));
@@ -153,5 +154,6 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
     "expert-center": { render: () => expertMarketOpen ? <ExpertMarketSection localSkills={localSkills} onBack={() => setExpertMarketOpen(false)} onInstalled={() => void refreshExpertCenterData()} onNotice={(m) => setNotice(m)} /> : <><ExpertCenterSection expertTeams={expertTeams} EXPERT_CATEGORY_DEFS={EXPERT_CATEGORY_DEFS} expertTeamMemberDirect={expertTeamMemberDirect} startMemberDirectSession={startMemberDirectSession} onOpenMarket={() => setExpertMarketOpen(true)} saveExpertTeam={saveExpertTeam} refreshExpertTeams={() => void refreshExpertCenterData()} onBack={() => setSettingsPage("agentteam")} /></> },
     /* 10-31 用户令：CLI 智能体入口从「开发工具」挪到「专家/专家团」（它是调度对象，不是开发工具）。 */
     "cli-agents": { render: () => <CliAgentsSettingsSection setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} onOpenModelSettings={() => setSettingsPage("model")} /> },
+    "agent-presets": { render: () => <AgentPresetsSettingsSection setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} /> },
   };
 }

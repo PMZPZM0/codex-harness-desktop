@@ -11,6 +11,8 @@
  * 存储：localStorage（跨重启保留）。主键 active-task-agent-v1；
  *       threadId → agent 映射键 thread-agent-map-v1（会话归属，只增不改，新任务创建时写入）。
  */
+import { agentPresetEngineInstruction } from "./agent-presets.mjs";
+
 export const TASK_AGENT_KEY = "active-task-agent-v1";
 export const THREAD_AGENT_KEY = "thread-agent-map-v1";
 export const DEFAULT_TASK_AGENT = Object.freeze({ kind: "default" });
@@ -32,10 +34,25 @@ function emit() {
   } catch { /* 无 window（测试/SSR） */ }
 }
 
-/** 归一化一个选择值；脏值一律回落 default。 */
+/** 归一化一个选择值；脏值一律回落 default。
+ *  12-26 新增 kind="agent"：用户「新建智能体」创建的智能体预设（id = 预设 id；engineCliId 空 = Codex 引擎）。 */
 export function normalizeTaskAgent(raw) {
   if (!raw || typeof raw !== "object") return { kind: "default" };
   const kind = String(raw.kind ?? "").trim();
+  if (kind === "agent") {
+    const id = String(raw.id ?? "").trim();
+    if (!id) return { kind: "default" };
+    const agentType = String(raw.agentType ?? "").trim();
+    return {
+      kind: "agent",
+      id,
+      name: String(raw.name ?? "").trim() || id,
+      engineCliId: String(raw.engineCliId ?? "").trim(),
+      engineName: String(raw.engineName ?? "").trim(),
+      description: String(raw.description ?? "").trim().slice(0, 300),
+      agentType: agentType === "expert" || agentType === "cli" || agentType === "codex" ? agentType : "codex",
+    };
+  }
   if (kind !== "cli") return { kind: "default" };
   const id = String(raw.id ?? "").trim();
   if (!id) return { kind: "default" };
@@ -116,14 +133,14 @@ export function getThreadAgent(threadId) {
   const raw = readThreadMap()[id];
   if (!raw) return null;
   const agent = normalizeTaskAgent(raw);
-  return agent.kind === "cli" ? agent : null;
+  return agent.kind === "cli" || agent.kind === "agent" ? agent : null;
 }
 
-/** 把新建的任务会话绑定到某个 CLI 智能体（只记一次；已绑定则保留原值，避免串归属）。 */
+/** 把新建的任务会话绑定到当前智能体（CLI 智能体或新建智能体预设；只记一次，已绑定保留原值避免串归属）。 */
 export function bindThreadAgent(threadId, agent) {
   const id = String(threadId ?? "").trim();
   const normalized = normalizeTaskAgent(agent);
-  if (!id || normalized.kind !== "cli") return false;
+  if (!id || (normalized.kind !== "cli" && normalized.kind !== "agent")) return false;
   const store = storage();
   if (!store) return false;
   const map = readThreadMap();
@@ -159,6 +176,10 @@ export function fallbackDecisionAfterCatalog({ loadOk, active, availableCli } = 
 /** 给模型看的隐藏指令（仅 CLI 智能体任务）；default 返回空串。 */
 export function taskAgentInstruction(agent) {
   const a = normalizeTaskAgent(agent);
+  if (a.kind === "agent") {
+    /* 12-26 新建智能体（Codex 引擎执行）：把预设的人设写进隐藏指令（CLI 引擎分支在 sendCliTask 里走角色提示词）。 */
+    return agentPresetEngineInstruction({ name: a.name, description: a.description });
+  }
   if (a.kind !== "cli") return "";
   return [
     `本任务指定的执行智能体是 CLI 智能体「${a.name}」${a.bin ? `（命令 ${a.bin}）` : ""}。`,

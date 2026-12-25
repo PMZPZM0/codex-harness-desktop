@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（126 个能力域 / 754 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（127 个能力域 / 757 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -417,6 +417,10 @@ SSH 服务器库（保存/执行远程命令/导入导出/会话终端）
 ### cliagents（24 通道）
 CLI 智能体（10-29）：把外部命令行工具（Claude Code / Codex CLI / Gemini CLI / Aider / OpenClaw / 自建入口）当成**可调度对象**，与专家、子智能体一起出现在输入框 \`@\` 候选里，派活走 \`agent_invoke\`（kind="cli"）→ 同一个 runDelegatedTask（开独立会话、登记归属、产出回传）。管理面在「设置 → 开发工具 → CLI 智能体」：按分类（编码 / 通用智能体 / 自建）分组、搜索、检测是否已装（where/which + --version）、复制官方安装命令、启停、新增自定义条目。⛔ 这一步**不能**替你一键安装：installCmd 只在核实过官方来源时才有值，其余显示「按官方文档安装」；⛔ 模型侧没有增删 CLI 定义的通道 —— 用户要接入新 CLI 时，请让他在这个面板里添加（或直接填可执行名）
 通道：cliagents:cancel, cliagents:check-updates, cliagents:detect, cliagents:install, cliagents:list, cliagents:login, cliagents:remove, cliagents:save, cliagents:uninstall, cliagents:update, cliagents:sync-inspect, cliagents:sync-apply, cliagents:session-list, cliagents:session-read, cliagents:session-send, cliagents:session-stop, cliagents:session-rename, cliagents:session-delete, cliagents:session-worktree, cliagents:session-merge, cliagents:session-discard, cliagents:session-dispatch, cliagents:test, cliagents:session-create-role
+
+### agentpresets（3 通道）
+智能体预设（12-26「新建智能体」）：用户在主界面智能体下拉框或设置页「智能体管理」创建的智能体（三类：codex 默认 Codex 引擎 / expert 引用专家中心的专家 / cli 指定本机 CLI 引擎），含名称、描述、头像、专家来源与引擎；校验必填项与来源/引擎合法性后落盘 userData/agent-presets.json，主界面切换器、设置页与专家选择区域共用这一份
+通道：agentpresets:list, agentpresets:save, agentpresets:remove
 
 ### clipboard（4 通道）
 剪贴板（读写文本/图片）

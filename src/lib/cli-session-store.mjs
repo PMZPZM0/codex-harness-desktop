@@ -8,6 +8,8 @@
  *   · 订阅主进程广播 cli-session-live / cli-sessions-changed。
  * ⛔ useSyncExternalStore 的快照必须是稳定引用：状态对象只在变更时整体替换。
  */
+import { getThreadAgent } from "./task-agent-store.mjs";
+
 export const CLI_SESSION_PREFIX = "cli-session:";
 const EVENT = "harness:cli-session-change";
 
@@ -113,6 +115,8 @@ export function toCliSessionThread(item) {
     cliAgentName: String(item?.agentName ?? ""),
     branch: String(item?.branch ?? ""),
     worktree: String(item?.worktree ?? ""),
+    /* 12-26 新建智能体（CLI 引擎型）会话归属（侧栏按当前智能体过滤与切换用）。 */
+    customAgentId: String(item?.customAgentId ?? ""),
   };
 }
 
@@ -155,6 +159,7 @@ export function registerCliSessionThread(input) {
     turns: [],
     cliAgentId: String(input?.agentId ?? ""),
     cliAgentName: String(input?.agentName ?? ""),
+    customAgentId: String(input?.customAgentId ?? ""),
   };
   if (!isCliSessionId(thread.id)) return null;
   store.threads = [thread, ...store.threads.filter((t) => t.id !== thread.id)];
@@ -229,6 +234,9 @@ export async function sendCliSessionMessage(input) {
       text,
       cwd: String(input?.cwd ?? ""),
       ...(imageList.length ? { images: imageList } : {}),
+      /* 12-26 新建智能体（CLI 引擎型）：角色提示词 / 显示名 / 归属预设 id（首次落盘记录时写入）。 */
+      ...(String(input?.rolePrompt ?? "").trim() ? { rolePrompt: String(input.rolePrompt), roleLabel: String(input?.roleLabel ?? "") } : {}),
+      ...(String(input?.customAgentId ?? "").trim() ? { customAgentId: String(input.customAgentId) } : {}),
     });
     const after = sessionOf(sessionId);
     if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now());
@@ -317,6 +325,20 @@ export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], act
     const agentId = String(activeAgent.id ?? "");
     return dedupe(cliThreads.filter((entry) => String(entry?.cliAgentId ?? "") === agentId));
   }
+  /* 12-26 新建智能体：CLI 引擎型 ⇒ 列归属该预设的 CLI 会话；Codex 引擎型 ⇒ 列绑定到该预设的引擎会话。 */
+  if (activeAgent && activeAgent.kind === "agent") {
+    const agentId = String(activeAgent.id ?? "");
+    const engineCliId = String(activeAgent.engineCliId ?? "");
+    if (engineCliId) {
+      return dedupe(cliThreads.filter((entry) => String(entry?.cliAgentId ?? "") === engineCliId && String(entry?.customAgentId ?? "") === agentId));
+    }
+    return dedupe(engineThreads.filter((entry) => {
+      const id = String(entry?.id ?? "");
+      if (!id || id.startsWith(CLI_SESSION_PREFIX)) return false;
+      const bound = getThreadAgent(id);
+      return Boolean(bound && bound.kind === "agent" && bound.id === agentId);
+    }));
+  }
   return dedupe(engineThreads.filter((entry) => !String(entry?.id ?? "").startsWith("cli-session:")));
 }
 
@@ -333,6 +355,24 @@ export function pickThreadForAgent({ activeAgent, currentThreadId = "", engineTh
   if (activeAgent && activeAgent.kind === "cli") {
     const agentId = String(activeAgent.id ?? "");
     const mine = (Array.isArray(cliThreads) ? cliThreads : []).filter((t) => String(t?.cliAgentId ?? "") === agentId);
+    if (mine.some((t) => String(t?.id ?? "") === current)) return { keep: true, threadId: current };
+    return { keep: false, threadId: String(recentFirst(mine)?.id ?? "") };
+  }
+  /* 12-26 新建智能体：CLI 引擎型按归属预设的 CLI 会话；Codex 引擎型按会话绑定映射（thread-agent-map）。 */
+  if (activeAgent && activeAgent.kind === "agent") {
+    const agentId = String(activeAgent.id ?? "");
+    const engineCliId = String(activeAgent.engineCliId ?? "");
+    if (engineCliId) {
+      const mine = (Array.isArray(cliThreads) ? cliThreads : []).filter((t) => String(t?.cliAgentId ?? "") === engineCliId && String(t?.customAgentId ?? "") === agentId);
+      if (mine.some((t) => String(t?.id ?? "") === current)) return { keep: true, threadId: current };
+      return { keep: false, threadId: String(recentFirst(mine)?.id ?? "") };
+    }
+    const mine = (Array.isArray(engineThreads) ? engineThreads : []).filter((t) => {
+      const id = String(t?.id ?? "");
+      if (!id || id.startsWith(CLI_SESSION_PREFIX)) return false;
+      const bound = getThreadAgent(id);
+      return Boolean(bound && bound.kind === "agent" && bound.id === agentId);
+    });
     if (mine.some((t) => String(t?.id ?? "") === current)) return { keep: true, threadId: current };
     return { keep: false, threadId: String(recentFirst(mine)?.id ?? "") };
   }

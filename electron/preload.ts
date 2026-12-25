@@ -252,6 +252,12 @@ contextBridge.exposeInMainWorld("codex", {
   detectCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:detect", 0, [input]),
   /* 10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH */
   installCliAgent: (id: string) => __ipc("cliagents:install", 1, [id]),
+  /* 12-26 新建智能体：列出已创建的智能体预设（codex 默认引擎 / expert 专家 / cli CLI 引擎） */
+  listAgentPresets: () => __ipc("agentpresets:list", 0, []),
+  /* 12-26 新建/编辑智能体预设（主进程校验必填项、专家来源与引擎合法性；落盘 userData/agent-presets.json） */
+  saveAgentPreset: (input?: Record<string, unknown>) => __ipc("agentpresets:save", 0, [input]),
+  /* 12-26 删除智能体预设 */
+  removeAgentPreset: (id?: string) => __ipc("agentpresets:remove", 0, [id]),
   /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
   listCliAgents: () => __ipc("cliagents:list", 0, []),
   /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
@@ -267,8 +273,8 @@ contextBridge.exposeInMainWorld("codex", {
   readCliSession: (id: string) => __ipc("cliagents:session-read", 1, [id]),
   /* 12-25 重命名 CLI 直连会话 */
   renameCliSession: (input?: { id?: string; name?: string }) => __ipc("cliagents:session-rename", 0, [input]),
-  /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live */
-  sendCliSessionMessage: (input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => __ipc("cliagents:session-send", 0, [input]),
+  /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型） */
+  sendCliSessionMessage: (input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }) => __ipc("cliagents:session-send", 0, [input]),
   /* 12-25 停止 CLI 直连会话正在跑的子进程 */
   stopCliSession: (id: string) => __ipc("cliagents:session-stop", 1, [id]),
   /* 12-25 会话 worktree 隔离状态与改动概览（每任务独立 worktree + 分支） */

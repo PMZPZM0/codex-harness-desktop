@@ -76,6 +76,18 @@ type CliAgentEntry = {
 };
 
 type InboxMessageEntry = { id: string; from: string; to: string; subject: string; body: string; kind: string; threadId: string; worktree: string; createdAt: number; readAt: number | null; wake: boolean; wokenAt: number | null; wakeMethod: string; wakeError: string };
+/** 一条「新建智能体」预设（12-26）：三类 type：codex 默认引擎 / expert 专家 / cli CLI 引擎；真相源 electron/agent-presets.ts */
+type AgentPreset = {
+  id: string;
+  type: "codex" | "expert" | "cli";
+  name: string;
+  description: string;
+  avatarSeed: string;
+  expertSource: { teamId: string; memberId: string } | null;
+  engine: string;
+  createdAt: number;
+  updatedAt: number;
+};
 /** 记忆分层快照（L1.5 坑与纪律 / L0 用户档案 / L1 项目记忆 / L2 每日日志） */
 type MemoryLayersSnapshot = {
   user: string;
@@ -660,6 +672,12 @@ interface Window {
     detectCliAgent(input?: { id?: string; bin?: string }): Promise<{ installed: boolean; path: string; version: string; error: string }>;
     /* 10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH */
     installCliAgent(id: string): Promise<{ ok: boolean; error?: string; detail?: string }>;
+    /* 12-26 新建智能体：列出已创建的智能体预设（codex 默认引擎 / expert 专家 / cli CLI 引擎） */
+    listAgentPresets(): Promise<{ items: AgentPreset[] }>;
+    /* 12-26 新建/编辑智能体预设（主进程校验必填项、专家来源与引擎合法性；落盘 userData/agent-presets.json） */
+    saveAgentPreset(input?: Record<string, unknown>): Promise<{ ok: boolean; item?: AgentPreset; field?: string; error?: string }>;
+    /* 12-26 删除智能体预设 */
+    removeAgentPreset(id?: string): Promise<{ ok: boolean; error?: string }>;
     /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
     listCliAgents(): Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>;
     /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
@@ -675,8 +693,8 @@ interface Window {
     readCliSession(id: string): Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean }> } | null>;
     /* 12-25 重命名 CLI 直连会话 */
     renameCliSession(input?: { id?: string; name?: string }): Promise<{ ok: boolean; error?: string }>;
-    /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live */
-    sendCliSessionMessage(input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+    /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型） */
+    sendCliSessionMessage(input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
     /* 12-25 停止 CLI 直连会话正在跑的子进程 */
     stopCliSession(id: string): Promise<{ ok: boolean; killed: number }>;
     /* 12-25 会话 worktree 隔离状态与改动概览（每任务独立 worktree + 分支） */

@@ -650,3 +650,31 @@
 .inbox-chip.inbox-sync.is-delivered { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
 .inbox-chip.inbox-sync.is-failed { color: var(--red, var(--orange)); border-color: color-mix(in srgb, var(--red, var(--orange)) 40%, var(--line)); }
 .inbox-chip.inbox-sync.is-pending { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, var(--line)); }
+
+/* 12-26 切换器菜单：我的智能体 + 新建智能体入口 */
+.agent-menu-sep { height: 1px; margin: 4px 2px; background: var(--line-soft, var(--line)); flex: 0 0 auto; }
+.agent-menu-item.is-action { color: var(--accent); }
+.agent-menu-item.is-action .agent-menu-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: 8px; }
+.agent-menu-item.is-action strong { color: var(--accent); }
+
+/* 12-26 专家选择面板（+ → 专家）里追加的 CLI 智能体分组分隔 */
+.submenu-divider { height: 1px; margin: 4px 8px; background: var(--line-soft, var(--line)); }
+.submenu-section-label { padding: 4px 10px 2px; font-size: 10.5px; font-weight: 600; color: var(--faint); }
+
+/* 12-26 切换器：未安装的 CLI / 引擎缺失的预设 —— 行可点、右侧「去安装」跳转 CLI 智能体界面 */
+.agent-menu-item.is-missing { opacity: .66; cursor: pointer; }
+.agent-menu-item.is-missing:hover { opacity: 1; background: var(--panel-2); }
+.agent-menu-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  color: var(--accent);
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.agent-menu-item.is-missing:hover .agent-menu-link { background: color-mix(in srgb, var(--accent) 10%, transparent); }

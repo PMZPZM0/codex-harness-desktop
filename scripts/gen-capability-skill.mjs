@@ -25,6 +25,7 @@ const OUT = path.join(ROOT, "electron", "builtin-skills", "14-skill-harness-api.
 /* ── 每域的「用户可感知能力」描述（人工维护；新域必须补，缺了生成器报错）──
    口径：写给引擎看 —— 用户提什么需求时该想到这个域、能力边界在哪。一句话。 */
 const DOMAIN_DESCRIPTIONS = {
+  "agentpresets": "智能体预设（12-26「新建智能体」）：用户在主界面智能体下拉框或设置页「智能体管理」创建的智能体（三类：codex 默认 Codex 引擎 / expert 引用专家中心的专家 / cli 指定本机 CLI 引擎），含名称、描述、头像、专家来源与引擎；校验必填项与来源/引擎合法性后落盘 userData/agent-presets.json，主界面切换器、设置页与专家选择区域共用这一份",
   "orencut": "OrenCut 动效组件库（右侧栏「动效」页，按需下载）：OrenFang/orencut，MIT，33 个可编辑的静音 Remotion 动效组件。下载仓库 zip 解压到 userData/orencut，Studio 用 orencut:// 协议内嵌（纯静态站，不需要 Docker/Bun）。⛔ 组件导出是浏览器本地编码 MP4，不经云端；装完还会带一份 SKILL.md 可供 Codex 直接调用",
   "artifact": "产物归档（11-11）：设置 → 数据 →「产物归档」按 artifacts/YYYYMMDD-任务短名/ 列出每次任务的成品，可一键在资源管理器打开目录。只读清单；归档动作由模型经 harness_tools 的 artifact_archive 完成（只复制不删原文件、同名自动 -r2 迭代、写 manifest 与总台账），历史散落文件用 scripts/artifacts-migrate.mjs 归位（默认 dry-run）",
   "monitor": "任务监控（右栏「监控」页，10-30）：按会话读每轮的技能 / MCP / 插件使用与本轮产物，以及本会话模型产出的「自我改进建议」。建议可编辑、可重生成，一键「进化」会带 self-review 技能直接发回对话。⛔ 全部按 threadId 隔离，一个会话看不到另一个会话的记录",

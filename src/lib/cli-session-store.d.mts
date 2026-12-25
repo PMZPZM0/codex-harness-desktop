@@ -14,6 +14,7 @@ export type CliSessionThreadView = {
   branch: string;
   worktree: string;
   parentSessionId?: string;
+  customAgentId?: string;
 };
 
 export declare const CLI_SESSION_PREFIX: string;
@@ -24,21 +25,21 @@ export declare function toCliSessionThread(item: unknown): CliSessionThreadView;
 export declare function getCliSessionThreads(): CliSessionThreadView[];
 export declare function refreshCliSessionThreads(): Promise<CliSessionThreadView[]>;
 export declare function ensureCliSessionsLoaded(): void;
-export declare function registerCliSessionThread(input: { id?: string; agentId?: string; agentName?: string; name?: string; preview?: string; cwd?: string; updatedAt?: number }): CliSessionThreadView | null;
+export declare function registerCliSessionThread(input: { id?: string; agentId?: string; agentName?: string; name?: string; preview?: string; cwd?: string; updatedAt?: number; customAgentId?: string }): CliSessionThreadView | null;
 export declare function renameCliSessionLocal(id: string, name: string): void;
 export declare function removeCliSessionLocal(id: string): void;
 export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
-export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
 export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };
 export declare function fetchCliSessionWorktree(id: string): Promise<CliWorktreeInfoView>;
 export declare function mergeCliSessionWorktree(id: string): Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }>;
 export declare function discardCliSessionWorktree(id: string): Promise<{ ok: boolean; error?: string }>;
 export declare function pickThreadForAgent(input?: {
-  activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name?: string };
+  activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name?: string } | { kind: "agent"; id: string; name?: string; engineCliId?: string };
   currentThreadId?: string;
   engineThreads?: Array<{ id?: string; updatedAt?: number }>;
-  cliThreads?: Array<{ id?: string; cliAgentId?: string; updatedAt?: number }>;
+  cliThreads?: Array<{ id?: string; cliAgentId?: string; customAgentId?: string; updatedAt?: number }>;
 }): { keep: boolean; threadId: string };
 export declare function shouldPinCliAnchor(input?: { prevThreadId?: string; prevLen?: number; threadId?: string; len?: number; lastRole?: string; running?: boolean }): boolean;
 export declare function dispatchCliSessionTask(input: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; childSessionId?: string; error?: string }>;
@@ -50,5 +51,5 @@ export declare function buildCliConversationTurns(input?: {
 export declare function filterThreadsForAgent(input: {
   engineThreads?: Array<{ id: string; [key: string]: unknown }>;
   cliThreads?: CliSessionThreadView[];
-  activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name: string; bin?: string };
+  activeAgent?: { kind: "default" } | { kind: "cli"; id: string; name: string; bin?: string } | { kind: "agent"; id: string; name: string; engineCliId?: string };
 }): Array<{ id: string; [key: string]: unknown }>;

@@ -933,7 +933,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
             <div className="sidebar-tabs" role="navigation" aria-label="导航">
               <div className="sidebar-quick">
                 {/* 12-25：任务智能体切换（在「新建任务」上方）—— 只影响之后的新任务，已有会话不变。 */}
-                {!sidebarCollapsed && <TaskAgentSwitcher onNotice={(title, detail) => showToast(title, detail)} />}
+                {!sidebarCollapsed && <TaskAgentSwitcher onNotice={(title, detail) => showToast(title, detail)} onOpenCliAgents={() => { setSettingsPage("cli-agents"); setSettingsOpen(true); }} />}
                 <button className="sidebar-tab sidebar-quick-btn" title={`新建任务（${hk("Ctrl+N")}）`} onClick={() => startNewThread()}>
                   <MessageCirclePlus size={16} strokeWidth={2} className="ic-blue" /><span>新建任务</span><kbd className="quick-kbd">{hk("Ctrl+N")}</kbd>
                 </button>

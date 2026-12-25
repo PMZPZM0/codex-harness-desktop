@@ -392,3 +392,97 @@
   flex: 0 0 auto;
   white-space: nowrap;
 }
+
+/* 12-26 新建智能体弹窗（AgentPresetDialog，复用 cli-agent-form* 骨架）：多行描述 + 类型卡 + 头像选择 */
+.cli-agent-form-grid textarea {
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 64px;
+}
+.agent-preset-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-preset-type {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.agent-preset-type strong { font-size: 12.5px; font-weight: 600; }
+.agent-preset-type small { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.agent-preset-type:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.agent-preset-type.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.agent-preset-avatar-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-preset-avatar-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.agent-preset-avatar-choice.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.agent-preset-avatar-note { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+
+/* 12-26 智能体管理（设置页）：卡片列表（复用 agent-preview 体系） */
+.agent-preset-list { display: flex; flex-direction: column; gap: 8px; }
+.agent-preset-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: var(--panel);
+}
+.agent-preset-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agent-preset-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-preset-card-head strong { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-preset-card-desc { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agent-preset-card-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.agent-preset-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2, var(--panel));
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.agent-preset-tag.is-type { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.agent-preset-tag.is-warn { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, var(--line)); }
+.agent-preset-card-actions { display: inline-flex; gap: 6px; flex: 0 0 auto; }
+
+/* 12-26 智能体管理：删除确认 + 危险按钮 */
+.agent-preset-confirm { display: flex; flex-direction: column; gap: 12px; }
+.agent-preset-confirm p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--text); }
+.cli-agents-btn.is-danger { border-color: color-mix(in srgb, var(--red) 45%, var(--line)); color: var(--red); }
+.cli-agents-btn.is-danger:hover:not(:disabled) { border-color: var(--red); }

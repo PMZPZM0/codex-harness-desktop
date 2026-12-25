@@ -45,6 +45,8 @@ export type CliSessionRecord = {
   /** 12-26 角色直连会话（CLI 版专家/团成员）：角色系统提示词与显示名（每轮拼进 prompt；普通 CLI 会话为空）。 */
   rolePrompt?: string;
   roleLabel?: string;
+  /** 12-26 新建智能体（CLI 引擎型）：该会话归属的智能体预设 id（侧栏按当前智能体过滤与切换用；普通 CLI 会话为空）。 */
+  customAgentId?: string;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -63,6 +65,8 @@ export type CliSessionSummary = {
   worktree: string;
   /** 派活血缘：父会话 id（普通会话为空串）。 */
   parentSessionId: string;
+  /** 12-26 归属的新建智能体预设 id（普通 CLI 会话为空串）。 */
+  customAgentId: string;
   updatedAt: number;
   messageCount: number;
 };
@@ -201,6 +205,7 @@ export async function listCliSessions(): Promise<CliSessionSummary[]> {
           branch: String(parsed.branch ?? ""),
           worktree: String(parsed.worktree ?? ""),
           parentSessionId: String(parsed.parentSessionId ?? ""),
+          customAgentId: String(parsed.customAgentId ?? ""),
           updatedAt: Number(parsed.updatedAt ?? parsed.createdAt ?? 0),
           messageCount: parsed.messages.length,
         });
@@ -253,6 +258,10 @@ export async function runCliSessionTurn(input: {
   cwd?: string;
   /** 派活血缘：由哪个父会话派发（仅子会话首次创建时写入）。 */
   parentSessionId?: string;
+  /** 12-26 新建智能体（CLI 引擎型）：角色提示词 / 显示名 / 所属智能体预设 id（仅首次创建时写入记录）。 */
+  rolePrompt?: string;
+  roleLabel?: string;
+  customAgentId?: string;
 }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
@@ -276,6 +285,8 @@ export async function runCliSessionTurn(input: {
       name: previewName(text),
       cwd: String(input?.cwd ?? "").trim(),
       ...(String(input?.parentSessionId ?? "").trim() ? { parentSessionId: String(input?.parentSessionId).trim() } : {}),
+      ...(String(input?.rolePrompt ?? "").trim() ? { rolePrompt: String(input.rolePrompt).trim(), roleLabel: String(input?.roleLabel ?? "").trim() } : {}),
+      ...(String(input?.customAgentId ?? "").trim() ? { customAgentId: String(input.customAgentId).trim() } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now(),
       messages: [],

@@ -117,6 +117,7 @@ const SETTINGS_SECONDARY_PARENT: Record<string, SettingsPage> = {
   teams: "agentteam",
   "expert-center": "agentteam",
   "cli-agents": "agentteam",
+  "agent-presets": "agentteam",
   team: "agentteam",
 };
 

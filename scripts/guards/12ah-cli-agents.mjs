@@ -1124,6 +1124,27 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /live\.length === 1 \? live\[0\] : null/.test(inboxIpcSrc)
     && /中枢:<群名>/.test(agentCommSrc) && /中枢:<群名>/.test(inboxIpcSrc) && /中枢:<群名>/.test(commCoreSrc),
     "【L3】中枢寻址：「中枢:<群名>」精确指定（parseCommTarget 已支持）；多中枢时不再盲取 live[0]，要求写群名");
+  /* 12-26 用户令：新建智能体（三类预设）+ 设置页「智能体管理」+ 专家选择区域可选 CLI 智能体。 */
+  const presetsSrc = readFileSync(join(ROOT, "electron/agent-presets.ts"), "utf8");
+  const presetIpcSrc = readFileSync(join(ROOT, "electron/features/agent-presets-ipc.ts"), "utf8");
+  const presetDialogSrc = readFileSync(join(ROOT, "src/features/agent-presets/AgentPresetDialog.tsx"), "utf8");
+  const presetSectionSrc = readFileSync(join(ROOT, "src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx"), "utf8");
+  const composerSrcForPresets = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx"), "utf8");
+  ok(/prefix: "agentpresets", count: 3/.test(registrySrc) && /"channel": "agentpresets:list"/.test(manifestSrc)
+    && /"channel": "agentpresets:save"/.test(manifestSrc) && /"channel": "agentpresets:remove"/.test(manifestSrc)
+    && /id: "agentpresets"/.test(presetIpcSrc) && /agent-presets-changed/.test(presetsSrc)
+    && /validateAgentPreset/.test(presetsSrc),
+    "新建智能体/智能体管理：独立 IPC 域 agentpresets（3 条 list/save/remove）登记齐全；主进程校验并落盘 userData/agent-presets.json + 广播变更");
+  ok(/我的智能体/.test(switcherSrc) && /新建智能体/.test(switcherSrc) && /AgentPresetDialog/.test(switcherSrc)
+    && /AGENT_PRESET_TYPES/.test(presetDialogSrc) && /validateAgentPreset/.test(presetDialogSrc) && /专家来源/.test(presetDialogSrc)
+    && /removeAgentPreset/.test(presetSectionSrc) && /AgentPresetDialog/.test(presetSectionSrc)
+    && /"agent-presets"/.test(readFileSync(join(ROOT, "src/features/app-view/types.ts"), "utf8"))
+    && /智能体管理/.test(readFileSync(join(ROOT, "src/features/settings-agentteam/AgentTeamSettingsSection.tsx"), "utf8")),
+    "切换器新增「我的智能体」+「新建智能体」入口（三类弹窗含必填/来源/引擎校验）；设置页「智能体管理」可查看/编辑/删除，共用同一 store");
+  ok(/startCliAgentDirect/.test(composerSrcForPresets) && /CLI 智能体/.test(composerSrcForPresets)
+    && /activeAgent\.kind === "agent"/.test(storeSrcForReceipt) && /customAgentId/.test(cliSessionsSrc)
+    && /agentPresetPersonaPrompt/.test(readFileSync(join(ROOT, "src/features/app-state/parts/part08/02-seg/send.tsx"), "utf8")),
+    "专家选择区域（+ → 专家）追加 CLI 智能体可直接进入会话；新建智能体（CLI 引擎型）走角色提示词 + customAgentId 归属");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

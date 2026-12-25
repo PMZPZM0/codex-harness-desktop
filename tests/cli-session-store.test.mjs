@@ -217,3 +217,23 @@ test("切换智能体后对话框跟着换（12-25 用户令）：切到该智�
   /* 没有任何引擎会话 ⇒ threadId 空 */
   assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "cli-session:b", engineThreads: [], cliThreads }), { keep: false, threadId: "" });
 });
+
+test("新建智能体（CLI 引擎型）：会话按归属预设过滤/切换（customAgentId）", () => {
+  const cliThreads = [
+    { id: "cli-session:q1", cliAgentId: "qwenpaw", customAgentId: "agent:1", updatedAt: 5 },
+    { id: "cli-session:q2", cliAgentId: "qwenpaw", customAgentId: "agent:2", updatedAt: 9 },
+    { id: "cli-session:q3", cliAgentId: "qwenpaw", updatedAt: 20 },
+  ];
+  const agent1 = { kind: "agent", id: "agent:1", name: "小Q", engineCliId: "qwenpaw" };
+  const agent2 = { kind: "agent", id: "agent:2", name: "小P", engineCliId: "qwenpaw" };
+  /* 只列归属该预设的 CLI 会话（同一 CLI 引擎下不同预设的会话互不混） */
+  assert.deepEqual(store.filterThreadsForAgent({ engineThreads: [{ id: "engine-1" }], cliThreads, activeAgent: agent1 }).map((t) => t.id), ["cli-session:q1"]);
+  assert.deepEqual(store.filterThreadsForAgent({ engineThreads: [{ id: "engine-1" }], cliThreads, activeAgent: agent2 }).map((t) => t.id), ["cli-session:q2"]);
+  /* 切换后对话框跟随：选到该预设最近（= 唯一）的会话；别的预设/别的引擎会话不抢 */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: agent1, currentThreadId: "cli-session:q2", engineThreads: [], cliThreads }), { keep: false, threadId: "cli-session:q1" });
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: agent1, currentThreadId: "cli-session:q1", engineThreads: [], cliThreads }), { keep: true, threadId: "cli-session:q1" });
+  /* 还没有会话的预设 ⇒ 空（回欢迎页） */
+  assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "agent", id: "agent:9", name: "新", engineCliId: "qwenpaw" }, currentThreadId: "cli-session:q1", engineThreads: [], cliThreads }), { keep: false, threadId: "" });
+  /* 原有 CLI 智能体路径不变：按引擎 id 列出它的全部会话 */
+  assert.deepEqual(store.filterThreadsForAgent({ engineThreads: [], cliThreads, activeAgent: { kind: "cli", id: "qwenpaw", name: "QwenPaw" } }).map((t) => t.id), ["cli-session:q1", "cli-session:q2", "cli-session:q3"]);
+});

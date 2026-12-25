@@ -1,0 +1,58 @@
+/** agent-presets.mjs 的类型声明（12-26 智能体预设：新建智能体 / 智能体管理）。 */
+export type AgentPresetType = "codex" | "expert" | "cli";
+
+export type AgentPresetExpertSource = { teamId: string; memberId: string };
+
+export type AgentPreset = {
+  id: string;
+  type: AgentPresetType;
+  name: string;
+  description: string;
+  avatarSeed: string;
+  expertSource: AgentPresetExpertSource | null;
+  engine: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type AgentPresetDraft = Partial<Omit<AgentPreset, "expertSource" | "type">> & {
+  type?: string;
+  expertSource?: AgentPresetExpertSource | null;
+};
+
+export const AGENT_PRESET_TYPES: Array<{ id: AgentPresetType; label: string; hint: string; defaultEngine: string }>;
+export const AGENT_PRESET_TYPE_LABELS: Record<AgentPresetType, string>;
+export const AGENT_AVATAR_SEEDS: string[];
+export const AGENT_PRESET_NAME_MAX: number;
+export const AGENT_PRESET_DESC_MAX: number;
+
+export function isAgentPresetType(value: unknown): value is AgentPresetType;
+export function expertSourceKeyOf(source: AgentPresetExpertSource | null | undefined): string;
+export function parseExpertSourceKey(key: string): AgentPresetExpertSource | null;
+export function expertSourceKeysOf(teams: unknown): string[];
+export type AgentPresetExpertHit = {
+  team: { teamId?: string; displayName?: { zh?: string }; description?: { zh?: string } };
+  member: { id?: string; name?: string; description?: string; profession?: { zh?: string } };
+  isLead: boolean;
+};
+export function findExpertSource(teams: unknown, source: AgentPresetExpertSource | null | undefined): AgentPresetExpertHit | null;
+export function expertSourceOptions(teams: unknown): Array<{ value: string; label: string }>;
+export function normalizeAgentPreset(raw: unknown): AgentPreset | null;
+export function validateAgentPreset(
+  raw: unknown,
+  context?: { cliIds?: string[]; experts?: string[] },
+): { ok: boolean; field?: string; error?: string; preset?: AgentPreset };
+export function agentPresetEngineLabel(engine: string | null | undefined, cliAgents?: Array<{ id?: string; key?: string; name?: string }>): string;
+export function agentPresetAvailability(
+  agent: AgentPreset | null | undefined,
+  context?: { cliInstalled?: Record<string, boolean>; experts?: string[] },
+): { ok: boolean; reason: string };
+export function agentPresetFallbackDecision(input?: {
+  loadOk?: boolean;
+  active?: { kind?: string; id?: string } | null;
+  agents?: AgentPreset[];
+  cliInstalled?: Record<string, boolean>;
+  experts?: string[];
+}): { fallback: boolean; reason: string };
+export function agentPresetPersonaPrompt(agent: { name?: string; description?: string; type?: string } | null | undefined): string;
+export function agentPresetEngineInstruction(agent: { name?: string; description?: string } | null | undefined): string;

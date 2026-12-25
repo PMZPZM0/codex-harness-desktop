@@ -135,6 +135,13 @@
       "config": null
     },
     {
+      "id": "agentpresets",
+      "enabled": true,
+      "file": "features/agent-presets-ipc.ts",
+      "export": "agentPresetsFeature",
+      "config": null
+    },
+    {
       "id": "cliagents",
       "enabled": true,
       "file": "features/cli-agents-ipc.ts",

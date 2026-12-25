@@ -8,6 +8,7 @@ import { RelayBalanceBadge, RelayCenterPage } from "../../../../relay";
 import { CloudPointsBadge } from "../../../../settings-cloud";
 import { OpenaiBalanceBadge, OpenaiSubscriptionPage } from "../../../../openai";
 import { avatarToneOf, AVATAR_GRADIENTS, registerThreadTeam, unregisterThreadTeam, resolveTeamMember } from "../../../../../lib/entity-avatar";
+import { bindThreadAgent, setActiveTaskAgent } from "../../../../../lib/task-agent-store.mjs";
 /*指挥中枢上下文（域间只走 barrel）—— ⛔ 指挥中枢的项目地址由**欢迎界面**独占设置，
    输入框上方那枚「项目地址」芯片不能出现（它读的是全局 workspace ⇒ 会串到别的会话的目录）。 */
 import { getBossDirDialogState, getBossThreads, isBossSessionContext, openBossDirDialog, subscribeBossDirDialog, subscribeBossThreads } from "../../../../boss-group-view";
@@ -312,6 +313,24 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     workspace,
     workspaceRef,
   } = app;
+  /* 12-26 修复「专家选择区域无法选择 CLI 智能体」：+ → 专家 子面板除专家团成员外，也列出已接入的 CLI 智能体；
+     点一下即进入该 CLI 的对话会话（与点专家进直连会话同一种体验）。
+     ⛔ 原有直接选 CLI 的路径（左侧智能体下拉框 / @ 点名）保持不变；这里的 CLI 区只做追加，不影响专家列表。 */
+  const startCliAgentDirect = useCallback(async (cliId: string, cliName: string) => {
+    try {
+      const created = await window.codex.createRoleCliSession({ agentId: cliId, name: cliName, cwd: String(workspace ?? "") });
+      if (!created?.ok || !created.sessionId) {
+        showToast("无法进入 CLI 对话", created?.error ?? "所选 CLI 智能体不可用");
+        return;
+      }
+      setActiveTaskAgent({ kind: "cli", id: cliId, name: cliName, bin: String(created.bin ?? "") });
+      bindThreadAgent(created.sessionId, { kind: "cli", id: cliId, name: cliName, bin: String(created.bin ?? "") });
+      await app.openThread(created.sessionId);
+      void app.refreshThreads?.();
+    } catch (error) {
+      showToast("无法进入 CLI 对话", String((error as Error)?.message ?? error));
+    }
+  }, [app, showToast, workspace]);
   /* 输入框按自身宽度自适应（10-21 用户：右侧面板打开后输入框被挤扁，底栏与上方胶囊挤在一起）。
      ⛔ 不能用 viewport 媒体查询：右栏开合只改工作区宽度，viewport 仍是 1280/1920。
      这里观察 **form 自己**（局部 ref，不受共享 composerWrapRef 多实例影响）。 */
@@ -696,6 +715,34 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                                 )))}
                                 {!expertTeams.some((team) => team.enabled) && <p className="submenu-empty">还没有启用的专家团</p>}
                               </div>
+                              {(() => {
+                                /* 12-26：CLI 智能体也列进这个「专家」选择面板（按搜索词过滤；未安装的置灰不可点）。 */
+                                const q = expertQuery.trim().toLowerCase();
+                                const cliRows = (dispatchInfo?.targets ?? []).filter((target) => target && target.kind === "cli" && target.key
+                                  && (!q || `${String(target.name ?? "")} ${String(target.description ?? "")}`.toLowerCase().includes(q)));
+                                if (!cliRows.length) return null;
+                                return (
+                                  <>
+                                    <div className="submenu-divider" role="separator" />
+                                    <div className="submenu-section-label">CLI 智能体</div>
+                                    <div className="submenu-list">
+                                      {cliRows.map((cli) => (
+                                        <button
+                                          key={`cli:${String(cli.key)}`}
+                                          type="button"
+                                          disabled={cli.installed === false}
+                                          title={cli.installed === false ? `${cli.name} 未安装（到 设置 → CLI 智能体 安装）` : `进入 ${cli.name} 的会话（CLI 直接执行）`}
+                                          onClick={() => { setAttachmentMenuOpen(false); setAttachSubmenu("none"); void startCliAgentDirect(String(cli.key), String(cli.name ?? cli.key)); }}
+                                        >
+                                          <AgentAvatar kind="subagent" seed={String(cli.key || cli.name)} size={18} />
+                                          <span className="expert-menu-name">{cli.name}</span>
+                                          <small>{cli.installed === false ? "未安装" : "CLI 智能体"}</small>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </>
+                                );
+                              })()}
                               <button type="button" className="submenu-manage" onClick={() => { setAttachmentMenuOpen(false); setAttachSubmenu("none"); setSettingsPage("teams"); setSettingsOpen(true); }}><ArrowUpRight size={14} /><span>召唤更多专家</span></button>
                             </div>}
                             {/* 技能子面板：搜索 + 已安装技能列表 + 管理入口（贴一级菜单，同专家面板形态） */}

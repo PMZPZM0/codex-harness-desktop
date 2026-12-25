@@ -1,0 +1,165 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  AGENT_PRESET_TYPES,
+  AGENT_PRESET_TYPE_LABELS,
+  agentPresetAvailability,
+  agentPresetEngineInstruction,
+  agentPresetEngineLabel,
+  agentPresetFallbackDecision,
+  agentPresetPersonaPrompt,
+  expertSourceKeyOf,
+  expertSourceKeysOf,
+  expertSourceOptions,
+  findExpertSource,
+  normalizeAgentPreset,
+  parseExpertSourceKey,
+  validateAgentPreset,
+} from "../src/lib/agent-presets.mjs";
+
+const TEAMS = [
+  {
+    teamId: "t1",
+    displayName: { zh: "研发交付" },
+    lead: { id: "lead-1", name: "承枢", profession: { zh: "主理人" }, systemPrompt: "lead prompt" },
+    members: [{ id: "m-1", name: "问需", profession: { zh: "需求分析" } }],
+  },
+];
+const CLI_IDS = ["builtin-qwenpaw", "cli-abc"];
+const EXPERTS = expertSourceKeysOf(TEAMS);
+
+test("三类智能体定义与中文标签齐全", () => {
+  assert.deepEqual(AGENT_PRESET_TYPES.map((entry) => entry.id), ["codex", "expert", "cli"]);
+  assert.equal(AGENT_PRESET_TYPE_LABELS.codex, "Codex 引擎智能体");
+  assert.equal(AGENT_PRESET_TYPE_LABELS.expert, "专家智能体");
+  assert.equal(AGENT_PRESET_TYPE_LABELS.cli, "CLI 引擎智能体");
+});
+
+test("专家来源 key 与专家中心查找（头像同步的数据源）", () => {
+  assert.equal(expertSourceKeyOf({ teamId: "t1", memberId: "m-1" }), "t1:m-1");
+  assert.deepEqual(parseExpertSourceKey("t1:m-1"), { teamId: "t1", memberId: "m-1" });
+  assert.equal(parseExpertSourceKey("bad"), null);
+  assert.deepEqual(EXPERTS, ["t1:lead-1", "t1:m-1"]);
+  const lead = findExpertSource(TEAMS, { teamId: "t1", memberId: "lead-1" });
+  assert.equal(lead?.isLead, true);
+  assert.equal(lead?.member.name, "承枢");
+  const member = findExpertSource(TEAMS, { teamId: "t1", memberId: "m-1" });
+  assert.equal(member?.isLead, false);
+  assert.equal(findExpertSource(TEAMS, { teamId: "t1", memberId: "gone" }), null);
+  const opts = expertSourceOptions(TEAMS);
+  assert.equal(opts.length, 2);
+  assert.match(opts[0].label, /研发交付 · 承枢（主理人）/);
+  assert.match(opts[1].label, /研发交付 · 问需（需求分析）/);
+});
+
+test("必填项校验：名称 / 专家来源 / 引擎合法性", () => {
+  assert.equal(validateAgentPreset({ type: "codex", name: "" }, { cliIds: CLI_IDS, experts: EXPERTS }).field, "name");
+  assert.equal(validateAgentPreset({ type: "nope", name: "x" }, { cliIds: CLI_IDS, experts: EXPERTS }).field, "type");
+  // 专家智能体：必须选来源且来源在专家中心里
+  const noSource = validateAgentPreset({ type: "expert", name: "专家甲", engine: "codex" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(noSource.ok, false);
+  assert.equal(noSource.field, "expertSource");
+  const badSource = validateAgentPreset({ type: "expert", name: "专家甲", expertSource: { teamId: "t1", memberId: "gone" } }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(badSource.field, "expertSource");
+  assert.match(badSource.error, /专家来源/);
+  // CLI 引擎智能体：必须选 CLI 引擎（不能是 codex），且引擎存在
+  const cliNoEngine = validateAgentPreset({ type: "cli", name: "小Q", engine: "codex" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(cliNoEngine.field, "engine");
+  const cliBadEngine = validateAgentPreset({ type: "cli", name: "小Q", engine: "gone-cli" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(cliBadEngine.field, "engine");
+  // codex / 专家 可选 codex 或现有 CLI 引擎；选不存在的 CLI 要报引擎错
+  const codexBad = validateAgentPreset({ type: "codex", name: "通用助手", engine: "gone-cli" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(codexBad.field, "engine");
+  const okCodex = validateAgentPreset({ type: "codex", name: "通用助手", description: "帮我写文档" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(okCodex.ok, true);
+  assert.equal(okCodex.preset.engine, "codex");
+  const okExpert = validateAgentPreset({ type: "expert", name: "问需分身", expertSource: { teamId: "t1", memberId: "m-1" }, engine: "builtin-qwenpaw" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(okExpert.ok, true);
+  assert.equal(okExpert.preset.engine, "builtin-qwenpaw");
+  const okCli = validateAgentPreset({ type: "cli", name: "小Q", engine: "cli-abc" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(okCli.ok, true);
+  // 名称/描述裁剪到上限
+  const clipped = validateAgentPreset({ type: "codex", name: "  x".repeat(60), description: "y".repeat(400) }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(clipped.preset.name.length, 40);
+  assert.equal(clipped.preset.description.length, 300);
+  assert.equal(normalizeAgentPreset({ type: "unknown", name: "x" }), null);
+});
+
+test("可用性与切换器回落判定（来源失效 / CLI 引擎未装 / 已删除）", () => {
+  const expertAgent = normalizeAgentPreset({ type: "expert", name: "专家甲", expertSource: { teamId: "t1", memberId: "m-1" }, engine: "codex" });
+  assert.equal(agentPresetAvailability(expertAgent, { experts: EXPERTS }).ok, true);
+  const gone = agentPresetAvailability(expertAgent, { experts: [] });
+  assert.equal(gone.ok, false);
+  assert.match(gone.reason, /专家来源/);
+  const cliAgent = normalizeAgentPreset({ type: "cli", name: "小Q", engine: "cli-abc" });
+  assert.equal(agentPresetAvailability(cliAgent, { cliInstalled: { "cli-abc": false } }).ok, false);
+  assert.equal(agentPresetAvailability(cliAgent, { cliInstalled: { "cli-abc": true } }).ok, true);
+  const active = { kind: "agent", id: "agent:1" };
+  assert.equal(agentPresetFallbackDecision({ loadOk: false, active, agents: [] }).fallback, false);
+  assert.equal(agentPresetFallbackDecision({ loadOk: true, active, agents: [] }).fallback, true);
+  assert.equal(agentPresetFallbackDecision({ loadOk: true, active, agents: [{ ...cliAgent, id: "agent:1" }], cliInstalled: { "cli-abc": false } }).reason, "engine-missing");
+  assert.equal(agentPresetFallbackDecision({ loadOk: true, active, agents: [{ ...cliAgent, id: "agent:1" }], cliInstalled: { "cli-abc": true } }).fallback, false);
+  assert.equal(agentPresetFallbackDecision({ active: { kind: "cli", id: "x" }, loadOk: true }).fallback, false);
+});
+
+test("引擎标签 / 人设提示词 / 引擎隐藏指令", () => {
+  assert.equal(agentPresetEngineLabel("codex", []), "Codex 引擎");
+  assert.equal(agentPresetEngineLabel("cli-abc", [{ id: "cli-abc", name: "QwenPaw" }]), "QwenPaw");
+  assert.equal(agentPresetEngineLabel("gone", []), "gone");
+  const persona = agentPresetPersonaPrompt({ name: "专家甲", description: "负责架构评审", type: "expert" });
+  assert.match(persona, /你是「专家甲」（专家智能体）/);
+  assert.match(persona, /负责架构评审/);
+  const inst = agentPresetEngineInstruction({ name: "通用助手", description: "帮我写文档" });
+  assert.match(inst, /本会话的智能体是「通用助手」：帮我写文档/);
+});
+
+test("接线：新建智能体（IPC 域 / 切换器入口 / 弹窗 / 设置页管理 / 执行链路）", () => {
+  const manifest = fs.readFileSync("electron/ipc-channels.manifest.json", "utf8");
+  assert.match(manifest, /"channel": "agentpresets:list"/);
+  assert.match(manifest, /"channel": "agentpresets:save"/);
+  assert.match(manifest, /"channel": "agentpresets:remove"/);
+  const registry = fs.readFileSync("electron/ipc-registry.ts", "utf8");
+  assert.match(registry, /prefix: "agentpresets", count: 3/);
+  const preload = fs.readFileSync("electron/preload.ts", "utf8");
+  assert.match(preload, /listAgentPresets/);
+  assert.match(preload, /saveAgentPreset/);
+  assert.match(preload, /removeAgentPreset/);
+  const comp = fs.readFileSync("electron/composition.json", "utf8");
+  assert.match(comp, /"id": "agentpresets"/);
+  const mainStore = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(mainStore, /agent-presets\.json/);
+  assert.match(mainStore, /validateAgentPreset/);
+  assert.match(mainStore, /agent-presets-changed/);
+  const switcher = fs.readFileSync("src/features/agent-switcher/TaskAgentSwitcher.tsx", "utf8");
+  assert.match(switcher, /新建智能体/);
+  assert.match(switcher, /我的智能体/);
+  assert.match(switcher, /AgentPresetDialog/);
+  assert.match(switcher, /agentPresetFallbackDecision/);
+  assert.match(switcher, /taskAgentOfPreset/);
+  const dialog = fs.readFileSync("src/features/agent-presets/AgentPresetDialog.tsx", "utf8");
+  assert.match(dialog, /AGENT_PRESET_TYPES/);
+  assert.match(dialog, /validateAgentPreset/);
+  assert.match(dialog, /专家来源/);
+  assert.match(dialog, /头像/);
+  const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.match(section, /removeAgentPreset/);
+  assert.match(section, /AgentPresetDialog/);
+  assert.match(section, /编辑/);
+  assert.match(section, /删除/);
+  const types = fs.readFileSync("src/features/app-view/types.ts", "utf8");
+  assert.match(types, /"agent-presets"/);
+  const hub = fs.readFileSync("src/features/settings-agentteam/AgentTeamSettingsSection.tsx", "utf8");
+  assert.match(hub, /智能体管理/);
+  assert.match(hub, /agent-presets/);
+  const composer = fs.readFileSync("src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx", "utf8");
+  assert.match(composer, /startCliAgentDirect/);
+  assert.match(composer, /CLI 智能体/);
+  const send = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
+  assert.match(send, /agentPresetPersonaPrompt/);
+  assert.match(send, /customAgentId/);
+  const sessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
+  assert.match(sessions, /customAgentId/);
+  const store = fs.readFileSync("src/lib/cli-session-store.mjs", "utf8");
+  assert.match(store, /activeAgent\.kind === "agent"/);
+});

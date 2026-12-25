@@ -24,6 +24,7 @@ import { classifyUnit, buildSegments, buildOrderedToolRuns, foldItemStatus, comp
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../../../../lib/user-refs";
 import { formatInlineNotice, takeInlineNotices } from "../../../../../lib/inline-notices.mjs";
 import { bindThreadAgent, getActiveTaskAgent, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
+import { agentPresetPersonaPrompt } from "../../../../../lib/agent-presets.mjs";
 import { CLI_SESSION_PREFIX, getCliSessionState, getCliSessionThreads, isCliSessionId, registerCliSessionThread, sendCliSessionMessage } from "../../../../../lib/cli-session-store.mjs";
 import { BOSS_SEED_VERSION, TEAM_DISPATCH_SUPPLEMENT, TEAM_SEED_VERSION, isTeamLeadThread, markSeeded, needsSeed } from "../../../../../lib/prompt-seeds.mjs";
 import { effortLabels } from "../../../../../lib/effort-labels";
@@ -72,7 +73,7 @@ export async function sendPrefilled(bag: Bag, input: { text: string; skill?: { n
  * CLI 直连会话发送（12-25 强切换）：选中的 CLI 直接接管会话，不起引擎回合、不让主智能体转派。
  * ⛔ 只处理「当前会话是 CLI 直连会话」或「新任务且当前选中 CLI」；已有普通引擎会话不受顶栏选择影响。
  */
-async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawValue: string): Promise<void> {
+async function sendCliTask(bag: Bag, agent: { id: string; name: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }, rawValue: string): Promise<void> {
   /* 12-25 审查 medium：CLI 分支在引擎的 sendInFlightRef 闸门之前就 return 了 ⇒ 这里自己挡住重入
      （快速双击 / 按键重复），否则第二次会被 store 以「正在运行」拒掉，回调却把运行中会话的发送态清掉。 */
   if (bag.sendInFlightRef.current) return;
@@ -164,7 +165,12 @@ async function sendCliTask(bag: Bag, agent: { id: string; name: string }, rawVal
   bag.markThreadRunning(sessionId);
   bag.setWorkStartedAt(Date.now());
   bag.sendInFlightRef.current = true;
-  void sendCliSessionMessage({ sessionId, agentId, agentName, text, images, cwd }).then((res) => {
+  void sendCliSessionMessage({
+    sessionId, agentId, agentName, text, images, cwd,
+    /* 12-26 新建智能体（CLI 引擎型）：角色提示词 / 显示名 / 归属预设 id（首次落盘记录时写入）。 */
+    ...(agent.rolePrompt ? { rolePrompt: agent.rolePrompt, roleLabel: agent.roleLabel ?? "" } : {}),
+    ...(agent.customAgentId ? { customAgentId: agent.customAgentId } : {}),
+  }).then((res) => {
     bag.sendInFlightRef.current = false;
     /* 只有该会话确实不在跑时才清发送态：若这轮被拒（如收件箱/别处正在跑同一会话，store 回「正在运行」），
        运行中的那一轮不能被误标成已结束（保持停止按钮与计时）。 */
@@ -216,6 +222,16 @@ export async function send(bag: Bag, event?: FormEvent) {
       if (!cur) {
         const active = getActiveTaskAgent();
         if (active.kind === "cli") return { id: active.id, name: active.name };
+        /* 12-26 新建智能体（CLI 引擎型）：由它选的 CLI 引擎直接执行，带角色提示词与归属预设 id。 */
+        if (active.kind === "agent" && active.engineCliId) {
+          return {
+            id: active.engineCliId,
+            name: active.engineName || active.name,
+            rolePrompt: agentPresetPersonaPrompt({ name: active.name, description: active.description, type: active.agentType }),
+            roleLabel: active.name,
+            customAgentId: active.id,
+          };
+        }
       }
       return null;
     })();

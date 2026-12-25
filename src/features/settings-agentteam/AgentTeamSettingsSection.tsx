@@ -4,7 +4,7 @@
  * 纯搬迁：返回的 JSX 与原块逐字一致（仅去掉外层缩进）。
  * props = 该块用到的 App 状态与回调（tsc 驱动补齐，未做语义改动）。
  */
-import { Bot, LayoutGrid, SquareTerminal, Users } from "lucide-react";
+import { Bot, LayoutGrid, Sparkles, SquareTerminal, Users } from "lucide-react";
 
 export type AgentTeamSettingsSectionProps = { setSettingsPage: any };
 
@@ -36,6 +36,12 @@ export function AgentTeamSettingsSection(props: AgentTeamSettingsSectionProps) {
                           <span className="hub-card-icon"><SquareTerminal size={20} /></span>
                           <strong>CLI 智能体</strong>
                           <p>接入本机命令行 AI（Claude Code / Qwen Code / QwenPaw / iFlow / Kimi 等），一键安装后 @ 直接派活。</p>
+                        </button>
+                        {/* 12-26：智能体管理 —— 「新建智能体」创建的三类智能体（Codex 引擎 / 专家 / CLI 引擎）在这里查看、编辑、删除。 */}
+                        <button className="hub-card" onClick={() => setSettingsPage("agent-presets")}>
+                          <span className="hub-card-icon"><Sparkles size={20} /></span>
+                          <strong>智能体管理</strong>
+                          <p>查看、编辑、删除你用「新建智能体」创建的智能体（Codex 引擎 / 专家 / CLI 引擎），与主界面智能体下拉框同步。</p>
                         </button>
                       </div>
                     </section>

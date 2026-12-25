@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 754,
+  "count": 757,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -1047,6 +1047,36 @@
       "note": "10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH"
     },
     {
+      "name": "listAgentPresets",
+      "channel": "agentpresets:list",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ items: AgentPreset[] }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-26 新建智能体：列出已创建的智能体预设（codex 默认引擎 / expert 专家 / cli CLI 引擎）"
+    },
+    {
+      "name": "saveAgentPreset",
+      "channel": "agentpresets:save",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; item?: AgentPreset; field?: string; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-26 新建/编辑智能体预设（主进程校验必填项、专家来源与引擎合法性；落盘 userData/agent-presets.json）"
+    },
+    {
+      "name": "removeAgentPreset",
+      "channel": "agentpresets:remove",
+      "paramsImpl": "id?: string",
+      "paramsDecl": "id?: string",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-26 删除智能体预设"
+    },
+    {
       "name": "listCliAgents",
       "channel": "cliagents:list",
       "paramsImpl": "",
@@ -1129,12 +1159,12 @@
     {
       "name": "sendCliSessionMessage",
       "channel": "cliagents:session-send",
-      "paramsImpl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }",
-      "paramsDecl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }",
+      "paramsImpl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }",
+      "paramsDecl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }",
       "returns": "Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live"
+      "note": "12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型）"
     },
     {
       "name": "stopCliSession",
