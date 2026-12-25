@@ -446,3 +446,62 @@
 }
 .thread-list-empty-agent p { margin: 0; font-size: 12.5px; color: var(--text); }
 .thread-list-empty-agent small { display: block; margin-top: 4px; font-size: 11px; color: var(--faint); line-height: 1.55; }
+
+/* ── Orca 会话 worktree 条（12-25）：每任务独立 worktree + 分支 ── */
+.cli-session-wrap { flex-direction: column; }
+.cli-worktree-bar {
+  flex: none;
+  padding: 8px 16px 7px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 3%, var(--panel));
+}
+.cli-worktree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cli-worktree-icon { color: var(--accent); flex: none; }
+.cli-worktree-branch {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text);
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.cli-worktree-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.cli-worktree-actions { margin-left: auto; display: inline-flex; gap: 6px; flex: none; }
+.cli-worktree-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.cli-worktree-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--accent); }
+.cli-worktree-btn:disabled { opacity: .5; cursor: default; }
+.cli-worktree-btn.is-danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); color: var(--red); }
+.cli-worktree-diff {
+  margin-top: 8px;
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+.cli-worktree-files { margin: 0 0 6px; padding-left: 16px; font-size: 11.5px; color: var(--text); }
+.cli-worktree-files li { line-height: 1.6; }
+.cli-worktree-stat { margin: 0; font-size: 11px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; }

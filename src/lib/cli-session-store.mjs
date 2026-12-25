@@ -106,6 +106,8 @@ export function toCliSessionThread(item) {
     turns: [],
     cliAgentId: String(item?.agentId ?? ""),
     cliAgentName: String(item?.agentName ?? ""),
+    branch: String(item?.branch ?? ""),
+    worktree: String(item?.worktree ?? ""),
   };
 }
 
@@ -238,6 +240,34 @@ export async function sendCliSessionMessage(input) {
 /** 停止某条 CLI 会话正在运行的子进程。 */
 export async function stopCliSessionRun(id) {
   try { await window.codex.stopCliSession(id); } catch { /* ignore */ }
+}
+
+/** 读取某条 CLI 会话的 worktree 隔离状态与改动概览（无隔离时 isolated:false）。 */
+export async function fetchCliSessionWorktree(id) {
+  try {
+    const res = await window.codex.cliSessionWorktree(String(id ?? ""));
+    return res ?? { isolated: false, branch: "", baseBranch: "", worktree: "", cwd: "", files: [], stat: "", diff: "" };
+  } catch {
+    return { isolated: false, branch: "", baseBranch: "", worktree: "", cwd: "", files: [], stat: "", diff: "" };
+  }
+}
+
+/** 把 CLI 会话 worktree 的改动合并回主仓库当前分支（结果原样返回：含冲突清单）。 */
+export async function mergeCliSessionWorktree(id) {
+  try {
+    return await window.codex.cliSessionMerge(String(id ?? ""));
+  } catch (error) {
+    return { ok: false, error: String(error?.message ?? error ?? "合并失败") };
+  }
+}
+
+/** 丢弃 CLI 会话 worktree 的改动（删 worktree + 会话分支，会话本身保留）。 */
+export async function discardCliSessionWorktree(id) {
+  try {
+    return await window.codex.cliSessionDiscard(String(id ?? ""));
+  } catch (error) {
+    return { ok: false, error: String(error?.message ?? error ?? "丢弃失败") };
+  }
 }
 
 /** 当前正在运行的 CLI 会话 id 串（稳定字符串，供侧栏订阅；变化才触发重渲染）。 */

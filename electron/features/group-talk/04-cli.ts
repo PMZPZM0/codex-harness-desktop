@@ -313,7 +313,14 @@ export async function runTalkCliDirect(
          INFO 启动日志，当回复上屏就是一大坨路径噪声，12-25 实测）。日志眉格式：`INFO <路径> | 时间 | 消息`。 */
       const stderrText = errOut
         .split(/\r?\n/)
-        .filter((line) => line.trim() && !/^(INFO|WARNING|ERROR|DEBUG|CRITICAL)\s+.+\|\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s*\|/.test(line.trim()))
+        .filter((line) => {
+          const t = line.trim();
+          if (!t) return false;
+          /* 两种日志眉都剔掉：`INFO <路径> | 时间 | 消息`（QwenPaw 旧式）与 `时间 | WARNING | 消息`（12-25 实测新式）。 */
+          if (/^(INFO|WARNING|ERROR|DEBUG|CRITICAL)\s+.+\|\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s*\|/.test(t)) return false;
+          if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}[.,]?\d*\s*\|/.test(t)) return false;
+          return true;
+        })
         .join("\n")
         .trim();
       const text = unwrapCliStdout(out.trim()) || unwrapCliStdout(stderrText);

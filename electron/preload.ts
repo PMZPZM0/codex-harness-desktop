@@ -271,6 +271,12 @@ contextBridge.exposeInMainWorld("codex", {
   sendCliSessionMessage: (input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => __ipc("cliagents:session-send", 0, [input]),
   /* 12-25 停止 CLI 直连会话正在跑的子进程 */
   stopCliSession: (id: string) => __ipc("cliagents:session-stop", 1, [id]),
+  /* 12-25 会话 worktree 隔离状态与改动概览（每任务独立 worktree + 分支） */
+  cliSessionWorktree: (id: string) => __ipc("cliagents:session-worktree", 1, [id]),
+  /* 12-25 把会话 worktree 改动合并回主仓库当前分支（冲突回滚并返回冲突清单） */
+  cliSessionMerge: (id: string) => __ipc("cliagents:session-merge", 1, [id]),
+  /* 12-25 丢弃会话 worktree 改动（删 worktree + 会话分支，会话保留） */
+  cliSessionDiscard: (id: string) => __ipc("cliagents:session-discard", 1, [id]),
   /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
   applyCliSync: (input?: { scope?: string; targetId?: string }) => __ipc("cliagents:sync-apply", 0, [input]),
   /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */

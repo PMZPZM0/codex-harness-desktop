@@ -21,6 +21,7 @@ import { reasoningItemText } from "../reasoning-text";
 import { remoteStepOf } from "../remote-step";
 import { clearGrants } from "./data-access-ipc";
 import { gcSessionWorkspaces, removeSessionWorkspace, setSessionWorkspaceState } from "./session-workspace";
+import { gcCliSessionWorktrees } from "../cli-sessions";
 import { reconcileDeletedThreadArtifacts } from "./thread-deletion";
 import { initInternalThreads, loadInternalThreads } from "../internal-threads";
 import { captureScopeOf } from "../memory-capture-scope";
@@ -501,6 +502,10 @@ export async function bootApp() {
       console.log(`[sessionspace] 启动收口：清记录 ${stats.recordsRemoved} 条、清孤儿目录 ${stats.dirsRemoved} 个、重试 orphan ${stats.orphanRetried} 条（扫描 ${stats.scanned} 条）`);
     }
   }).catch((error) => console.warn("[sessionspace] 启动收口失败（不影响启动）：", String(error?.message ?? error).slice(0, 160)));
+  /* 12-25：启动收口 Orca 会话的孤儿 worktree（会话已删但 worktree/分支还在）—— 同样不 await。 */
+  void gcCliSessionWorktrees().then((stats) => {
+    if (stats.removed) console.log(`[orca-runtime] 启动收口：清理孤儿 worktree ${stats.removed} 个`);
+  }).catch((error) => console.warn("[orca-runtime] worktree 收口失败（不影响启动）：", String(error?.message ?? error).slice(0, 160)));
   // ⛔ 协议桥必须赶在**任何 config.toml 写入之前**起来：写配置时 base_url 要换成桥地址，
   //    桥没起来就只能直连（chat-only 网关由此不可用）。启动失败不致命：bridgeDial 自动降级直连，
   //    与旧版本行为一致；同样必须包 try/catch —— 裸 await 抛出会掐死整条启动链（界面能开、引擎不 spawn）。

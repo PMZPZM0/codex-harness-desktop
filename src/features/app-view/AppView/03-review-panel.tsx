@@ -148,6 +148,7 @@ import { TaskMonitorPanel } from "../../task-monitor/TaskMonitorPanel";
 import { TurnReviewPanel } from "../../status";
 import { WorkspaceFilePreview } from "./03-workspace-files";
 import { getRightFile, subscribeRightFile } from "../../../lib/right-file.mjs";
+import { getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../lib/cli-session-store.mjs";
 import { subscribeRightImage, takeRightImage } from "../../../lib/right-image.mjs";
 import { isImagePath } from "../../../lib/is-image-path";
 import { refreshWithReceipt } from "../../../lib/refresh-receipt.mjs";
@@ -233,6 +234,19 @@ export function AppViewReviewPanel({ app }: { app: HarnessAppApi }) {
   /* 10-22 文件卡 → 右栏预览：订阅事件箱里的目标路径；树里点文件也走同一个选中态。 */
   const [workspaceFile, setWorkspaceFile] = useState<string>(() => getRightFile()?.path || "");
   useEffect(() => subscribeRightFile(({ path }) => setWorkspaceFile(path)), []);
+  /* 12-25：当前打开的是带 worktree 隔离的 Orca 会话 ⇒ 内置终端默认落在该会话的 worktree 里
+     （Orca 口径：每任务独立 worktree + 终端跟着任务走，多个 Agent 并行改代码互不踩脚）。 */
+  const [cliWorktree, setCliWorktree] = useState("");
+  useEffect(() => {
+    const read = () => {
+      const id = String(thread?.id ?? "");
+      if (!isCliSessionId(id)) { setCliWorktree(""); return; }
+      const row = getCliSessionThreads().find((item) => item.id === id);
+      setCliWorktree(String(row?.worktree ?? ""));
+    };
+    read();
+    return subscribeCliSession(read);
+  }, [thread?.id]);
 
   /* 11-26 用户令：「标签页默认一个都不要打开」——
      ⇒ 右栏启动时是**空标签条 + 新标签页**，功能页要用户点了才长出来（浏览器同款）。
@@ -813,7 +827,7 @@ export function AppViewReviewPanel({ app }: { app: HarnessAppApi }) {
               <BrowserPane variant="panel" onOpenExternal={(url) => void window.codex.openExternal(url)} pendingOpen={browserOpenReq} />
             </div>
             <div className={`panel-page ${rightTab === "terminal" ? "" : "hidden"}`}>
-              {rightTab === "terminal" && <TerminalPanel id="panel-terminal" workspace={workspace} active />}
+              {rightTab === "terminal" && <TerminalPanel id="panel-terminal" workspace={cliWorktree || workspace} active />}
             </div>
           </aside>
   );

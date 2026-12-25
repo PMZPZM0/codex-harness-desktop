@@ -13,7 +13,18 @@
  *    `cli-session:` 前缀与 <userData>/cli-sessions 落盘保持原样，旧会话照常可读。
  */
 import { readCliAgents, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
-import { deleteCliSession, listCliSessions, readCliSession, renameCliSession, runCliSessionTurn, stopCliSession } from "./cli-sessions";
+import {
+  deleteCliSession,
+  discardCliSessionWorktree,
+  gcCliSessionWorktrees,
+  listCliSessions,
+  mergeCliSession,
+  readCliSession,
+  renameCliSession,
+  runCliSessionTurn,
+  stopCliSession,
+  worktreeInfoOfCliSession,
+} from "./cli-sessions";
 
 /** 会话 id 前缀 → 传输层标识（目前只有一种，以后多传输时按前缀/元数据分派）。 */
 export const ORCA_TRANSPORT_CLI_DIRECT = "cli-direct";
@@ -113,4 +124,9 @@ export const orcaRuntime = {
   sessionStop: (id: string) => transportOf().stop(String(id ?? "")),
   sessionRename: (id: string, name: string) => transportOf().rename(String(id ?? ""), String(name ?? "")),
   sessionDelete: (id: string) => transportOf().delete(String(id ?? "")),
+  /* 12-25：会话级 worktree 隔离（Orca 的「每任务独立工作区」）：查看改动 / 合并回主干 / 丢弃 / 启动 gc。 */
+  sessionWorktree: (id: string) => worktreeInfoOfCliSession(String(id ?? "")),
+  sessionMerge: (id: string) => mergeCliSession(String(id ?? "")),
+  sessionDiscard: (id: string) => discardCliSessionWorktree(String(id ?? "")),
+  gcWorktrees: () => gcCliSessionWorktrees(),
 };

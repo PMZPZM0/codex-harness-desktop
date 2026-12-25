@@ -11,6 +11,8 @@ export type CliSessionThreadView = {
   turns: never[];
   cliAgentId: string;
   cliAgentName: string;
+  branch: string;
+  worktree: string;
 };
 
 export declare const CLI_SESSION_PREFIX: string;
@@ -28,6 +30,10 @@ export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionSt
 export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
 export declare function stopCliSessionRun(id: string): Promise<void>;
 export declare function getCliRunningKey(): string;
+export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };
+export declare function fetchCliSessionWorktree(id: string): Promise<CliWorktreeInfoView>;
+export declare function mergeCliSessionWorktree(id: string): Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }>;
+export declare function discardCliSessionWorktree(id: string): Promise<{ ok: boolean; error?: string }>;
 export declare function buildCliConversationTurns(input?: {
   messages?: CliSessionMessageView[];
   liveText?: string;

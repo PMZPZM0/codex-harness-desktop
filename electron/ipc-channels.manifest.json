@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 748,
+  "count": 751,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -1145,6 +1145,36 @@
       "invokeArgs": "id",
       "cast": null,
       "note": "12-25 停止 CLI 直连会话正在跑的子进程"
+    },
+    {
+      "name": "cliSessionWorktree",
+      "channel": "cliagents:session-worktree",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 会话 worktree 隔离状态与改动概览（每任务独立 worktree + 分支）"
+    },
+    {
+      "name": "cliSessionMerge",
+      "channel": "cliagents:session-merge",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 把会话 worktree 改动合并回主仓库当前分支（冲突回滚并返回冲突清单）"
+    },
+    {
+      "name": "cliSessionDiscard",
+      "channel": "cliagents:session-discard",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25 丢弃会话 worktree 改动（删 worktree + 会话分支，会话保留）"
     },
     {
       "name": "applyCliSync",

@@ -17,6 +17,7 @@ import { binOnPath, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
 import { cliDirectShellEnv } from "./cli-direct-env";
 import { broadcastHarnessEvent } from "./features/window-bus";
 import { killTalkCliRuns, runTalkCliDirect } from "./features/group-talk/04-cli";
+import { createWorktree, gcWorktrees, mergeWorktree, removeWorktree, worktreeDiff } from "./worktree";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -31,6 +32,11 @@ export type CliSessionRecord = {
   agentName: string;
   name: string;
   cwd: string;
+  /** 12-25 会话级 git worktree 隔离：项目根 / worktree 目录 / 会话分支 / 基线分支（非 git 项目为空）。 */
+  projectRoot?: string;
+  worktree?: string;
+  branch?: string;
+  baseBranch?: string;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -44,6 +50,9 @@ export type CliSessionSummary = {
   name: string;
   preview: string;
   cwd: string;
+  /** 隔离 worktree 的分支名与目录（无隔离时为空串）。 */
+  branch: string;
+  worktree: string;
   updatedAt: number;
   messageCount: number;
 };
@@ -53,6 +62,10 @@ const stoppedSessions = new Set<string>();
 
 function storeDir(): string {
   return path.join(app.getPath("userData"), "cli-sessions");
+}
+
+function worktreesRoot(): string {
+  return path.join(app.getPath("userData"), "worktrees");
 }
 
 function safeFileOf(id: string): string {
@@ -100,6 +113,8 @@ export async function listCliSessions(): Promise<CliSessionSummary[]> {
           name: String(parsed.name ?? ""),
           preview: String(lastText?.text ?? "").slice(0, 120),
           cwd: String(parsed.cwd ?? ""),
+          branch: String(parsed.branch ?? ""),
+          worktree: String(parsed.worktree ?? ""),
           updatedAt: Number(parsed.updatedAt ?? parsed.createdAt ?? 0),
           messageCount: parsed.messages.length,
         });
@@ -198,6 +213,22 @@ export async function runCliSessionTurn(input: {
   record.agentId = activeCli.id;
   record.agentName = activeCli.name;
   record.updatedAt = Date.now();
+  /* 12-25：会话级 git worktree 隔离（对准 Orca：每任务独立 worktree + 分支）。
+     首次发送时若项目是 git 仓库 ⇒ 建 `harness/<短id>` 分支的 worktree，之后本轮及后续都在里面跑；
+     非 git 项目静默回退（继续用原 cwd），⛔ 不因此拒绝执行。 */
+  if (!record.worktree) {
+    const seed = record.cwd || String(input?.cwd ?? "").trim();
+    if (seed) {
+      const created = await createWorktree({ worktreesRoot: worktreesRoot(), sessionId, projectRoot: seed });
+      if (created.ok && created.info) {
+        record.projectRoot = created.info.projectRoot;
+        record.worktree = created.info.worktree;
+        record.branch = created.info.branch;
+        record.baseBranch = created.info.baseBranch;
+        record.cwd = record.cwd || created.info.projectRoot;
+      }
+    }
+  }
   await writeRecord(record);
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
 
@@ -209,7 +240,7 @@ export async function runCliSessionTurn(input: {
     const shellEnv = await cliDirectShellEnv(activeCli);
     const res = await runTalkCliDirect(activeCli, prompt, {
       scopeId: sessionId,
-      cwd: record.cwd || os.homedir(),
+      cwd: record.worktree || record.cwd || os.homedir(),
       shellEnv,
       timeoutMs: 1_800_000,
       onDelta: (delta) => broadcastHarnessEvent({ type: "cli-session-live", phase: "delta", sessionId, text: delta, at: Date.now() }),
@@ -257,15 +288,81 @@ export async function renameCliSession(id: string, name: string): Promise<{ ok: 
   return { ok: true };
 }
 
-/** 删除一条 CLI 会话（先停掉子进程，再删存档）。 */
+/** 删除一条 CLI 会话（先停掉子进程，再删 worktree + 分支与存档）。 */
 export async function deleteCliSession(id: string): Promise<{ ok: boolean; error?: string }> {
   if (!isSessionId(id)) return { ok: false, error: "会话不存在" };
   stopCliSession(id);
   try {
+    const record = await readCliSession(id);
+    if (record?.worktree) {
+      await removeWorktree({ worktreesRoot: worktreesRoot(), sessionId: id, projectRoot: record.projectRoot || record.cwd }).catch(() => undefined);
+    }
     await fs.rm(safeFileOf(id), { force: true });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     return { ok: true };
   } catch (error: any) {
     return { ok: false, error: String(error?.message ?? error) };
   }
+}
+
+/** 一条 CLI 会话的 worktree 状态与改动概览（无隔离时 isolated:false）。 */
+export async function worktreeInfoOfCliSession(id: string): Promise<{
+  isolated: boolean;
+  branch: string;
+  baseBranch: string;
+  worktree: string;
+  cwd: string;
+  files: string[];
+  stat: string;
+  diff: string;
+}> {
+  const record = await readCliSession(id);
+  if (!record) return { isolated: false, branch: "", baseBranch: "", worktree: "", cwd: "", files: [], stat: "", diff: "" };
+  if (!record.worktree) return { isolated: false, branch: "", baseBranch: "", worktree: "", cwd: record.cwd, files: [], stat: "", diff: "" };
+  const d = await worktreeDiff({ projectRoot: record.projectRoot || record.cwd, worktree: record.worktree, baseBranch: record.baseBranch || "HEAD" });
+  return {
+    isolated: true,
+    branch: record.branch || "",
+    baseBranch: record.baseBranch || "",
+    worktree: record.worktree,
+    cwd: record.cwd,
+    files: d.files,
+    stat: d.stat,
+    diff: d.diff,
+  };
+}
+
+/** 把 CLI 会话 worktree 的改动合并回主仓库当前分支（未提交先提交；冲突回滚并返回冲突清单）。 */
+export async function mergeCliSession(id: string): Promise<{ ok: boolean; committed?: boolean; error?: string; conflicts?: string[] }> {
+  const record = await readCliSession(id);
+  if (!record?.worktree) return { ok: false, error: "该会话没有独立 worktree（非 git 项目或尚未执行）" };
+  if (runningSessions.has(id)) return { ok: false, error: "会话正在运行，请先停止或等本轮结束再合并" };
+  const res = await mergeWorktree({
+    projectRoot: record.projectRoot || record.cwd,
+    worktree: record.worktree,
+    branch: record.branch || "",
+    sessionId: id,
+  });
+  if (res.ok) broadcastHarnessEvent({ type: "cli-sessions-changed" });
+  return res;
+}
+
+/** 丢弃 CLI 会话的 worktree 改动：删 worktree + 会话分支，会话保留（下次发送会重新建干净 worktree）。 */
+export async function discardCliSessionWorktree(id: string): Promise<{ ok: boolean; error?: string }> {
+  const record = await readCliSession(id);
+  if (!record) return { ok: false, error: "会话不存在" };
+  if (!record.worktree) return { ok: true };
+  await removeWorktree({ worktreesRoot: worktreesRoot(), sessionId: id, projectRoot: record.projectRoot || record.cwd }).catch(() => undefined);
+  delete record.worktree;
+  delete record.branch;
+  delete record.baseBranch;
+  await writeRecord(record);
+  broadcastHarnessEvent({ type: "cli-sessions-changed" });
+  return { ok: true };
+}
+
+/** 启动 gc：收掉已无会话记录的孤儿 worktree（返回清理个数）。 */
+export async function gcCliSessionWorktrees(): Promise<{ removed: number }> {
+  const sessions = await listCliSessions().catch(() => []);
+  return gcWorktrees({ worktreesRoot: worktreesRoot(), knownSessionIds: sessions.map((s) => s.id) });
 }
