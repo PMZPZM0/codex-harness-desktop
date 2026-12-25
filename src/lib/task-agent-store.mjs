@@ -1,0 +1,153 @@
+/**
+ * 任务智能体（新建任务时选用的执行智能体）—— 跨组件共享的纯状态与规则模块。
+ *
+ * 语义（12-25）：
+ *   · 顶层选择只决定「**下一个新建任务**用哪个智能体」，绝不改动已开会话的状态与归属；
+ *   · default = 本应用内置主智能体（Codex Harness 引擎，原有行为）；
+ *   · cli     = 已启用的本机 CLI 智能体（按 id 记，派活走既有 agent_invoke(kind="cli") 通道，
+ *               不绕闸门、不破坏会话隔离）；
+ *   · 选中的 CLI 若之后被停用/删除/卸载，调用方应回落 default（本模块提供 fallbackAgent）。
+ *
+ * 存储：localStorage（跨重启保留）。主键 active-task-agent-v1；
+ *       threadId → agent 映射键 thread-agent-map-v1（会话归属，只增不改，新任务创建时写入）。
+ */
+export const TASK_AGENT_KEY = "active-task-agent-v1";
+export const THREAD_AGENT_KEY = "thread-agent-map-v1";
+export const DEFAULT_TASK_AGENT = Object.freeze({ kind: "default" });
+export const TASK_AGENT_EVENT = "harness:task-agent-change";
+
+function storage() {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function emit() {
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent(TASK_AGENT_EVENT));
+    }
+  } catch { /* 无 window（测试/SSR） */ }
+}
+
+/** 归一化一个选择值；脏值一律回落 default。 */
+export function normalizeTaskAgent(raw) {
+  if (!raw || typeof raw !== "object") return { kind: "default" };
+  const kind = String(raw.kind ?? "").trim();
+  if (kind !== "cli") return { kind: "default" };
+  const id = String(raw.id ?? "").trim();
+  if (!id) return { kind: "default" };
+  return {
+    kind: "cli",
+    id,
+    name: String(raw.name ?? "").trim() || id,
+    bin: String(raw.bin ?? "").trim(),
+  };
+}
+
+/** 读取当前「新任务默认智能体」。 */
+export function getActiveTaskAgent() {
+  const store = storage();
+  if (!store) return { ...DEFAULT_TASK_AGENT };
+  try {
+    return normalizeTaskAgent(JSON.parse(store.getItem(TASK_AGENT_KEY) || "null"));
+  } catch {
+    return { ...DEFAULT_TASK_AGENT };
+  }
+}
+
+/** 切换「新任务默认智能体」并通知订阅者；返回归一后的值。 */
+export function setActiveTaskAgent(next) {
+  const agent = normalizeTaskAgent(next);
+  const store = storage();
+  if (store) {
+    try { store.setItem(TASK_AGENT_KEY, JSON.stringify(agent)); } catch { /* 隐私模式 */ }
+  }
+  emit();
+  return agent;
+}
+
+/** 订阅选择变化（返回退订函数）。 */
+export function subscribeTaskAgent(fn) {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return () => {};
+  const handler = () => { try { fn(); } catch { /* 单个订阅者异常不影响其余 */ } };
+  window.addEventListener(TASK_AGENT_EVENT, handler);
+  window.addEventListener("storage", handler);
+  return () => {
+    window.removeEventListener(TASK_AGENT_EVENT, handler);
+    window.removeEventListener("storage", handler);
+  };
+}
+
+function readThreadMap() {
+  const store = storage();
+  if (!store) return {};
+  try {
+    const raw = JSON.parse(store.getItem(THREAD_AGENT_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 某个会话绑定的任务智能体（没有映射 = null，表示普通/其它类型会话）。 */
+export function getThreadAgent(threadId) {
+  const id = String(threadId ?? "").trim();
+  if (!id) return null;
+  const raw = readThreadMap()[id];
+  if (!raw) return null;
+  const agent = normalizeTaskAgent(raw);
+  return agent.kind === "cli" ? agent : null;
+}
+
+/** 把新建的任务会话绑定到某个 CLI 智能体（只记一次；已绑定则保留原值，避免串归属）。 */
+export function bindThreadAgent(threadId, agent) {
+  const id = String(threadId ?? "").trim();
+  const normalized = normalizeTaskAgent(agent);
+  if (!id || normalized.kind !== "cli") return false;
+  const store = storage();
+  if (!store) return false;
+  const map = readThreadMap();
+  if (map[id]) return false;
+  map[id] = normalized;
+  try { store.setItem(THREAD_AGENT_KEY, JSON.stringify(map)); } catch { return false; }
+  return true;
+}
+
+/** 卸载/停用后的回落：当前选择是 CLI 但已不在可用列表里 ⇒ 回落 default。 */
+export function fallbackAgent(active, availableCli) {
+  const agent = normalizeTaskAgent(active);
+  if (agent.kind !== "cli") return agent;
+  const usable = Array.isArray(availableCli) ? availableCli : [];
+  const hit = usable.find((entry) => String(entry?.id ?? "") === agent.id && entry?.installed !== false);
+  if (!hit) return { ...DEFAULT_TASK_AGENT };
+  return normalizeTaskAgent({ kind: "cli", id: hit.id ?? agent.id, name: hit.name ?? agent.name, bin: hit.bin ?? agent.bin });
+}
+
+/** 给模型看的隐藏指令（仅 CLI 智能体任务）；default 返回空串。 */
+export function taskAgentInstruction(agent) {
+  const a = normalizeTaskAgent(agent);
+  if (a.kind !== "cli") return "";
+  return [
+    `本任务指定的执行智能体是 CLI 智能体「${a.name}」${a.bin ? `（命令 ${a.bin}）` : ""}。`,
+    `请通过 agent_invoke 把用户的完整任务交给它执行（kind 填 "cli"，name 填 "${a.name}"，query 写清目标、约束与要交付什么），拿回结果后再整理回复用户。`,
+    "不要自己直接改文件或执行命令来替代它；如果它未安装、未登录或执行失败，如实把原因告诉用户（去设置 → 开发工具 → CLI 智能体 安装 / 官方登录）。",
+  ].join("\n");
+}
+
+/**
+ * 发给某一轮用户消息的隐藏任务智能体指令：
+ *   · 已有会话：只认 threadId 的绑定映射（没绑定 = 空串，切换顶栏选择不会污染旧会话）；
+ *   · 新会话（threadId 为空）：用传入的 active 或当前顶栏选择。
+ */
+export function taskAgentNoticeForThread(threadId, active) {
+  const id = String(threadId ?? "").trim();
+  if (id) {
+    const bound = getThreadAgent(id);
+    return bound ? taskAgentInstruction(bound) : "";
+  }
+  const agent = active ? normalizeTaskAgent(active) : getActiveTaskAgent();
+  return taskAgentInstruction(agent);
+}

@@ -1,0 +1,115 @@
+/**
+ * 收件箱核心纯函数（12-25）—— 主进程 inbox 模块与单测共用（跨进程单一真相源）。
+ *
+ * 消息形状：
+ *   { id, from, to, subject, body, kind, threadId?, cwd?, worktree?,
+ *     createdAt, readAt?, wake, wokenAt?, wakeMethod?, wakeError? }
+ *   · threadId 有值 ⇒ 可唤醒对应会话（turn/steer | turn/start | 队列）；没有 ⇒ 只进收件箱 + 通知；
+ *   · worktree / cwd 记录消息来自哪个隔离工作树（异构 CLI 代理在 worktree 里跑时带上）；
+ *     没有 threadId 时主进程会尝试用 worktree 路径匹配已有会话；
+ *   · from/to 是自由文本（会话名 / CLI 智能体名 / "user" / "boss" …），只作展示与路由线索。
+ */
+export const INBOX_LIMIT = 500;
+export const INBOX_KINDS = ["message", "task", "result", "question", "notice"];
+
+function text(value, max = 4000) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+/** 归一一条消息（脏值回落安全默认；body 为空返回 null）。 */
+export function normalizeInboxMessage(input, now = Date.now()) {
+  const src = input && typeof input === "object" ? input : {};
+  const body = text(src.body ?? src.message ?? src.text, 20_000);
+  if (!body) return null;
+  const kind = INBOX_KINDS.includes(String(src.kind ?? "")) ? String(src.kind) : "message";
+  const id = text(src.id, 80) || `inbox-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    id,
+    from: text(src.from, 80) || "未署名",
+    to: text(src.to, 120) || "本机",
+    subject: text(src.subject ?? src.title, 160) || body.split(/\r?\n/, 1)[0].slice(0, 60),
+    body,
+    kind,
+    threadId: text(src.threadId, 120) || "",
+    cwd: text(src.cwd ?? src.worktree, 500),
+    worktree: text(src.worktree ?? src.cwd, 500),
+    createdAt: Number.isFinite(Number(src.createdAt)) && Number(src.createdAt) > 0 ? Number(src.createdAt) : now,
+    readAt: src.readAt && Number.isFinite(Number(src.readAt)) ? Number(src.readAt) : null,
+    wake: src.wake === true || String(src.wake ?? "") === "true" || String(src.wake ?? "") === "1",
+    wokenAt: src.wokenAt && Number.isFinite(Number(src.wokenAt)) ? Number(src.wokenAt) : null,
+    wakeMethod: text(src.wakeMethod, 20),
+    wakeError: text(src.wakeError, 300),
+  };
+}
+
+/** 加入一条并裁剪到上限（新消息在前）。 */
+export function addInboxMessage(list, message) {
+  const merged = [message, ...(Array.isArray(list) ? list : []).filter((item) => item && item.id !== message.id)];
+  merged.sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0));
+  return merged.slice(0, INBOX_LIMIT);
+}
+
+/** 未读条数。 */
+export function unreadCount(list) {
+  return (Array.isArray(list) ? list : []).filter((item) => item && !item.readAt).length;
+}
+
+/** 标已读（ids 为空/省略 = 全部已读）。返回新数组。 */
+export function markInboxRead(list, ids, now = Date.now()) {
+  const only = Array.isArray(ids) ? new Set(ids.map((id) => String(id))) : null;
+  return (Array.isArray(list) ? list : []).map((item) => {
+    if (!item || item.readAt) return item;
+    if (only && !only.has(String(item.id))) return item;
+    return { ...item, readAt: now };
+  });
+}
+
+/** 删除指定消息。 */
+export function removeInboxMessages(list, ids) {
+  const drop = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
+  return (Array.isArray(list) ? list : []).filter((item) => item && !drop.has(String(item.id)));
+}
+
+/** 清空（scope="read" 只清已读，默认清空全部）。 */
+export function clearInboxMessages(list, scope = "all") {
+  const arr = Array.isArray(list) ? list : [];
+  return scope === "read" ? arr.filter((item) => item && !item.readAt) : [];
+}
+
+/** 解析 CLI 代理投递到 outbox 的 JSON（也允许裸文本：当作 body）。坏 JSON 返回 null。 */
+export function parseOutboxText(raw, fallbackFrom = "CLI 代理") {
+  const content = String(raw ?? "").trim();
+  if (!content) return null;
+  if (!content.startsWith("{") && !content.startsWith("[")) {
+    return normalizeInboxMessage({ from: fallbackFrom, body: content, wake: false });
+  }
+  try {
+    const data = JSON.parse(content);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    return normalizeInboxMessage({ from: fallbackFrom, ...data });
+  } catch {
+    return null;
+  }
+}
+
+/** 唤醒时投给目标会话的文本（带消息 ID，方便模型/用户回执）。 */
+export function inboxWakeText(message) {
+  const m = normalizeInboxMessage(message);
+  if (!m) return "";
+  const head = `[收件箱消息] 来自「${m.from}」${m.to ? ` → ${m.to}` : ""}：${m.subject}`;
+  const tree = m.worktree ? `\n工作树：${m.worktree}` : "";
+  return `${head}${tree}\n${m.body}\n（消息 ID：${m.id}；这是宿主投递的异步消息，不是用户手动发言。需要回复时可在最终答复里说明，或由用户点开收件箱处理。）`;
+}
+
+/** 规范化路径比较键（worktree 匹配用；忽略大小写与末尾分隔符）。 */
+export function pathKey(value) {
+  return String(value ?? "").trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+}
+
+/** 按 worktree / cwd 路径匹配已有会话 id（给没有 threadId 的 outbox 消息找唤醒目标）。 */
+export function matchThreadByWorktree(threads, worktree) {
+  const key = pathKey(worktree);
+  if (!key) return "";
+  const hit = (Array.isArray(threads) ? threads : []).find((thread) => pathKey(thread?.cwd ?? thread?.workingDirectory ?? "") === key);
+  return String(hit?.id ?? "");
+}

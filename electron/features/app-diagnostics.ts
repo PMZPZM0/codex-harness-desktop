@@ -40,6 +40,7 @@ const APP_CHANNELS = [
   "app:userData", "app:home-dir", "app:doctor", "app:storage-info",
   "app:storage-clear", "app:perf-counters", "app:engine-info", "app:relaunch",
   "app:boss-project-dir",
+  "app:version",
 ];
 
 /** 跑一次外部命令取输出，带超时，失败返回空串（诊断用，绝不抛错） */
@@ -281,6 +282,9 @@ export const appFeature = defineFeature<null>({
       }
       throw new Error(`自动新建项目目录失败（已尝试 ${roots.filter(Boolean).join("、") || "无可用目录"}）：${lastError?.message ?? "未知原因"}`);
     });
+
+    /* 12-25：当前运行版本号（侧栏品牌下方展示；渲染层不用 update 快照也能拿到） */
+    ipcHost.handle("app:version", () => String(host.app.getVersion() || ""));
 
     ipcHost.handle("app:relaunch", () => {
       if (process.env.CODEX_HARNESS_NO_RELAUNCH === "1") return;

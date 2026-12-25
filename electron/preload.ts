@@ -122,6 +122,8 @@ contextBridge.exposeInMainWorld("codex", {
   appLockVerify: (password: string) => __ipc("app-lock:verify", 1, [password]),
   /* 10-25：在软件所在盘根新建指挥中枢专属项目目录，返回绝对路径 */
   createBossProjectDir: () => __ipc("app:boss-project-dir", 0, []),
+  /* 12-25：当前应用版本号（app.getVersion）—— 侧栏品牌下方显示 vX.Y.Z 用 */
+  appVersion: () => __ipc("app:version", 0, []),
   doctor: (cwd?: string) => __ipc("app:doctor", 0, [{ cwd }]),
   engineInfo: () => __ipc("app:engine-info", 0, []),
   homeDir: () => __ipc("app:home-dir", 0, []) as Promise<string>,
@@ -1234,6 +1236,18 @@ contextBridge.exposeInMainWorld("codex", {
   orencutInstall: () => __ipc("orencut:install", 0, []),
   /* 11-28 删除 userData/orencut（卸载） */
   orencutRemove: () => __ipc("orencut:remove", 0, []),
+  /* 12-25：收件箱列表 + 未读数（按时间倒序） */
+  listInbox: () => __ipc("inbox:list", 0, []),
+  /* 12-25：发一条收件箱消息；带 threadId 且 wake!==false 时自动唤醒该会话（steer/start/队列） */
+  sendInbox: (input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }) => __ipc("inbox:send", 0, [input]),
+  /* 12-25：标已读（不传 ids = 全部已读） */
+  markInboxRead: (ids?: string[]) => __ipc("inbox:mark-read", 0, [ids]),
+  /* 12-25：删除指定收件箱消息 */
+  removeInbox: (ids: string[]) => __ipc("inbox:remove", 1, [ids]),
+  /* 12-25：清空收件箱（scope=read 只清已读） */
+  clearInbox: (scope?: string) => __ipc("inbox:clear", 0, [scope]),
+  /* 12-25：手动唤醒某条消息关联的会话（重试）；无 threadId 时按 worktree 匹配 */
+  wakeInbox: (id: string) => __ipc("inbox:wake", 1, [id]),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。

@@ -73,6 +73,7 @@ type CliAgentEntry = {
   builtin: boolean; createdAt: number;
 };
 
+type InboxMessageEntry = { id: string; from: string; to: string; subject: string; body: string; kind: string; threadId: string; worktree: string; createdAt: number; readAt: number | null; wake: boolean; wokenAt: number | null; wakeMethod: string; wakeError: string };
 /** 记忆分层快照（L1.5 坑与纪律 / L0 用户档案 / L1 项目记忆 / L2 每日日志） */
 type MemoryLayersSnapshot = {
   user: string;
@@ -525,6 +526,8 @@ interface Window {
     appLockVerify(password: string): Promise<{ ok: boolean; remaining: number; reset?: boolean; error?: string }>;
     /* 10-25：在软件所在盘根新建指挥中枢专属项目目录，返回绝对路径 */
     createBossProjectDir(): Promise<string>;
+    /* 12-25：当前应用版本号（app.getVersion）—— 侧栏品牌下方显示 vX.Y.Z 用 */
+    appVersion(): Promise<string>;
     doctor(cwd?: string): Promise<{ checks: { label: string; ok: boolean; detail: string }[]; at: number }>;
     engineInfo(): Promise<any>;
     homeDir(): Promise<string>;
@@ -1637,6 +1640,18 @@ interface Window {
     orencutInstall(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
     /* 11-28 删除 userData/orencut（卸载） */
     orencutRemove(): Promise<{ installed: boolean; installedAt: string; files: number; error: string }>;
+    /* 12-25：收件箱列表 + 未读数（按时间倒序） */
+    listInbox(): Promise<{ messages: InboxMessageEntry[]; unread: number }>;
+    /* 12-25：发一条收件箱消息；带 threadId 且 wake!==false 时自动唤醒该会话（steer/start/队列） */
+    sendInbox(input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }): Promise<{ ok: boolean; message?: InboxMessageEntry; wake?: { ok?: boolean; method?: string; error?: string }; error?: string }>;
+    /* 12-25：标已读（不传 ids = 全部已读） */
+    markInboxRead(ids?: string[]): Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>;
+    /* 12-25：删除指定收件箱消息 */
+    removeInbox(ids: string[]): Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>;
+    /* 12-25：清空收件箱（scope=read 只清已读） */
+    clearInbox(scope?: string): Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>;
+    /* 12-25：手动唤醒某条消息关联的会话（重试）；无 threadId 时按 worktree 匹配 */
+    wakeInbox(id: string): Promise<{ ok: boolean; method?: string; error?: string; threadId?: string }>;
 /* ═══ gen:end ═══ */
 
     /** 桌面宠物状态推送（主进程归约九态 → 浮窗；浮窗首帧另用 petState() 补水） */

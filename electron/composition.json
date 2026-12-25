@@ -868,6 +868,13 @@
       "file": "features/orencut/ipc.ts",
       "export": "orencutFeature",
       "config": null
+    },
+    {
+      "id": "inbox",
+      "enabled": true,
+      "file": "features/inbox-ipc.ts",
+      "export": "inboxFeature",
+      "config": null
     }
   ]
 }

@@ -113,6 +113,7 @@ const DOMAIN_DESCRIPTIONS = {
   "tasks": "任务清单（用户待办，可从对话生成）",
   "ui-kit": "用户自己的组件库（画布↔组件库互通）：把前端画布的稿子存成组件、列出、取回、删除；存 userData/ui-kit.json",
   "scheduler": "定时任务（一次性/周期：创建/启停/列表/手动运行）。save 支持 deliver:{channel:'weixin',to?}——到点执行后把回合结论主动推给微信用户（to 缺省=最近对话用户）",
+  "inbox": "收件箱 / 异步消息唤醒（12-25）：异构 CLI 代理与 worktree 隔离场景下，外部代理把 JSON 投到 $HARNESS_INBOX_DIR/outbox/（或经 inbox:send）→ 落盘收件箱、系统通知、按 threadId / worktree 唤醒目标会话（turn/steer → turn/start → 队列）。UI 入口 = 侧栏「收件箱」；⛔ 只投递消息，不新建会话、不绕过调度闸门",
   "ssh": "SSH 服务器库（保存/执行远程命令/导入导出/会话终端）",
   "fs": "受控文件系统访问（读写/存在性检查，路径受信任目录约束）",
   "domains": "**宿主功能域**的清单与启停（设置 → 开发工具 → 功能域）——停用支持**真热插拔**（通道立即消失、无需重启），但持有跨域共享单例的域（server / codexHome / mainWindow / toolsRoot 的主人）只能重启生效。承载应用自身能力的域（身份/对话主链路/基础对话框）不可停用",

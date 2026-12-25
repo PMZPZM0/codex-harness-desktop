@@ -8,11 +8,12 @@
 import { safeStorage } from "electron";
 import { readCustomModel } from "../main/01-model-catalog";
 import { cliCodexHome, cliCodexHomeReady, cliModelEnv, cliProcessEnv, normalizeCliBin, readUsableCliAgents } from "../cli-agents";
+import { inboxRootPath } from "../inbox";
 import { cliProtocolOf, isLocalBaseUrl } from "../../src/lib/cli-provider-config.mjs";
 
 /** CLI 成员进程的环境变量：用应用自己的 CODEX_HOME（不碰用户 ~/.codex）；配置没就绪就不设，避免顶掉用户登录态。 */
 export async function cliMemberEnv(input: { bossModel?: string; memberModel?: string; bin?: string; authSource?: string }): Promise<NodeJS.ProcessEnv> {
-  const env: NodeJS.ProcessEnv = { ...cliProcessEnv() };
+  const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), HARNESS_INBOX_DIR: inboxRootPath() };
   /* 12-25：成员所属 CLI 选了「仅官方登录」⇒ 不注入主会话模型环境、不设 CODEX_HOME，
      让它用自己登录的官方账号（否则主会话的 Key / 独立 home 会把它顶掉）。 */
   const wantBin = normalizeCliBin(input?.bin);

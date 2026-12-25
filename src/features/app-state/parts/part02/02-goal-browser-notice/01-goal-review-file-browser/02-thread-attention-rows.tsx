@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { DispatchMenu, DispatchBadge } from "../../../../../../features/dispatch";
 import { getBossThreads } from "../../../../../../features/boss-group-view";
 import { getTeamTalkThreads, subscribeTeamTalkThreads } from "../../../../../../lib/team-talk-threads.mjs";
+import { getThreadAgent } from "../../../../../../lib/task-agent-store.mjs";
 import { setDialogAnchor, type DialogAnchorRect } from "../../../../../../lib/dialog-anchor";
 import {
   AlertTriangle,
@@ -351,6 +352,8 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
        ⛔ 不许按标题「伙伴·」猜（改名后就失效）。 */
     const talkInfo = talkThreads.byId[entry.id] ?? null;
     if (talkInfo) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`群聊伙伴会话${talkInfo.name ? `：${talkInfo.name}` : ""}`}>伙伴</span>);
+    const rowTaskAgent = getThreadAgent(entry.id);
+    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 CLI 智能体执行）`}>{rowTaskAgent.name}</span>);
     if (customTag) rowBadges.push(<span className="entity-tag thread-custom-tag" style={{ "--tag-color": customTag.color } as any} title={`标签：${customTag.text}`}>{customTag.text}</span>);
     if (!oneBadge && bag.delegateRecords[entry.id]) rowBadges.push(<DispatchBadge record={bag.delegateRecords[entry.id]} />);
     if (!oneBadge && extras?.badge) rowBadges.push(extras.badge);

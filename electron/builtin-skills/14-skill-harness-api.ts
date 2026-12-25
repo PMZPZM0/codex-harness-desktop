@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（125 个能力域 / 735 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（126 个能力域 / 742 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -120,6 +120,10 @@ Laya 智能判断（GitHub NandhaKishorM/laya，Apache-2.0，非自回归决策�
 创世 boss 群编排：建群/派活/独立评审/打回换人/预算闸（成员各自一个常驻会话，浏览器用 ego lite 独立 TaskSpace）
 通道：boss-groups:list, boss-groups:status, boss-groups:create, boss-groups:delete, boss-groups:assign, boss-groups:review, boss-groups:escalate, boss-groups:browser, boss-groups:member, boss-groups:pin, boss-groups:say, boss-groups:pool, boss-groups:rebind, boss-groups:session, boss-groups:memory
 
+### inbox（6 通道）
+收件箱 / 异步消息唤醒（12-25）：异构 CLI 代理与 worktree 隔离场景下，外部代理把 JSON 投到 $HARNESS_INBOX_DIR/outbox/（或经 inbox:send）→ 落盘收件箱、系统通知、按 threadId / worktree 唤醒目标会话（turn/steer → turn/start → 队列）。UI 入口 = 侧栏「收件箱」；⛔ 只投递消息，不新建会话、不绕过调度闸门
+通道：inbox:list, inbox:send, inbox:mark-read, inbox:remove, inbox:clear, inbox:wake
+
 ### close-confirm（1 通道）
 关闭确认弹窗的回包（最小化到托盘 / 完全退出 / 取消，可勾不再询问）
 通道：close-confirm:respond
@@ -204,9 +208,9 @@ QQ 通道
 用户档案（昵称等，供个性化显示）
 通道：user:name
 
-### app（9 通道）
+### app（10 通道）
 应用级杂项（版本、存储用量、缓存清理、重启、加载目录）
-通道：app:doctor, app:engine-info, app:home-dir, app:perf-counters, app:relaunch, app:storage-clear, app:storage-info, app:userData, app:boss-project-dir
+通道：app:doctor, app:engine-info, app:home-dir, app:perf-counters, app:relaunch, app:storage-clear, app:storage-info, app:userData, app:boss-project-dir, app:version
 
 ### work-logs（3 通道）
 各项目的**工作日志与项目记忆**管理（<项目>/.codex-harness/memory/**：长期记忆 MEMORY.md / 坑与纪律 LESSONS.md+lessons/ / 每日工作日志 logs/YYYY-MM-DD.md / archive / project）——设置 → 数据管理 → 工作日志。可看正文、按项目与类型分组、批量删除。⛔ 这是项目里的工作记录，与会话本身的归档 / 删除（「归档管理」页）不是一回事；删除是销毁性的（工作日志删了不会重建）

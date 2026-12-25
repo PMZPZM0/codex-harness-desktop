@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 735,
+  "count": 742,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -241,6 +241,16 @@
       "invokeArgs": "",
       "cast": null,
       "note": "10-25：在软件所在盘根新建指挥中枢专属项目目录，返回绝对路径"
+    },
+    {
+      "name": "appVersion",
+      "channel": "app:version",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<string>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-25：当前应用版本号（app.getVersion）—— 侧栏品牌下方显示 vX.Y.Z 用"
     },
     {
       "name": "doctor",
@@ -7319,6 +7329,66 @@
       "invokeArgs": "",
       "cast": null,
       "note": "11-28 删除 userData/orencut（卸载）"
+    },
+    {
+      "name": "listInbox",
+      "channel": "inbox:list",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ messages: InboxMessageEntry[]; unread: number }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-25：收件箱列表 + 未读数（按时间倒序）"
+    },
+    {
+      "name": "sendInbox",
+      "channel": "inbox:send",
+      "paramsImpl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
+      "paramsDecl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
+      "returns": "Promise<{ ok: boolean; message?: InboxMessageEntry; wake?: { ok?: boolean; method?: string; error?: string }; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-25：发一条收件箱消息；带 threadId 且 wake!==false 时自动唤醒该会话（steer/start/队列）"
+    },
+    {
+      "name": "markInboxRead",
+      "channel": "inbox:mark-read",
+      "paramsImpl": "ids?: string[]",
+      "paramsDecl": "ids?: string[]",
+      "returns": "Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>",
+      "invokeArgs": "ids",
+      "cast": null,
+      "note": "12-25：标已读（不传 ids = 全部已读）"
+    },
+    {
+      "name": "removeInbox",
+      "channel": "inbox:remove",
+      "paramsImpl": "ids: string[]",
+      "paramsDecl": "ids: string[]",
+      "returns": "Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>",
+      "invokeArgs": "ids",
+      "cast": null,
+      "note": "12-25：删除指定收件箱消息"
+    },
+    {
+      "name": "clearInbox",
+      "channel": "inbox:clear",
+      "paramsImpl": "scope?: string",
+      "paramsDecl": "scope?: string",
+      "returns": "Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>",
+      "invokeArgs": "scope",
+      "cast": null,
+      "note": "12-25：清空收件箱（scope=read 只清已读）"
+    },
+    {
+      "name": "wakeInbox",
+      "channel": "inbox:wake",
+      "paramsImpl": "id: string",
+      "paramsDecl": "id: string",
+      "returns": "Promise<{ ok: boolean; method?: string; error?: string; threadId?: string }>",
+      "invokeArgs": "id",
+      "cast": null,
+      "note": "12-25：手动唤醒某条消息关联的会话（重试）；无 threadId 时按 worktree 匹配"
     }
   ]
 }

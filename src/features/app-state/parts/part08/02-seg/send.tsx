@@ -23,6 +23,7 @@ import { BOSS_ROLE_PROMPT, ensureBossMemoryWorkspace, ensureBossSessionRegistere
 import { classifyUnit, buildSegments, buildOrderedToolRuns, foldItemStatus, computeFoldSummary, topToolGroup, isTurnRunning, normalizeLoadedThread, type FoldUnit } from "../../../../../lib/turn-fold";
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../../../../lib/user-refs";
 import { formatInlineNotice, takeInlineNotices } from "../../../../../lib/inline-notices.mjs";
+import { bindThreadAgent, getActiveTaskAgent, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
 import { BOSS_SEED_VERSION, TEAM_DISPATCH_SUPPLEMENT, TEAM_SEED_VERSION, isTeamLeadThread, markSeeded, needsSeed } from "../../../../../lib/prompt-seeds.mjs";
 import { effortLabels } from "../../../../../lib/effort-labels";
 import { clampEffortToLevels, effortLevelsForModel } from "../../../../../lib/model-specs";
@@ -235,9 +236,13 @@ export async function send(bag: Bag, event?: FormEvent) {
         return "";
       } catch { return ""; }
     })();
+    /* 12-25 任务智能体：新任务首条消息带隐藏指令（已绑定会话按其归属映射；普通旧会话为空串，
+       顶栏切换不会污染已有会话）。 */
+    const taskAgentInjection = taskAgentNoticeForThread(String(bag.thread?.id ?? ""));
     const inlineNotices = [
       ...takeInlineNotices(String(bag.thread?.id ?? "")).map(formatInlineNotice),
       seedInjection,
+      taskAgentInjection ? formatInlineNotice(taskAgentInjection) : "",
     ].filter(Boolean).join("");
     if (bag.thread && bag.runningThreadIdsRef.current.has(bag.thread.id)) {
       // 排队消息与正常发送一样带上引用段（引用/文件/技能/上下文），渲染时解析成卡片
@@ -588,6 +593,8 @@ export async function send(bag: Bag, event?: FormEvent) {
         active = await bag.createEmptyThread();
         if (!active) throw new Error("创建新会话失败");
         createdThreadId = active.id;
+        /* 新任务创建：把所选 CLI 智能体绑定到这条会话（thread-agent-map，只记一次）。 */
+        bindThreadAgent(active.id, getActiveTaskAgent());
       }
       bag.setPrompt("");
       bag.setQuoteItem(null);

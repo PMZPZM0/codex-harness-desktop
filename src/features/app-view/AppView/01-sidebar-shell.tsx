@@ -3,6 +3,9 @@
  * ⛔ 收一个 `app`（类型 HarnessAppApi = hook 的返回类型）并按需解构 ⇒ 类型不落快照。
  */
 import { UpdateBadge, UpdateMenuRow } from "../../app-update/UpdateBadge";
+import { TaskAgentSwitcher } from "../../agent-switcher/TaskAgentSwitcher";
+import { InboxLauncher } from "../../inbox/InboxLauncher";
+import { ensureLaunchUpdateCheck, getBrandUpdateState, subscribeBrandUpdate } from "../../app-update/launch-check.mjs";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThemeQuickSwitch } from "../../../components/ThemeQuickSwitch";
@@ -881,6 +884,10 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
     );
   };
 
+  /* 12-25：品牌下方的版本号 + 更新绿点（启动只查一次，订阅 update 状态推送）。 */
+  const brandUpdate = useSyncExternalStore(subscribeBrandUpdate, getBrandUpdateState, getBrandUpdateState);
+  useEffect(() => { ensureLaunchUpdateCheck(); }, []);
+
   return (
     <>
     {!popoutThreadId ? (
@@ -889,10 +896,19 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 <img className="ch-logo ch-logo-img" src={`${import.meta.env.BASE_URL}icon.png`} alt="" aria-hidden="true" />
                 <span className="sidebar-toggle-arrow"><ArrowLeft size={13} strokeWidth={2.4} /></span>
               </button>
-              {!sidebarCollapsed && <div><strong className="brand-name">Codex Harness</strong></div>}
+              {!sidebarCollapsed && <div className="brand-text">
+                <strong className="brand-name">Codex Harness</strong>
+                {/* 12-25：品牌下方显示版本号；每次打开应用查一次更新，发现新版本时显示绿点。 */}
+                <span className="brand-meta" title={brandUpdate.hasUpdate ? `发现新版本${brandUpdate.latestVersion ? ` v${brandUpdate.latestVersion}` : ""}（可在「检查更新」里下载安装）` : "当前版本"}>
+                  <span className="brand-version">{brandUpdate.currentVersion ? `v${brandUpdate.currentVersion}` : "v—"}</span>
+                  {brandUpdate.hasUpdate ? <span className="brand-update-dot" role="status" aria-label="发现新版本" /> : null}
+                </span>
+              </div>}
             </div>
             <div className="sidebar-tabs" role="navigation" aria-label="导航">
               <div className="sidebar-quick">
+                {/* 12-25：任务智能体切换（在「新建任务」上方）—— 只影响之后的新任务，已有会话不变。 */}
+                {!sidebarCollapsed && <TaskAgentSwitcher onNotice={(title, detail) => showToast(title, detail)} />}
                 <button className="sidebar-tab sidebar-quick-btn" title={`新建任务（${hk("Ctrl+N")}）`} onClick={() => startNewThread()}>
                   <MessageCirclePlus size={16} strokeWidth={2} className="ic-blue" /><span>新建任务</span><kbd className="quick-kbd">{hk("Ctrl+N")}</kbd>
                 </button>
@@ -913,6 +929,8 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 >
                   <MessagesSquare size={15} /><span>工作伙伴</span>
                 </button>
+                {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
+                {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」
                     ⇒ 这两颗常驻按钮已移除；入口与动作统一由 function-menu 派发
                        （media → 独立窗口 / extensions → 拓展功能引导）。 */}
