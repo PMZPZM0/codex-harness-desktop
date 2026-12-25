@@ -65,7 +65,7 @@ type CliAgentEntry = {
   /** 官方安装命令；空串 = 没有可复制的一键命令，按官方文档装 */
   installCmd: string;
   docs: string;
-  loginCmd?: string; loginHint?: string;
+  loginCmd?: string; loginHint?: string; authSource?: "inherit" | "official";
   description: string; promptHint: string;
   enabled: boolean;
   /** 派活权限档（11-07）：safe 只读 / standard 可改文件（默认） / full 连命令一起放行 */
@@ -659,7 +659,7 @@ interface Window {
     loginCliAgent(input?: { id?: string; bin?: string }): Promise<{ ok: boolean; error?: string; detail?: string }>;
     removeCliAgent(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 新增/更新；内置项不可删只能关停 */
-    saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;
+    saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;
     /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
     applyCliSync(input?: { scope?: string; targetId?: string }): Promise<{ ok: boolean; id?: string; name?: string; detail?: string; results?: Array<{ id?: string; name: string; ok: boolean; state?: "synced" | "current" | "auto" | "manual" | "failed"; detail: string }> }>;
     /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */

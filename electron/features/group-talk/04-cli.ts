@@ -42,7 +42,8 @@ export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | nul
   const apiKey = custom?.encryptedKey && safeStorage.isEncryptionAvailable()
     ? safeStorage.decryptString(Buffer.from(custom.encryptedKey, "base64"))
     : "";
-  const shellEnv: Record<string, string> = {
+  /* 12-25：CLI 选了「仅官方登录」⇒ 不注入主会话模型环境、不设 CODEX_HOME（用它自己登录的官方账号）。 */
+  const shellEnv: Record<string, string> = cli.authSource === "official" ? {} : {
     /* ⛔ 按这个 CLI 的**协议族**注入（11-10 用户报障「群里 CLI 成员都用不了」）：
        Claude Code 只认 ANTHROPIC_*（给它 OPENAI_* 等于没配 ⇒ `Not logged in`），
        Kimi 走 config.toml 的 api_key_env、Codex 走自己的 home，Gemini 系认 GOOGLE_GEMINI_*。 */

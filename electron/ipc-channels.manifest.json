@@ -1069,8 +1069,8 @@
     {
       "name": "saveCliAgent",
       "channel": "cliagents:save",
-      "paramsImpl": "input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string }",
-      "paramsDecl": "input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string }",
+      "paramsImpl": "input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }",
+      "paramsDecl": "input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }",
       "returns": "Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>",
       "invokeArgs": "input",
       "cast": null,

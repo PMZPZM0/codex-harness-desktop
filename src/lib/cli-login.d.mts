@@ -2,6 +2,8 @@
 
 export function cliLoginCommandOf(agent: { loginCmd?: string } | null | undefined): string;
 
+export function withLoginEnv(platform: string, loginCmd: string, key: string, value: string): string;
+
 export function buildLoginTerminalSpec(
   platform: string,
   loginCmd: string,

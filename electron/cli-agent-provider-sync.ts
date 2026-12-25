@@ -22,6 +22,7 @@ import { safeStorage } from "electron";
 import { readCustomModel } from "./main/01-model-catalog";
 import { binOnPath, cliCodexHome, readCliAgents } from "./cli-agents";
 import { CLI_KEY_ENV, cliProtocolOf, codexConfigToml, describeWriteOutcome, iflowSettingsJson, isLocalBaseUrl, kimiConfigToml, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
+import { cliAuthSourceOf } from "../src/lib/cli-command.mjs";
 
 /** 同步结果：`updated` 真写了 / `unchanged` 内容本来就一致 / `skipped` 没装或没值可写。
  *  ⛔ 必须分开记：`writeManaged` 在「内容相同」时返回非「written」，把它当失败就会在用户
@@ -128,14 +129,30 @@ export async function syncCliAgentProviderConfig(): Promise<CliProviderSyncResul
     try { await fn(); } catch { skipped.push(`${name}（写入失败）`); }
   };
 
-  await attempt("codex", async () => { record("codex", await writeCodexConfig(baseUrl, model)); });
+  /* 12-25：设为「仅官方登录」的 CLI 不写它的配置文件（否则会把官方登录 / 自己的模型配置盖掉）。 */
+  const officialBins = new Set(
+    (await readCliAgents().catch(() => []))
+      .filter((agent) => cliAuthSourceOf(agent.authSource) === "official")
+      .map((agent) => String(agent.bin ?? "").toLowerCase()),
+  );
+  const skipOfficial = (bin: string) => officialBins.has(bin);
+  await attempt("codex", async () => {
+    if (skipOfficial("codex")) { skipped.push("codex（仅官方登录）"); return; }
+    record("codex", await writeCodexConfig(baseUrl, model));
+  });
 
   /* ⛔⛔ Gemini 不在这里落盘（11-10 实测）：它只会拼 Gemini 协议（`/v1beta/…`），而我们的
      供应商是 OpenAI / Anthropic 协议 ⇒ 写 `selectedType: gemini-api-key` 反而把它从
      「用自己 Google 登录还能跑」改成「拿一个跑不通的 key 去撞 405」。
      协议对不上就不硬凑 —— 让它用自己的登录态，弹窗里如实标注。 */
-  await attempt("kimi", async () => { record("kimi", await writeKimiConfig(baseUrl, model)); });
-  await attempt("iflow", async () => { record("iflow", await writeIflowConfig(baseUrl, model)); });
+  await attempt("kimi", async () => {
+    if (skipOfficial("kimi")) { skipped.push("kimi（仅官方登录）"); return; }
+    record("kimi", await writeKimiConfig(baseUrl, model));
+  });
+  await attempt("iflow", async () => {
+    if (skipOfficial("iflow")) { skipped.push("iflow（仅官方登录）"); return; }
+    record("iflow", await writeIflowConfig(baseUrl, model));
+  });
   return { updated, unchanged, skipped };
 }
 
@@ -154,6 +171,12 @@ export async function syncOneCliProvider(targetId: string): Promise<{ ok: boolea
   if (!agent) return { ok: false, id, name: id, detail: "找不到这个 CLI" };
   const name = agent.name;
   const bin = String(agent.bin ?? "").toLowerCase();
+  if (cliAuthSourceOf(agent.authSource) === "official") {
+    return {
+      ok: true, id, name,
+      detail: "这个 CLI 已设为「仅用官方登录」：不写入主会话供应商配置（要同步请先在卡片里切回「跟随主会话供应商」）",
+    };
+  }
   if (!bin || !(await binOnPath(bin).catch(() => false))) {
     return { ok: false, id, name, detail: `本机没检测到 \`${bin || agent.name}\`，先去安装再同步` };
   }
@@ -263,6 +286,14 @@ export async function inspectCliSyncTargets(): Promise<{
     if (!installed) continue;   // 用户令：只识别**已安装**的
     const bin = String(agent.bin ?? "").toLowerCase();
     const protocol = cliProtocolOf(bin);
+    if (cliAuthSourceOf(agent.authSource) === "official") {
+      targets.push({
+        id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "own",
+        action: "使用它自己登录的官方账号（不跟随主会话供应商）",
+        status: "已设为「仅官方登录」—— 派活不注入主会话模型环境变量，同步也不会改写它的配置",
+      });
+      continue;
+    }
     if (bin === "claude") {
       targets.push({
         id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "claude",

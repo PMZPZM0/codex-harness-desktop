@@ -10,8 +10,8 @@
 import { spawn } from "node:child_process";
 import os from "node:os";
 import { augmentedPath } from "./toolchain";
-import { cliProcessEnv, detectCliAgent, readCliAgents } from "./cli-agents";
-import { buildLoginTerminalSpec, cliLoginCommandOf } from "../src/lib/cli-login.mjs";
+import { cliProcessEnv, cliCodexHome, cliCodexHomeReady, detectCliAgent, normalizeCliBin, readCliAgents } from "./cli-agents";
+import { buildLoginTerminalSpec, cliLoginCommandOf, withLoginEnv } from "../src/lib/cli-login.mjs";
 
 export type CliLoginResult = { ok: boolean; error?: string; detail?: string };
 
@@ -26,7 +26,13 @@ export async function launchCliLogin(input: { id?: string; bin?: string }): Prom
       ? list.find((entry) => entry.bin === binInput)
       : undefined;
   if (!agent) return { ok: false, error: "找不到这个 CLI 条目" };
-  const loginCmd = cliLoginCommandOf(agent);
+  /* 12-25 修 Codex 登录目录不一致：应用写过 cli-codex-home/config.toml 时，派活会带
+     CODEX_HOME 指向它；而 `codex login` 默认写 ~/.codex/auth.json ⇒ 登录了派活也读不到。
+     · inherit（默认）：登录也写进应用自己的 cli-codex-home（与派活同一个 home）；
+     · official：派活不设 CODEX_HOME（用默认 ~/.codex），登录也不加前缀，两边一致。 */
+  const loginCmd = normalizeCliBin(agent.bin) === "codex" && agent.authSource !== "official" && cliCodexHomeReady()
+    ? withLoginEnv(process.platform, cliLoginCommandOf(agent), "CODEX_HOME", cliCodexHome())
+    : cliLoginCommandOf(agent);
   if (!loginCmd) {
     return { ok: false, error: `「${agent.name}」没有核实过的官方登录命令 —— 按官方文档用 API Key 或首次启动配置` };
   }

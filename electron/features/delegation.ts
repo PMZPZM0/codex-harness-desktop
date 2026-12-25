@@ -112,6 +112,8 @@ export async function runDelegatedTask(input: {
      **协议族**决定注 ANTHROPIC_* 还是 OPENAI_*（11-10：Claude Code 拿不到 ANTHROPIC_* 就报
      「Not logged in」，见 cli-agents.cliModelEnv 的注释）。 */
   let cliAgentBin = "";
+  /** CLI 的认证方式（12-25）：official 时派活不注入主会话模型环境、不顶掉它自己的 CODEX_HOME。 */
+  let cliAgentAuthSource: "inherit" | "official" = "inherit";
 
   // 解析角色提示词、角色归属（10-05 角色独立记忆）与（团队才有的）调度工具
   let rolePrompt = "";
@@ -152,6 +154,7 @@ export async function runDelegatedTask(input: {
     }
     rolePrompt = buildCliRolePrompt(cli);
     cliAgentBin = cli.bin;
+    cliAgentAuthSource = cli.authSource === "official" ? "official" : "inherit";
     displayName = cli.name;
   } else {
     const teams = await readUsableExpertTeams();
@@ -221,7 +224,11 @@ export async function runDelegatedTask(input: {
      环境）⇒ CLI 子进程直接继承，OpenAI 兼容系 CLI 不用再要一遍 Key。
      ⛔ Key 只进 shell 环境（引擎请求体），不进提示词 / 不落 rollout；PATH 一起带上 ——
         该 policy 是整表覆盖，不写 PATH 会把 config.toml 里那份增强 PATH 顶掉（等于废掉工具链）。 */
-  const cliShellEnv = target.kind === "cli"
+  /* 12-25：CLI 选了「仅官方登录」时**一个模型环境变量都不注入**，也不设 CODEX_HOME ——
+     否则主会话的 ANTHROPIC_API_KEY / OPENAI_BASE_URL 会盖掉它自己登录的官方账号，
+     Codex 还会被指到应用自己的 home（读不到 ~/.codex/auth.json）。 */
+  const cliOfficial = target.kind === "cli" && cliAgentAuthSource === "official";
+  const cliShellEnv = target.kind === "cli" && !cliOfficial
     ? {
         ...cliModelEnv({ provider, baseUrl: customModel?.baseUrl, model: effectiveModel, local: isLocalBaseUrl(customModel?.baseUrl), protocol: cliProtocolOf(cliAgentBin) }, apiKey),
         /* Codex CLI 用应用自己的独立 home（不碰用户 ~/.codex；配置没写就不设，退回用户登录态）。 */

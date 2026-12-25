@@ -69,6 +69,17 @@ const BIN_ALIASES = { copaw: "qwenpaw" };
  * ⛔ 只写**官方文档核实过**的参数；没把握的 CLI 一律不写（返回空串 ⇒ 行为不变）。
  * ⛔ safe = 只读分析；standard = 允许改文件（命令仍按各 CLI 默认）；full = 连命令一起放行。
  * ⛔ 这些是「本机任意命令执行」的开关，默认必须是 standard，且只在用户显式选择时升级。 */
+/* ── 认证方式（12-25）──────────────────────────────────────────────────────────
+ * inherit = 跟随主会话供应商（默认）：派活时注入 OPENAI_* / ANTHROPIC_* / GEMINI_* 等环境变量
+ * official = 仅用 CLI 自己的官方登录：不注入模型环境变量、不顶掉它自己的配置目录（如 CODEX_HOME），
+ *            官方登录写的凭据才会真正被用到。 */
+export const CLI_AUTH_SOURCES = ["inherit", "official"];
+
+/** 归一认证方式：脏值/缺省一律回落 inherit（跟随主会话，与 11-07 以来的行为一致）。 */
+export function cliAuthSourceOf(raw) {
+  return String(raw ?? "").trim().toLowerCase() === "official" ? "official" : "inherit";
+}
+
 export const CLI_PERMISSION_TIERS = ["safe", "standard", "full"];
 
 const CLI_PERMISSION_FLAGS = {

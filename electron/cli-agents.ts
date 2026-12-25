@@ -26,11 +26,12 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { augmentedPath, applyNoProxyFix } from "./toolchain";
-import { cliPermissionTierOf, cliPromptCommandFor } from "../src/lib/cli-command.mjs";
+import { cliAuthSourceOf, cliPermissionTierOf, cliPromptCommandFor } from "../src/lib/cli-command.mjs";
 import { CLI_KEY_ENV, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
 
 /** 派活权限档（11-07）：safe=只读 / standard=可改文件（默认） / full=连命令一起放行。 */
 export type CliPermissionTier = ReturnType<typeof cliPermissionTierOf>;
+export type CliAuthSource = ReturnType<typeof cliAuthSourceOf>;
 
 /**
  * 子进程用的 PATH。
@@ -94,6 +95,8 @@ export type CliAgentDef = {
    * ⛔ 只有官方文档核实过参数的 CLI 才受它影响（见 cli-command.mjs 的 CLI_PERMISSION_FLAGS）。
    */
   permissionTier?: CliPermissionTier;
+  /** 认证方式（12-25）：inherit 跟随主会话供应商（默认）/ official 仅用 CLI 自己的官方登录 */
+  authSource?: CliAuthSource;
   /** 内置预置（不可删除，可关停 / 改名 / 改命令） */
   builtin: boolean;
   createdAt: number;
@@ -471,7 +474,7 @@ const CLI_LOGIN_ENTRIES: Record<string, { cmd: string; hint: string }> = {
 /** 内置预置表（把官方登录表按 bin 合并进来；⛔ 没登记登录命令的条目保持空串，面板不显示假登录按钮）。 */
 const BUILTIN_CLI_AGENTS: CliAgentDef[] = RAW_BUILTIN_CLI_AGENTS.map((entry) => {
   const login = CLI_LOGIN_ENTRIES[entry.bin];
-  return login ? { ...entry, loginCmd: login.cmd, loginHint: login.hint } : entry;
+  return { ...entry, authSource: cliAuthSourceOf(entry.authSource), ...(login ? { loginCmd: login.cmd, loginHint: login.hint } : {}) };
 });
 
 /** 可执行名的规范化：去掉路径与扩展名，只留命令名（检测与提示都用它）。 */
@@ -506,6 +509,7 @@ export function normalizeCliAgent(input: unknown, opts?: { builtin?: boolean; cr
     /* ⛔ 只在用户显式设过时才落值（缺省 undefined = standard）：
        否则「只改过启停」的条目也会把 standard 写进用户态，默认值将来改了也盖不回去。 */
     permissionTier: src.permissionTier === undefined ? undefined : cliPermissionTierOf(src.permissionTier),
+    authSource: cliAuthSourceOf(src.authSource),
     builtin: opts?.builtin === true || src.builtin === true,
     createdAt: Number(src.createdAt ?? opts?.createdAt ?? Date.now()) || Date.now(),
   };
@@ -567,7 +571,7 @@ async function writeDoc(items: CliAgentDef[]): Promise<void> {
       const preset = presets.get(entry.id);
       if (!preset) return entry;
       const diff: Record<string, unknown> = { id: entry.id };
-      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier"] as const) {
+      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier", "authSource"] as const) {
         if (entry[key] !== preset[key]) diff[key] = entry[key];
       }
       return diff;
@@ -628,6 +632,7 @@ export type CliAgentInput = {
   promptHint?: string;
   enabled?: boolean;
   permissionTier?: string;
+  authSource?: string;
 };
 
 /** 新增或更新（有 id 且存在 ⇒ 更新；否则新增）。⛔ 内置条目不可被改名成空、不可删除。 */
@@ -831,7 +836,7 @@ export { BUILTIN_CLI_AGENTS };
  *   ② 安装命令只**转述**，不自己执行（它可能在用户机器上乱装东西）；
  *   ③ 产出必须带"实际跑了什么命令 + 关键输出"，让发起方看得出它不是编的。
  */
-export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "description" | "promptHint" | "installCmd" | "permissionTier">): string {
+export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "description" | "promptHint" | "installCmd" | "permissionTier" | "authSource">): string {
   const name = String(cli?.name ?? "").trim() || "CLI";
   const bin = normalizeCliBin(cli?.bin) || name;
   const hint = String(cli?.promptHint ?? "").trim();
@@ -857,8 +862,10 @@ export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "desc
     install
       ? `安装方式：到应用「设置 → 开发工具 → CLI 智能体」点「一键安装」；向发起方转述时原样带上这条命令：${install}。⛔ 不要自己在 shell 里执行安装。`
       : "这个 CLI 没有可复制的一键安装命令 —— 按它自己的分发方式装（去「设置 → 开发工具 → CLI 智能体」），或让发起方换一个对象。",
-    "模型配置：本会话已自动沿用主会话的供应商与模型（无需用户再配一遍）；若你的工具认 OpenAI 兼容环境变量"
-      + "（OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL），环境里已就绪，直接用，不要向用户索要 Key。",
+    cliAuthSourceOf(cli?.authSource) === "official"
+      ? "认证：这个 CLI 已设为「仅用官方登录」—— 没有注入主会话的供应商环境变量，直接用它自己已登录的官方账号运行；若它报未登录，请用户在「设置 → 开发工具 → CLI 智能体」点「官方登录」完成授权，⛔ 不要向用户索要 API Key。"
+      : "模型配置：本会话已自动沿用主会话的供应商与模型（无需用户再配一遍）；若你的工具认 OpenAI 兼容环境变量"
+        + "（OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL），环境里已就绪，直接用，不要向用户索要 Key。",
     "⛔ 不要调用其他专家 / 专家团 / 子智能体，也不要再派另一个 CLI。",
   ].filter(Boolean).join("\n");
 }

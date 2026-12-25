@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildLoginTerminalSpec, cliLoginCommandOf } from "../src/lib/cli-login.mjs";
+import { buildLoginTerminalSpec, cliLoginCommandOf, withLoginEnv } from "../src/lib/cli-login.mjs";
 
 test("登录终端规格：Windows 新开 cmd 窗口 / macOS Terminal 脚本 / Linux x-terminal-emulator", () => {
   const win = buildLoginTerminalSpec("win32", "claude auth login");
@@ -56,4 +56,51 @@ test("官方登录接线：IPC 通道 / 面板按钮 / 类型", () => {
   assert.ok(manifest.channels.some((c) => c.channel === "cliagents:login" && c.name === "loginCliAgent"));
   const registry = fs.readFileSync("electron/ipc-registry.ts", "utf8");
   assert.match(registry, /cliagents:login/);
+});
+
+test("withLoginEnv：给登录命令前置 CODEX_HOME，Windows / POSIX 各自转义", () => {
+  assert.equal(withLoginEnv("win32", "codex login", "CODEX_HOME", "C:\\Users\\A B\\cli-codex-home"),
+    'set "CODEX_HOME=C:\\Users\\A B\\cli-codex-home" && codex login');
+  assert.equal(withLoginEnv("darwin", "codex login", "CODEX_HOME", "/Users/a'b/home"),
+    "CODEX_HOME='/Users/a'\\''b/home' codex login");
+  // 空命令 / 空值原样返回（不凭空造半截命令）
+  assert.equal(withLoginEnv("win32", "codex login", "CODEX_HOME", ""), "codex login");
+  assert.equal(withLoginEnv("win32", "  ", "CODEX_HOME", "/x"), "");
+});
+
+test("认证方式 authSource：缺省跟随主会话，仅显式 official 才生效", async () => {
+  const { cliAuthSourceOf } = await import("../src/lib/cli-command.mjs");
+  assert.equal(cliAuthSourceOf(undefined), "inherit");
+  assert.equal(cliAuthSourceOf("office"), "inherit");
+  assert.equal(cliAuthSourceOf("official"), "official");
+  const agentsSrc = fs.readFileSync("electron/cli-agents.ts", "utf8");
+  assert.match(agentsSrc, /authSource: cliAuthSourceOf\(src\.authSource\)/);
+  assert.match(agentsSrc, /"permissionTier", "authSource"\] as const/);
+  const syncSrc = fs.readFileSync("electron/cli-agent-provider-sync.ts", "utf8");
+  assert.match(syncSrc, /cliAuthSourceOf\(agent\.authSource\) === "official"/);
+  assert.match(syncSrc, /if \(skipOfficial\("codex"\)\)/);
+});
+
+test("仅官方登录：派活 / 群聊不注入主会话模型环境，Codex 登录目录与派活一致", () => {
+  const delegation = fs.readFileSync("electron/features/delegation.ts", "utf8");
+  assert.match(delegation, /cliAgentAuthSource = cli\.authSource === "official" \? "official" : "inherit"/);
+  assert.match(delegation, /const cliOfficial = target\.kind === "cli" && cliAgentAuthSource === "official"/);
+  assert.match(delegation, /const cliShellEnv = target\.kind === "cli" && !cliOfficial/);
+  const bossEnv = fs.readFileSync("electron/boss-groups/cli-env.ts", "utf8");
+  assert.match(bossEnv, /if \(authSource === "official"\) return env;/);
+  const talkCli = fs.readFileSync("electron/features/group-talk/04-cli.ts", "utf8");
+  assert.match(talkCli, /const shellEnv: Record<string, string> = cli\.authSource === "official" \? \{\} : \{/);
+  const loginSrc = fs.readFileSync("electron/cli-login.ts", "utf8");
+  assert.match(loginSrc, /normalizeCliBin\(agent\.bin\) === "codex" && agent\.authSource !== "official" && cliCodexHomeReady\(\)/);
+  assert.match(loginSrc, /withLoginEnv\(process\.platform, cliLoginCommandOf\(agent\), "CODEX_HOME", cliCodexHome\(\)\)/);
+});
+
+test("CLI 面板：登录按钮始终显示（未安装置灰并提示先安装）+ 认证方式可选", () => {
+  const panel = fs.readFileSync("src/features/cli-agents/CliAgentsPanel.tsx", "utf8");
+  assert.ok(!panel.includes("installed && preview.loginCmd ? ("), "登录按钮不能再按已安装才渲染");
+  assert.match(panel, /\{preview\.loginCmd \? \(\s*<button[\s\S]*?disabled=\{busy \|\| !installed\}/);
+  assert.match(panel, /先安装（一键安装或按官方文档）并检测到之后再点官方登录/);
+  assert.match(panel, /setAuthSource\(preview, value\)/);
+  assert.match(panel, /仅用 CLI 官方登录/);
+  assert.match(panel, /跟随主会话供应商（默认）/);
 });

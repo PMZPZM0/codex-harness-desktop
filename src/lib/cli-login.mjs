@@ -23,6 +23,21 @@ function quotePosixSingle(text) {
 }
 
 /**
+ * 给登录命令前置一个环境变量（12-25）：让「官方登录」和派活读写**同一个**目录。
+ * 目前只用于 CODEX_HOME —— 应用写了 `cli-codex-home/config.toml` 时，派活会带 CODEX_HOME 指向它；
+ * 而 `codex login` 默认写 `~/.codex/auth.json` ⇒ 两份 home 不一致，登录了也读不到。
+ * Windows 用 `set "K=V" && cmd`；POSIX 用 `K='V' cmd`（先做单引号转义）。没有值/命令时原样返回。
+ */
+export function withLoginEnv(platform, loginCmd, key, value) {
+  const cmd = String(loginCmd ?? "").trim();
+  const envKey = String(key ?? "").trim();
+  const envValue = String(value ?? "").trim();
+  if (!cmd || !envKey || !envValue) return cmd;
+  if (platform === "win32") return `set "${envKey}=${envValue}" && ${cmd}`;
+  return `${envKey}=${quotePosixSingle(envValue)} ${cmd}`;
+}
+
+/**
  * 生成打开可见终端的启动规格 `{ file, args }`；没有登录命令返回 null。
  * @param {"win32"|"darwin"|string} platform process.platform
  * @param {string} loginCmd 官方登录命令（例：claude auth login）

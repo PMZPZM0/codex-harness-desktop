@@ -19,7 +19,7 @@ import { AgentAvatar } from "../../components/AgentAvatar";
 import { AgentBadge } from "../../components/AgentBadge";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { countCliAgents, groupCliAgents, type CliCategory } from "../../lib/cli-agents.mjs";
-import { cliPermissionTierOf, cliSupportsPermissionTier } from "../../lib/cli-command.mjs";
+import { cliAuthSourceOf, cliPermissionTierOf, cliSupportsPermissionTier } from "../../lib/cli-command.mjs";
 
 type DetectState = { state: "idle" | "busy" | "ok" | "miss"; version?: string; path?: string };
 
@@ -287,6 +287,17 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
     setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, permissionTier: tier as CliAgentEntry["permissionTier"] } : entry)));
   }, [notify]);
 
+  /** 认证方式（12-25）：
+   *  · inherit = 派活时注入主会话的供应商 / 模型环境变量（默认，11-07 起的行为）；
+   *  · official = **只**用这个 CLI 自己登录的官方账号：不注入模型环境变量、不顶掉它的配置目录，
+   *               供应商同步也不改写它的配置文件。 */
+  const setAuthSource = useCallback(async (item: CliAgentEntry, authSource: string) => {
+    const res = await window.codex.saveCliAgent({ id: item.id, authSource });
+    if (!res?.ok) { notify(res?.error ?? "保存失败"); return; }
+    setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, authSource: cliAuthSourceOf(authSource) } : entry)));
+    notify(authSource === "official" ? "已切到：仅用官方登录" : "已切到：跟随主会话供应商");
+  }, [notify]);
+
   const save = useCallback(async () => {
     if (!draft) return;
     setSaving(true);
@@ -479,9 +490,18 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                 {installed ? (
                   <button className="secondary-setting" disabled={busy} onClick={() => void runDetect(preview)}><RefreshCw size={12} />检测</button>
                 ) : null}
-                {installed && preview.loginCmd ? (
-                  <button className="secondary-setting" disabled={busy} title={`官方登录：在终端执行 ${preview.loginCmd}${preview.loginHint ? `（${preview.loginHint}）` : ""}`} onClick={() => void login(preview)}>
-                    <LogIn size={12} />官方登录
+                {/* 12-25 用户：未安装时「官方登录」按键不见了，以为点不了 ⇒ 只要登记过 loginCmd 就显示，
+                    未安装时置灰并写明原因（先装再登录）。 */}
+                {preview.loginCmd ? (
+                  <button
+                    className="secondary-setting"
+                    disabled={busy || !installed}
+                    title={installed
+                      ? `官方登录：在终端执行 ${preview.loginCmd}${preview.loginHint ? `（${preview.loginHint}）` : ""}`
+                      : "先安装（一键安装或按官方文档）并检测到之后再点官方登录"}
+                    onClick={() => void login(preview)}
+                  >
+                    <LogIn size={12} />官方登录{installed ? "" : "（先安装）"}
                   </button>
                 ) : null}
                 <button className="secondary-setting" disabled={busy} onClick={() => void copyInstall(preview)}><Copy size={12} />复制命令</button>
@@ -513,6 +533,7 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                   <>
                     <div className="agent-preview-meta"><span>点「官方登录」打开终端执行官方登录流程{preview.loginHint ? `（${preview.loginHint}）` : ""}</span></div>
                     <code className="agent-preview-code">{preview.loginCmd}</code>
+                    {!installed ? <div className="agent-preview-meta"><span>当前未检测到已安装：先点上方「一键安装」或按官方文档装好，再回来点「官方登录」</span></div> : null}
                   </>
                 ) : (
                   <div className="agent-preview-meta"><span>该 CLI 没有核实过的官方登录命令：按它的官方文档用 API Key 或首次启动配置</span></div>
@@ -522,6 +543,26 @@ export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detai
                 <span>{preview.enabled ? "已接入 @ 与调度" : "已停用：不出现在 @ 候选里"}</span>
                 <ToggleSwitch checked={preview.enabled} onChange={(next) => void toggle(preview, next)} title={preview.enabled ? "停用后不再出现在 @ 候选" : "启用后可被 @ 点名"} />
               </label>
+              {/* 认证方式（12-25）：跟随主会话供应商 vs 仅用 CLI 官方登录。 */}
+              <div className="agent-preview-section">
+                <span className="agent-preview-label">认证方式</span>
+                <div className="agent-preview-tier">
+                  <AppSelect
+                    value={cliAuthSourceOf(preview.authSource)}
+                    ariaLabel="认证方式"
+                    options={[
+                      { value: "inherit", label: "跟随主会话供应商（默认）" },
+                      { value: "official", label: "仅用 CLI 官方登录" },
+                    ]}
+                    onChange={(value) => void setAuthSource(preview, value)}
+                  />
+                  <small>
+                    {cliAuthSourceOf(preview.authSource) === "official"
+                      ? "派活时不再注入主会话的供应商环境变量、不改写它的配置目录，直接用它自己登录的官方账号（消耗该账号的额度）；请先在「官方登录」完成授权。"
+                      : "派活时自动把主会话的供应商 / 模型 / Key 注入给它（当前行为）；若你想用这个 CLI 自己登录的官方账号，切到「仅用 CLI 官方登录」。"}
+                  </small>
+                </div>
+              </div>
               {/* 派活权限档（11-07 用户令）：无头模式下没人回答权限询问 ⇒ 档位决定模板追加哪组参数。 */}
               <div className="agent-preview-section">
                 <span className="agent-preview-label">派活权限档</span>
