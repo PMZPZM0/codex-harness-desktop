@@ -56,44 +56,37 @@
   background: var(--panel-2);
   border-color: var(--line);
 }
+/* 12-26 用户令：外面那个机器人图标改为当前智能体头像（与菜单 / CLI 智能体界面同源头像），触发行单行。 */
 .agent-switcher-mark {
   flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent);
+  overflow: hidden;
 }
-.agent-switcher-mark.is-cli {
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--line);
+.agent-switcher-mark .agent-avatar,
+.agent-menu-icon .agent-avatar {
+  display: block;
+  flex: none;
 }
 .agent-switcher-text {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
 }
 .agent-switcher-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agent-switcher-sub {
-  font-size: 10.5px;
-  color: var(--faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.agent-switcher-sub.is-warn { color: var(--orange); }
 .agent-switcher-caret {
   flex: none;
   color: var(--faint);
@@ -148,28 +141,24 @@
 .agent-menu-item.is-selected { background: var(--accent-soft); }
 .agent-menu-item.is-disabled { opacity: .5; cursor: default; }
 .agent-menu-item.is-disabled:hover { background: transparent; }
+/* 12-26 用户令：每个智能体一行表达（QwenPaw CLI 等），前面头像用 CLI 智能体界面同款卡通头像（⛔ 不再统一终端图标）。 */
 .agent-menu-icon {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.agent-menu-icon.is-cli {
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--line);
+  overflow: hidden;
 }
 .agent-menu-main {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
 }
 .agent-menu-main strong {
   font-size: 12.5px;
@@ -177,13 +166,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.agent-menu-main small {
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .agent-menu-check { flex: none; color: var(--accent); }
 .agent-menu-badge {

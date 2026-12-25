@@ -10,7 +10,6 @@ import { createPortal } from "react-dom";
 import { DispatchMenu, DispatchBadge } from "../../../../../../features/dispatch";
 import { getBossThreads } from "../../../../../../features/boss-group-view";
 import { getTeamTalkThreads, subscribeTeamTalkThreads } from "../../../../../../lib/team-talk-threads.mjs";
-import { getThreadAgent } from "../../../../../../lib/task-agent-store.mjs";
 import { isCliSessionId } from "../../../../../../lib/cli-session-store.mjs";
 import { setDialogAnchor, type DialogAnchorRect } from "../../../../../../lib/dialog-anchor";
 import {
@@ -353,9 +352,8 @@ bag.threadAttention = threadAttention as typeof bag.threadAttention;
        ⛔ 不许按标题「伙伴·」猜（改名后就失效）。 */
     const talkInfo = talkThreads.byId[entry.id] ?? null;
     if (talkInfo) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`群聊伙伴会话${talkInfo.name ? `：${talkInfo.name}` : ""}`}>伙伴</span>);
-    const cliRowAgentName = isCliSessionId(entry.id) ? String((entry as unknown as { cliAgentName?: string }).cliAgentName ?? "") : "";
-    const rowTaskAgent = getThreadAgent(entry.id) ?? (cliRowAgentName ? { name: cliRowAgentName } : null);
-    if (rowTaskAgent) rowBadges.push(<span className="thread-source-badge tone-dispatch" title={`任务智能体：${rowTaskAgent.name}（本会话由该 CLI 智能体直接执行）`}>{rowTaskAgent.name}</span>);
+    /* 12-26 用户令：「切换智能体都是不同的对话，不需要刻意打上智能体标签」⇒ 会话行不再渲染任务智能体徽标
+       （侧栏列表本来就按当前智能体过滤，标签是冗余的；当前智能体在顶部切换器里已标明）。 */
     if (customTag) rowBadges.push(<span className="entity-tag thread-custom-tag" style={{ "--tag-color": customTag.color } as any} title={`标签：${customTag.text}`}>{customTag.text}</span>);
     if (!oneBadge && bag.delegateRecords[entry.id]) rowBadges.push(<DispatchBadge record={bag.delegateRecords[entry.id]} />);
     if (!oneBadge && extras?.badge) rowBadges.push(extras.badge);

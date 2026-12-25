@@ -10,8 +10,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Check, ChevronDown, TerminalSquare } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { placePopover } from "../../components/AnchorPopover";
+import { AgentAvatar } from "../../components/AgentAvatar";
 import {
   DEFAULT_TASK_AGENT,
   fallbackDecisionAfterCatalog,
@@ -26,6 +27,17 @@ type CliOption = { id: string; name: string; bin: string; installed: boolean; de
 
 const DEFAULT_VALUE = "default";
 const cliValueOf = (id: string) => `cli:${id}`;
+
+/** 12-26 用户令：默认项一行写「Codex（默认）」，CLI 项一行写「名字 CLI」（本身已以 CLI 结尾不重复追加）。 */
+const DEFAULT_LINE_LABEL = "Codex（默认）";
+const DEFAULT_AVATAR_SEED = "codex-harness";
+const cliLineLabel = (name: string) => {
+  const text = String(name ?? "").trim() || "CLI";
+  return /cli$/i.test(text) ? text : `${text} CLI`;
+};
+/** 头像与「CLI 智能体」设置界面同源（AgentAvatar kind=subagent + 同一个 seed = 智能体 id）。 */
+const agentAvatarSeedOf = (cli: { id?: string; name?: string } | null | undefined) =>
+  (cli ? String(cli.id || cli.name || "").trim() : "") || DEFAULT_AVATAR_SEED;
 
 /** 任务智能体切换器：展示当前选择并可切换（CLI 直接接管新会话）。 */
 export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, detail?: string) => void }) {
@@ -74,16 +86,16 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
     const decision = fallbackDecisionAfterCatalog({ loadOk: loaded, active, availableCli: clis });
     if (!decision.fallback) return;
     setActiveTaskAgent(DEFAULT_TASK_AGENT);
-    onNotice?.("已回落默认智能体", `「${active.name}」当前不可用（未安装或被停用），新任务改由 Codex Harness 执行`);
+    onNotice?.("已回落默认智能体", `「${active.name}」当前不可用（未安装或被停用），新任务改由 ${DEFAULT_LINE_LABEL} 执行`);
   }, [active, clis, loaded, onNotice]);
 
   const current = active.kind === "cli" ? active : null;
   const currentCli = current ? clis.find((c) => c.id === current.id) : undefined;
   const currentInstalled = current ? (currentCli ? currentCli.installed : true) : false;
-  const triggerName = current ? current.name : "Codex Harness";
-  const triggerSub = current
-    ? (currentInstalled ? "CLI 直接执行 · 本机进程" : "未安装 · 无法执行")
-    : "内置主智能体";
+  const triggerName = current ? cliLineLabel(current.name) : DEFAULT_LINE_LABEL;
+  const triggerTitle = current
+    ? `当前智能体：${triggerName}${currentInstalled ? "" : "（未安装 · 无法执行）"} —— 切换后新任务由它直接执行，下方会话列表跟着切换`
+    : `当前智能体：${triggerName} —— 切换后新任务由它直接执行，下方会话列表跟着切换`;
   const triggerValue = current ? cliValueOf(current.id) : DEFAULT_VALUE;
 
   const openMenu = () => {
@@ -128,7 +140,7 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
       "已切换智能体",
       agent.kind === "cli"
         ? `新任务将由 ${agent.name} 直接执行（不经主智能体转派）；下方会话列表已切换为 ${agent.name} 的会话`
-        : "新任务将由 Codex Harness 主智能体直接执行；下方会话列表已切换为主智能体会话",
+        : `新任务将由 ${DEFAULT_LINE_LABEL} 直接执行；下方会话列表已切换为主智能体会话`,
     );
   };
 
@@ -147,16 +159,17 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="选择执行智能体"
-        title={`当前执行智能体：${triggerName}（${triggerSub}）—— 切换后新任务由它直接执行，下方会话列表跟着切换`}
+        title={triggerTitle}
         onClick={(event) => { event.stopPropagation(); if (open) setOpen(false); else openMenu(); }}
       >
+        {/* 12-26 用户令：外面那个机器人图标改成当前智能体的头像（与菜单 / CLI 智能体界面同源头像）。 */}
         <span className={`agent-switcher-mark${current ? " is-cli" : ""}`} aria-hidden>
-          {current ? <TerminalSquare size={15} /> : <Bot size={15} />}
+          <AgentAvatar kind="subagent" seed={agentAvatarSeedOf(current)} size={26} />
         </span>
         <span className="agent-switcher-text">
           <strong className="agent-switcher-name">{triggerName}</strong>
-          <small className={`agent-switcher-sub${current && !currentInstalled ? " is-warn" : ""}`}>{triggerSub}</small>
         </span>
+        {current && !currentInstalled ? <span className="agent-menu-badge">未安装</span> : null}
         <ChevronDown size={14} className={`agent-switcher-caret${open ? " is-open" : ""}`} aria-hidden />
       </button>
       {open && rect && createPortal(
@@ -179,10 +192,9 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
               className={`agent-menu-item${triggerValue === DEFAULT_VALUE ? " is-selected" : ""}`}
               onClick={(event) => { event.stopPropagation(); pick(DEFAULT_VALUE); }}
             >
-              <span className="agent-menu-icon" aria-hidden><Bot size={15} /></span>
+              <span className="agent-menu-icon" aria-hidden><AgentAvatar kind="subagent" seed={DEFAULT_AVATAR_SEED} size={24} /></span>
               <span className="agent-menu-main">
-                <strong>Codex Harness</strong>
-                <small>内置主智能体 · 引擎直接执行</small>
+                <strong>{DEFAULT_LINE_LABEL}</strong>
               </span>
               {triggerValue === DEFAULT_VALUE ? <Check size={14} className="agent-menu-check" /> : null}
             </button>
@@ -202,10 +214,11 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
                   className={`agent-menu-item${selected ? " is-selected" : ""}${cli.installed ? "" : " is-disabled"}`}
                   onClick={(event) => { event.stopPropagation(); if (cli.installed) pick(value); }}
                 >
-                  <span className="agent-menu-icon is-cli" aria-hidden><TerminalSquare size={15} /></span>
+                  <span className="agent-menu-icon is-cli" aria-hidden>
+                    <AgentAvatar kind="subagent" seed={agentAvatarSeedOf(cli)} size={24} />
+                  </span>
                   <span className="agent-menu-main">
-                    <strong>{cli.name}</strong>
-                    <small>{cli.installed ? "CLI 直接执行" : ""}</small>
+                    <strong>{cliLineLabel(cli.name)}</strong>
                   </span>
                   {selected ? <Check size={14} className="agent-menu-check" /> : !cli.installed ? <span className="agent-menu-badge">未安装</span> : null}
                 </button>

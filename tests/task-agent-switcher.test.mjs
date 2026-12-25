@@ -92,7 +92,7 @@ test("隐藏指令只给 CLI 任务，default 为空串，包裹后走既有 har
   assert.ok(wrapped.includes("<!--/harness-notice-->"));
 });
 
-test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会话行显示徽标", () => {
+test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会话行不再打智能体标签；菜单单行+头像", () => {
   const sidebar = fs.readFileSync("src/features/app-view/AppView/01-sidebar-shell.tsx", "utf8");
   const iSwitcher = sidebar.indexOf("<TaskAgentSwitcher");
   const iNewTask = sidebar.indexOf("新建任务</span>");
@@ -120,7 +120,15 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
   assert.ok(catchBlock.length > 0, "找不到 loadCatalog 的 catch 分支（断言锚点需随实现更新）");
   assert.ok(!/setClis\(\[\]\)|setLoaded\(true\)/.test(catchBlock), "目录拉取失败时不得清空列表/置 loaded（会误触发回落重置用户选择）");
 
+  /* 12-26 用户令：切换智能体都是不同的对话，会话行不刻意打智能体标签（原来渲染 QwenPaw 徽标）。 */
   const rows = fs.readFileSync("src/features/app-state/parts/part02/02-goal-browser-notice/01-goal-review-file-browser/02-thread-attention-rows.tsx", "utf8");
-  assert.match(rows, /getThreadAgent\(entry\.id\)/);
-  assert.match(rows, /任务智能体：/);
+  assert.ok(!/任务智能体：/.test(rows) && !/rowTaskAgent/.test(rows));
+  assert.ok(!/getThreadAgent\(entry\.id\)/.test(rows));
+  /* 12-26 用户令：默认项写「Codex（默认）」，CLI 项单行「名字 CLI」；头像与 CLI 智能体界面同源，触发行头像随当前智能体。 */
+  assert.match(panel, /Codex（默认）/);
+  assert.match(panel, /cliLineLabel/);
+  assert.match(panel, /AgentAvatar/);
+  assert.ok(!/内置主智能体 · 引擎直接执行/.test(panel));
+  assert.ok(!/CLI 直接执行/.test(panel));
+  assert.match(sidebar, /<TaskAgentSwitcher/);
 });
