@@ -683,6 +683,8 @@ interface Window {
     cliSessionDiscard(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 12-25 多智能体派活：把任务交给另一个 CLI 智能体的新子会话（独立 worktree），完成后回执写回父会话 */
     cliSessionDispatch(input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; childSessionId?: string; error?: string }>;
+    /* 12-26 测试功能：给这个 CLI 发一条 hi（默认）看能不能回复（与派活同一套环境；不写会话记录） */
+    testCliAgent(input?: { id?: string; prompt?: string }): Promise<{ ok: boolean; id: string; name: string; ms: number; text: string; error?: string }>;
     /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
     applyCliSync(input?: { scope?: string; targetId?: string }): Promise<{ ok: boolean; id?: string; name?: string; detail?: string; results?: Array<{ id?: string; name: string; ok: boolean; state?: "synced" | "current" | "auto" | "manual" | "failed"; detail: string }> }>;
     /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */

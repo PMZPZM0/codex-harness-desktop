@@ -11,7 +11,7 @@
  *   装完复核）。面板只调 IPC —— 本文件出现任何子进程调用都是绕过实现的双份。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Download, KeyRound, LoaderCircle, LogIn, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
+import { Check, CircleAlert, Copy, Download, FlaskConical, KeyRound, LoaderCircle, LogIn, PencilLine, Plus, RefreshCw, Search, Terminal, Trash2, X } from "lucide-react";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { AppSelect } from "../../components/AppSelect";
 import { SettingsDialog } from "../../components/SettingsDialog";
@@ -67,6 +67,9 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncFocusId, setSyncFocusId] = useState("");
   const [syncTargets, setSyncTargets] = useState<SyncTarget[]>([]);
+  /** 12-26：测试功能（发一条 hi 看能不能回复）——正在测的 CLI id 与各自结果。 */
+  const [testingId, setTestingId] = useState("");
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; ms: number; text: string }>>({});
 
   const notify = useCallback((text: string, detail?: string) => { if (text) setNotice?.(detail ? `${text} —— ${detail}` : text); }, [setNotice]);
 
@@ -252,6 +255,27 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
       else setUpdates((current) => { const next = { ...current }; delete next[item.id]; return next; });
     }
   }, [busyId, notify, refreshUpdates, runDetect]);
+
+  /** 测试功能（12-26 用户令）：发一条 hi 实测该 CLI 能不能回复（与派活同一套环境/认证；不写会话记录）。 */
+  const runTest = useCallback(async (item: CliAgentEntry) => {
+    if (testingId || busyId) return;
+    setTestingId(item.id);
+    try {
+      const res = await window.codex.testCliAgent({ id: item.id });
+      const ok = Boolean(res?.ok);
+      const ms = Number(res?.ms ?? 0);
+      const text = String(res?.text ?? res?.error ?? "（无输出）").slice(0, 1200);
+      setTestResults((current) => ({ ...current, [item.id]: { ok, ms, text } }));
+      if (ok) notify(`「${item.name}」测试通过`, `${(ms / 1000).toFixed(1)} 秒 · ${text.slice(0, 60)}`);
+      else notify(`「${item.name}」测试失败`, text.slice(0, 120));
+    } catch (e) {
+      const text = String((e as Error)?.message ?? e);
+      setTestResults((current) => ({ ...current, [item.id]: { ok: false, ms: 0, text } }));
+      notify(`「${item.name}」测试失败`, text);
+    } finally {
+      setTestingId("");
+    }
+  }, [busyId, notify, testingId]);
 
   /** 官方 OAuth 登录（12-25）：打开可见终端执行该 CLI 的官方登录命令；浏览器/设备码由 CLI 自己完成。 */
   const login = useCallback(async (item: CliAgentEntry) => {
@@ -514,6 +538,16 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
                 {installed ? (
                   <button className="secondary-setting" disabled={busy} onClick={() => void runDetect(preview)}><RefreshCw size={12} />检测</button>
                 ) : null}
+                {/* 12-26 用户令：每个 CLI 智能体界面加「测试」——发一条 hi 看它能不能回复（与派活同一套环境/认证）。 */}
+                <button
+                  className="secondary-setting"
+                  disabled={busy || !installed || testingId === preview.id}
+                  title={installed ? "发一条 hi 实测它能不能回复（与派活同一套环境/认证；不写会话记录）" : "先安装并检测到之后再测试"}
+                  onClick={() => void runTest(preview)}
+                >
+                  {testingId === preview.id ? <LoaderCircle size={12} className="spin" /> : <FlaskConical size={12} />}
+                  {testingId === preview.id ? "测试中…" : "测试"}
+                </button>
                 {/* 12-25 用户：未安装时「官方登录」按键不见了，以为点不了 ⇒ 只要登记过 loginCmd 就显示，
                     未安装时置灰并写明原因（先装再登录）。 */}
                 {preview.loginCmd ? (
@@ -584,6 +618,22 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
                   </button>
                 </div>
               </div>
+              {testResults[preview.id] ? (() => {
+                const result = testResults[preview.id];
+                return (
+                  <div className="agent-preview-section">
+                    <span className="agent-preview-label">测试结果</span>
+                    <div className="agent-preview-meta">
+                      <span className={result.ok ? "is-ok" : "is-warn"}>
+                        {result.ok ? <Check size={11} /> : <CircleAlert size={11} />}
+                        {result.ok ? "能回复" : "测试失败"}
+                        {result.ms ? ` · ${(result.ms / 1000).toFixed(1)} 秒` : ""}
+                      </span>
+                    </div>
+                    <pre className="cli-agent-test-reply">{result.text || "（无输出）"}</pre>
+                  </div>
+                );
+              })() : null}
               <label className="agent-preview-toggle">
                 <span>{preview.enabled ? "已接入 @ 与调度" : "已停用：不出现在 @ 候选里"}</span>
                 <ToggleSwitch checked={preview.enabled} onChange={(next) => void toggle(preview, next)} title={preview.enabled ? "停用后不再出现在 @ 候选" : "启用后可被 @ 点名"} />

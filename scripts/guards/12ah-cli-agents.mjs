@@ -837,9 +837,9 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
   const manifestSrc = readFileSync(join(ROOT, "electron/ipc-channels.manifest.json"), "utf8");
   ok(/cliagents:sync-inspect/.test(ipcSrc) && /cliagents:sync-apply/.test(ipcSrc)
     && /cliagents:sync-inspect/.test(manifestSrc) && /cliagents:sync-apply/.test(manifestSrc)
-    /* 12-25：加 cliagents:session-*（CLI 直连会话）⇒ count 12→18。 */
-    && /prefix: "cliagents", count: 22/.test(registrySrc),
-    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18，⛔ 不改会被【2】/【107】报红）");
+    /* 12-25：加 cliagents:session-*（CLI 直连会话）⇒ count 12→18。12-26：加 cliagents:test ⇒ 18→23。 */
+    && /prefix: "cliagents", count: 23/.test(registrySrc),
+    "同步弹窗两条通道已登记（ipc-registry count 跟着 +2；12-25 加 login 后共 12、加 CLI 直连会话 6 条共 18、12-26 加 test 共 23，⛔ 不改会被【2】/【107】报红）");
   /* 12-25 代码审查 high 回归：CLI 回合收尾/派活回执/重命名一律「重读最新 → 合并 → 写回」，
      ⛔ 不得拿开局那份内存 record 整份覆盖（会冲掉跑几分钟期间并发写入的回执/重命名）。 */
   const cliSessionsSrc = readFileSync(join(ROOT, "electron/cli-sessions.ts"), "utf8");
@@ -956,6 +956,18 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /可配置 API 和 Key/.test(syncDialogSrc) && /需官方登录/.test(syncDialogSrc)
     && /configurable\.map\(renderRow\)/.test(syncDialogSrc) && /official\.map\(renderRow\)/.test(syncDialogSrc),
     "CLI 智能体界面有「配置模型」：工具栏与预览弹窗有入口，弹窗分「可配置 API 和 Key」/「需官方登录」两组，预览按主进程分类显示，可直达「账号与模型」改 API/Key");
+  /* 12-26 用户令：每个 CLI 智能体界面加「测试」（发一条 hi 看能不能回复）。
+     判据：主进程真的用与派活同一套环境（cliDirectShellEnv + runTalkCliDirect）跑；IPC 三件套齐全；预览弹窗有按钮与结果区。 */
+  const cliTestSrc = readFileSync(join(ROOT, "electron/cli-test.ts"), "utf8");
+  const cliIpcSrcForTest = readFileSync(join(ROOT, "electron/features/cli-agents-ipc.ts"), "utf8");
+  ok(/export async function testCliAgent/.test(cliTestSrc)
+    && /cliDirectShellEnv\(agent\)/.test(cliTestSrc) && /runTalkCliDirect\(agent, prompt/.test(cliTestSrc)
+    && /\|\| "hi"/.test(cliTestSrc) && /timeoutMs: 90_000/.test(cliTestSrc)
+    && /"cliagents:test"/.test(cliIpcSrcForTest) && /testCliAgent\(input \?\? \{\}\)/.test(cliIpcSrcForTest)
+    && /"channel": "cliagents:test"/.test(manifestSrc)
+    && /testCliAgent/.test(readFileSync(join(ROOT, "electron/preload.ts"), "utf8"))
+    && /cli-agent-test-reply/.test(cliPanelSrc) && /测试中…/.test(cliPanelSrc),
+    "CLI 智能体「测试」功能：发 hi 与派活同口径（cliDirectShellEnv + runTalkCliDirect），IPC cliagents:test 三件套齐全，预览弹窗有按钮/测试中态/结果区");
   /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
   const cliSyncCss = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
   ok(/createPortal\(/.test(syncDialogSrc) && /document\.body/.test(syncDialogSrc)

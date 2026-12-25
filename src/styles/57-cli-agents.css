@@ -363,3 +363,32 @@
 }
 .cli-install-progress small { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-preview-meta .is-warn { color: var(--orange, #f59e0b); }
+
+/* 12-26 测试功能：预览弹窗里「发一条 hi」的回复 / 失败说明 */
+.cli-agent-test-reply {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--panel-2, var(--field));
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 12-26 用户截图：预览弹窗那一排操作按键被压成竖排单字（检查更新/复制命令…逐字换行）。
+   根因：.agent-preview-actions 不换行 + flex 子项默认可收缩且文本没禁换行。
+   修法：整排允许折行、按钮自身不收缩不换行，放不下就整齐折到第二行（右对齐）。 */
+.agent-preview-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.agent-preview-actions > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

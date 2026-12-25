@@ -214,7 +214,7 @@ export async function runTalkCliDirect(
   cli: CliAgentDef,
   input: string,
   options: { scopeId?: string; cwd?: string; shellEnv?: Record<string, string>; onDelta?: (text: string) => void; onProgress?: (text: string) => void; timeoutMs?: number },
-): Promise<{ ok: boolean; text: string }> {
+): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
   const template = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
   const command = fillCliPromptTemplate(template, input);
@@ -336,7 +336,7 @@ export async function runTalkCliDirect(
         if (progress) emitProgress(progress);
       }
     });
-    const finish = (ok: boolean) => {
+    const finish = (ok: boolean, exitCode: number | null = null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -364,9 +364,9 @@ export async function runTalkCliDirect(
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
       const hint = ok && out.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errOut}`, cli);
       const body = text || "（CLI 没有输出）";
-      resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body });
+      resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body, exitCode });
     };
-    child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false); });
-    child.on("close", (code) => finish(code === 0));
+    child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false, null); });
+    child.on("close", (code) => finish(code === 0, code));
   });
 }
