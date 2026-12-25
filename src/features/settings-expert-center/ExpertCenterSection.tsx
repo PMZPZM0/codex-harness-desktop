@@ -12,6 +12,7 @@ import { expertEquipment, equipmentState } from "../../lib/expert-equipment";
 import { AgentBadge } from "../../components/AgentBadge";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { Spinner } from "../../components/CardShell";
+import { RoleEngineSelect } from "../experts-teams";
 import { RECOMMENDED_EXPERTS } from "./recommended-experts.mjs";
 
 export type ExpertCenterSectionProps = {
@@ -155,6 +156,37 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
   const rest = expertCards.filter((c: any) => !known.has(c.team.teamId));
   if (rest.length) groups.push({ title: "更多专家", blurb: "自定义团队与外部导入的专家", icon: Users, cards: rest });
   const preview = expertCards.find((c: any) => `${c.team.teamId}:${c.member.id}` === previewKey) ?? null;
+  /* 12-26 用户反馈：专家中心点开专家（工作证预览）没有「执行引擎（CLI 智能体）」选项，只有专家团编辑弹窗里有
+     ⇒ 预览里也放同一个 RoleEngineSelect，直接写回所属团的主理人 / 成员 `cliAgentId`（与专家团编辑器同一落盘口径）。
+     ⛔ 多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员），与专家团编辑器同一条禁用规则。 */
+  const [engineBusy, setEngineBusy] = useState(false);
+  const [engineNotice, setEngineNotice] = useState("");
+  useEffect(() => { setEngineNotice(""); }, [previewKey]);
+  const roleEngineDisabled = Boolean(preview?.isLead && (preview?.team?.members?.length ?? 0) > 0);
+  const changeRoleEngine = async (nextId: string) => {
+    if (!preview || engineBusy) return;
+    const team = preview.team;
+    const agentId = String(nextId ?? "").trim() || undefined;
+    const nextTeam = preview.isLead
+      ? { ...team, lead: { ...team.lead, cliAgentId: agentId } }
+      : {
+          ...team,
+          members: (Array.isArray(team.members) ? team.members : []).map((m: { id?: unknown }) =>
+            String(m?.id) === String(preview.member.id) ? { ...m, cliAgentId: agentId } : m,
+          ),
+        };
+    setEngineBusy(true);
+    setEngineNotice("");
+    try {
+      await window.codex.saveExpertTeam(nextTeam);
+      refreshExpertTeams?.();
+      setEngineNotice(agentId ? "已切换为该 CLI 智能体：下次派活 / 打开对话由它直接执行" : "已切回 Codex 引擎（默认）");
+    } catch (error: unknown) {
+      setEngineNotice(`切换失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setEngineBusy(false);
+    }
+  };
   return (
   <section className="settings-section stack expert-center-page">
     <div className="settings-toolbar-row expert-center-head">
@@ -316,6 +348,17 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
               <span>{preview.isLead ? "主理人" : "成员"}</span>
               <span>{(preview.team.members?.length ?? 0) + 1} 人</span>
             </div>
+          </div>
+          <div className="agent-preview-section">
+            <RoleEngineSelect
+              value={preview.member.cliAgentId}
+              onChange={(next) => void changeRoleEngine(next)}
+              label="执行引擎（CLI 智能体）"
+              hint={preview.isLead ? "单个专家可切 CLI 智能体；不选则 Codex 引擎" : "该成员执行任务时由所选 CLI 智能体直接执行；不选则 Codex 引擎"}
+              disabled={roleEngineDisabled || engineBusy}
+              disabledText={roleEngineDisabled ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : ""}
+            />
+            {engineNotice ? <p className="expert-engine-notice" role="status">{engineNotice}</p> : null}
           </div>
           <div className="agent-preview-actions">
             <button className="secondary-setting" onClick={() => setPreviewKey("")}><X size={12} />关闭</button>

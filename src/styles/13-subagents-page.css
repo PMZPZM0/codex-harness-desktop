@@ -1835,3 +1835,13 @@
 .expert-cap-skills li[data-state="on"] .expert-cap-skill-state { color: var(--accent); }
 .expert-cap-skills li[data-state="off"] .expert-cap-skill-state { color: #b6791f; }
 .expert-cap-skills li[data-state="miss"] .expert-cap-skill-state { color: var(--danger, #e5534b); }
+
+/* 12-26 专家中心预览：执行引擎（CLI 智能体）行（复用 RoleEngineSelect 的角色行样式） */
+.agent-preview-section .role-engine-row {
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.agent-preview-section .role-engine-row .subagent-config-name { min-width: 0; flex: 1; }
+.expert-engine-notice { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }

@@ -989,6 +989,14 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /createRoleCliSession\(/.test(teamSessionsSrc) && /setActiveTaskAgent/.test(teamSessionsSrc)
     && /"channel": "cliagents:session-create-role"/.test(manifestSrc),
     "专家/子智能体/专家团成员可配执行引擎（cliAgentId，默认 Codex 引擎）：配置落盘 + 编辑器下拉 + 派活/成员调度直跑 CLI + 单专家直连 CLI 会话");
+  /* 12-26 用户反馈：专家中心的专家预览弹窗没有 CLI 切换选项（专家团编辑弹窗有）⇒ 预览里也放同一个 RoleEngineSelect，
+     写回所属团主理人/成员 cliAgentId；多成员团队主理人固定 Codex 引擎（与团队编辑器同一条禁用规则）。 */
+  const expertCenterSrcForEngine = readFileSync(join(ROOT, "src/features/settings-expert-center/ExpertCenterSection.tsx"), "utf8");
+  ok(/RoleEngineSelect/.test(expertCenterSrcForEngine) && /changeRoleEngine/.test(expertCenterSrcForEngine)
+    && /saveExpertTeam\(nextTeam\)/.test(expertCenterSrcForEngine)
+    && /多成员团队的主理人负责编排成员，固定 Codex 引擎/.test(expertCenterSrcForEngine)
+    && /执行引擎（CLI 智能体）/.test(expertCenterSrcForEngine),
+    "专家中心预览弹窗也能切换执行引擎（CLI 智能体）：与专家团编辑器共用 RoleEngineSelect，写回所属团 cliAgentId；多成员团队主理人仍固定 Codex 引擎");
   /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
   const cliSyncCss = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
   ok(/createPortal\(/.test(syncDialogSrc) && /document\.body/.test(syncDialogSrc)
