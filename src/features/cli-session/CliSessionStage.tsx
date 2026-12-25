@@ -24,6 +24,7 @@ import {
   getCliSessionState,
   getCliSessionThreads,
   mergeCliSessionWorktree,
+  shouldPinCliAnchor,
   subscribeCliSession,
   type CliWorktreeInfoView,
 } from "../../lib/cli-session-store.mjs";
@@ -105,11 +106,19 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
     if (!el) return;
     const msgs = state.messages;
     const prev = prevMsgsRef.current;
-    const isAppend = prev.threadId === threadId && msgs.length === prev.len + 1;
     prevMsgsRef.current = { threadId, len: msgs.length };
-    if (!isAppend) return;
     const last = msgs[msgs.length - 1];
-    if (!last || last.role !== "user") return;
+    /* 钉顶只在「刚追加一条用户消息」或「新建会话的首条发送（首挂载即 running）」触发：
+       ⛔ 打开只有一条用户消息的历史会话时（prev len 0 → 1）不钉顶，走贴底（12-25 审查 low + 新会话首条补钉）。 */
+    const shouldPin = shouldPinCliAnchor({
+      prevThreadId: prev.threadId,
+      prevLen: prev.len,
+      threadId,
+      len: msgs.length,
+      lastRole: String(last?.role ?? ""),
+      running: Boolean(state.running),
+    });
+    if (!shouldPin || !last) return;
     const anchor = lastUserAnchor(el);
     if (!anchor) return;
     /* 用户消息自身超一屏 ⇒ 钉顶没意义，直接贴底让用户看回复。 */
@@ -126,7 +135,7 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
     stickRef.current = false;
     el.scrollTop = Math.max(0, Math.min(el.scrollTop + err, el.scrollHeight - el.clientHeight));
     pinRef.current.appliedTop = el.scrollTop;
-  }, [state.messages, threadId]);
+  }, [state.messages, threadId, state.running]);
 
   /* 流式增量 / 运行状态变化：钉顶期间维持消息在顶部；正文长出视口后交棒贴底；未钉顶则贴底跟随。 */
   useLayoutEffect(() => {

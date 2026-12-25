@@ -179,3 +179,22 @@ test("回执到达空闲会话：追加消息且不改运行态", () => {
   assert.equal(s.running, false);
   assert.equal(s.messages.at(-1).text.includes("派发回执"), true);
 });
+
+test("钉顶判定（12-25 审查 low）：只有刚追加用户消息 / 新会话首条发送才钉；打开单条用户消息的历史会话不钉", () => {
+  const base = { threadId: "cli-session:t1", len: 1, lastRole: "user" };
+  /* 本会话追加一条用户消息 ⇒ 钉 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, prevThreadId: "cli-session:t1", prevLen: 0, running: true }), true);
+  /* 新建会话首条发送：组件首次挂载（prev ""）且乐观态 running=true ⇒ 钉 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, prevThreadId: "", prevLen: 0, running: true }), true);
+  /* ⛔ 打开只有一条用户消息的历史会话（首挂载但未运行）⇒ 不钉，走贴底 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, prevThreadId: "", prevLen: 0, running: false }), false);
+  /* 切会话加载历史（prev 是别的会话，len 跳跃）⇒ 不钉 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, len: 2, prevThreadId: "cli-session:other", prevLen: 5, running: false }), false);
+  /* 追加的是助手消息 ⇒ 不钉 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, lastRole: "assistant", prevThreadId: "cli-session:t1", prevLen: 0, running: false }), false);
+  /* 同一会话运行态变化（len 未 +1）⇒ 不重复钉 */
+  assert.equal(store.shouldPinCliAnchor({ ...base, prevThreadId: "cli-session:t1", prevLen: 1, running: true }), false);
+  /* 缺参数/空 threadId ⇒ 不钉 */
+  assert.equal(store.shouldPinCliAnchor({}), false);
+  assert.equal(store.shouldPinCliAnchor(), false);
+});

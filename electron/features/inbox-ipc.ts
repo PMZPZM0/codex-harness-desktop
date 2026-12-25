@@ -21,7 +21,7 @@ import { broadcastHarnessEvent } from "./window-bus";
 import { mainWindow, readCustomModel, server, engineActiveTurnIds } from "../runtime-refs";
 import { inboxWakeText, matchOrcaAgentByTo, matchSessionByWorktree, matchThreadByWorktree, type InboxMessage } from "../../src/lib/inbox-core.mjs";
 import { readUsableCliAgents } from "../cli-agents";
-import { dispatchCliSessionTask, isCliSessionRunning, listCliSessions, runCliSessionTurn } from "../cli-sessions";
+import { dispatchCliSessionTask, isCliSessionRunning, listCliSessions, readCliSession, runCliSessionTurn } from "../cli-sessions";
 import {
   clearInbox,
   markInboxRead,
@@ -113,9 +113,17 @@ async function resolveOrcaByWorktree(worktree: string): Promise<string> {
   }
 }
 
-/** 唤醒一条 Orca 会话：直接调用 CLI 直连回合（后台执行，流式事件照常广播）。 */
+/** 唤醒一条 Orca 会话：直接调用 CLI 直连回合（后台执行，流式事件照常广播）。
+ *  ⛔ 先校验会话存档存在且所属 Orca 智能体仍可用，再返回成功 —— 否则收件箱会把「根本没跑」
+ *     的消息标成已唤醒（12-25 审查 low）。 */
 async function wakeOrcaSession(sessionId: string, text: string): Promise<{ ok: boolean; method?: string; error?: string }> {
   if (!sessionId || !text.trim()) return { ok: false, error: "缺少目标会话或消息内容" };
+  const record = await readCliSession(sessionId).catch(() => null);
+  if (!record) return { ok: false, error: `找不到该 Orca 会话（${sessionId}）` };
+  const agents = await readUsableCliAgents().catch(() => []);
+  if (!agents.some((entry) => String(entry.id) === String(record.agentId))) {
+    return { ok: false, error: `该会话所属的 Orca 智能体当前不可用（已停用或删除）` };
+  }
   if (isCliSessionRunning(sessionId)) return { ok: false, error: "该 Orca 会话正在运行，请稍后再发" };
   void runCliSessionTurn({ sessionId, text }).catch(() => undefined);
   return { ok: true, method: "orca" };

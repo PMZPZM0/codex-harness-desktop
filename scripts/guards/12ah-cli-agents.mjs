@@ -869,6 +869,14 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && !/\} catch \{[\s\S]{0,400}?setClis\(\[\]\)/.test(switcherSrc)
     && !/\} catch \{[\s\S]{0,400}?setLoaded\(true\)/.test(switcherSrc),
     "切换器目录拉取失败保留旧目录且不置 loaded（回落决策走 fallbackDecisionAfterCatalog，⛔ 瞬态失败不重置用户选择）");
+  /* 12-25 审查 low 两条回归：收件箱唤醒 Orca 会话前校验存档/智能体可用；钉顶判定抽成纯函数
+     （只有追加用户消息 / 新会话首条发送才钉，打开历史会话不钉）。 */
+  const inboxIpcSrcForWake = readFileSync(join(ROOT, "electron/features/inbox-ipc.ts"), "utf8");
+  const cliStageSrcForPin = readFileSync(join(ROOT, "src/features/cli-session/CliSessionStage.tsx"), "utf8");
+  ok(/const record = await readCliSession\(sessionId\)/.test(inboxIpcSrcForWake)
+    && /readUsableCliAgents\(\)/.test(inboxIpcSrcForWake)
+    && /shouldPinCliAnchor/.test(storeSrcForReceipt) && /shouldPinCliAnchor/.test(cliStageSrcForPin),
+    "收件箱唤醒 Orca 会话前校验存档与智能体可用；钉顶触发走 shouldPinCliAnchor（⛔ 历史会话首载不误钉）");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

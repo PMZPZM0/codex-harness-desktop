@@ -292,6 +292,16 @@ export function getCliRunningKey() {
 }
 
 /**
+ * 钉顶触发判定（12-25）：只有「本会话刚追加了一条用户消息」或「新建会话的首条发送（首挂载即 running）」
+ * 才把该消息钉到顶部；⛔ 打开历史会话（哪怕只有一条用户消息）不钉顶，走贴底。
+ */
+export function shouldPinCliAnchor({ prevThreadId = "", prevLen = 0, threadId = "", len = 0, lastRole = "", running = false } = {}) {
+  if (!threadId || lastRole !== "user") return false;
+  if (prevThreadId === threadId && len === prevLen + 1) return true;
+  return prevThreadId === "" && Boolean(running);
+}
+
+/**
  * 侧栏会话列表按当前智能体过滤（12-25）：选内置主智能体 ⇒ 引擎会话；选某个 CLI ⇒ 该 CLI 的直连会话。
  * ⛔ 正在运行中的会话（引擎回合或 CLI 子进程）**永远保留可见**，不管当前选中哪个智能体 ——
  *    否则切换智能体后运行中的会话会从侧栏消失，看起来像"任务断了"（实际没断）。
