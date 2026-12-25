@@ -1077,6 +1077,53 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /channelFilter/.test(inboxPanelSrc) && /inbox-sync/.test(inboxPanelSrc) && /inbox-channel/.test(inboxPanelSrc)
     && /「中枢」/.test(cliPromptSrc) && /「partner:/.test(cliPromptSrc) && /「cli:/.test(cliPromptSrc),
     "收件箱界面：来源通道徽标 + 同步状态 chip + 关联线索 + 按通道筛选；CLI 角色提示写明统一收件人写法");
+
+  /* 12-26 代码审查修复（H1 → M1 → M2 → M3/M4 → Low）：逐条回归断言。 */
+  const css72Src = readFileSync(join(ROOT, "src/styles/72-agent-switcher-inbox.css"), "utf8");
+  const designMdForLayers = readFileSync(join(ROOT, "DESIGN.md"), "utf8");
+  ok(/\.cli-tb-backdrop\s*\{[^}]*z-index:\s*980/.test(css72Src)
+    && /\.cli-tb-pop\s*\{[^}]*z-index:\s*990/.test(css72Src)
+    && !/\.cli-tb-pop\s*\{[^}]*z-index:\s*10100/.test(css72Src)
+    && /980~990/.test(designMdForLayers),
+    "【H1】CLI 顶栏弹层层级 980/990（低于轻浮层 1000/1001 ⇒ 弹层里的 AppSelect 目标下拉不再被自己的遮罩压住，Design 层级带同步登记）");
+  const commCwdSrc = readFileSync(join(ROOT, "electron/comm-cwd.ts"), "utf8");
+  ok(/canDispatch = \(role as \{ caps\?: \{ dispatch\?: boolean \} \} \| null\)\?\.caps\?\.dispatch === true/.test(agentCommSrc)
+    && /const denyDispatch = \(what: string\)/.test(agentCommSrc)
+    && /if \(!caller\.canDispatch\) return denyDispatch\("派活给 CLI 智能体"\)/.test(agentCommSrc)
+    && /if \(wantWake && !caller\.canDispatch\) return denyDispatch\("唤醒指挥中枢"\)/.test(agentCommSrc)
+    && /return denyDispatch\("往工作伙伴群发送消息"\)/.test(agentCommSrc)
+    && /if \(!caller\.canDispatch\) return denyDispatch\("投递给已有 CLI 会话"\)/.test(agentCommSrc)
+    && /if \(wake && !caller\.canDispatch\) return denyDispatch\("唤醒其他会话"\)/.test(agentCommSrc),
+    "【M1】agent_message 受会话能力矩阵约束：受限会话（专家/专家团/工作伙伴/被委派）不能派 CLI / 投 CLI 会话 / 唤醒其他会话 / 跨群广播；仅入箱（wake=false）不受限");
+  ok(/const liveId = `cli:\$\{String\(team\.teamId\)\}:\$\{String\(member\.id\)\}`/.test(teamInvokeSrc)
+    && /type: "group-talk-live", phase: "delta", groupId: liveGroup, memberId: liveMemberId, name: member\.name, threadId: liveId, runId: liveRunId, text: delta/.test(teamInvokeSrc)
+    && /threadId: liveId, runId: liveRunId/.test(teamInvokeSrc)
+    && !/threadId: "", runId: liveRunId/.test(teamInvokeSrc),
+    "【M2】CLI 引擎团成员在群聊里走 group-talk-live（合成 live id cli:<teamId>:<memberId>）：开始 / 逐字 delta / 结束 —— 群里出现「正在写」流式卡");
+  ok(/if \(source === "ipc" && !message\.wake\) return;/.test(inboxIpcSrc),
+    "【M3】纯留痕消息（wake=false：中枢派活/交活、agent_invoke 留痕、群内 @、定时任务收尾）不弹系统通知 —— 失焦/挂机不刷屏");
+  ok(/export async function resolveProjectCwd/.test(commCwdSrc)
+    && /isInternalWorkspace/.test(commCwdSrc) && /boss-home/.test(commCwdSrc)
+    && /resolveProjectCwd\(caller\.threadId, input\?\.cwd\)/.test(agentCommSrc)
+    && /resolveProjectCwd\(origin\)/.test(delegationSrc) && /resolveProjectCwd\(leadThreadId\)/.test(teamInvokeSrc)
+    && !/os\.homedir\(\)/.test(roleCliSrc)
+    && /cwd: \{ type: "string"/.test(dispatchCoreSrc),
+    "【M4】项目工作区按调用方语义解析（会话 cwd / 中枢群 workspace / 工作伙伴群 workspace；⛔ 不落 boss-home / homedir），角色 CLI 派活、团 CLI 成员、agent_message、agent_invoke 同源");
+  ok(/readUsableCliAgents\(\)/.test(cliTestSrc) && !/readCliAgents\(\)/.test(cliTestSrc)
+    && /mkdtemp\(path\.join\(os\.tmpdir\(\), "harness-cli-test-"\)\)/.test(cliTestSrc)
+    && /fsp\.rm\(workDir, \{ recursive: true, force: true \}\)/.test(cliTestSrc)
+    && !/os\.homedir\(\)/.test(cliTestSrc)
+    && /exitCode===0/.test(cliTestSrc),
+    "【L1】CLI 测试：临时空目录（测完删、不落 homedir）+ 只测可用 CLI + 成功判据 exitCode===0 且真有正文（注释同步）");
+  ok(/function wakeMethodText/.test(inboxPanelSrc) && /case "partner": return "已送达工作伙伴群"/.test(inboxPanelSrc)
+    && /case "hub": return "已送达中枢会话"/.test(inboxPanelSrc)
+    && /wakeMethodText\(w\.method\)/.test(inboxPanelSrc),
+    "【L2】收件箱唤醒提示映射 partner / hub / orca / orca-dispatch（不再笼统「已让目标会话开始处理」）");
+  ok(/const hubNamed = \//.test(commCoreSrc) && /exec\(raw\)/.test(commCoreSrc)
+    && /live\.length === 1 \? live\[0\] : null/.test(agentCommSrc)
+    && /live\.length === 1 \? live\[0\] : null/.test(inboxIpcSrc)
+    && /中枢:<群名>/.test(agentCommSrc) && /中枢:<群名>/.test(inboxIpcSrc) && /中枢:<群名>/.test(commCoreSrc),
+    "【L3】中枢寻址：「中枢:<群名>」精确指定（parseCommTarget 已支持）；多中枢时不再盲取 live[0]，要求写群名");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

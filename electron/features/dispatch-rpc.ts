@@ -89,7 +89,7 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       body: args.body,
       kind: args.kind,
       wake: args.wake,
-      cwd: args.cwd ? String(args.cwd) : threadCwd.get(callerThreadId) || "",
+      cwd: args.cwd,
     });
   }
   if (name === "agent_invoke") {

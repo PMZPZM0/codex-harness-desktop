@@ -34,6 +34,7 @@ import { applyToolIdentity } from "../tool-surface";
 import { roleOfKind } from "../../src/lib/session-kind.mjs";
 import { readCustomModel, originSessionModel } from "../main/01-model-catalog";
 import { resolveRoleCli, runRoleCliTurn } from "../role-cli";
+import { resolveProjectCwd } from "../comm-cwd";
 import { TURN_WAIT_BACKGROUND_NOTE, TURN_WAIT_TIMEOUT_CODE, turnOutputText, waitForTurnCompletion } from "../main/03-turn-summary";
 import { readSubAgents, type SubAgentConfig } from "../main/09-agents-plugins";
 import { delegateRegistry, codexHome, server, teamRunStore, threadCwd, threadRuntimeStore } from "../runtime-refs";
@@ -212,7 +213,9 @@ export async function runDelegatedTask(input: {
       `任务（来自${fromName}）：\n${queryText}`,
       "直接完成任务并给出最终产出（关键结论 + 依据 + 建议），不要复述本说明。",
     ].filter(Boolean).join("\n\n");
-    const run = await runRoleCliTurn(resolved.cli, { prompt: cliPrompt, cwd: input.cwd, scopeId: `role:${target.kind}:${target.key}` });
+    /* 12-26 审查 M4：项目工作区按调用方语义解析（显式 cwd → 发起会话 cwd → 兜底 process.cwd；⛔ 不落 homedir）。 */
+    const roleCwd = String(input.cwd ?? "").trim() || (await resolveProjectCwd(origin)) || process.cwd();
+    const run = await runRoleCliTurn(resolved.cli, { prompt: cliPrompt, cwd: roleCwd, scopeId: `role:${target.kind}:${target.key}` });
     return run.ok
       ? { ok: true, name: displayName, output: run.text }
       : { ok: false, name: displayName, output: run.text, error: run.text || "CLI 执行失败" };

@@ -428,8 +428,11 @@
 .thread-list-empty-agent p { margin: 0; font-size: 12.5px; color: var(--text); }
 .thread-list-empty-agent small { display: block; margin-top: 4px; font-size: 11px; color: var(--faint); line-height: 1.55; }
 
-/* ── Orca 会话顶栏专属工具（12-25 六版）：派活按钮 + worktree 胶囊及其弹层 ──
-   ⛔ 弹层 portal 到 body + fixed + z 10100（.topbar 自带 z-index 层叠上下文，留在顶栏里会被吞）。 */
+/* ── CLI 智能体会话顶栏专属工具（12-25 六版）：派活按钮 + worktree 胶囊及其弹层 ──
+   ⛔ 弹层 portal 到 body + fixed（.topbar 自带 z-index 层叠上下文，留在顶栏里会被吞）。
+   ⛔⛔ 12-26 审查 H1：层级必须 **低于轻浮层 1000/1001**（AppSelect 下拉是 body 级固定 1000/1001）——
+        原来写 10090/10100，弹层里「派给其他智能体」的目标下拉被自己的遮罩压住、看不见也点不到。
+        取 DESIGN 层级带的 980/990 档（高于 SettingsDialog 950，低于轻浮层 1000）。 */
 .cli-tb-tools { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .cli-tb-dispatch,
 .cli-tb-chip {
@@ -481,10 +484,10 @@
   font-weight: 700;
 }
 .cli-tb-caret { opacity: .55; flex: none; }
-.cli-tb-backdrop { position: fixed; inset: 0; z-index: 10090; }
+.cli-tb-backdrop { position: fixed; inset: 0; z-index: 980; }
 .cli-tb-pop {
   position: fixed;
-  z-index: 10100;
+  z-index: 990;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;

@@ -10,7 +10,6 @@
  *   · 成功判据与本机 CLI「测试」一致：**exitCode === 0 且真的返回正文**（非 0 退出或空输出按失败回报）。
  *   · ⛔ 不写会话记录 / 不落盘；密钥只进子进程环境（由 cliDirectShellEnv 负责）。
  */
-import os from "node:os";
 import { binOnPath, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
 import { cliDirectShellEnv } from "./cli-direct-env";
 import { runTalkCliDirect } from "./features/group-talk/04-cli";
@@ -44,7 +43,8 @@ export async function runRoleCliTurn(
     const shellEnv = await cliDirectShellEnv(cli);
     const res = await runTalkCliDirect(cli, String(input.prompt ?? ""), {
       scopeId: String(input.scopeId ?? `role-cli:${cli.id}`),
-      cwd: String(input.cwd ?? "").trim() || os.homedir(),
+      /* 12-26 审查 M4：⛔ 不再回落用户主目录（没有项目上下文、可能写脏主目录）—— 调用方按语义传项目工作区，缺失才用 process.cwd()。 */
+      cwd: String(input.cwd ?? "").trim() || process.cwd(),
       shellEnv,
       timeoutMs: input.timeoutMs ?? 1_800_000,
       onDelta: input.onDelta,

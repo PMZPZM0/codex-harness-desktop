@@ -15,6 +15,12 @@ test("统一内部沟通：收件人写法解析（中枢 / 工作伙伴群 / CL
   assert.equal(parseCommTarget("中枢").kind, "hub");
   assert.equal(parseCommTarget("hub").kind, "hub");
   assert.equal(parseCommTarget(" 指挥中枢 ").kind, "hub");
+  /* 12-26 审查 L3：带群名的精确寻址（多中枢时必填；泛称与群名都归 hub，值带群名供路由精确匹配）。 */
+  const hubNamed = parseCommTarget("中枢:研发中枢");
+  assert.equal(hubNamed.kind, "hub");
+  assert.equal(hubNamed.value, "研发中枢");
+  assert.equal(parseCommTarget("hub：产品群").value, "产品群");
+  assert.equal(parseCommTarget("中枢 : 运营群").value, "运营群");
   const partner = parseCommTarget("partner:研发群");
   assert.equal(partner.kind, "partner");
   assert.equal(partner.value, "研发群");

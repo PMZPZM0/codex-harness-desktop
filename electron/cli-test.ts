@@ -6,10 +6,14 @@
  * 发一条 `hi`，拿到它的回复就算通 —— 因此测出来的就是「真派活时能不能跑」。
  *   · 仅官方登录的 CLI（authSource=official）走它自己的登录态；跟随模式则自动注入当前供应商（含 QwenPaw 包装器）。
  *   · ⛔ 不写任何会话记录、不落 rollout，只是旁路的一次临时进程；超时 90 秒自动杀进程树。
- *   · ⛔ 成功判定只看 runTalkCliDirect 的 ok（失败信封会被转成可读中文并标 ok=false）。
+ *   · ⛔ `cwd` 用系统临时目录下一个**临时空目录**（测完即删，12-26 审查 L1）：⛔ 不在 homedir 起进程，也不在项目目录里乱写。
+ *   · ⛔ 成功判定 = 进程正常退出（exitCode===0）**且真的返回正文**（失败信封会被转成可读中文并按失败回报）。
+ *   · ⛔ 列表走 `readUsableCliAgents`：停用 / 已删除的 CLI 直接报「不可用」，不拿它跑测试。
  */
 import os from "node:os";
-import { binOnPath, readCliAgents } from "./cli-agents";
+import path from "node:path";
+import fsp from "node:fs/promises";
+import { binOnPath, readUsableCliAgents } from "./cli-agents";
 import { cliDirectShellEnv } from "./cli-direct-env";
 import { runTalkCliDirect } from "./features/group-talk/04-cli";
 
@@ -27,10 +31,10 @@ export type CliTestResult = {
 /** 给一个 CLI 发一条测试消息（默认 `hi`），返回它是否回复与耗时。 */
 export async function testCliAgent(input?: { id?: string; prompt?: string }): Promise<CliTestResult> {
   const id = String(input?.id ?? "");
-  const list = await readCliAgents().catch(() => []);
+  const list = await readUsableCliAgents().catch(() => []);
   const agent = list.find((entry) => String(entry.id) === id);
   if (!agent) {
-    const error = "找不到这个 CLI 智能体（可能已被删除）";
+    const error = "找不到这个可用的 CLI 智能体（可能已被删除或停用）";
     return { ok: false, id, name: id || "CLI 智能体", ms: 0, text: error, error };
   }
   const name = agent.name;
@@ -46,11 +50,14 @@ export async function testCliAgent(input?: { id?: string; prompt?: string }): Pr
   }
   const prompt = String(input?.prompt ?? "").trim() || "hi";
   const started = Date.now();
+  let workDir = "";
   try {
+    /* 12-26 审查 L1：临时空目录（系统 tmp 下），测完即删 —— ⛔ 不在 homedir 起 CLI。 */
+    workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "harness-cli-test-"));
     const shellEnv = await cliDirectShellEnv(agent);
     const res = await runTalkCliDirect(agent, prompt, {
       scopeId: `cli-test:${id}`,
-      cwd: os.homedir(),
+      cwd: workDir,
       shellEnv,
       timeoutMs: 90_000,
     });
@@ -69,5 +76,7 @@ export async function testCliAgent(input?: { id?: string; prompt?: string }): Pr
     const ms = Date.now() - started;
     const message = String((error as { message?: unknown })?.message ?? error ?? "测试失败").slice(0, 1000);
     return { ok: false, id, name, ms, text: message, error: message };
+  } finally {
+    if (workDir) await fsp.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

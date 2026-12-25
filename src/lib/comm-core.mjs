@@ -73,8 +73,8 @@ export function normalizePeerKind(value) {
 /**
  * 解析收件人写法（统一入口，主进程路由与沟通工具共用）：
  *   · "" / "我" / "用户"         → { kind: "user", value }
- *   · "中枢" / "hub" / "boss"    → { kind: "hub", value }
- *   · "partner:群名" / "伙伴:群名" → { kind: "partner", value: 群名 }
+ *   · "中枢" / "hub" / "boss"    → { kind: "hub", value }（泛称：由路由按调用方所属中枢 / 唯一中枢解析）
+ *   · "中枢:<群名>" / "hub:<群名>" → { kind: "hub", value: 群名 }（精确寻址；多个中枢时必填）
  *   · "cli-session:<id>"          → { kind: "cli-session", value: "cli-session:<id>" }
  *   · "cli:名称" / "cli:智能体id" → { kind: "cli", value: 名称或 id }
  *   · 其它                        → { kind: "raw", value: 原文（会话 id / CLI 名称 / 自由文本） }
@@ -85,6 +85,9 @@ export function parseCommTarget(to) {
   if (!raw) return { kind: "empty", value: "" };
   if (lower === "user" || raw === "我" || raw === "用户" || raw === "管理员") return { kind: "user", value: raw };
   if (raw === "中枢" || raw === "指挥中枢" || lower === "hub" || lower === "boss") return { kind: "hub", value: raw };
+  /* 12-26 审查 L3：带群名的精确寻址（多中枢时必须用它，⛔ 不能靠 live[0] 猜）。 */
+  const hubNamed = /^(?:中枢|指挥中枢|hub|boss)\s*[:：]\s*(.+)$/i.exec(raw);
+  if (hubNamed) return { kind: "hub", value: hubNamed[1].trim() };
   const partner = /^(?:partner|伙伴|群)\s*[:：]\s*(.+)$/i.exec(raw);
   if (partner) return { kind: "partner", value: partner[1].trim() };
   if (lower.startsWith("cli-session:")) return { kind: "cli-session", value: raw };

@@ -26,6 +26,8 @@ import { bossStore } from "./boss-groups/store";
 import { aliasRecordOf } from "./session-alias";
 import { restrictedThreadRole } from "./features/dispatch-core";
 import { findPartnerGroup } from "./comm-partner-bridge";
+import { lookupGroupThread } from "./features/group-talk";
+import { resolveProjectCwd } from "./comm-cwd";
 import { parseCommTarget } from "../src/lib/comm-core.mjs";
 
 /** 内部沟通消息的统一写入入口：任何域要往收件箱记一条内部沟通事件都走这里（⛔ 不各写一份）。 */
@@ -101,29 +103,35 @@ export async function recordSchedulerRun(input: {
   });
 }
 
-/** 解析调用方身份（会话类型 + 名称）；名称优先用户改过的会话笔名，其次短 id。 */
-async function resolveCaller(threadId: string): Promise<{ threadId: string; name: string; fromKind: string }> {
+/** 解析调用方身份（会话类型 + 名称 + 能不能对外派活）；名称优先用户改过的会话笔名，其次短 id。
+ *  ⛔ 12-26 审查 M1：`canDispatch` 取会话能力矩阵的 dispatch 列（受限会话 = false）；取不到角色按 fail-closed 处理。 */
+async function resolveCaller(threadId: string): Promise<{ threadId: string; name: string; fromKind: string; kind: string; label: string; canDispatch: boolean }> {
   const id = String(threadId ?? "").trim();
   const alias = await aliasRecordOf(id).catch(() => null);
   const role = await restrictedThreadRole(id).catch(() => null);
-  const kind = String((role as { kind?: string } | null)?.kind ?? "");
+  const kind = String((role as { kind?: string } | null)?.kind ?? "normal");
   const fromKind = kind === "hub" ? "hub" : kind === "workPartner" ? "partner" : "agent";
   const name = String(alias?.alias ?? "").trim() || `会话 ${id.slice(0, 8)}`;
-  return { threadId: id, name, fromKind };
+  const canDispatch = (role as { caps?: { dispatch?: boolean } } | null)?.caps?.dispatch === true;
+  const label = String((role as { label?: string } | null)?.label ?? "").trim() || "受限会话";
+  return { threadId: id, name, fromKind, kind, label, canDispatch };
 }
 
-/** 找指挥中枢的 boss 会话：先按群名精确匹配，再按调用方所属中枢，最后取第一个群。 */
-async function resolveHubGroup(toValue: string, callerThreadId: string): Promise<{ groupId: string; name: string; bossThreadId: string } | null> {
+/** 找指挥中枢的 boss 会话：先按群名精确匹配（「中枢:<群名>」），再按调用方所属中枢；
+ *  ⛔ 12-26 审查 L3：多个中枢且没写群名、调用方也不在其中任何一个 ⇒ **不猜**（原来取 live[0] 会投错中枢）。 */
+async function resolveHubGroup(toValue: string, callerThreadId: string): Promise<{ groupId: string; name: string; bossThreadId: string } | { error: string }> {
   const state = await bossStore.load().catch(() => null);
   const groups = Object.values((state?.groups ?? {}) as Record<string, { id?: string; name?: string; bossThreadId?: string }>);
   const live = groups.filter((g) => String(g?.bossThreadId ?? "").trim());
-  if (!live.length) return null;
+  if (!live.length) return { error: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」，再给它发消息" };
+  const names = live.map((g) => String(g.name ?? g.id ?? "")).filter(Boolean).join(" / ");
   const wanted = String(toValue ?? "").trim();
-  const byName = wanted && wanted !== "中枢" && wanted !== "指挥中枢"
-    ? live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted)
-    : null;
+  const generic = !wanted || /^(中枢|指挥中枢|hub|boss)$/i.test(wanted);
+  const byName = generic ? null : live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted);
+  if (!generic && !byName) return { error: `找不到名为「${wanted}」的指挥中枢 —— 现有：${names}` };
   const mine = live.find((g) => String(g.bossThreadId ?? "") === callerThreadId) ?? null;
-  const pick = byName ?? mine ?? live[0];
+  const pick = byName ?? mine ?? (live.length === 1 ? live[0] : null);
+  if (!pick) return { error: `当前有多个指挥中枢 —— 请把收件人写成「中枢:<群名>」指定（现有：${names}）` };
   const bossThreadId = String(pick.bossThreadId);
   const bossAlias = await aliasRecordOf(bossThreadId).catch(() => null);
   return { groupId: String(pick.id ?? ""), name: String(bossAlias?.alias ?? "").trim() || String(pick.name ?? "指挥中枢"), bossThreadId };
@@ -156,9 +164,17 @@ export async function runAgentMessageTool(input: {
   const subject = String(input?.subject ?? "").trim().slice(0, 160) || body.split(/\r?\n/, 1)[0].slice(0, 60);
   const kind = ["message", "task", "result", "question", "notice"].includes(String(input?.kind ?? "")) ? String(input.kind) : "message";
   const wantWake = input?.wake !== false && String(input?.wake ?? "") !== "false";
-  const cwd = String(input?.cwd ?? "").trim();
   const caller = await resolveCaller(callerId);
   const target = parseCommTarget(input?.to);
+  /* 12-26 审查 M4：项目工作区按调用方语义解析（显式 cwd → 会话 cwd → 中枢群 / 工作伙伴群 workspace；⛔ 不取 boss-home）。 */
+  const commCwd = await resolveProjectCwd(caller.threadId, input?.cwd);
+  /* 12-26 审查 M1：对外派活 / 唤醒外部会话受会话能力矩阵约束（caps.dispatch）——
+     被委派 / 专家 / 专家团 / 工作伙伴会话不能借 agent_message 套娃给 CLI 派活或跨群广播；
+     「只入箱（wake:false）给用户留消息」不受限（只留痕）。 */
+  const denyDispatch = (what: string) => ({
+    ok: false as const,
+    error: `当前会话（${caller.label}）不允许对外派活或唤醒外部会话（${what}）。请在本会话内完成；确需外部协作的内容写进产出，由发起方决定。`,
+  });
 
   const send = async (envelope: {
     to: string; toKind: string; subject: string; body: string; kind?: string;
@@ -175,7 +191,7 @@ export async function runAgentMessageTool(input: {
     threadId: envelope.threadId,
     groupId: envelope.groupId,
     worktree: envelope.worktree,
-    cwd,
+    cwd: commCwd,
     wake: envelope.wake,
   }, { source: "ipc" });
 
@@ -184,7 +200,7 @@ export async function runAgentMessageTool(input: {
     const res = await dispatchCliSessionTask({
       targetAgentId: String(cli.id),
       text: `【来自「${caller.name}」的内部消息】\n${subject ? `${subject}\n` : ""}${body}`,
-      cwd,
+      cwd: commCwd,
       replyToThreadId: caller.threadId,
       replyToName: caller.name,
     });
@@ -214,8 +230,9 @@ export async function runAgentMessageTool(input: {
   }
 
   if (target.kind === "hub") {
+    if (wantWake && !caller.canDispatch) return denyDispatch("唤醒指挥中枢");
     const hub = await resolveHubGroup(target.value, caller.threadId);
-    if (!hub) return { ok: false, error: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」，再给它发消息" };
+    if ("error" in hub) return { ok: false, error: hub.error };
     const wake = wantWake && hub.bossThreadId !== caller.threadId;
     const sent = await send({ to: hub.name, toKind: "hub", subject, body, threadId: hub.bossThreadId, groupId: hub.groupId, wake });
     const w = sent.wake;
@@ -228,6 +245,11 @@ export async function runAgentMessageTool(input: {
   if (target.kind === "partner") {
     const group = findPartnerGroup(target.value);
     if (!group) return { ok: false, error: `找不到工作伙伴群「${target.value}」 —— 到「工作伙伴」确认群名` };
+    /* 12-26 审查 M1：受限会话（专家/专家团/被委派）不许往工作伙伴群广播；工作伙伴会话只能发自己所在的群。 */
+    if (!caller.canDispatch) {
+      const ownGroupId = caller.kind === "workPartner" ? String(lookupGroupThread(caller.threadId)?.groupId ?? "") : "";
+      if (!ownGroupId || ownGroupId !== group.id) return denyDispatch("往工作伙伴群发送消息");
+    }
     const sent = await send({ to: group.name, toKind: "partner", subject, body, groupId: group.id, wake: true });
     const w = sent.wake;
     return w.wakeOk
@@ -236,6 +258,7 @@ export async function runAgentMessageTool(input: {
   }
 
   if (target.kind === "cli-session") {
+    if (!caller.canDispatch) return denyDispatch("投递给已有 CLI 会话");
     const session = await readCliSession(target.value).catch(() => null);
     if (!session) return { ok: false, error: `找不到 CLI 会话「${target.value}」` };
     const sent = await send({ to: String(session.agentName || session.name || "CLI 会话"), toKind: "cli", subject, body, threadId: target.value, wake: wantWake });
@@ -245,6 +268,7 @@ export async function runAgentMessageTool(input: {
   }
 
   if (target.kind === "cli") {
+    if (!caller.canDispatch) return denyDispatch("派活给 CLI 智能体");
     const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
     const cli = findCliAgent(agents, target.value);
     if (!cli) return { ok: false, error: `找不到可用的 CLI 智能体「${target.value}」（到「设置 → CLI 智能体」确认已启用并安装）` };
@@ -257,6 +281,8 @@ export async function runAgentMessageTool(input: {
     const alias = await aliasRecordOf(rawId).catch(() => null);
     if (alias) {
       const wake = wantWake && rawId !== caller.threadId;
+      /* 12-26 审查 M1：唤醒**另一个**会话算对外派活（受限会话只允许 wake:false 仅入箱）。 */
+      if (wake && !caller.canDispatch) return denyDispatch("唤醒其他会话");
       const sent = await send({ to: String(alias.alias ?? "").trim() || `会话 ${rawId.slice(0, 8)}`, toKind: "agent", subject, body, threadId: rawId, wake });
       const w = sent.wake;
       const note = !wake ? "仅入箱" : w.wakeOk ? `已送达并唤醒（${w.wakeMethod ?? "start"}）` : `已入箱，但唤醒失败：${w.wakeError ?? "目标不可用"}`;
@@ -264,14 +290,17 @@ export async function runAgentMessageTool(input: {
     }
     const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
     const cli = findCliAgent(agents, rawId);
-    if (cli) return dispatchCli(cli);
+    if (cli) {
+      if (!caller.canDispatch) return denyDispatch("派活给 CLI 智能体");
+      return dispatchCli(cli);
+    }
     if (!wantWake) {
       const sent = await send({ to: rawId, toKind: "", subject, body, wake: false });
       return { ok: true, output: `已放进收件箱（消息 ${sent.message.id}，收件人「${rawId}」），仅入箱不唤醒任何会话。` };
     }
     return {
       ok: false,
-      error: `找不到收件人「${rawId}」。to 可填：已有会话的 id / 名称、「中枢」、「partner:<工作伙伴群名>」、「cli:<CLI 智能体名>」、「cli-session:<会话 id>」；只想入箱不唤醒可传 wake:false。`,
+      error: `找不到收件人「${rawId}」。to 可填：已有会话的 id / 名称、「中枢」/「中枢:<群名>」、「partner:<工作伙伴群名>」、「cli:<CLI 智能体名>」、「cli-session:<会话 id>」；只想入箱不唤醒可传 wake:false。`,
     };
   }
 }

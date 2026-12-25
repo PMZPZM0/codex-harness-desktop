@@ -142,20 +142,25 @@ async function dispatchInboxToOrcaAgent(to: string, text: string): Promise<{ ok:
   return { ok: true, method: "orca-dispatch", threadId: String(res.childSessionId ?? "") };
 }
 
-/** 收件人是「中枢」/ 中枢群名 ⇒ 找该中枢的 boss 会话（12-26 统一内部沟通）。 */
-async function resolveHubRecipient(to: string, from: string): Promise<{ groupId: string; threadId: string; name: string } | null> {
+/** 收件人是「中枢」/「中枢:<群名>」⇒ 找该中枢的 boss 会话（12-26 统一内部沟通）。
+ *  ⛔ 12-26 审查 L3：多个中枢且没写群名、发件人也不属于任何中枢 ⇒ **不猜**（不取 live[0]，让调用方写「中枢:<群名>」）。 */
+async function resolveHubRecipient(to: string, from: string): Promise<{ groupId: string; threadId: string; name: string } | { error: string }> {
   try {
     const state = await bossStore.load();
     const groups = Object.values((state?.groups ?? {}) as Record<string, { id?: string; name?: string; bossThreadId?: string; members?: Array<{ name?: string }> }>);
     const live = groups.filter((g) => String(g?.bossThreadId ?? "").trim());
-    if (!live.length) return null;
+    if (!live.length) return { error: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」" };
+    const names = live.map((g) => String(g.name ?? g.id ?? "")).filter(Boolean).join(" / ");
     const wanted = String(to ?? "").trim();
-    const hit = live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted)
-      ?? live.find((g) => (g.members ?? []).some((m) => String(m?.name ?? "").trim() === String(from ?? "").trim()))
-      ?? live[0];
+    const generic = !wanted || /^(中枢|指挥中枢|hub|boss)$/i.test(wanted);
+    const byName = generic ? null : live.find((g) => String(g.name ?? "").trim() === wanted || String(g.id ?? "") === wanted);
+    if (!generic && !byName) return { error: `找不到名为「${wanted}」的指挥中枢 —— 现有：${names}` };
+    const byMember = live.find((g) => (g.members ?? []).some((m) => String(m?.name ?? "").trim() === String(from ?? "").trim()));
+    const hit = byName ?? byMember ?? (live.length === 1 ? live[0] : null);
+    if (!hit) return { error: `当前有多个指挥中枢 —— 请把收件人写成「中枢:<群名>」指定（现有：${names}）` };
     return { groupId: String(hit.id ?? ""), threadId: String(hit.bossThreadId), name: String(hit.name ?? "指挥中枢") };
   } catch {
-    return null;
+    return { error: "读取指挥中枢台账失败" };
   }
 }
 
@@ -187,8 +192,8 @@ async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: st
   }
   /* ② 「中枢」：解析成该中枢的 boss 会话，继续走下面的唤醒（turn/steer → start → 队列）。 */
   if (!threadId && message.wake && target.kind === "hub") {
-    const hub = await resolveHubRecipient(message.to, message.from);
-    if (!hub) return { wakeOk: false, wakeMethod: "hub", wakeError: "还没有指挥中枢会话 —— 先在应用里打开一次「指挥中枢」" };
+    const hub = await resolveHubRecipient(target.value, message.from);
+    if ("error" in hub) return { wakeOk: false, wakeMethod: "hub", wakeError: hub.error };
     threadId = hub.threadId;
     groupId = groupId || hub.groupId;
   }
@@ -220,6 +225,10 @@ function notifyMessage(message: InboxMessage, source: "ipc" | "outbox"): void {
     if (!Notification.isSupported()) return;
     const focused = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused());
     if (source === "ipc" && focused) return;
+    /* 12-26 审查 M3：纯留痕消息（wake=false —— recordComm 记的中枢派活/交活、agent_invoke 留痕、群内 @、
+       定时任务收尾等）**不弹系统通知**：挂机/失焦时会刷屏（一次 agent_invoke 弹两条）。
+       需要人看的（wake=true：派活回执 / 收件箱手动发送唤醒）照常弹。outbox 投递保持原行为。 */
+    if (source === "ipc" && !message.wake) return;
     const notice = new Notification({
       title: `收件箱 · 来自 ${message.from}`,
       body: `${message.subject}${message.body && message.subject !== message.body ? `\n${message.body.slice(0, 120)}` : ""}`,

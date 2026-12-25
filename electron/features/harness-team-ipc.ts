@@ -3011,7 +3011,7 @@ async function healOrphanTalkThreads(): Promise<void> {
         const store = readStore();
         const g = store.groups.find((x) => String(x.id) === key)
           ?? store.groups.find((x) => String(x.name ?? "").trim().toLowerCase() === key.toLowerCase());
-        return g ? { id: String(g.id), name: String(g.name ?? g.id) } : null;
+        return g ? { id: String(g.id), name: String(g.name ?? g.id), workspace: String((g as { workspace?: string }).workspace ?? "").trim() } : null;
       },
       deliver: async ({ groupId, fromName, text }) => {
         const state = readStore();

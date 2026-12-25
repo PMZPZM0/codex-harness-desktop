@@ -9,7 +9,8 @@
  * ⛔ 模块顶层不取 app.getPath、不读盘（【91】）。
  */
 
-export type PartnerGroupRef = { id: string; name: string };
+/** 工作伙伴群引用；workspace = 该群的项目工作区（`agent_message` 派活解析项目目录要用，12-26 审查 M4）。 */
+export type PartnerGroupRef = { id: string; name: string; workspace?: string };
 
 export type PartnerCommBridge = {
   /** 按群 id 或群名（忽略大小写）找工作伙伴群；找不到返回 null。 */

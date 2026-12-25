@@ -42,6 +42,7 @@ import { readUsableExpertTeams } from "./expert-teams";
 /* ⛔ 11-11：成员开跑/收尾要广播到群里（否则主理人挂了、群里看不到有人在干活）。 */
 import { broadcastHarnessEvent } from "./features/window-bus";
 import { resolveRoleCli, runRoleCliTurn } from "./role-cli";
+import { resolveProjectCwd } from "./comm-cwd";
 
 /** 成员调度入参（渲染层与主进程兜底共用）。 */
 export type InvokeMemberInput = {
@@ -602,12 +603,16 @@ async function invokeMemberViaCli(args: {
   });
   const liveMemberId = teamAuthorIdOf(String(team.teamId ?? ""), String(member.id ?? ""));
   const liveRunId = `team:${String(team.teamId)}:${String(member.id)}:${startedAt}`;
+  /* ⛔⛔ 12-26 审查 M2：CLI 成员没有引擎成员线程 ⇒ 流式卡按**合成 live id** 走（与群聊 CLI 成员同一口径
+     `cli:<teamId>:<memberId>`）。原来传 threadId: ""，渲染层 group-talk-live 直接 return（gid && tid）⇒
+     群里不出现「正在写」卡、正文不逐字上屏，只有结束后落群的那一条。 */
+  const liveId = `cli:${String(team.teamId)}:${String(member.id)}`;
   const announce = (phase: "started" | "finished") => {
     try {
       if (liveGroup) {
         broadcastHarnessEvent({
           type: "group-talk-live", phase, groupId: liveGroup, memberId: liveMemberId,
-          name: member.name, threadId: "", runId: liveRunId, at: Date.now(),
+          name: member.name, threadId: liveId, runId: liveRunId, at: Date.now(),
         } as never);
       }
       broadcastHarnessEvent({
@@ -633,12 +638,20 @@ async function invokeMemberViaCli(args: {
     `${orderFrom}\n${senderLineOf(leadSender)}\n${taskLineOf(leadSender, humanizeRefs(String(input.query ?? "")))}\n=== END ===`,
     `本次任务由本机 CLI 智能体「${resolved.cli.name}」直接执行。${MEMBER_TASK_NOTE}⛔ 产出里指代下达人请写「管理员」或「上级」，⛔ 不要写成「用户要求我」。`,
   ].filter(Boolean).join("\n\n");
+  /* 12-26 审查 M4：项目工作区按调用方语义解析（显式 cwd → 发起会话 cwd；⛔ 不落 homedir）。 */
+  const memberCwd = String(input.cwd ?? "").trim() || (await resolveProjectCwd(leadThreadId)) || process.cwd();
   const result = await runRoleCliTurn(resolved.cli, {
     prompt,
-    cwd: input.cwd,
+    cwd: memberCwd,
     timeoutMs: 1_800_000,
     scopeId: `team-member:${String(team.teamId)}:${String(member.id)}`,
-    onDelta: (delta) => teamRunStore.emitDelta(run.runId, delta),
+    onDelta: (delta) => {
+      teamRunStore.emitDelta(run.runId, delta);
+      /* 12-26 审查 M2：群聊流式卡逐字上屏（group-talk-live delta，与引擎成员 / 群聊 CLI 成员同口径）。 */
+      if (liveGroup && delta) {
+        try { broadcastHarnessEvent({ type: "group-talk-live", phase: "delta", groupId: liveGroup, memberId: liveMemberId, name: member.name, threadId: liveId, runId: liveRunId, text: delta, at: Date.now() } as never); } catch { /* 广播失败不影响派活 */ }
+      }
+    },
   });
   const guard = evaluateMemberOutput({ text: result.text, selfName: String(member.name ?? "") });
   const text = guard.countsAsOutput ? result.text : `（成员 ${member.name} 未返回文本内容）`;
@@ -647,7 +660,6 @@ async function invokeMemberViaCli(args: {
     output: text,
     ...(result.ok ? {} : { error: result.text.slice(0, 500) }),
   });
-  announce("finished");
   const boundGroup = groupOfTeam(String(team.teamId ?? ""));
   if (boundGroup) {
     await appendMemberOutputToGroup(boundGroup, {
@@ -664,6 +676,8 @@ async function invokeMemberViaCli(args: {
       text,
     }, startedAt);
   }
+  /* 12-26 审查 M2：finished 放到落群之后 —— 流式卡延迟 300ms 摘，先让最终消息真的落盘再摘（不闪空）。 */
+  announce("finished");
   if ((input.hop ?? 0) < 1 && text && result.ok) {
     const roster = {
       id: team.teamId,

@@ -34,6 +34,20 @@ function withPeerKind(name: string, kind?: string): string {
   return label ? `${name}（${label}）` : name;
 }
 
+/** 唤醒结果 → 可读说明（12-26 审查 L2：补 hub / partner / orca 映射，不再只报笼统的「已让目标会话开始处理」）。 */
+function wakeMethodText(method?: string): string {
+  switch (String(method ?? "")) {
+    case "steer": return "已追加到正在运行的回合";
+    case "queue": return "已进引擎消息队列等待启动";
+    case "start": return "已向目标会话发起新回合";
+    case "orca": return "已投给该 CLI 会话开始执行";
+    case "orca-dispatch": return "已派给该 CLI 智能体的新子会话执行";
+    case "hub": return "已送达中枢会话";
+    case "partner": return "已送达工作伙伴群";
+    default: return "已让目标会话开始处理";
+  }
+}
+
 function fmtTime(ms: number): string {
   if (!ms) return "";
   const d = new Date(ms);
@@ -99,7 +113,7 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
     setBusy(true);
     try {
       const res = await window.codex.wakeInbox?.(item.id);
-      if (res?.ok) onNotice?.("已唤醒会话", res.method === "steer" ? "消息已追加进正在运行的回合" : res.method === "queue" ? "已进引擎消息队列等待启动" : "已向目标会话发起新回合");
+      if (res?.ok) onNotice?.("已唤醒会话", wakeMethodText(res.method));
       else onNotice?.("唤醒失败", res?.error ?? "目标会话不可用");
       await refresh();
     } finally { setBusy(false); }
@@ -125,11 +139,7 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
       const w = res.wake;
       if ((threadId || toAgent) && wakeTarget) {
         if (w?.ok) {
-          const how = w.method === "steer" ? "已追加到正在运行的回合"
-            : w.method === "orca" ? "已投给该 CLI 会话开始执行"
-            : w.method === "orca-dispatch" ? "已派给该 CLI 智能体的新子会话执行"
-            : "已让目标会话开始处理";
-          onNotice?.("消息已发送并唤醒", how);
+          onNotice?.("消息已发送并唤醒", wakeMethodText(w.method));
         } else onNotice?.("消息已发送（未唤醒）", w?.error ?? "目标会话或智能体不可用");
       } else {
         onNotice?.("消息已放入收件箱");
