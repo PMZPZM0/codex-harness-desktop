@@ -861,6 +861,14 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /getCliSessionState\(sessionId\)\.running/.test(sendSrcForCli)
     && /bag\.sendInFlightRef\.current = true/.test(sendSrcForCli),
     "派活回执走 phase=receipt（不动父会话运行态）；CLI 发送自设 sendInFlightRef 闸门，非运行态才清发送态");
+  /* 12-25 代码审查 medium 回归：切换器目录拉取瞬态失败不得重置用户选中的 Orca 智能体
+     （回落只认「成功加载过」的目录，失败分支不清空列表、不置 loaded）。 */
+  const switcherSrc = readFileSync(join(ROOT, "src/features/agent-switcher/TaskAgentSwitcher.tsx"), "utf8");
+  ok(/fallbackDecisionAfterCatalog/.test(switcherSrc)
+    && /setLoaded\(true\)/.test(switcherSrc)
+    && !/\} catch \{[\s\S]{0,400}?setClis\(\[\]\)/.test(switcherSrc)
+    && !/\} catch \{[\s\S]{0,400}?setLoaded\(true\)/.test(switcherSrc),
+    "切换器目录拉取失败保留旧目录且不置 loaded（回落决策走 fallbackDecisionAfterCatalog，⛔ 瞬态失败不重置用户选择）");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

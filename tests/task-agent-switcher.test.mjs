@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {
   bindThreadAgent,
   fallbackAgent,
+  fallbackDecisionAfterCatalog,
   getActiveTaskAgent,
   getThreadAgent,
   normalizeTaskAgent,
@@ -66,6 +67,20 @@ test("回落：选中的 CLI 停用/卸载/删除 ⇒ default；仍可用则保�
   assert.deepEqual(fallbackAgent({ kind: "default" }, []), { kind: "default" });
 });
 
+test("回落决策：目录拉取失败不得把用户选中的智能体重置为默认（12-25 审查 medium 回归）", () => {
+  const active = { kind: "cli", id: "a", name: "A", bin: "a" };
+  /* 关键场景：IPC 瞬态失败 ⇒ availableCli=[] 且 loadOk=false ⇒ 不回落（保持用户选择） */
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: false, active, availableCli: [] }), { fallback: false, reason: "catalog-unavailable" });
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: false, active, availableCli: [{ id: "a", installed: true }] }), { fallback: false, reason: "catalog-unavailable" });
+  /* 目录确实加载成功且里面没有它（或未安装）⇒ 才回落 */
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: true, active, availableCli: [] }), { fallback: true, reason: "missing" });
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: true, active, availableCli: [{ id: "a", installed: false }] }), { fallback: true, reason: "missing" });
+  /* 仍在目录里且已安装 ⇒ 保留 */
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: true, active, availableCli: [{ id: "a", installed: true }] }), { fallback: false, reason: "ok" });
+  /* 内置主智能体不需要回落 */
+  assert.deepEqual(fallbackDecisionAfterCatalog({ loadOk: true, active: { kind: "default" }, availableCli: [] }), { fallback: false, reason: "not-cli" });
+});
+
 test("隐藏指令只给 CLI 任务，default 为空串，包裹后走既有 harness-notice 剥离格式", () => {
   assert.equal(taskAgentInstruction({ kind: "default" }), "");
   const text = taskAgentInstruction({ kind: "cli", id: "x", name: "Gemini CLI", bin: "gemini" });
@@ -90,10 +105,16 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
 
   const panel = fs.readFileSync("src/features/agent-switcher/TaskAgentSwitcher.tsx", "utf8");
   assert.match(panel, /listDispatchCatalog/);
-  assert.match(panel, /AppSelect/);
-  assert.match(panel, /fallbackAgent/);
-  assert.match(panel, /当前智能体/);
-  assert.match(panel, /当前会话保持不变/);
+  assert.match(panel, /fallbackDecisionAfterCatalog/);
+  assert.match(panel, /onHarnessEvent/);
+  assert.match(panel, /setLoaded\(true\)/);
+  /* 12-25 审查 medium 回归：loadCatalog 的 catch 分支里**不得**清空列表或标记已加载 ——
+     否则一次瞬态失败就会触发回落，把用户选中的 Orca 智能体重置成默认并持久化。 */
+  const iCatch = panel.indexOf("} catch {");
+  const iEnd = panel.indexOf("}, []);", iCatch);
+  const catchBlock = iCatch > 0 && iEnd > iCatch ? panel.slice(iCatch, iEnd) : "";
+  assert.ok(catchBlock.length > 0, "找不到 loadCatalog 的 catch 分支（断言锚点需随实现更新）");
+  assert.ok(!/setClis\(\[\]\)|setLoaded\(true\)/.test(catchBlock), "目录拉取失败时不得清空列表/置 loaded（会误触发回落重置用户选择）");
 
   const rows = fs.readFileSync("src/features/app-state/parts/part02/02-goal-browser-notice/01-goal-review-file-browser/02-thread-attention-rows.tsx", "utf8");
   assert.match(rows, /getThreadAgent\(entry\.id\)/);

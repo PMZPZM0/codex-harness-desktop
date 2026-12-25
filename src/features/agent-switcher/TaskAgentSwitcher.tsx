@@ -14,7 +14,7 @@ import { Bot, Check, ChevronDown, TerminalSquare } from "lucide-react";
 import { placePopover } from "../../components/AnchorPopover";
 import {
   DEFAULT_TASK_AGENT,
-  fallbackAgent,
+  fallbackDecisionAfterCatalog,
   getActiveTaskAgent,
   normalizeTaskAgent,
   setActiveTaskAgent,
@@ -43,16 +43,18 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
         window.codex.listDispatchCatalog?.() as Promise<{ targets?: Array<{ kind?: string; key?: string; name?: string; installed?: boolean; description?: string }> } | undefined>,
         window.codex.listCliAgents?.().catch(() => null) as Promise<{ items?: Array<{ id?: string; bin?: string }> } | null>,
       ]);
+      if (!res || !Array.isArray(res.targets)) throw new Error("dispatch catalog unavailable");
       const binOf = new Map((listed?.items ?? []).map((item) => [String(item.id ?? ""), String(item.bin ?? "")]));
-      const list = (res?.targets ?? [])
+      const list = (res.targets ?? [])
         .filter((t) => t.kind === "cli" && t.key)
         .map((t) => ({ id: String(t.key), name: String(t.name ?? t.key), bin: binOf.get(String(t.key)) ?? "", installed: t.installed !== false, description: String(t.description ?? "") }))
         .sort((a, b) => Number(b.installed) - Number(a.installed) || a.name.localeCompare(b.name));
       setClis(list);
-    } catch {
-      setClis([]);
-    } finally {
       setLoaded(true);
+    } catch {
+      /* ⛔ 12-25 审查 medium 修复：瞬态失败（IPC/主进程异常）时**保留上一次成功拉到的目录、且不置 loaded**
+         —— 不能把空列表当成「目录里没有这个 CLI」，否则下方回落逻辑会把用户选中的智能体重置成默认并持久化。
+         下次 cli-agents-changed 事件或刷新时会自动重试。 */
     }
   }, []);
 
@@ -65,14 +67,14 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
     return () => { off?.(); };
   }, [loadCatalog]);
 
-  /* 选中项失效（停用 / 卸载 / 删除 / 被移出目录）⇒ 回落默认智能体（只做一次，避免来回弹）。 */
+  /* 选中项失效（停用 / 卸载 / 删除 / 被移出目录）⇒ 回落默认智能体（只做一次，避免来回弹）。
+     ⛔ 只在目录**成功加载过**（loaded）时才判：拉取失败不算「目录里没有它」（见 fallbackDecisionAfterCatalog）。 */
   useEffect(() => {
-    if (!loaded || active.kind !== "cli") return;
-    const next = fallbackAgent(active, clis);
-    if (next.kind === "default") {
-      setActiveTaskAgent(DEFAULT_TASK_AGENT);
-      onNotice?.("已回落默认智能体", `「${active.name}」当前不可用（未安装或被停用），新任务改由 Codex Harness 执行`);
-    }
+    if (active.kind !== "cli") return;
+    const decision = fallbackDecisionAfterCatalog({ loadOk: loaded, active, availableCli: clis });
+    if (!decision.fallback) return;
+    setActiveTaskAgent(DEFAULT_TASK_AGENT);
+    onNotice?.("已回落默认智能体", `「${active.name}」当前不可用（未安装或被停用），新任务改由 Codex Harness 执行`);
   }, [active, clis, loaded, onNotice]);
 
   const current = active.kind === "cli" ? active : null;

@@ -143,6 +143,19 @@ export function fallbackAgent(active, availableCli) {
   return normalizeTaskAgent({ kind: "cli", id: hit.id ?? agent.id, name: hit.name ?? agent.name, bin: hit.bin ?? agent.bin });
 }
 
+/**
+ * 目录加载完成后的回落决策（12-25 代码审查 medium 修复）。
+ * ⛔ 目录拉取失败（loadOk=false）时**不能**把空列表当成「目录里没有这个 CLI」—— 那样一次 IPC
+ *    瞬态失败就会把用户选中的 Orca 智能体重置成默认并持久化。失败时返回不动，等下次拉取再判。
+ */
+export function fallbackDecisionAfterCatalog({ loadOk, active, availableCli } = {}) {
+  const agent = normalizeTaskAgent(active);
+  if (agent.kind !== "cli") return { fallback: false, reason: "not-cli" };
+  if (!loadOk) return { fallback: false, reason: "catalog-unavailable" };
+  const next = fallbackAgent(agent, availableCli);
+  return next.kind === "default" ? { fallback: true, reason: "missing" } : { fallback: false, reason: "ok" };
+}
+
 /** 给模型看的隐藏指令（仅 Orca 智能体任务）；default 返回空串。 */
 export function taskAgentInstruction(agent) {
   const a = normalizeTaskAgent(agent);
