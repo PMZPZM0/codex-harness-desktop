@@ -159,7 +159,7 @@ export async function runCliSessionTurn(input: {
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const cli = agents.find((entry) => String(entry.id) === agentId);
   if (!record && !cli) {
-    return { ok: false, sessionId, error: "找不到该 CLI 智能体（可能已停用或删除）。请到「设置 → 开发工具 → CLI 智能体」确认后再试。" };
+    return { ok: false, sessionId, error: "找不到该 Orca 智能体（可能已停用或删除）。请到「设置 → 开发工具 → Orca 智能体」确认后再试。" };
   }
   if (!record) {
     record = {
@@ -180,13 +180,13 @@ export async function runCliSessionTurn(input: {
   if (!record.name) record.name = previewName(text);
   record.updatedAt = Date.now();
   if (!activeCli) {
-    failRecord(record, "该 CLI 智能体当前不可用（已停用/删除），请切换智能体或到设置里重新启用。");
+    failRecord(record, "该 Orca 智能体当前不可用（已停用/删除），请切换智能体或到设置里重新启用。");
     await writeRecord(record);
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: false, sessionId, error: "该 CLI 智能体当前不可用（已停用/删除）" };
+    return { ok: false, sessionId, error: "该 Orca 智能体当前不可用（已停用/删除）" };
   }
   if (!(await binOnPath(activeCli.bin).catch(() => false))) {
-    const message = `本机没有安装 ${activeCli.name}（命令 \`${activeCli.bin}\` 不在 PATH）。请到「设置 → 开发工具 → CLI 智能体」点「一键安装」${activeCli.installCmd ? `（${activeCli.installCmd}）` : ""}。`;
+    const message = `本机没有安装 ${activeCli.name}（命令 \`${activeCli.bin}\` 不在 PATH）。请到「设置 → 开发工具 → Orca 智能体」点「一键安装」${activeCli.installCmd ? `（${activeCli.installCmd}）` : ""}。`;
     record.agentId = activeCli.id;
     record.agentName = activeCli.name;
     failRecord(record, message);

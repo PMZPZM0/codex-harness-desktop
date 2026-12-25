@@ -1569,7 +1569,7 @@ function insertAtCursor(text) {
   try { input.setSelectionRange(caret, caret); } catch (error) { /* 忽略 */ }
   input.focus();
 }
-const MENTION_KIND_LABEL = { expert: "专家", member: "团队成员", team: "专家团", subagent: "子智能体", cli: "CLI 智能体" };
+const MENTION_KIND_LABEL = { expert: "专家", member: "团队成员", team: "专家团", subagent: "子智能体", cli: "Orca 智能体" };
 function openMentions() {
   closeSheet();
   const node = document.createElement("div");

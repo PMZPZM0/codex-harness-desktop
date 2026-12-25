@@ -415,7 +415,7 @@ SSH 服务器库（保存/执行远程命令/导入导出/会话终端）
 通道：teams:invoke-member, teams:list, teams:member-session, teams:remove, teams:reset-defaults, teams:save, teams:session-config, teams:start-session, teams:tools
 
 ### cliagents（18 通道）
-CLI 智能体（10-29）：把外部命令行工具（Claude Code / Codex CLI / Gemini CLI / Aider / OpenClaw / 自建入口）当成**可调度对象**，与专家、子智能体一起出现在输入框 \`@\` 候选里，派活走 \`agent_invoke\`（kind="cli"）→ 同一个 runDelegatedTask（开独立会话、登记归属、产出回传）。管理面在「设置 → 开发工具 → CLI 智能体」：按分类（编码 / 通用智能体 / 自建）分组、搜索、检测是否已装（where/which + --version）、复制官方安装命令、启停、新增自定义条目。⛔ 这一步**不能**替你一键安装：installCmd 只在核实过官方来源时才有值，其余显示「按官方文档安装」；⛔ 模型侧没有增删 CLI 定义的通道 —— 用户要接入新 CLI 时，请让他在这个面板里添加（或直接填可执行名）
+Orca 智能体（10-29）：把外部命令行工具（Claude Code / Codex CLI / Gemini CLI / Aider / OpenClaw / 自建入口）当成**可调度对象**，与专家、子智能体一起出现在输入框 \`@\` 候选里，派活走 \`agent_invoke\`（kind="cli"）→ 同一个 runDelegatedTask（开独立会话、登记归属、产出回传）。管理面在「设置 → 开发工具 → Orca 智能体」：按分类（编码 / 通用智能体 / 自建）分组、搜索、检测是否已装（where/which + --version）、复制官方安装命令、启停、新增自定义条目。⛔ 这一步**不能**替你一键安装：installCmd 只在核实过官方来源时才有值，其余显示「按官方文档安装」；⛔ 模型侧没有增删 CLI 定义的通道 —— 用户要接入新 CLI 时，请让他在这个面板里添加（或直接填可执行名）
 通道：cliagents:cancel, cliagents:check-updates, cliagents:detect, cliagents:install, cliagents:list, cliagents:login, cliagents:remove, cliagents:save, cliagents:uninstall, cliagents:update, cliagents:sync-inspect, cliagents:sync-apply, cliagents:session-list, cliagents:session-read, cliagents:session-send, cliagents:session-stop, cliagents:session-rename, cliagents:session-delete
 
 ### clipboard（4 通道）

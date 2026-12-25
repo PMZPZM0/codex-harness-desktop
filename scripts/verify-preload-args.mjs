@@ -105,7 +105,7 @@ await probe("dispatchNotice",
   [{ expert: true, team: false, subagent: true }, { expert: true, team: true, subagent: true }],
   "agents:notice",
   [{ expert: true, team: false, subagent: true }, { expert: true, team: true, subagent: true }]);
-/* 10-29 晚 CLI 智能体（cliagents 域）：这两条都是"有参数却容易漏 invokeArgs"的形态
+/* 10-29 晚 Orca 智能体（cliagents 域）：这两条都是"有参数却容易漏 invokeArgs"的形态
    —— 漏了就是面板点「检测」永远返回 undefined、点「保存」写空对象（【2】那类静默丢参）。 */
 await probe("detectCliAgent", [{ id: "builtin-claude-code" }], "cliagents:detect", [{ id: "builtin-claude-code" }]);
 await probe("saveCliAgent", [{ name: "探针", bin: "probe" }], "cliagents:save", [{ name: "探针", bin: "probe" }]);

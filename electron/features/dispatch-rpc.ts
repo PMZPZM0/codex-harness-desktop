@@ -441,7 +441,7 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       return { ok: false, error: error?.message ?? String(error) };
     }
   }
-  /* ── CLI 智能体四件套（10-31 用户令）：装没装 / 一键装 / 卸载的模型侧入口 ─────────
+  /* ── Orca 智能体四件套（10-31 用户令）：装没装 / 一键装 / 卸载的模型侧入口 ─────────
      ⛔ 执行端复用主进程唯一实现 cli-install.ts（同一套 npm/pip 参数数组与装完复核），
         这里只做参数校验 + 权限闸 + 文案，⛔ 不另写一份安装逻辑。
      ⛔⛔ 装/卸必须 confirm:true（用户已同意）且**被委派会话一律拒绝**：
@@ -449,7 +449,7 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
   if (name === "cli_agent_list" || name === "cli_agent_detect" || name === "cli_agent_install" || name === "cli_agent_uninstall") {
     const items = await readCliAgents();
     if (name === "cli_agent_list") {
-      if (!items.length) return { ok: true, output: "（CLI 智能体目录为空）" };
+      if (!items.length) return { ok: true, output: "（Orca 智能体目录为空）" };
       const flags = await cliInstalledFlags(items.map((entry) => ({ id: entry.id, bin: entry.bin }))).catch(() => ({}) as Record<string, boolean>);
       const categoryLabel = (key: string) => CLI_CATEGORIES.find((cat) => cat.key === key)?.label ?? key;
       const lines = items.map((entry) => `- ${entry.id}｜${entry.name}｜bin=${entry.bin || "?"}｜${categoryLabel(entry.category)}｜${flags[entry.id] ? "已安装" : "未安装"}${entry.installCmd ? "｜可一键安装" : "｜按官方文档安装"}${entry.enabled ? "" : "｜已停用"}`);
@@ -472,7 +472,7 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     /* ⛔ 11-12 起闸门只读能力矩阵（`caps.cliInstall`）：工作伙伴会话 = 只关调度 ⇒ 安装/卸载照旧
        （仍是用户显式 confirm 才执行）；专家 / 专家团 / 被调度子会话一律不许。 */
     if (!restrict.caps.cliInstall || delegated) {
-      return { ok: false, error: `当前会话（${restrict.label || "被调度的会话"}）不允许安装/卸载本机软件 —— 请让用户在主会话或「设置 → 开发工具 → CLI 智能体」操作` };
+      return { ok: false, error: `当前会话（${restrict.label || "被调度的会话"}）不允许安装/卸载本机软件 —— 请让用户在主会话或「设置 → 开发工具 → Orca 智能体」操作` };
     }
     if (name === "cli_agent_install") {
       const result = await installCliAgent(item.id);

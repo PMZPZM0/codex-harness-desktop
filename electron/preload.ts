@@ -252,7 +252,7 @@ contextBridge.exposeInMainWorld("codex", {
   detectCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:detect", 0, [input]),
   /* 10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH */
   installCliAgent: (id: string) => __ipc("cliagents:install", 1, [id]),
-  /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
+  /* 10-29 Orca 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
   listCliAgents: () => __ipc("cliagents:list", 0, []),
   /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
   loginCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:login", 0, [input]),

@@ -17,7 +17,7 @@
 export const MENTION_GROUPS = [
   { kind: "expert", label: "专家", hint: "独立会话" },
   { kind: "subagent", label: "子智能体", hint: "自定义角色" },
-  { kind: "cli", label: "CLI 智能体", hint: "本机命令行" },
+  { kind: "cli", label: "Orca 智能体", hint: "本机命令行" },
   { kind: "team", label: "专家团", hint: "需开启" },
 ];
 
@@ -109,7 +109,7 @@ export function contextTriggerOf(value) {
 
 /** 置灰行的原因文案（面板 title / 行内小字共用；⛔ 别在 JSX 里各写一份）。 */
 export function mentionDisabledText(target) {
-  if (target?.disabledReason === "cli-missing") return "未安装：到 设置 → 开发工具 → CLI 智能体 一键安装";
+  if (target?.disabledReason === "cli-missing") return "未安装：到 设置 → 开发工具 → Orca 智能体 一键安装";
   if (target?.disabled) return "该类别未开通调度：在顶栏「调度」里打开专家团后即可选中";
   return "";
 }
@@ -142,7 +142,7 @@ export function filterMentionTargets(targets, query, allow = null) {
       .sort((a, b) => a.rank - b.rank || a.index - b.index);
     /* ⛔ 标记成新对象（不原地改目录条目）：`dispatchInfo.targets` 是共享引用，
        改它会污染其他消费方（调度面板的计数、工具描述展示）。
-       ★ 10-30 用户令「CLI 智能体没安装不能还能选」：主进程目录里带 `installed`，
+       ★ 10-30 用户令「Orca 智能体没安装不能还能选」：主进程目录里带 `installed`，
          未安装的**照样列出**但置灰不可选（与专家团未开通同一种形态，只是原因不同）。
          ⛔ 别改成筛掉 —— 用户会以为"我配的 CLI 丢了"，真因是没装。 */
     const items = hits.slice(0, MENTION_PER_GROUP).map((entry) => {
@@ -236,9 +236,9 @@ export function mentionBlockOf(mentions) {
     "④ 输入框（@ 唤出的选择列表）与本段的许可范围**始终一致**：未开通的类别仍在列表里但**置灰不可选**，"
       + "用户打开顶栏「调度」里的对应开关后会**实时**恢复为可选中。所以用户问「为什么 @ 里专家团是灰的 / 没有团队」时，"
       + "回答「该类别未开通，去顶栏「调度」打开即可」，**不要说这个团队不存在、也不要建议重建**；",
-    "⑤ kind=cli（CLI 智能体）就是本机的一个命令行工具：它会用自己的会话调 shell 跑它。任务里写清「要用什么命令 / 验收标准」；"
+    "⑤ kind=cli（Orca 智能体）就是本机的一个命令行工具：它会用自己的会话调 shell 跑它。任务里写清「要用什么命令 / 验收标准」；"
       + "未安装的 CLI 在 @ 列表里**置灰不可选**（仍然列出，不是消失）——用户问「为什么 @ 里 CLI 是灰的」时，"
-      + "回答「该 CLI 未安装，去 设置 → 开发工具 → CLI 智能体 点一键安装」，"
+      + "回答「该 CLI 未安装，去 设置 → 开发工具 → Orca 智能体 点一键安装」，"
       + "它回报「本机没装」时**原样转述并附上安装命令**，不要自己改换别的对象、也不要假装它跑过；",
     "⑥ 派活被拒或失败（权限 / 引擎 / 名字找不到 / CLI 没装）时**原样转述原因**并停止，不要换对象重试；",
     "⑦ 派活成功就正常使用产出，不用再问用户要不要派。",

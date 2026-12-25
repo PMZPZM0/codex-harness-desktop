@@ -184,7 +184,7 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
               </span>
               {triggerValue === DEFAULT_VALUE ? <Check size={14} className="agent-menu-check" /> : null}
             </button>
-            <div className="agent-menu-section">本机 CLI 智能体</div>
+            <div className="agent-menu-section">本机 Orca 智能体</div>
             {menuOptions.map((cli) => {
               const value = cliValueOf(cli.id);
               const selected = triggerValue === value;
@@ -196,7 +196,7 @@ export function TaskAgentSwitcher({ onNotice }: { onNotice?: (title: string, det
                   aria-selected={selected}
                   aria-disabled={!cli.installed || undefined}
                   disabled={!cli.installed}
-                  title={cli.installed ? `${cli.name}${cli.description ? ` — ${cli.description}` : ""}` : `${cli.name} 未安装（到 设置 → 开发工具 → CLI 智能体 安装）`}
+                  title={cli.installed ? `${cli.name}${cli.description ? ` — ${cli.description}` : ""}` : `${cli.name} 未安装（到 设置 → 开发工具 → Orca 智能体 安装）`}
                   className={`agent-menu-item${selected ? " is-selected" : ""}${cli.installed ? "" : " is-disabled"}`}
                   onClick={(event) => { event.stopPropagation(); if (cli.installed) pick(value); }}
                 >

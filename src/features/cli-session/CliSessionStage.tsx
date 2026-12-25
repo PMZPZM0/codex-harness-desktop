@@ -32,7 +32,7 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
     () => getCliSessionThreads().find((item) => item.id === threadId),
     () => getCliSessionThreads().find((item) => item.id === threadId),
   );
-  const agentName = entry?.cliAgentName || "CLI 智能体";
+  const agentName = entry?.cliAgentName || "Orca 智能体";
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void ensureCliSessionLoaded(threadId); }, [threadId]);

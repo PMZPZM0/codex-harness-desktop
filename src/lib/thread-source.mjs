@@ -21,7 +21,7 @@ export const THREAD_SOURCE_LABELS = {
   member: "团队成员子任务",
   expert: "专家调度",
   subagent: "子智能体调度",
-  cli: "CLI 智能体调度",
+  cli: "Orca 智能体调度",
   team: "专家团调度",
 };
 

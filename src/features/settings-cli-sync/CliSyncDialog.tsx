@@ -1,5 +1,5 @@
 /**
- * 「同步给 CLI 智能体」弹窗（11-10 用户令：模型配置界面加一个同步入口，Claude 单独按键，
+ * 「同步给 Orca 智能体」弹窗（11-10 用户令：模型配置界面加一个同步入口，Claude 单独按键，
  * 其它已安装的 CLI 自动识别，弹窗模式）。
  *
  * ⛔ 这个板块**只做展示与触发**：
@@ -81,7 +81,7 @@ export type CliSyncDialogProps = {
   onNotice?: (message: string) => void;
 };
 
-/** 「同步给 CLI 智能体」弹窗：一张列表卡，行内完成「看说明 → 同步 → 看结果」。
+/** 「同步给 Orca 智能体」弹窗：一张列表卡，行内完成「看说明 → 同步 → 看结果」。
  *  ⛔ 只读展示 + 触发同步；识别与写入全在主进程（渲染层不自己探测、不碰 Key）。 */
 export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -220,11 +220,11 @@ export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="cli-sync-modal" role="dialog" aria-modal="true" aria-label="同步给 CLI 智能体" data-testid="cli-sync">
+      <div className="cli-sync-modal" role="dialog" aria-modal="true" aria-label="同步给 Orca 智能体" data-testid="cli-sync">
         <header className="cli-sync-head">
           <span className="cli-sync-head-icon"><Terminal size={16} /></span>
           <div className="cli-sync-head-copy">
-            <b>同步给 CLI 智能体</b>
+            <b>同步给 Orca 智能体</b>
             <span title={provider ? `${provider.name} · ${provider.model}` : ""}>
               {provider
                 ? `当前供应商：${provider.name}${provider.model ? ` · ${provider.model}` : ""}${provider.local ? "（本机中转）" : ""}`
@@ -340,7 +340,7 @@ export function CliSyncDialog({ open, onClose, onNotice }: CliSyncDialogProps) {
           )}
 
           {snapshot && targets.length === 0 && (
-            <div className="cli-sync-empty">本机还没装 CLI —— 到「设置 → 开发工具 → CLI 智能体」安装后再来。</div>
+            <div className="cli-sync-empty">本机还没装 CLI —— 到「设置 → 开发工具 → Orca 智能体」安装后再来。</div>
           )}
         </div>
 

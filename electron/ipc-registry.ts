@@ -388,7 +388,7 @@ export const IPC_DOMAINS: IpcDomainEntry[] = [
   },
   { prefix: "cliagents", count: 18, status: "in-features", file: "features/cli-agents-ipc.ts",
     channels: ["cliagents:cancel", "cliagents:check-updates", "cliagents:detect", "cliagents:install", "cliagents:list", "cliagents:login", "cliagents:remove", "cliagents:save", "cliagents:uninstall", "cliagents:update", "cliagents:sync-inspect", "cliagents:sync-apply", "cliagents:session-list", "cliagents:session-read", "cliagents:session-send", "cliagents:session-stop", "cliagents:session-rename", "cliagents:session-delete"],
-    note: "10-29 新域（用户令「开发工具里加 CLI 智能体模块」）：只做管理面 —— 列表 / 检测已装 / 增改 / 删除 / 一键装卸（10-30）。派活不在这里：CLI 作为调度对象走 agent_invoke(kind=cli) → runDelegatedTask，与专家/子智能体同一套闸门与登记（⛔ 别长回第二条直连引擎的派活旁路）。11-10 加两条只给「同步给 CLI 智能体」弹窗：sync-inspect 只读、sync-apply 真写（⛔ Key 只在这一层解，绝不回传渲染层）",
+    note: "10-29 新域（用户令「开发工具里加 Orca 智能体模块」）：只做管理面 —— 列表 / 检测已装 / 增改 / 删除 / 一键装卸（10-30）。派活不在这里：CLI 作为调度对象走 agent_invoke(kind=cli) → runDelegatedTask，与专家/子智能体同一套闸门与登记（⛔ 别长回第二条直连引擎的派活旁路）。11-10 加两条只给「同步给 Orca 智能体」弹窗：sync-inspect 只读、sync-apply 真写（⛔ Key 只在这一层解，绝不回传渲染层）",
   },
   { prefix: "clipboard", count: 4, status: "in-features", file: "features/clipboard-ipc.ts",
     channels: ["clipboard:image", "clipboard:write", "clipboard:write-image", "clipboard:read-files"],

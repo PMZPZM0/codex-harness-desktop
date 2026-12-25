@@ -1,4 +1,4 @@
-/** CLI 智能体「跟随主会话供应商」的配置生成（11-07）：纯函数真值表。 */
+/** Orca 智能体「跟随主会话供应商」的配置生成（11-07）：纯函数真值表。 */
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

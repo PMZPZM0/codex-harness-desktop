@@ -1,5 +1,5 @@
 /**
- * cli-agents-ipc（10-29 新板块，用户令「开发工具界面新增一个 CLI 智能体模块」）
+ * cli-agents-ipc（10-29 新板块，用户令「开发工具界面新增一个 Orca 智能体模块」）
  *
  * 域：cliagents(9)
  * 通道：cliagents:list / detect / save / remove / install / uninstall / check-updates / update / cancel
@@ -17,13 +17,13 @@ import { broadcastHarnessEvent } from "./window-bus";
 import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
 import { launchCliLogin } from "../cli-login";
-import { deleteCliSession, listCliSessions, readCliSession, renameCliSession, runCliSessionTurn, stopCliSession } from "../cli-sessions";
+import { orcaRuntime } from "../orca-runtime";
 import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncOneCliProvider } from "../cli-agent-provider-sync";
 import { readCustomModel } from "../main/01-model-catalog";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 
-/* ── 「同步给 CLI 智能体」弹窗的两条通道（11-10 用户令）─────────────────────────
+/* ── 「同步给 Orca 智能体」弹窗的两条通道（11-10 用户令）─────────────────────────
    ⛔ Key 只在 cli-agent-provider-sync.currentProviderApiKey 里解（safeStorage 属内核能力，
      【266】禁止 features/** 直取）；解完直接交给同步函数，绝不回传渲染层
      （渲染层拿到就等于 Key 进了 DOM / 日志）。 */
@@ -58,7 +58,7 @@ export const cliAgentsFeature = defineFeature<null>({
     ipcHost.handle("cliagents:cancel", async (_event, id: string) => cancelCliInstall(String(id ?? "")));
     /* 12-25：官方 OAuth 登录 —— 打开可见终端跑该 CLI 的官方登录命令（见 electron/cli-login.ts）。 */
     ipcHost.handle("cliagents:login", async (_event, input?: { id?: string; bin?: string }) => launchCliLogin(input ?? {}));
-    /* 同步给 CLI 智能体（模型配置页的弹窗）：inspect = 只读，apply = 真写。 */
+    /* 同步给 Orca 智能体（模型配置页的弹窗）：inspect = 只读，apply = 真写。 */
     ipcHost.handle("cliagents:sync-inspect", async () => inspectCliSyncTargets());
     ipcHost.handle("cliagents:sync-apply", async (_event, input?: { scope?: string; targetId?: string }) => {
       /* 单点按键（用户令「可以根据每个CLI特殊情况，定制模型同步按键」）：按 id 只同步那一个，
@@ -77,13 +77,14 @@ export const cliAgentsFeature = defineFeature<null>({
       return syncAllCliProviders({ apiKey: await currentProviderApiKey() });
     });
 
-    /* 12-25：CLI 会话直连（选择了 CLI 智能体 ⇒ 新会话直接由本地 CLI 进程接管，不走主智能体转派）。 */
-    ipcHost.handle("cliagents:session-list", async () => ({ items: await listCliSessions() }));
-    ipcHost.handle("cliagents:session-read", async (_event, id: string) => readCliSession(String(id ?? "")));
-    ipcHost.handle("cliagents:session-send", async (_event, input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => runCliSessionTurn(input ?? {}));
-    ipcHost.handle("cliagents:session-stop", async (_event, id: string) => ({ ok: true, killed: stopCliSession(String(id ?? "")) }));
-    ipcHost.handle("cliagents:session-rename", async (_event, input?: { id?: string; name?: string }) => renameCliSession(String(input?.id ?? ""), String(input?.name ?? "")));
-    ipcHost.handle("cliagents:session-delete", async (_event, id: string) => deleteCliSession(String(id ?? "")));
+    /* 12-25：CLI 会话直连（选择了 Orca 智能体 ⇒ 新会话直接由本地 CLI 进程接管，不走主智能体转派）。 */
+    /* 12-25：session-* 全部经 Orca Runtime 门面（electron/orca-runtime.ts）—— 换/加运行时只动传输层。 */
+    ipcHost.handle("cliagents:session-list", async () => ({ items: await orcaRuntime.sessionList() }));
+    ipcHost.handle("cliagents:session-read", async (_event, id: string) => orcaRuntime.sessionRead(String(id ?? "")));
+    ipcHost.handle("cliagents:session-send", async (_event, input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string }) => orcaRuntime.sessionSend(input ?? {}));
+    ipcHost.handle("cliagents:session-stop", async (_event, id: string) => ({ ok: true, killed: orcaRuntime.sessionStop(String(id ?? "")) }));
+    ipcHost.handle("cliagents:session-rename", async (_event, input?: { id?: string; name?: string }) => orcaRuntime.sessionRename(String(input?.id ?? ""), String(input?.name ?? "")));
+    ipcHost.handle("cliagents:session-delete", async (_event, id: string) => orcaRuntime.sessionDelete(String(id ?? "")));
 
     ctx.effect(() => {
       for (const ch of CLI_AGENTS_CHANNELS) ipcHost.removeHandler(ch);

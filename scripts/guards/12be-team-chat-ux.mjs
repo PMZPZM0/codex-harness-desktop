@@ -932,8 +932,8 @@ const catalog = [
     "选择器分两种变体：user 只给用户中心 8 张 / agent 才是智能体面孔（⛔ 两套不串）");
   ok(/variant === "agent" && \([\s\S]{0,200}?上传图片/.test(picker),
     "上传图片只属于智能体变体（用户头像走用户中心，不在群里另存一份）");
-  ok(/"子智能体", "CLI 智能体", "Codex"/.test(picker),
-    "选择器分三组：子智能体 / CLI 智能体 / Codex");
+  ok(/"子智能体", "Orca 智能体", "Codex"/.test(picker),
+    "选择器分三组：子智能体 / Orca 智能体 / Codex");
   const presets = read("src/lib/avatar-presets.ts");
   ok(/export const TEAM_AVATAR_PRESETS/.test(presets) && /codex-/.test(presets)
     && /agentAvatarFaceAt\("subagent"/.test(presets),

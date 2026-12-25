@@ -138,19 +138,19 @@ export async function runDelegatedTask(input: {
     subAgentConfig = sub;
     roleRef = { kind: "subagent", id: target.key, label: target.name };
   } else if (target.kind === "cli") {
-    /* CLI 智能体（10-29）：它的"角色提示"由 CLI 定义生成 —— 用 shell 跑那个命令，跑不了如实说。
+    /* Orca 智能体（10-29）：它的"角色提示"由 CLI 定义生成 —— 用 shell 跑那个命令，跑不了如实说。
        ⛔ 刻意**不给 roleRef**：CLI 是外部程序不是角色，给它一份"角色自传"只会让两套记忆混在一起
        （它自己的状态在它自己的配置目录里）。tokens 也不额外给 —— 它靠内置 shell 干活。 */
     const clis = await readUsableCliAgents();
     const cli = clis.find((entry) => entry.id === target.key);
-    if (!cli) return { ok: false, output: "", error: `CLI 智能体「${input.name}」不存在或已停用` };
+    if (!cli) return { ok: false, output: "", error: `Orca 智能体「${input.name}」不存在或已停用` };
     /* ⛔⛔ 派活前重检「装没装」（10-30 用户令「没安装就不能还能选」的执行侧硬闸）：
        @ 列表里的 `installed` 来自短缓存目录，UI 拦得住但拦不住模型凭参数硬调；
        这里**现查 PATH**（一次 where/which），没装就如实拒绝 —— 别烧一回合让被委派会话自己发现。 */
     if (!cli.bin || !(await binOnPath(cli.bin))) {
       return {
         ok: false, output: "",
-        error: `CLI 智能体「${cli.name}」未安装：到 设置 → 开发工具 → CLI 智能体 点「一键安装」后重试${cli.installCmd ? `（对应命令：${cli.installCmd}）` : ""}`,
+        error: `Orca 智能体「${cli.name}」未安装：到 设置 → 开发工具 → Orca 智能体 点「一键安装」后重试${cli.installCmd ? `（对应命令：${cli.installCmd}）` : ""}`,
       };
     }
     rolePrompt = buildCliRolePrompt(cli);
@@ -220,7 +220,7 @@ export async function runDelegatedTask(input: {
     || "never";
 
   ensureProjectAgentsMd(input.cwd || process.cwd());
-  /* ★ 10-30 用户令「CLI 智能体自动沿用主会话的模型配置」：把当前供应商的 base_url / key / model
+  /* ★ 10-30 用户令「Orca 智能体自动沿用主会话的模型配置」：把当前供应商的 base_url / key / model
      注进**被委派会话的 shell 环境**（`shell_environment_policy.set`，引擎按它构造每次工具调用的
      环境）⇒ CLI 子进程直接继承，OpenAI 兼容系 CLI 不用再要一遍 Key。
      ⛔ Key 只进 shell 环境（引擎请求体），不进提示词 / 不落 rollout；PATH 一起带上 ——

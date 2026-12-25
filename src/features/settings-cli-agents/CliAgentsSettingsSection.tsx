@@ -1,5 +1,5 @@
 /**
- * 设置页 · CLI 智能体（10-31 用户令：「把 cli 智能体入口放到设置-专家/专家团里面」）。
+ * 设置页 · Orca 智能体（10-31 用户令：「把 cli 智能体入口放到设置-专家/专家团里面」）。
  *
  * 它属于「智能体」而不是「开发工具」—— 和专家 / 专家团 / 子智能体一样是可被 @ 派活的调度对象。
  * 二级入口页：返回条回到「专家/专家团」入口页；内容 = CliAgentsPanel（工作证小卡 + 预览）。
@@ -13,7 +13,7 @@ export type CliAgentsSettingsSectionProps = {
   onBack?: () => void;
 };
 
-/** CLI 智能体设置页（含返回上一级）。 */
+/** Orca 智能体设置页（含返回上一级）。 */
 export function CliAgentsSettingsSection({ setNotice, onBack }: CliAgentsSettingsSectionProps) {
   return (
     <section className="settings-section stack cli-agents-page">

@@ -1,5 +1,5 @@
 /**
- * CLI 智能体面板（10-29 新板块；10-30 一键安装；10-31 用户令：
+ * Orca 智能体面板（10-29 新板块；10-30 一键安装；10-31 用户令：
  *   「cli 智能体头像和界面卡片优化展示」⇒ 与专家 / 专家团 / 子智能体同一套**工作证小卡 + 预览弹窗**，
  *   头像用机器人那套卡通图集（与子智能体同风格，因为它们都是"工具型智能体"）。
  *
@@ -35,7 +35,7 @@ type Draft = { id: string; name: string; category: string; bin: string; installC
 
 const EMPTY_DRAFT = (category: string): Draft => ({ id: "", name: "", category, bin: "", installCmd: "", docs: "", description: "" });
 
-/** CLI 智能体面板：列表 + 分类 + 搜索 + 安装检测状态。 */
+/** Orca 智能体面板：列表 + 分类 + 搜索 + 安装检测状态。 */
 export function CliAgentsPanel({ setNotice }: { setNotice?: (text: string, detail?: string) => void }) {
   const [items, setItems] = useState<CliAgentEntry[]>([]);
   const [categories, setCategories] = useState<CliCategory[]>([]);

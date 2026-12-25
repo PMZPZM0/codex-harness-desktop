@@ -1054,7 +1054,7 @@
       "returns": "Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>",
       "invokeArgs": "",
       "cast": null,
-      "note": "10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量）"
+      "note": "10-29 Orca 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量）"
     },
     {
       "name": "loginCliAgent",

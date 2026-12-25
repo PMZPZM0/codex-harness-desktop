@@ -54,7 +54,7 @@ type SubAgentEntry = {
   updatedAt: string;
 };
 
-/** 一个「CLI 智能体」定义（10-29 新板块；真相源在 electron/cli-agents.ts 的内置表 + userData/cli-agents.json） */
+/** 一个「Orca 智能体」定义（10-29 新板块；真相源在 electron/cli-agents.ts 的内置表 + userData/cli-agents.json） */
 type CliAgentEntry = {
   id: string;
   name: string;
@@ -180,7 +180,7 @@ type DispatchTargetEntry = {
   memberId?: string;
   /** 专家团目标的成员数（不含主理人）：面板「专家总数」用它 +1（主理人）求和。 */
   memberCount?: number;
-  /** CLI 智能体：本机是否已安装（主进程检测；false ⇒ @ 列表里置灰不可选，不隐藏） */
+  /** Orca 智能体：本机是否已安装（主进程检测；false ⇒ @ 列表里置灰不可选，不隐藏） */
   installed?: boolean;
   /** 置灰原因（@ 面板）：kind-off = 本会话没开这一类；cli-missing = 没装 */
   disabledReason?: "kind-off" | "cli-missing";
@@ -656,7 +656,7 @@ interface Window {
     detectCliAgent(input?: { id?: string; bin?: string }): Promise<{ installed: boolean; path: string; version: string; error: string }>;
     /* 10-30 一键安装：执行端 electron/cli-install.ts（唯一实现，面板只调 IPC）；装完真复核 PATH */
     installCliAgent(id: string): Promise<{ ok: boolean; error?: string; detail?: string }>;
-    /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
+    /* 10-29 Orca 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
     listCliAgents(): Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>;
     /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
     loginCliAgent(input?: { id?: string; bin?: string }): Promise<{ ok: boolean; error?: string; detail?: string }>;

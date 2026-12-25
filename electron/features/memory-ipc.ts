@@ -237,7 +237,7 @@ function memoryPolicyRows() {
     ["专家群（平级）", policyOf("expert", "member")],
     ["专家团 · 主理人", policyOf("team", "lead")],
     ["专家团 · 成员", policyOf("team", "member")],
-    ["CLI 智能体群", policyOf("cli", "cli")],
+    ["Orca 智能体群", policyOf("cli", "cli")],
   ];
   return rows.map(([label, p]) => ({
     label,

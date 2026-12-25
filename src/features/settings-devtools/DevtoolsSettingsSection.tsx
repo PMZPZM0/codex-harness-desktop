@@ -310,7 +310,7 @@ export function DevtoolsSettingsSection(props: DevtoolsSettingsSectionProps) {
     );
   };
 
-  /* CLI 智能体已挪到「设置 → 专家/专家团」（10-31 用户令：它是调度对象，不是开发工具）。 */
+  /* Orca 智能体已挪到「设置 → 专家/专家团」（10-31 用户令：它是调度对象，不是开发工具）。 */
   const expertAction = (card: CardSpec) => props.onOpenExperts && CARD_EXPERT[card.key] ? (
     <button type="button" className="devtools-card-expert" onClick={() => props.onOpenExperts?.(CARD_EXPERT[card.key], card.title)}>交给 {CARD_EXPERT[card.key]}</button>
   ) : null;

@@ -7,7 +7,7 @@
  *   · threadId 有值 ⇒ 可唤醒对应会话（turn/steer | turn/start | 队列）；没有 ⇒ 只进收件箱 + 通知；
  *   · worktree / cwd 记录消息来自哪个隔离工作树（异构 CLI 代理在 worktree 里跑时带上）；
  *     没有 threadId 时主进程会尝试用 worktree 路径匹配已有会话；
- *   · from/to 是自由文本（会话名 / CLI 智能体名 / "user" / "boss" …），只作展示与路由线索。
+ *   · from/to 是自由文本（会话名 / Orca 智能体名 / "user" / "boss" …），只作展示与路由线索。
  */
 export const INBOX_LIMIT = 500;
 export const INBOX_KINDS = ["message", "task", "result", "question", "notice"];

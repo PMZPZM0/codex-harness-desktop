@@ -726,7 +726,7 @@ async function ensureMemberThread(group: BossGroup, member: GroupMember): Promis
 /* ── 本机外部 CLI agent（10-25 群聊重构：zcode/qoder/WorkBuddy/DeepSeek/豆包…） ── */
 /**
  * 老登记表：command 模板里 {prompt} 替换任务全文。
- * ⛔ 11-06 起与「设置 → 开发工具 → CLI 智能体」目录合并 —— 目录里的 14 条内置
+ * ⛔ 11-06 起与「设置 → 开发工具 → Orca 智能体」目录合并 —— 目录里的 14 条内置
  *   （claude / codex / gemini / aider / openclaw / qwen / qwenpaw / iflow / kimi …）
  *   也能被中枢直接拉进群，命令模板取 `cli-command.mjs` 的规范模板，不再让模型猜开关。
  */
@@ -738,7 +738,7 @@ const LEGACY_CLI_AGENTS: { name: string; role: string; command: string }[] = [
   { name: "doubao", role: "本机 CLI agent（豆包）", command: 'doubao "{prompt}"' },
 ];
 
-/** 可拉 CLI 名单 = CLI 智能体目录（已启用）+ 老登记表；同 bin 以目录为准。 */
+/** 可拉 CLI 名单 = Orca 智能体目录（已启用）+ 老登记表；同 bin 以目录为准。 */
 async function cliAgentRegistry(): Promise<{ id: string; name: string; role: string; command: string; aliases: string[] }[]> {
   const out = new Map<string, { id: string; name: string; role: string; command: string; aliases: string[] }>();
   for (const entry of LEGACY_CLI_AGENTS) out.set(entry.name, { ...entry, id: entry.name, aliases: [] });

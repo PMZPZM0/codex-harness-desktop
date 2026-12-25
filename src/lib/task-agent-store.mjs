@@ -4,7 +4,7 @@
  * 语义（12-25）：
  *   · 顶层选择只决定「**下一个新建任务**用哪个智能体」，绝不改动已开会话的状态与归属；
  *   · default = 本应用内置主智能体（Codex Harness 引擎，原有行为）；
- *   · cli     = 已启用的本机 CLI 智能体（按 id 记，派活走既有 agent_invoke(kind="cli") 通道，
+ *   · cli     = 已启用的本机 Orca 智能体（按 id 记，派活走既有 agent_invoke(kind="cli") 通道，
  *               不绕闸门、不破坏会话隔离）；
  *   · 选中的 CLI 若之后被停用/删除/卸载，调用方应回落 default（本模块提供 fallbackAgent）。
  *
@@ -119,7 +119,7 @@ export function getThreadAgent(threadId) {
   return agent.kind === "cli" ? agent : null;
 }
 
-/** 把新建的任务会话绑定到某个 CLI 智能体（只记一次；已绑定则保留原值，避免串归属）。 */
+/** 把新建的任务会话绑定到某个 Orca 智能体（只记一次；已绑定则保留原值，避免串归属）。 */
 export function bindThreadAgent(threadId, agent) {
   const id = String(threadId ?? "").trim();
   const normalized = normalizeTaskAgent(agent);
@@ -143,14 +143,14 @@ export function fallbackAgent(active, availableCli) {
   return normalizeTaskAgent({ kind: "cli", id: hit.id ?? agent.id, name: hit.name ?? agent.name, bin: hit.bin ?? agent.bin });
 }
 
-/** 给模型看的隐藏指令（仅 CLI 智能体任务）；default 返回空串。 */
+/** 给模型看的隐藏指令（仅 Orca 智能体任务）；default 返回空串。 */
 export function taskAgentInstruction(agent) {
   const a = normalizeTaskAgent(agent);
   if (a.kind !== "cli") return "";
   return [
-    `本任务指定的执行智能体是 CLI 智能体「${a.name}」${a.bin ? `（命令 ${a.bin}）` : ""}。`,
+    `本任务指定的执行智能体是 Orca 智能体「${a.name}」${a.bin ? `（命令 ${a.bin}）` : ""}。`,
     `请通过 agent_invoke 把用户的完整任务交给它执行（kind 填 "cli"，name 填 "${a.name}"，query 写清目标、约束与要交付什么），拿回结果后再整理回复用户。`,
-    "不要自己直接改文件或执行命令来替代它；如果它未安装、未登录或执行失败，如实把原因告诉用户（去设置 → 开发工具 → CLI 智能体 安装 / 官方登录）。",
+    "不要自己直接改文件或执行命令来替代它；如果它未安装、未登录或执行失败，如实把原因告诉用户（去设置 → 开发工具 → Orca 智能体 安装 / 官方登录）。",
   ].join("\n");
 }
 

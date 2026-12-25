@@ -35,13 +35,13 @@ export const CODEX_DEFAULT_AVATAR_FILE = "codex-hero.png";
 /**
  * 群成员头像的**智能体面孔**（11-07 用户令：「把 cli 智能体 和子智能体 和 codex 的头像放到这里，
  * 不要放用户的」）。
- *  - 子智能体 / CLI 智能体：从机器人图集里各取 4 张固定面孔（CLI 与子智能体同风格，见
+ *  - 子智能体 / Orca 智能体：从机器人图集里各取 4 张固定面孔（CLI 与子智能体同风格，见
  *    `agentAvatarKindOf`：cli ⇒ subagent 图集）；
  *  - Codex：用户中心那 6 个黏土机器人配色。
  * ⛔ 用户那 8 张动物头像只留给用户中心，⛔ 不再出现在群成员选择器里（老群已选的仍能渲染）。
  */
 export type TeamAvatarPreset =
-  | { id: string; label: string; group: "子智能体" | "CLI 智能体"; face: { file: string; cell: number; x: number; y: number } }
+  | { id: string; label: string; group: "子智能体" | "Orca 智能体"; face: { file: string; cell: number; x: number; y: number } }
   | { id: string; label: string; group: "Codex"; file: string };
 
 const SUBAGENT_FACES: Array<[number, number]> = [[0, 0], [1, 2], [2, 4], [3, 6]];
@@ -56,8 +56,8 @@ export const TEAM_AVATAR_PRESETS: TeamAvatarPreset[] = [
   })),
   ...CLI_FACES.map(([sheet, cell], index) => ({
     id: `cli-${index + 1}`,
-    label: `CLI 智能体 ${index + 1}`,
-    group: "CLI 智能体" as const,
+    label: `Orca 智能体 ${index + 1}`,
+    group: "Orca 智能体" as const,
     face: agentAvatarFaceAt("subagent", sheet, cell),
   })),
   ...CODEX_AVATAR_PRESETS.map((preset) => ({

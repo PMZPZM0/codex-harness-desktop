@@ -144,7 +144,7 @@ bag.addSkillReference = addSkillReference as typeof bag.addSkillReference;
     bag.draftJustRestoredRef.current = false;
     saveDraft(bag.thread?.id ?? null, value);
     /* ★ 两个触发符共用同一个弹层，按**最后出现的那个符号**决定这次是谁（互不抢）：
-         `@` = 点名调度对象（专家 / 子智能体 / CLI 智能体 / 专家团）
+         `@` = 点名调度对象（专家 / 子智能体 / Orca 智能体 / 专家团）
          `*` = 引用本次对话里的历史消息
        ⛔⛔ 10-29 晚补齐 `@` 的触发入口：上一版把 `@` 整体换成了 `*`（用户令「把 @ 引用上下文改成 *」），
          结果 `@ 点名` 只剩下面板渲染 + 芯片 + 发送注入，**没有任何地方把 contextOpen 打开的**

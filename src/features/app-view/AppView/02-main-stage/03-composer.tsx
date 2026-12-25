@@ -338,8 +338,8 @@ export function MainStageComposer({ app }: { app: HarnessAppApi }) {
       })
       .catch((error: any) => showToast(nextPaused ? "暂停失败" : "继续失败", error?.message ?? String(error)));
   };
-  /* ★ 10-30 用户令「CLI 智能体装没装要实时同步显示」：面板每次打开拉一次目录，打开期间每 4s 轮询。
-     目录里的 `installed` 是主进程检测的（有短缓存），装/卸完在 CLI 智能体页操作也会广播
+  /* ★ 10-30 用户令「Orca 智能体装没装要实时同步显示」：面板每次打开拉一次目录，打开期间每 4s 轮询。
+     目录里的 `installed` 是主进程检测的（有短缓存），装/卸完在 Orca 智能体页操作也会广播
      `cli-agents-changed`（part05 收到后同样刷新）⇒ 三条路都通向同一份最新目录。 */
   useEffect(() => {
     if (!contextOpen) return;
