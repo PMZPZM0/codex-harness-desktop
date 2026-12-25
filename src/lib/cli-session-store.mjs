@@ -24,7 +24,7 @@ export function isCliSessionId(id) {
 }
 
 function emptyState() {
-  return { loaded: false, running: false, liveText: "", messages: [] };
+  return { loaded: false, running: false, liveText: "", progressText: "", messages: [] };
 }
 
 function sessionOf(id) {
@@ -62,14 +62,16 @@ function wire() {
       if (!id) return;
       const s = sessionOf(id);
       if (event.phase === "started") {
-        setSession(id, { ...s, loaded: true, running: true, liveText: "" });
+        setSession(id, { ...s, loaded: true, running: true, liveText: "", progressText: "" });
       } else if (event.phase === "delta") {
         setSession(id, { ...s, running: true, liveText: `${s.liveText}${String(event.text ?? "")}` });
+      } else if (event.phase === "progress") {
+        setSession(id, { ...s, running: true, progressText: String(event.text ?? "") });
       } else if (event.phase === "finished") {
         const cur = sessionOf(id);
         appendAssistantOnce(id, String(event.text ?? cur.liveText ?? ""), event.ok !== false, Number(event.at) || Date.now());
         const after = sessionOf(id);
-        setSession(id, { ...after, running: false, liveText: "" });
+        setSession(id, { ...after, running: false, liveText: "", progressText: "" });
         void refreshCliSessionThreads();
       }
     });
@@ -207,6 +209,7 @@ export async function sendCliSessionMessage(input) {
     loaded: true,
     running: true,
     liveText: "",
+    progressText: "",
     messages: [...cur.messages, { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: "user", text, at: Date.now() }],
   });
   try {
@@ -221,13 +224,13 @@ export async function sendCliSessionMessage(input) {
     if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now());
     else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now());
     const settled = sessionOf(sessionId);
-    if (settled.running || settled.liveText) setSession(sessionId, { ...settled, running: false, liveText: "" });
+    if (settled.running || settled.liveText || settled.progressText) setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "" });
     return res ?? { ok: false, sessionId, error: "无响应" };
   } catch (error) {
     const message = String(error?.message ?? error ?? "发送失败");
     appendAssistantOnce(sessionId, message, false, Date.now());
     const settled = sessionOf(sessionId);
-    setSession(sessionId, { ...settled, running: false, liveText: "" });
+    setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "" });
     return { ok: false, sessionId, error: message };
   }
 }

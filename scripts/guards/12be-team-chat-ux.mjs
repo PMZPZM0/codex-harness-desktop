@@ -1439,8 +1439,8 @@ const catalog = [
   const cliDirect = codeOnly(read("electron/features/group-talk/04-cli.ts"));
   ok(/function unwrapCliStdout/.test(cliDirect) && /"response"/.test(cliDirect)
     && /function pickText/.test(cliDirect) && /stripAnsi/.test(cliDirect) && /function tryJson/.test(cliDirect)
-    && /unwrapCliStdout\(out\.trim\(\) \|\| errOut\.trim\(\)\)/.test(cliDirect)
-    && /startsWith\("\{"\)/.test(cliDirect),
+    && /const text = unwrapCliStdout\(out\.trim\(\)\) \|\| unwrapCliStdout\(stderrText\)/.test(cliDirect)
+    && /trimmed\.startsWith\("\{"\) \|\| trimmed\.startsWith\("\["\)/.test(cliDirect),
     "本地 CLI 输出先剥机器可读信封（QwenPaw 的 {status,…,response} / OpenClaw --json / Comate 事件流 NDJSON + ANSI），再当回复");
   /* ⛔ 11-09 审查（Required）：① CLI 直跑是本机子进程 ⇒ 「停止」必须能真杀（引擎 turn/interrupt 管不到）；
      ② stdout 要有上限（事件流刷屏会吃内存）；③ 群中途被删不许写孤儿消息。 */

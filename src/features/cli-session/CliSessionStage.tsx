@@ -80,16 +80,21 @@ export function CliSessionStage({ threadId, app }: { threadId: string; app: CliS
             <small>切换顶栏智能体只影响会话列表与之后的会话；本会话归属 {agentName}。</small>
           </div>
         ) : (
-          turns.map((turn) => (
-            <MemoTurnView
-              key={turn.id}
-              turn={turn}
-              threadId={threadId}
-              isLastTurn={turn.id === lastId}
-              handlers={handlers}
-              assistantName={agentName}
-            />
-          ))
+          <>
+            {turns.map((turn) => (
+              <MemoTurnView
+                key={turn.id}
+                turn={turn}
+                threadId={threadId}
+                isLastTurn={turn.id === lastId}
+                handlers={handlers}
+                assistantName={agentName}
+              />
+            ))}
+            {state.running && !String(state.liveText ?? "").trim() && state.progressText ? (
+              <div className="cli-run-progress" role="status"><LoaderCircle size={13} className="spin" />{state.progressText}</div>
+            ) : null}
+          </>
         )}
       </div>
     </div>

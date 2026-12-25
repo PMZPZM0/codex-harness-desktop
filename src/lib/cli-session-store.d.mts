@@ -1,6 +1,6 @@
 /** CLI 直连会话渲染层状态的类型声明（12-25） */
 export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean };
-export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; messages: CliSessionMessageView[] };
+export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; messages: CliSessionMessageView[] };
 export type CliSessionThreadView = {
   id: string;
   name: string;

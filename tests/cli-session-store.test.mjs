@@ -138,3 +138,15 @@ test("CLI 消息转原生回合：每条用户消息起回合，assistant 并入
   assert.equal(done[0].status, "completed");
   assert.equal(done[0].items.at(-1).text, "在");
 });
+
+test("实时进度：progress 事件更新 progressText，结束后清空", async () => {
+  const id = "cli-session:prog";
+  const p = store.sendCliSessionMessage({ sessionId: id, agentId: "qwen", agentName: "QwenPaw", text: "跑个工具", cwd: "" });
+  fire({ type: "cli-session-live", phase: "progress", sessionId: id, text: "正在使用工具 Bash" });
+  assert.equal(store.getCliSessionState(id).progressText, "正在使用工具 Bash");
+  fire({ type: "cli-session-live", phase: "finished", sessionId: id, ok: true, text: "完成" });
+  await p;
+  const s = store.getCliSessionState(id);
+  assert.equal(s.progressText, "");
+  assert.equal(s.running, false);
+});

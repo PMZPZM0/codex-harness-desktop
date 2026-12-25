@@ -399,6 +399,16 @@
 
 /* ── CLI 直连会话对话区（12-25）：消息走原生 TurnView（与主对话同一套组件/样式），这里只留容器与空/加载态 ── */
 .cli-session-timeline { padding-bottom: 28px; }
+/* 运行中但还没有正文时的活动进度（工具调用等）——沿用原生 .running-process-time 的低调小字风格 */
+.cli-run-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 4px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .cli-session-loading,
 .cli-session-empty {
   display: flex;

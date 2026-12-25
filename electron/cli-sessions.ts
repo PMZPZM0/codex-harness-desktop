@@ -213,6 +213,7 @@ export async function runCliSessionTurn(input: {
       shellEnv,
       timeoutMs: 1_800_000,
       onDelta: (delta) => broadcastHarnessEvent({ type: "cli-session-live", phase: "delta", sessionId, text: delta, at: Date.now() }),
+      onProgress: (text) => broadcastHarnessEvent({ type: "cli-session-live", phase: "progress", sessionId, text, at: Date.now() }),
     });
     const stopped = stoppedSessions.has(sessionId);
     const finalText = res.text && res.text !== "（CLI 没有输出）" ? res.text : stopped ? "（已停止）" : res.text;

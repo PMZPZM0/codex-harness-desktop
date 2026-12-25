@@ -90,6 +90,35 @@ function unwrapCliStdout(raw: string): string {
  *  （⛔ 引擎的 turn/interrupt 管不到本机进程）。 */
 const activeChildren = new Map<string, Set<import("node:child_process").ChildProcess>>();
 
+/** 杀掉子进程及其整棵进程树（Windows 走 taskkill /T；POSIX 杀进程组）。
+ *  ⛔ 只 child.kill() 在 Windows 上只杀 cmd.exe 包装层，真正干活的 python/CLI 还活着并占着 stdout
+ *  ⇒ 既停不了会话、close 事件也永远不来（12-25 用户实测「停都停不了」）。 */
+function killChildTree(child: import("node:child_process").ChildProcess): void {
+  const pid = child.pid;
+  if (child.exitCode !== null) return;
+  try {
+    if (process.platform === "win32") {
+      if (pid) {
+        /* ⛔ 必须先 taskkill /T 再（可选）直杀根进程：先 child.kill 会把 cmd 根节点干掉，
+           taskkill 到时进程树已散架 ⇒ python 子进程成为孤儿继续跑（12-25 实测「杀了 1 个但还在跑」）。
+           只有 taskkill 失败/非 0 退出才兜底直杀根进程。 */
+        try {
+          const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+          killer.on("error", () => { try { child.kill("SIGKILL"); } catch { /* 已退出 */ } });
+          killer.on("close", (code) => { if (code !== 0) { try { child.kill("SIGKILL"); } catch { /* 已退出 */ } } });
+          return;
+        } catch { /* spawn 失败：落到底部直杀 */ }
+      }
+      try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
+      return;
+    }
+    if (pid) { try { process.kill(-pid, "SIGKILL"); return; } catch { /* 非进程组长：继续走下面的直杀 */ } }
+    try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
+  } catch {
+    try { child.kill("SIGKILL"); } catch { /* ignore */ }
+  }
+}
+
 /** 停掉 CLI 直跑进程：给 memberId 只杀那位成员，不给就杀该群全部；返回杀掉的个数。 */
 export function killTalkCliRuns(groupId: string, memberId?: string): number {
   const gid = String(groupId ?? "");
@@ -100,9 +129,7 @@ export function killTalkCliRuns(groupId: string, memberId?: string): number {
   for (const [key, set] of [...activeChildren]) {
     if (exact ? key !== exact : (key !== gid && !key.startsWith(prefix))) continue;
     activeChildren.delete(key);
-    for (const child of set) {
-      try { child.kill("SIGKILL"); n += 1; } catch { /* 已退出 */ }
-    }
+    for (const child of set) { killChildTree(child); n += 1; }
   }
   return n;
 }
@@ -142,35 +169,62 @@ function cliFailureHint(text: string, cli: CliAgentDef): string {
   return "";
 }
 
-/** 直接起本地 CLI 子进程跑单轮命令，stdout 即回复；onDelta 逐块上屏。 */
+/** 直接起本地 CLI 子进程跑单轮命令，stdout 即回复；onDelta 逐块上屏，onProgress 回传工具/进度行。
+ *  12-25 增强（所有 CLI 共用）：
+ *   · 实时穿透：纯文本逐块上屏；NDJSON/事件流逐行解析出增量文本实时上屏（不再整段等到结束）；
+ *   · 包装器标记（@@HARNESS_DELTA@@ / @@HARNESS_STATUS@@，见 resources/tools/harness-qwenpaw.py）：
+ *     只打最终 JSON 的 CLI（QwenPaw）也能把模型增量/工具调用实时回传；
+ *   · stderr 里的工具治理日志（如 governance decision: tool=Bash）转成人话进度上行；
+ *   · 停止/超时一律杀整棵进程树，并给 close 一个兜底定时器，防「停不了/永远等」。
+ */
 export async function runTalkCliDirect(
   cli: CliAgentDef,
   input: string,
-  options: { scopeId?: string; cwd?: string; shellEnv?: Record<string, string>; onDelta?: (text: string) => void; timeoutMs?: number },
+  options: { scopeId?: string; cwd?: string; shellEnv?: Record<string, string>; onDelta?: (text: string) => void; onProgress?: (text: string) => void; timeoutMs?: number },
 ): Promise<{ ok: boolean; text: string }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
   const template = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
   const command = fillCliPromptTemplate(template, input);
   const env = { ...cliProcessEnv(), ...(options.shellEnv ?? {}) };
   const isWin = process.platform === "win32";
+  const MARK_DELTA = "@@HARNESS_DELTA@@";
+  const MARK_STATUS = "@@HARNESS_STATUS@@";
+  const markerText = (line: string, marker: string): string => {
+    const at = line.indexOf(marker);
+    if (at < 0) return "";
+    try { const payload = JSON.parse(line.slice(at + marker.length).trim()); return String(payload?.text ?? ""); } catch { return ""; }
+  };
+  const progressOfLog = (raw: string): string => {
+    const clean = stripAnsi(raw).trim();
+    if (!clean) return "";
+    const scope = clean.includes(" | ") ? (clean.split("|").pop() ?? "").trim() : clean;
+    const tool = scope.match(/governance decision:\s*tool=(\S+)/i);
+    if (tool) return `正在使用工具 ${tool[1]}`;
+    return "";
+  };
   return await new Promise((resolve) => {
     let out = "";
     let errOut = "";
+    let errLineBuf = "";
+    let jsonLineBuf = "";
+    let streamMode: "" | "text" | "json" = "";
+    let streamedText = "";
+    let lastProgress = "";
     let settled = false;
-    /* JSON 信封（QwenPaw 这类）在流式阶段看着就是一坨代码 —— 先攒住判断，是 JSON 就不上屏。 */
-    let head = "";
-    let streaming = false;
+    let forceTimer: ReturnType<typeof setTimeout> | null = null;
     const child = spawn(isWin ? "cmd" : "/bin/sh", [isWin ? "/c" : "-c", command], {
       cwd: String(options.cwd ?? "").trim() || process.cwd(),
       env,
       windowsHide: true,
+      /* POSIX：独立进程组，停止时可整组杀（Windows 走 taskkill /T）。 */
+      detached: !isWin,
       /* ⛔⛔ stdin 必须忽略（11-10 实测）：Claude Code 在 `-p` 下看到「打开的 stdin」会等 3 秒
          打一句 `no stdin data received in 3s` 再继续，且这条路径的正文可能整段丢掉
          （群里表现就是「成员回了但没有内容」）。CLI 单轮不需要任何标准输入。 */
       stdio: ["ignore", "pipe", "pipe"],
       ...(isWin ? { windowsVerbatimArguments: true } : {}),
     });
-    /* 按 `群id::成员id` 登记，供「停止」杀掉；⛔ 不登记就没有任何办法中断本机 CLI。 */
+    /* 按 `群id::成员id`（或 CLI 会话 id）登记，供「停止」杀掉；⛔ 不登记就没有任何办法中断本机 CLI。 */
     const groupKey = String(options.scopeId ?? "");
     if (groupKey) {
       const set = activeChildren.get(groupKey) ?? new Set();
@@ -182,30 +236,87 @@ export async function runTalkCliDirect(
       const set = activeChildren.get(groupKey);
       if (set) { set.delete(child); if (!set.size) activeChildren.delete(groupKey); }
     };
-    const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* 已退出 */ } }, options.timeoutMs ?? 600_000);
+    const timer = setTimeout(() => {
+      killChildTree(child);
+      /* 兜底：整棵树杀掉后仍等不到 close（句柄被孤儿进程占着）也不能让会话永远挂着。 */
+      forceTimer = setTimeout(() => finish(false), 1500);
+    }, options.timeoutMs ?? 600_000);
     /* ⛔ stdout/stderr 上限：CLI 刷屏（-v / 事件流）时不能无限吃内存。 */
     const MAX_OUT = 8 * 1024 * 1024;
+    const emitDelta = (text: string) => { if (text) options.onDelta?.(text); };
+    const emitProgress = (text: string) => {
+      if (!text || text === lastProgress) return;
+      lastProgress = text;
+      options.onProgress?.(text);
+    };
+    /* NDJSON/事件流单行解析：有增量字段就增量发，是累计文本就发后缀，避免重复上屏。 */
+    const emitJsonLine = (line: string) => {
+      let parsed: unknown;
+      try { parsed = JSON.parse(line); } catch { return; }
+      const candidate = pickText(parsed).trim();
+      if (!candidate) return;
+      if (!streamedText) { streamedText = candidate; emitDelta(candidate); return; }
+      if (candidate.startsWith(streamedText)) {
+        const suffix = candidate.slice(streamedText.length);
+        if (suffix) { streamedText = candidate; emitDelta(suffix); }
+        return;
+      }
+      if (streamedText.endsWith(candidate) || streamedText.includes(candidate)) return;
+      streamedText += candidate;
+      emitDelta(candidate);
+    };
     child.stdout?.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8");
       if (out.length < MAX_OUT) out += text;
-      if (!streaming) {
-        head += text;
-        const trimmed = head.trimStart();
+      if (!streamMode) {
+        const trimmed = text.trimStart();
         if (!trimmed) return;
-        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return;   // JSON 信封：等收尾解析
-        streaming = true;
-        options.onDelta?.(head);
-        return;
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) streamMode = "json";
+        else { streamMode = "text"; emitDelta(out); return; }
       }
-      options.onDelta?.(text);
+      if (streamMode === "text") { emitDelta(text); return; }
+      jsonLineBuf += text;
+      let nl = jsonLineBuf.indexOf("\n");
+      while (nl >= 0) {
+        const line = jsonLineBuf.slice(0, nl).trim();
+        jsonLineBuf = jsonLineBuf.slice(nl + 1);
+        if (line) emitJsonLine(line);
+        nl = jsonLineBuf.indexOf("\n");
+      }
     });
-    child.stderr?.on("data", (chunk: Buffer) => { if (errOut.length < MAX_OUT) errOut += chunk.toString("utf8"); });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      errLineBuf += chunk.toString("utf8");
+      let nl = errLineBuf.indexOf("\n");
+      while (nl >= 0) {
+        const rawLine = errLineBuf.slice(0, nl).replace(/\r$/, "");
+        errLineBuf = errLineBuf.slice(nl + 1);
+        nl = errLineBuf.indexOf("\n");
+        if (!rawLine) continue;
+        const delta = markerText(rawLine, MARK_DELTA);
+        if (delta) { emitDelta(delta); continue; }
+        const status = markerText(rawLine, MARK_STATUS);
+        if (status) { emitProgress(status); continue; }
+        if (errOut.length < MAX_OUT) errOut += `${rawLine}\n`;
+        const progress = progressOfLog(rawLine);
+        if (progress) emitProgress(progress);
+      }
+    });
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (forceTimer) clearTimeout(forceTimer);
       untrack();
-      const text = unwrapCliStdout(out.trim() || errOut.trim());
+      const tail = errLineBuf.replace(/\r$/, "");
+      if (tail && !markerText(tail, MARK_DELTA) && !markerText(tail, MARK_STATUS) && errOut.length < MAX_OUT) errOut += tail;
+      /* ⛔ 回复正文只取 stdout；stderr 仅在 stdout 为空且不是"日志眉"时兜底（停掉/中断时 stderr 里全是
+         INFO 启动日志，当回复上屏就是一大坨路径噪声，12-25 实测）。日志眉格式：`INFO <路径> | 时间 | 消息`。 */
+      const stderrText = errOut
+        .split(/\r?\n/)
+        .filter((line) => line.trim() && !/^(INFO|WARNING|ERROR|DEBUG|CRITICAL)\s+.+\|\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s*\|/.test(line.trim()))
+        .join("\n")
+        .trim();
+      const text = unwrapCliStdout(out.trim()) || unwrapCliStdout(stderrText);
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
       const hint = ok && out.trim() ? "" : cliFailureHint(`${text}\n${errOut}`, cli);
       const body = text || "（CLI 没有输出）";

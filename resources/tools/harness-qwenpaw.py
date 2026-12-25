@@ -21,6 +21,9 @@ from __future__ import annotations
 import sys
 
 _PATCH_FLAG = "_harness_headless_workspace_patch"
+_STREAM_FLAG = "_harness_stream_patch"
+_MARK_DELTA = "@@HARNESS_DELTA@@"
+_MARK_STATUS = "@@HARNESS_STATUS@@"
 
 
 def _patch_builder() -> None:
@@ -72,8 +75,73 @@ def _attach_workspace(ctx) -> None:
         ctx.mode_state = {}
 
 
+
+
+def _emit_marker(marker: str, text: str) -> None:
+    """把流式增量/工具进度写到 stderr（带标记）。stdout 仍保持最终 JSON 不变，
+    宿主（runTalkCliDirect）按标记实时上屏，其他 JSON 解析逻辑不受影响。"""
+    try:
+        import json
+
+        sys.stderr.write(marker + json.dumps({"text": text}, ensure_ascii=False) + "\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+
+def _patch_streaming() -> None:
+    """让 agent.reply 走内部事件流，实时把文本增量/工具调用打到 stderr。
+
+    ⛔ 不改 stdout 协议：qwenpaw task 仍只在最后打印一次结果 JSON。
+    ⛔ 任何一步失败都放行（不 patch，保持原 reply 行为），绝不能因为包装器让任务跑不了。
+    """
+    try:
+        from agentscope.agent import Agent
+        from agentscope.message import Msg
+    except Exception:
+        return
+    if getattr(Agent, _STREAM_FLAG, False):
+        return
+    if not hasattr(Agent, "_reply"):
+        return
+    original_reply = Agent.reply
+
+    async def reply_streaming(self, *args, **kwargs):
+        final_msg = None
+        # QwenPawAgent._reply 只收关键字参数（**kwargs）⇒ 把 reply 的位置参数映射成 inputs/structured_schema。
+        call_kwargs = dict(kwargs)
+        if args and "inputs" not in call_kwargs:
+            call_kwargs["inputs"] = args[0]
+        if len(args) > 1 and "structured_schema" not in call_kwargs:
+            call_kwargs["structured_schema"] = args[1]
+        try:
+            stream = self._reply(**call_kwargs)
+        except Exception:
+            return await original_reply(self, *args, **kwargs)
+        async for chunk in stream:
+            if isinstance(chunk, Msg):
+                final_msg = chunk
+                continue
+            name = type(chunk).__name__
+            if name == "TextBlockDeltaEvent":
+                delta = getattr(chunk, "delta", "") or ""
+                if delta:
+                    _emit_marker(_MARK_DELTA, str(delta))
+            elif name == "ToolCallStartEvent":
+                tool = str(getattr(chunk, "tool_call_name", "") or "").strip()
+                if tool:
+                    _emit_marker(_MARK_STATUS, "正在使用工具 " + tool)
+        if final_msg is None:
+            raise RuntimeError("Agent did not produce a final message.")
+        return final_msg
+
+    Agent.reply = reply_streaming
+    setattr(Agent, _STREAM_FLAG, True)
+
+
 def main() -> None:
     _patch_builder()
+    _patch_streaming()
     import runpy
 
     runpy.run_module("qwenpaw", run_name="__main__")
