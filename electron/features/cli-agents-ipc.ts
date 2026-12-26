@@ -14,13 +14,14 @@
  *   —— @ 列表与面板靠它刷新，同时主进程的检测缓存一并失效。
  */
 import { broadcastHarnessEvent } from "./window-bus";
-import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
+import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, normalizeCliBin, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
 import { launchCliLogin } from "../cli-login";
 import { testCliAgent } from "../cli-test";
 import { createRoleCliSession } from "../cli-sessions";
 import { orcaRuntime } from "../orca-runtime";
-import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncOneCliProvider } from "../cli-agent-provider-sync";
+import { inspectCliSyncTargets, currentProviderApiKey, syncAllCliProviders, syncClaudeProvider, syncClaudeProxyForAgentSave, syncOneCliProvider } from "../cli-agent-provider-sync";
+import { claudeLocalProxyOn } from "../claude-proxy-route";
 import { readCustomModel } from "../main/01-model-catalog";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
@@ -42,9 +43,15 @@ export const cliAgentsFeature = defineFeature<null>({
     /* 分类表跟着列表一起下发：渲染层不再复制一份字面量（两处各写一套必然漂移）。 */
     ipcHost.handle("cliagents:list", async () => ({ items: await readCliAgents(), categories: CLI_CATEGORIES }));
     ipcHost.handle("cliagents:detect", async (_event, input?: { id?: string; bin?: string }) => detectCliAgent(input ?? {}));
-    ipcHost.handle("cliagents:save", async (_event, input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }) => {
+    ipcHost.handle("cliagents:save", async (_event, input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string; localProxy?: boolean }) => {
       const result = await saveCliAgent(input ?? {});
-      if (result.ok) { invalidateCliInstalledCache(); broadcastHarnessEvent({ type: "cli-agents-changed" } as any); }
+      if (result.ok) {
+        /* 12-26：Claude「本地代理」开关即时生效 —— 重挂代理 target 并同步 ~/.claude/settings.json。 */
+        if (normalizeCliBin(result.item?.bin ?? input?.bin ?? "") === "claude") {
+          await syncClaudeProxyForAgentSave().catch(() => undefined);
+        }
+        invalidateCliInstalledCache(); broadcastHarnessEvent({ type: "cli-agents-changed" } as any);
+      }
       return result;
     });
     ipcHost.handle("cliagents:remove", async (_event, id: string) => {
@@ -71,6 +78,9 @@ export const cliAgentsFeature = defineFeature<null>({
       if (targetId) return syncOneCliProvider(targetId);
       const scope = String(input?.scope ?? "all");
       if (scope === "claude") {
+        /* 12-26：Claude 开了本地代理 ⇒ 走单点同步（写本机代理地址，不含明文 Key），别走明文 Key 那条。 */
+        const claudeAgent = (await readCliAgents().catch(() => [])).find((agent) => normalizeCliBin(agent.bin) === "claude");
+        if (claudeAgent && claudeLocalProxyOn(claudeAgent)) return syncOneCliProvider(claudeAgent.id);
         const custom = await readCustomModel().catch(() => null);
         return syncClaudeProvider({
           baseUrl: String(custom?.baseUrl ?? ""),

@@ -8,6 +8,14 @@ import { URL } from "node:url";
 import { SseParser, customToolNames } from "./responses-bridge/01-sse-items";
 import { toChatRequest, lastRepair, ChatStreamTranslator, chatJsonToResponses } from "./responses-bridge/02-chat-convert";
 import { anthropicMessagesUrl, toAnthropicRequest, AnthropicStreamTranslator, anthropicJsonToResponses } from "./responses-bridge/03-anthropic-convert";
+import {
+  ChatToAnthropicStream,
+  anthropicErrorBody,
+  anthropicMessageToSse,
+  anthropicToChatRequest,
+  chatCompletionsUrl,
+  chatJsonToAnthropic,
+} from "../src/lib/claude-local-proxy.mjs";
 export { SseParser, toChatRequest, ChatStreamTranslator, chatJsonToResponses, anthropicMessagesUrl, toAnthropicRequest, AnthropicStreamTranslator, anthropicJsonToResponses };
 
 
@@ -44,7 +52,17 @@ function sseError(message: string): string {
   return `event: error\ndata: ${JSON.stringify({ type: "error", code: "upstream_error", message })}\n\n`;
 }
 
-export type BridgeTarget = { baseUrl: string; mode: BridgeMode; label?: string };
+/* apiKey / model 只给「Claude Code 本地代理」那类 target 用（占位令牌换真 Key、模型对齐当前模型）；
+   老调用方不传 ⇒ 行为与旧版完全一致（沿用进入请求的 auth 头）。 */
+export type BridgeTarget = { baseUrl: string; mode: BridgeMode; label?: string; apiKey?: string; model?: string };
+
+/** 从进入请求里取凭据（x-api-key 优先；没有则 Bearer）。 */
+function incomingApiKey(req: http.IncomingMessage): string {
+  const x = String(req.headers["x-api-key"] ?? "").trim();
+  if (x) return x;
+  const authorization = String(req.headers.authorization ?? "");
+  return authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : "";
+}
 
 /** Anthropic 官方要求的版本头（不带会被拒；中转站普遍也认这个值）。 */
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -105,6 +123,12 @@ export class ResponsesBridge {
     if (previous && (previous.mode !== target.mode || previous.baseUrl !== target.baseUrl)) {
       this.resolved.delete(id);
     }
+  }
+
+  /** 注销某条路由目标（本机 Claude 代理关闭时调用；避免僵死目标继续接请求）。 */
+  unregister(id: string) {
+    this.targets.delete(id);
+    this.resolved.delete(id);
   }
 
   /** 该 id 当前是否已有确定的上游协议（供状态展示） */
@@ -189,6 +213,10 @@ export class ResponsesBridge {
     this.counters.requests += 1;
 
     const isResponses = rest === "/responses" || rest.endsWith("/responses");
+    /* 12-26：Claude Code 本地代理入口（Anthropic Messages，/v1/messages 及其 count_tokens）；
+       只认这两条路径结尾，别把其它端点吞进来。 */
+    const isMessages = /(?:^|\/)(?:messages|messages\/count_tokens)$/.test(rest);
+    if (isMessages) return void this.convertMessages(req, res, target, rest, raw);
     // 非 responses 端点（如 /models）：与协议无关，直接透传
     if (!isResponses) return void this.forward(req, res, target, rest, raw);
 
@@ -322,7 +350,7 @@ export class ResponsesBridge {
 
   /** 透传流空闲看门狗：上游连上后一个字节都不发时，主动断流并如实报错。
       ⛔ 不能只给 chat 转换路径加 —— 显式 responses 模式同样会永远停在“生成中”。 */
-  private watchForwardIdle(res: http.ServerResponse, up: http.IncomingMessage, label: string) {
+  private watchForwardIdle(res: http.ServerResponse, up: http.IncomingMessage, label: string, anthropic = false) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
     const fire = () => {
@@ -332,7 +360,10 @@ export class ResponsesBridge {
       try { up.destroy(); } catch { /* ignore */ }
       try {
         const ctype = String(res.getHeader("content-type") ?? "");
-        if (/event-stream/i.test(ctype)) res.write(sseError(`上游 ${Math.round(BRIDGE_IDLE_MS / 1000)} 秒未返回任何数据（响应流空闲超时）`));
+        if (/event-stream/i.test(ctype)) {
+          const message = `上游 ${Math.round(BRIDGE_IDLE_MS / 1000)} 秒未返回任何数据（响应流空闲超时）`;
+          res.write(anthropic ? `event: error\ndata: ${JSON.stringify(anthropicErrorBody(message))}\n\n` : sseError(message));
+        }
         res.end();
       } catch { /* ignore */ }
     };
@@ -344,11 +375,13 @@ export class ResponsesBridge {
     res.once("close", clear);
   }
 
-  /** 透传：体与流都不改写（上游支持 responses 时走这里，行为与直连一致）。 */
+  /** 透传：体与流都不改写（上游支持 responses 时走这里，行为与直连一致）。
+   *  `overrides` 供 Anthropic Messages 透传改端点 / 认证头（模型对齐后重编码的 payload 走这里）。 */
   private forward(
     req: http.IncomingMessage, res: http.ServerResponse, target: BridgeTarget, rest: string, raw: Buffer,
+    overrides?: { url?: string; headers?: Record<string, string>; omit?: string[]; anthropic?: boolean },
   ) {
-    const upstream = this.upstreamRequest(req, target, rest, raw);
+    const upstream = this.upstreamRequest(req, target, rest, raw, overrides ? { url: overrides.url, headers: overrides.headers, omit: overrides.omit } : undefined);
     let connectTimer: ReturnType<typeof setTimeout> | null = null;
     const clearConnect = () => { if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; } };
     connectTimer = setTimeout(() => {
@@ -376,7 +409,7 @@ export class ResponsesBridge {
       }
       res.writeHead(status, this.responseHeaders(up.headers));
       up.pipe(res);
-      if (rest.endsWith("/responses")) this.watchForwardIdle(res, up, target.label ?? "");
+      if (rest.endsWith("/responses") || rest.endsWith("/messages")) this.watchForwardIdle(res, up, target.label ?? "", Boolean(overrides?.anthropic));
       /* ⛔ 12-18：上游流中途断开挂在 up（IncomingMessage）上，不是 upstream（ClientRequest）——
          原先没有任何 'error' 监听：① 未处理错误直冲 uncaughtException（只留 voice-crash 一行）；
          ② res 永不结束，引擎干等 5 分钟 SSE 空闲超时才报错。补上：立刻记日志并结束响应。 */
@@ -396,6 +429,173 @@ export class ResponsesBridge {
     });
     res.once("close", clearConnect);
     upstream.end(raw);
+  }
+
+  /**
+   * Claude Code 本地代理入口：Anthropic Messages（POST …/v1/messages）→ 当前主会话供应商。
+   *   · 上游 Anthropic 协议 ⇒ 透传 /v1/messages（占位令牌换真 Key、模型对齐当前模型）；
+   *   · 其它（OpenAI 兼容）⇒ Anthropic 请求翻成 Chat Completions，响应/SSE 再翻回 Anthropic。
+   * ⛔ 认证只从 target.apiKey（本机代理 target）取；没有就沿用进入请求里的凭据。
+   */
+  private async convertMessages(req: http.IncomingMessage, res: http.ServerResponse, target: BridgeTarget, rest: string, raw: Buffer) {
+    let body: any;
+    try { body = JSON.parse(raw.toString("utf8")); }
+    catch {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end(JSON.stringify(anthropicErrorBody("本机代理：请求体不是 JSON")));
+    }
+    const model = String(target.model ?? "").trim() || String(body?.model ?? "").trim();
+    /* /v1/messages/count_tokens：Claude Code 用它估上下文 token —— 本地按字符数粗估，别让它撞 404
+       （真实计数依赖模型 tokenizer，这里给个稳定近似值就足够界面显示用量）。 */
+    if (/\/messages\/count_tokens$/.test(rest)) {
+      const estimate = Math.max(1, Math.ceil(Buffer.byteLength(JSON.stringify({ system: body?.system ?? "", messages: body?.messages ?? [], tools: body?.tools ?? [] }), "utf8") / 4));
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ input_tokens: estimate }));
+    }
+    const apiKey = String(target.apiKey ?? "").trim() || incomingApiKey(req);
+
+    if (target.mode === "anthropic") {
+      this.counters.converted += 1;
+      const payload = Buffer.from(JSON.stringify({
+        ...(body && typeof body === "object" ? body : {}),
+        ...(model ? { model } : {}),
+      }), "utf8");
+      const headers: Record<string, string> = {
+        "anthropic-version": String(req.headers["anthropic-version"] ?? ANTHROPIC_VERSION),
+      };
+      if (apiKey) {
+        headers["x-api-key"] = apiKey;
+        headers["authorization"] = `Bearer ${apiKey}`;
+      }
+      /* ⛔ 进入请求的 x-api-key / authorization 是 Claude 侧的占位令牌（或没有 Key 时的旧值）——
+         一律先删掉再按 target.apiKey 重写，别把占位令牌发给上游。 */
+      return void this.forward(req, res, target, rest, payload, {
+        url: anthropicMessagesUrl(target.baseUrl), headers, omit: ["authorization", "x-api-key"], anthropic: true,
+      });
+    }
+
+    this.counters.converted += 1;
+    const startedAt = Date.now();
+    const wantStream = body?.stream !== false;
+    const chatBody = anthropicToChatRequest(body, { model, stream: wantStream });
+    const payload = Buffer.from(JSON.stringify(chatBody), "utf8");
+    const headers: Record<string, string> = {};
+    if (apiKey) headers["authorization"] = `Bearer ${apiKey}`;
+    const upstream = this.upstreamRequest(req, target, rest, payload, {
+      url: chatCompletionsUrl(target.baseUrl),
+      headers,
+      omit: ["x-api-key", "anthropic-version", "anthropic-beta", "authorization"],
+    });
+
+    let connectTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearConnect = () => { if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; } };
+    connectTimer = setTimeout(() => {
+      if (res.headersSent || res.writableEnded) return;
+      this.counters.failures += 1;
+      this.log(`[bridge] ${target.label ?? ""} 上游 ${Math.round(BRIDGE_CONNECT_MS / 1000)}s 无响应头（连接超时）`);
+      try { upstream.destroy(); } catch { /* ignore */ }
+      res.writeHead(504, { "content-type": "application/json" });
+      res.end(JSON.stringify(anthropicErrorBody(`本机代理：上游 ${Math.round(BRIDGE_CONNECT_MS / 1000)} 秒未返回响应头`)));
+    }, BRIDGE_CONNECT_MS);
+    res.once("close", clearConnect);
+
+    upstream.once("response", (up) => {
+      clearConnect();
+      const status = up.statusCode ?? 502;
+      const contentType = String(up.headers["content-type"] ?? "");
+      if (status >= 400) {
+        const parts: Buffer[] = [];
+        up.on("data", (chunk) => parts.push(chunk as Buffer));
+        up.once("end", () => {
+          const text = Buffer.concat(parts).toString("utf8");
+          this.counters.failures += 1;
+          this.log(`[bridge] ${target.label ?? ""} 上游 ${status} · 握手 ${Date.now() - startedAt}ms · 请求体 ${payload.byteLength}B · ${text.slice(0, 240).replace(/\s+/g, " ")}`);
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(anthropicErrorBody(`上游 ${status}：${text.slice(0, 600) || "请求失败"}`)));
+        });
+        return;
+      }
+      if (/event-stream/i.test(contentType) && wantStream) {
+        const translator = new ChatToAnthropicStream({ model });
+        const parser = new SseParser();
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+        res.write(translator.begin());
+        up.setEncoding("utf8");
+        let finished = false;
+        let idleTimer: ReturnType<typeof setTimeout> | null = null;
+        const disarm = () => { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } };
+        const arm = () => {
+          if (finished) return;
+          disarm();
+          idleTimer = setTimeout(() => {
+            if (finished) return;
+            finished = true;
+            this.counters.failures += 1;
+            this.log(`[bridge] ${target.label ?? ""} 上游 ${Math.round(BRIDGE_IDLE_MS / 1000)}s 无任何数据（Anthropic 入口首字超时）`);
+            try { up.destroy(); } catch { /* ignore */ }
+            try { res.write(translator.fail(`上游 ${Math.round(BRIDGE_IDLE_MS / 1000)} 秒未返回任何数据（首字超时）`)); } catch { /* ignore */ }
+            try { res.end(); } catch { /* ignore */ }
+          }, BRIDGE_IDLE_MS);
+        };
+        arm();
+        up.on("data", (chunk: string) => {
+          arm();
+          for (const data of parser.push(chunk)) {
+            if (data === "[DONE]") continue;
+            let parsed: any = null;
+            try { parsed = JSON.parse(data); } catch { continue; }
+            const out = translator.push(parsed);
+            if (out) res.write(out);
+          }
+        });
+        up.once("end", () => {
+          if (finished) return;
+          finished = true; disarm();
+          this.log(`[bridge] ${target.label ?? ""} 完成 ${Date.now() - startedAt}ms（Anthropic 入口）`);
+          try { res.write(translator.finish()); res.end(); } catch { /* ignore */ }
+        });
+        up.once("error", (error: Error) => {
+          if (finished) return;
+          finished = true; disarm();
+          this.counters.failures += 1;
+          this.log(`[bridge] ${target.label ?? ""} Anthropic 入口上游流中断：${error.message}`);
+          try { res.write(translator.fail(`上游流中断：${error.message}`)); res.end(); } catch { /* ignore */ }
+        });
+        return;
+      }
+      /* 上游忽略 stream=true 回了普通 JSON（或本来非流式）：收齐后转成 Anthropic message；
+         请求要流式时再包成 SSE 事件序列，Claude Code 只认 SSE。 */
+      const parts: Buffer[] = [];
+      up.on("data", (chunk) => parts.push(chunk as Buffer));
+      up.once("end", () => {
+        const text = Buffer.concat(parts).toString("utf8");
+        let json: any = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        if (!json) {
+          this.counters.failures += 1;
+          res.writeHead(502, { "content-type": "application/json" });
+          return res.end(JSON.stringify(anthropicErrorBody(`本机代理：上游返回无法解析的响应（${text.slice(0, 200)}）`)));
+        }
+        const message = chatJsonToAnthropic(json, model);
+        if (wantStream) {
+          res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+          res.end(anthropicMessageToSse(message));
+        } else {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify(message));
+        }
+      });
+    });
+    upstream.once("error", (error) => {
+      clearConnect();
+      this.counters.failures += 1;
+      this.log(`[bridge] ${target.label ?? target.baseUrl} 上游连接失败：${error.message}`);
+      if (!res.headersSent) {
+        res.writeHead(502, { "content-type": "application/json" });
+        res.end(JSON.stringify(anthropicErrorBody(`本机代理无法连接上游：${error.message}`)));
+      } else { try { res.end(); } catch { /* ignore */ } }
+    });
+    upstream.end(payload);
   }
 
   /** 转换路径：Responses 请求 → Chat 请求；Chat 响应/SSE → Responses 响应/SSE。 */
@@ -613,7 +813,7 @@ export class ResponsesBridge {
    *  `overrides` 供 anthropic 路径改端点与补认证头（见 convertAnthropic）。 */
   private upstreamRequest(
     req: http.IncomingMessage, target: BridgeTarget, rest: string, payload: Buffer,
-    overrides?: { url?: string; headers?: Record<string, string> },
+    overrides?: { url?: string; headers?: Record<string, string>; omit?: string[] },
   ) {
     const base = target.baseUrl.replace(/\/+$/, "");
     const url = overrides?.url
@@ -624,6 +824,12 @@ export class ResponsesBridge {
       if (HOP_BY_HOP.has(key.toLowerCase())) continue;
       if (typeof value === "string") headers[key] = value;
       else if (Array.isArray(value)) headers[key] = value.join(", ");
+    }
+    /* 12-26：Anthropic→Chat 转换时要丢掉 Anthropic 专属头（x-api-key / anthropic-version / anthropic-beta），
+       否则有些 OpenAI 兼容网关会把它们当不认识的请求形态。 */
+    for (const key of overrides?.omit ?? []) {
+      const lower = key.toLowerCase();
+      for (const existing of Object.keys(headers)) if (existing.toLowerCase() === lower) delete headers[existing];
     }
     headers["content-type"] = "application/json";
     headers["content-length"] = String(payload.length);

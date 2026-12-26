@@ -20,6 +20,7 @@ import { PROVIDER_RETRY_TUNING } from "../provider-retry";
 import { buildDelegateMemory } from "../delegate-memory";
 /* 11-26：⛔ 不再引 allowedToolsFor / filterToolSurface（派生会话不吃 CORE 画像收窄，见 337 行注释）。 */
 import { binOnPath, buildCliRolePrompt, cliCodexHome, cliCodexHomeReady, cliModelEnv, readUsableCliAgents } from "../cli-agents";
+import { claudeProxyRunEnv } from "../claude-proxy-route";
 import { inboxRootPath } from "../inbox";
 import { cliBridgeEnv } from "../cli-bridge-env";
 import { isLocalBaseUrl, cliProtocolOf } from "../../src/lib/cli-provider-config.mjs";
@@ -118,6 +119,8 @@ export async function runDelegatedTask(input: {
   let cliAgentBin = "";
   /** CLI 的认证方式（12-25）：official 时派活不注入主会话模型环境、不顶掉它自己的 CODEX_HOME。 */
   let cliAgentAuthSource: "inherit" | "official" = "inherit";
+  /** Claude Code 本地代理开关（12-26）：开启后派活走本机代理，不把真 Key 注进子进程环境。 */
+  let cliAgentLocalProxy = false;
 
   // 解析角色提示词、角色归属（10-05 角色独立记忆）与（团队才有的）调度工具
   let rolePrompt = "";
@@ -162,6 +165,7 @@ export async function runDelegatedTask(input: {
     rolePrompt = buildCliRolePrompt(cli);
     cliAgentBin = cli.bin;
     cliAgentAuthSource = cli.authSource === "official" ? "official" : "inherit";
+    cliAgentLocalProxy = cli.localProxy === true;
     displayName = cli.name;
   } else {
     const teams = await readUsableExpertTeams();
@@ -259,6 +263,10 @@ export async function runDelegatedTask(input: {
      否则主会话的 ANTHROPIC_API_KEY / OPENAI_BASE_URL 会盖掉它自己登录的官方账号，
      Codex 还会被指到应用自己的 home（读不到 ~/.codex/auth.json）。 */
   const cliOfficial = target.kind === "cli" && cliAgentAuthSource === "official";
+  /* 12-26：Claude Code 开了「本地代理」⇒ 派活环境只给本机代理地址 + 占位令牌 + 同步模型（真 Key 不出主进程）。 */
+  const claudeProxyShellEnv = target.kind === "cli" && !cliOfficial && cliAgentLocalProxy
+    ? await claudeProxyRunEnv({ bin: cliAgentBin, authSource: cliAgentAuthSource, localProxy: true, model: effectiveModel }).catch(() => null)
+    : null;
   /* 12-26：被委派会话里跑的 CLI 同样能经 harness-tool 垫片调宿主能力网关（与引擎共享同一套工具库）。 */
   const cliBridge = target.kind === "cli"
     ? cliBridgeEnv({ callerId: `delegate:${target.kind}:${target.key}`, cwd: String(input.cwd ?? "").trim() })
@@ -267,7 +275,7 @@ export async function runDelegatedTask(input: {
     ? (cliOfficial
       ? { HARNESS_INBOX_DIR: inboxRootPath(), ...cliBridge }
       : {
-          ...cliModelEnv({ provider, baseUrl: customModel?.baseUrl, model: effectiveModel, local: isLocalBaseUrl(customModel?.baseUrl), protocol: cliProtocolOf(cliAgentBin) }, apiKey),
+          ...(claudeProxyShellEnv ?? cliModelEnv({ provider, baseUrl: customModel?.baseUrl, model: effectiveModel, local: isLocalBaseUrl(customModel?.baseUrl), protocol: cliProtocolOf(cliAgentBin) }, apiKey)),
           /* Codex CLI 用应用自己的独立 home（不碰用户 ~/.codex；配置没写就不设，退回用户登录态）。 */
           ...(cliCodexHomeReady() ? { CODEX_HOME: cliCodexHome() } : {}),
           /* 12-25 收件箱：CLI 代理把消息投到 $HARNESS_INBOX_DIR/outbox/ 即可被宿主接收/通知/唤醒。 */

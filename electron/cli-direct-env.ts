@@ -11,14 +11,30 @@ import { cliCodexHome, cliCodexHomeReady, cliModelEnv, type CliAgentDef } from "
 import { inboxRootPath } from "./inbox";
 import { readCustomModel } from "./main/01-model-catalog";
 import { cliBridgeEnv } from "./cli-bridge-env";
+import { claudeProxyRunEnv } from "./claude-proxy-route";
 import { isLocalBaseUrl, cliProtocolOf } from "../src/lib/cli-provider-config.mjs";
 
 /** 为一次 CLI 直跑构造子进程环境变量（只返回增量，调用方与 cliProcessEnv() 合并）。 */
-export async function cliDirectShellEnv(cli: Pick<CliAgentDef, "bin" | "authSource">): Promise<Record<string, string>> {
+export async function cliDirectShellEnv(cli: Pick<CliAgentDef, "bin" | "authSource" | "localProxy">): Promise<Record<string, string>> {
   const bridge = cliBridgeEnv();
   if (String(cli.authSource ?? "") === "official") return { HARNESS_INBOX_DIR: inboxRootPath(), ...bridge };
   const custom = await readCustomModel().catch(() => null);
   const provider = custom?.provider ?? "openai";
+  /* 12-26：Claude Code 开了「本地代理」⇒ 子进程只拿本机代理地址 + 占位令牌 + 同步模型（真 Key 不出主进程）。 */
+  const proxyEnv = await claudeProxyRunEnv({
+    bin: cli.bin,
+    authSource: cli.authSource,
+    localProxy: cli.localProxy,
+    model: String(custom?.model ?? ""),
+  }).catch(() => null);
+  if (proxyEnv) {
+    return {
+      ...proxyEnv,
+      ...(cliCodexHomeReady() ? { CODEX_HOME: cliCodexHome() } : {}),
+      HARNESS_INBOX_DIR: inboxRootPath(),
+      ...bridge,
+    };
+  }
   const apiKey = custom?.encryptedKey && safeStorage.isEncryptionAvailable()
     ? safeStorage.decryptString(Buffer.from(custom.encryptedKey, "base64"))
     : "";

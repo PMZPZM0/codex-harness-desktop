@@ -18,11 +18,17 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { safeStorage } from "electron";
 import { readCustomModel } from "./main/01-model-catalog";
-import { binOnPath, cliCodexHome, readCliAgents } from "./cli-agents";
+import { binOnPath, cliCodexHome, normalizeCliBin, readCliAgents } from "./cli-agents";
+import { currentProviderApiKey } from "./provider-api-key";
+import { applyClaudeProxySettings, clearClaudeProxySettings, isClaudeProxyUrl } from "../src/lib/claude-local-proxy.mjs";
+import { claudeLocalProxyOn, syncClaudeProxyRoute } from "./claude-proxy-route";
 import { CLI_KEY_ENV, cliProtocolOf, codexConfigToml, describeWriteOutcome, iflowSettingsJson, isLocalBaseUrl, kimiConfigToml, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
 import { cliAuthSourceOf } from "../src/lib/cli-command.mjs";
+
+/* 12-26：密钥解密抽到 provider-api-key（本地代理路由也要用）；这里保留同名导出，
+   渲染侧与 cli-agents-ipc 的既有引用不动。 */
+export { currentProviderApiKey };
 
 /** 同步结果：`updated` 真写了 / `unchanged` 内容本来就一致 / `skipped` 没装或没值可写。
  *  ⛔ 必须分开记：`writeManaged` 在「内容相同」时返回非「written」，把它当失败就会在用户
@@ -104,6 +110,51 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
   } catch { return null; }
 }
 
+/** Claude Code 本地代理模式的 settings 写入（12-26）：只写本机代理地址 + 占位令牌 + 当前模型，⛔ 不含明文 Key。 */
+async function writeClaudeProxyConfig(proxyBaseUrl: string, model: string): Promise<WriteOutcome> {
+  if (!(await binOnPath("claude"))) return "absent";
+  if (!proxyBaseUrl) return "skipped";
+  const file = path.join(os.homedir(), ".claude", "settings.json");
+  const raw = await readJsonObject(file);
+  if (!raw) return "skipped";
+  const next = applyClaudeProxySettings(raw, { proxyBaseUrl, model });
+  return writeManaged(file, `${JSON.stringify(next, null, 2)}\n`, true);
+}
+
+/** 关闭本地代理后，把 settings.json 里**我们写过的代理 env 键**清掉（指向别的供应商就原样不动）。 */
+async function clearClaudeProxyConfig(): Promise<WriteOutcome> {
+  const file = path.join(os.homedir(), ".claude", "settings.json");
+  const raw = await readJsonObject(file);
+  if (raw === null) return "skipped";
+  const cleared = clearClaudeProxySettings(raw);
+  if (!cleared.changed) return "same";
+  return writeManaged(file, `${JSON.stringify(cleared.settings, null, 2)}\n`, true);
+}
+
+/** 单点保存（勾选/取消本地代理）后立即重挂代理路由并同步 settings（⛔ 不等下一次供应商切换）。 */
+export async function syncClaudeProxyForAgentSave(): Promise<void> {
+  const agents = await readCliAgents().catch(() => []);
+  const enabled = agents.some((agent) => agent.enabled !== false && claudeLocalProxyOn(agent));
+  const route = await syncClaudeProxyRoute({ enabled }).catch(() => ({ enabled, url: "", model: "" }));
+  if (route.url) await writeClaudeProxyConfig(route.url, route.model).catch(() => undefined);
+  else if (!enabled) await clearClaudeProxyConfig().catch(() => undefined);
+}
+
+/** 本地代理模式的落盘状态（inspect 展示用）。 */
+async function claudeProxySettingsState(model: string): Promise<string> {
+  const file = path.join(os.homedir(), ".claude", "settings.json");
+  try {
+    const raw = JSON.parse(await fs.readFile(file, "utf8")) as { env?: Record<string, unknown> };
+    const base = String(raw?.env?.ANTHROPIC_BASE_URL ?? "").trim();
+    if (!isClaudeProxyUrl(base)) return "本地代理未同步（settings.json 还没指向本机代理；点右侧同步写入）";
+    const name = String(raw?.env?.ANTHROPIC_MODEL ?? "").trim();
+    if (model && name !== model) return `本地代理已开启，模型待同步（settings.json 当前写的是 ${name || "未写"}）`;
+    return "本地代理已同步到当前模型（不含明文 Key）";
+  } catch {
+    return "本地代理未同步（settings.json 还没指向本机代理；点右侧同步写入）";
+  }
+}
+
 /** 同步一次。失败一律吞掉（同步是旁路，不许影响启动 / 派活）；
  *  ⛔ 每个 CLI 独立 catch —— 一个写挂（EACCES 等）不许连累后面的。 */
 export async function syncCliAgentProviderConfig(): Promise<CliProviderSyncResult> {
@@ -153,6 +204,21 @@ export async function syncCliAgentProviderConfig(): Promise<CliProviderSyncResul
     if (skipOfficial("iflow")) { skipped.push("iflow（仅官方登录）"); return; }
     record("iflow", await writeIflowConfig(baseUrl, model));
   });
+
+  /* 12-26：Claude Code 本地代理模式 —— 启用时写 ~/.claude/settings.json 指向本机代理（不含明文 Key），
+     供应商 / 模型切换后自动重写；关闭时只清理我们写过的代理 env 键（⛔ 不动用户自己配的供应商）。 */
+  const claudeAgents = await readCliAgents().catch(() => []);
+  if (claudeAgents.some((agent) => agent.enabled !== false && claudeLocalProxyOn(agent))) {
+    try {
+      const route = await syncClaudeProxyRoute({ enabled: true });
+      if (route.url) record("claude", await writeClaudeProxyConfig(route.url, route.model));
+      else skipped.push("claude（本地代理：未配置供应商或模型）");
+    } catch { skipped.push("claude（本地代理写入失败）"); }
+  } else {
+    await syncClaudeProxyRoute({ enabled: false }).catch(() => undefined);
+    const cleared = await clearClaudeProxyConfig().catch(() => "same" as const);
+    if (cleared === "written") updated.push("claude（已关闭本地代理并清理代理配置）");
+  }
   return { updated, unchanged, skipped };
 }
 
@@ -186,6 +252,13 @@ export async function syncOneCliProvider(targetId: string): Promise<{ ok: boolea
   if (!baseUrl || !model) return { ok: false, id, name, detail: "还没配置供应商或模型" };
 
   if (bin === "claude") {
+    /* 12-26：开了本地代理 ⇒ 写本机代理地址 + 占位令牌 + 当前模型（不含明文 Key，免二次确认）。 */
+    if (agent.localProxy === true) {
+      const route = await syncClaudeProxyRoute({ enabled: true });
+      if (!route.url) return { ok: false, id, name, detail: "已开启本地代理，但还没配置主会话供应商或模型（或协议桥未启动）" };
+      const outcome = await writeClaudeProxyConfig(route.url, route.model);
+      return { id, ...describeWriteOutcome(name, outcome, `已写入 ~/.claude/settings.json：指向本机代理 ${route.url}（不含明文 Key，随主会话供应商 / 模型自动同步）`) };
+    }
     const r = await syncClaudeProvider({ baseUrl, model, apiKey: await currentProviderApiKey() });
     return { ok: r.ok, id, name, detail: r.detail };
   }
@@ -224,28 +297,14 @@ export async function syncOneCliProvider(targetId: string): Promise<{ ok: boolea
  *  `claude` 单独存在是因为它在界面上要独占一块（用户点名「Claude 比较特殊，就单独按键同步」）。 */
 export type CliSyncKind = "claude" | "keyed" | "config" | "env" | "own";
 
-/** 当前供应商的明文 Key（**只给同步函数用**，⛔ 绝不经 IPC 回传渲染层）。
- *  ⛔ 放在这个模块而不是 features/** 里：【266】禁止域文件直取 safeStorage
- *     （触碰系统密钥库的能力必须留在内核侧模块）。 */
-export async function currentProviderApiKey(): Promise<string> {
-  const custom = await readCustomModel().catch(() => null);
-  if (!custom?.encryptedKey || !safeStorage.isEncryptionAvailable()) return "";
-  try {
-    return safeStorage.decryptString(Buffer.from(custom.encryptedKey, "base64"));
-  } catch {
-    /* ⛔ 解不开不是致命错误：换机 / profile 迁移 / 系统密钥库变化都会让它抛（实测 e2e profile 就抛）。
-       返回空串 ⇒ 各 CLI 的回执如实写「拿不到 Key」；⛔ 不许让它把整个「全部同步」变成一条
-       invoke 失败（那样用户又只剩一个报错弹窗、看不到任何逐项结果）。 */
-    return "";
-  }
-}
-
 export type CliSyncTarget = {
   id: string;
   name: string;
   bin: string;
   installed: boolean;
   kind: CliSyncKind;
+  /** Claude 本地代理模式（12-26）：写 settings.json 的是本机代理地址+占位令牌（不含明文 Key）⇒ 界面免二次确认。 */
+  proxy?: boolean;
   /** 同步会发生什么（界面上一行说明） */
   action: string;
   /** 当前状态（人话） */
@@ -295,6 +354,14 @@ export async function inspectCliSyncTargets(): Promise<{
       continue;
     }
     if (bin === "claude") {
+      if (claudeLocalProxyOn(agent)) {
+        targets.push({
+          id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "claude", proxy: true,
+          action: "本地代理已开启：写 ~/.claude/settings.json 指向本机 Anthropic 兼容代理（不含明文 Key，随主会话供应商/模型自动同步）",
+          status: await claudeProxySettingsState(model),
+        });
+        continue;
+      }
       targets.push({
         id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "claude",
         action: `写入 ~/.claude/settings.json 的 env（含 Key，仅本机生效）`,
@@ -453,6 +520,14 @@ export async function syncAllCliProviders(input: { apiKey: string }): Promise<{ 
   for (const target of snapshot.targets) {
     try {
       if (target.kind === "claude") {
+        if (target.proxy) {
+          const r = await syncOneCliProvider(target.id);
+          results.push({
+            id: target.id, name: target.name, ok: r.ok, detail: r.detail,
+            state: !r.ok ? "failed" : /最新|无需改写/.test(r.detail) ? "current" : "synced",
+          });
+          continue;
+        }
         const r = await syncClaudeProvider({ baseUrl, model: snapshot.provider.model, apiKey: String(input?.apiKey ?? "") });
         results.push({
           id: target.id, name: target.name, ok: r.ok, detail: r.detail,

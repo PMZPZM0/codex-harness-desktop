@@ -80,9 +80,9 @@ export async function run() {
      被整个覆盖。Claude 还直接 fs.writeFile 没有备份。两条都钉住。 */
   ok(/async function readJsonObject\(file: string\)/.test(syncSrc)
     && /if \(text === null\) return \{\}/.test(syncSrc)
-    && (syncSrc.match(/await readJsonObject\(file\)/g) || []).length === 2
+    && (syncSrc.match(/await readJsonObject\(file\)/g) || []).length === 4
     && !/JSON\.parse\(text\)\)\.catch\(\(\) => null\)/.test(syncSrc),
-    "⛔ 读配置必须区分「文件不存在」与「文件坏了」；两处写入点都用 readJsonObject，坏 JSON 放弃写入");
+    "⛔ 读配置必须区分「文件不存在」与「文件坏了」；四处写入点（iFlow / Claude 明文 / Claude 本地代理写+清）都用 readJsonObject，坏 JSON 放弃写入");
   ok(/const outcome = await writeManaged\(file, `\$\{JSON\.stringify\(next, null, 2\)\}\\n`, true\)/.test(syncSrc)
     && /首次改动已留 \.harness\.bak 备份/.test(syncSrc),
     "⛔ Claude 的 settings.json 写入走 writeManaged（首次改动留备份，⛔ 不许裸 fs.writeFile 覆盖）");
@@ -350,5 +350,38 @@ export async function run() {
     && /allowFollowup=\{String\(turn\.id\) === lastId && !\(optimisticInput && !optimisticConfirmed\)\}/.test(readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8"))
     && /\|\| sent\) return null/.test(readFileSync(join(ROOT, "src/features/followup/FollowupSuggestions.tsx"), "utf8")),
     "CLI 追问建议：顶层 CLI 对话把 followups 围栏契约拼进本轮提示词（与 Codex 每轮作用域同一份），派活子会话不注入以免污染回执；仅最新回合最终答复展示胶囊，选中任意一条或发送新消息后隐藏；渲染层 ItemView 同一套解析成胶囊");
+
+  /* 12-26 用户令：Claude Code 比较特殊 —— 在 CLI 智能体上单独加「开启本地代理，同步模型配置」。
+     判据：开关落盘 + 面板只给 claude 显示 + 协议桥 Anthropic Messages 入口 + 全执行入口只注占位令牌。 */
+  const proxyLibSrc = readFileSync(join(ROOT, "src/lib/claude-local-proxy.mjs"), "utf8");
+  const proxyRouteSrc = readFileSync(join(ROOT, "electron/claude-proxy-route.ts"), "utf8");
+  const bridgeSrcForProxy = readFileSync(join(ROOT, "electron/responses-bridge.ts"), "utf8");
+  const bossEnvSrcForProxy = readFileSync(join(ROOT, "electron/boss-groups/cli-env.ts"), "utf8");
+  const ipcSrcForProxy = readFileSync(join(ROOT, "electron/features/cli-agents-ipc.ts"), "utf8");
+  ok(/localProxy\?: boolean/.test(mainSrc) && /localProxy: src\.localProxy === true/.test(mainSrc) && /"localProxy"/.test(mainSrc)
+    && /开启本地代理，同步模型配置/.test(cliPanelSrc) && /setLocalProxy/.test(cliPanelSrc)
+    && /\.toLowerCase\(\) === "claude"/.test(cliPanelSrc) && /localProxy\?: boolean/.test(dts)
+    && /syncClaudeProxyForAgentSave/.test(ipcSrcForProxy),
+    "Claude Code 专属「本地代理」开关：仅 claude 卡片显示「开启本地代理，同步模型配置」；开关落盘 cli-agents.json，IPC 保存后立即重挂代理并同步 settings");
+  ok(/claudeLocalProxyOn/.test(proxyRouteSrc) && /syncClaudeProxyRoute/.test(proxyRouteSrc)
+    && /responsesBridge\.register\(CLAUDE_PROXY_TARGET_ID/.test(proxyRouteSrc) && /apiKey/.test(proxyRouteSrc)
+    && /cliAuthSourceOf\(input\?\.authSource\) !== "official"/.test(proxyRouteSrc)
+    && /syncClaudeProxyRoute\(\{ enabled \}\)/.test(syncSrc) && /writeClaudeProxyConfig/.test(syncSrc)
+    && /clearClaudeProxyConfig/.test(syncSrc) && /applyClaudeProxySettings/.test(syncSrc)
+    && /ANTHROPIC_AUTH_TOKEN: token/.test(proxyLibSrc) && !/ANTHROPIC_AUTH_TOKEN: apiKey/.test(proxyLibSrc),
+    "本地代理路由：仅 claude + 跟随主会话 + localProxy 生效；协议桥登记专用 target（真 Key 只留主进程）；settings.json 只写本机地址 + 占位令牌 + 当前模型，关闭时只清自己写过的键");
+  ok(/isMessages/.test(bridgeSrcForProxy) && /convertMessages/.test(bridgeSrcForProxy)
+    && /anthropicToChatRequest/.test(bridgeSrcForProxy) && /ChatToAnthropicStream/.test(bridgeSrcForProxy)
+    && /chatCompletionsUrl/.test(bridgeSrcForProxy) && /anthropicMessagesUrl\(target\.baseUrl\)/.test(bridgeSrcForProxy)
+    && /omit: \["x-api-key", "anthropic-version", "anthropic-beta", "authorization"\]/.test(bridgeSrcForProxy)
+    && /omit: \["authorization", "x-api-key"\]/.test(bridgeSrcForProxy)
+    && /anthropicMessageToSse/.test(bridgeSrcForProxy) && /count_tokens/.test(bridgeSrcForProxy),
+    "协议桥 Anthropic Messages 入口（/p/…/v1/messages）：上游 anthropic 透传（占位令牌换真 Key、模型对齐当前模型）；其它协议转 Chat（SSE 文本/工具调用回译 + JSON 兜底包 SSE）");
+  ok(/claudeProxyRunEnv/.test(bridgeDirectSrc) && /claudeProxyRunEnv/.test(delegationSrc) && /claudeProxyRunEnv/.test(bossEnvSrcForProxy)
+    && /localProxy\?: boolean/.test(ipcSrcForProxy) && /export async function claudeProxyRunEnv/.test(proxyRouteSrc),
+    "本地代理 env 覆盖全部 CLI 执行入口（直连会话 / 群聊 / @派活 / boss 群 / 测试）：只注本机代理地址 + 占位令牌 + 同步模型，真 Key 不注进子进程");
+  ok(/proxy\?: boolean/.test(syncDialogSrc) && /!target\.proxy && confirmClaude/.test(syncDialogSrc)
+    && /本地代理（不含 Key）/.test(syncDialogSrc) && /本地代理已同步/.test(syncSrc),
+    "同步弹窗与配置模型：本地代理模式免二次确认（不含明文 Key），行标签「本地代理（不含 Key）」；inspect 状态区分代理同步态");
 }
 }

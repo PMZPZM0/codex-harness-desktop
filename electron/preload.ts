@@ -264,7 +264,7 @@ contextBridge.exposeInMainWorld("codex", {
   loginCliAgent: (input?: { id?: string; bin?: string }) => __ipc("cliagents:login", 0, [input]),
   removeCliAgent: (id: string) => __ipc("cliagents:remove", 1, [id]),
   /* 新增/更新；内置项不可删只能关停 */
-  saveCliAgent: (input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }) => __ipc("cliagents:save", 0, [input]),
+  saveCliAgent: (input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string; localProxy?: boolean }) => __ipc("cliagents:save", 0, [input]),
   /* 12-25 删除一条 CLI 直连会话（先杀子进程再删本地存档） */
   deleteCliSession: (id: string) => __ipc("cliagents:session-delete", 1, [id]),
   /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */

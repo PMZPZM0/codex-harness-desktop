@@ -67,7 +67,7 @@ type CliAgentEntry = {
   /** 官方安装命令；空串 = 没有可复制的一键命令，按官方文档装 */
   installCmd: string;
   docs: string;
-  loginCmd?: string; loginHint?: string; authSource?: "inherit" | "official";
+  loginCmd?: string; loginHint?: string; authSource?: "inherit" | "official"; localProxy?: boolean;
   description: string; promptHint: string;
   enabled: boolean;
   /** 派活权限档（11-07）：safe 只读 / standard 可改文件（默认） / full 连命令一起放行 */
@@ -684,7 +684,7 @@ interface Window {
     loginCliAgent(input?: { id?: string; bin?: string }): Promise<{ ok: boolean; error?: string; detail?: string }>;
     removeCliAgent(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 新增/更新；内置项不可删只能关停 */
-    saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;
+    saveCliAgent(input?: { id?: string; name?: string; category?: string; bin?: string; installCmd?: string; docs?: string; description?: string; promptHint?: string; enabled?: boolean; permissionTier?: string; authSource?: string; localProxy?: boolean }): Promise<{ ok: boolean; error?: string; item?: CliAgentEntry }>;
     /* 12-25 删除一条 CLI 直连会话（先杀子进程再删本地存档） */
     deleteCliSession(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */

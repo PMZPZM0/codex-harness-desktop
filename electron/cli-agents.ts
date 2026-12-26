@@ -97,6 +97,9 @@ export type CliAgentDef = {
   permissionTier?: CliPermissionTier;
   /** 认证方式（12-25）：inherit 跟随主会话供应商（默认）/ official 仅用 CLI 自己的官方登录 */
   authSource?: CliAuthSource;
+  /** Claude Code 专属（12-26）：开启本地代理 —— 走应用本机的 Anthropic 兼容端点，同步当前模型
+   *  （settings.json 只写本机地址 + 占位令牌，真实 Key 留在主进程）。仅 claude + inherit 时生效。 */
+  localProxy?: boolean;
   /** 内置预置（不可删除，可关停 / 改名 / 改命令） */
   builtin: boolean;
   createdAt: number;
@@ -510,6 +513,8 @@ export function normalizeCliAgent(input: unknown, opts?: { builtin?: boolean; cr
        否则「只改过启停」的条目也会把 standard 写进用户态，默认值将来改了也盖不回去。 */
     permissionTier: src.permissionTier === undefined ? undefined : cliPermissionTierOf(src.permissionTier),
     authSource: cliAuthSourceOf(src.authSource),
+    /* ⛔ 只存显式 true（缺省 undefined）：没开过的条目不会无端写进本地代理开关。 */
+    localProxy: src.localProxy === true ? true : undefined,
     builtin: opts?.builtin === true || src.builtin === true,
     createdAt: Number(src.createdAt ?? opts?.createdAt ?? Date.now()) || Date.now(),
   };
@@ -571,7 +576,7 @@ async function writeDoc(items: CliAgentDef[]): Promise<void> {
       const preset = presets.get(entry.id);
       if (!preset) return entry;
       const diff: Record<string, unknown> = { id: entry.id };
-      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier", "authSource"] as const) {
+      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier", "authSource", "localProxy"] as const) {
         if (entry[key] !== preset[key]) diff[key] = entry[key];
       }
       return diff;
@@ -633,6 +638,7 @@ export type CliAgentInput = {
   enabled?: boolean;
   permissionTier?: string;
   authSource?: string;
+  localProxy?: boolean;
 };
 
 /** 新增或更新（有 id 且存在 ⇒ 更新；否则新增）。⛔ 内置条目不可被改名成空、不可删除。 */

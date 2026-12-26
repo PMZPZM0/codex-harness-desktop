@@ -339,6 +339,18 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
     notify(authSource === "official" ? "已切到：仅用官方登录" : "已切到：跟随主会话供应商");
   }, [notify]);
 
+  /** 12-26：Claude Code 本地代理开关（只对 claude 生效）—— 落盘后主进程立即重挂代理并同步模型配置。 */
+  const setLocalProxy = useCallback(async (item: CliAgentEntry, localProxy: boolean) => {
+    const res = await window.codex.saveCliAgent({ id: item.id, localProxy });
+    if (!res?.ok) { notify(res?.error ?? "保存失败"); return; }
+    setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, localProxy } : entry)));
+    notify(localProxy ? "已开启 Claude 本地代理：同步当前供应商模型配置（不落明文 Key）" : "已关闭 Claude 本地代理");
+    try {
+      const snap = await window.codex.inspectCliSyncTargets();
+      setSyncTargets(Array.isArray(snap?.targets) ? snap.targets : []);
+    } catch { /* 只读刷新失败不影响开关本身 */ }
+  }, [notify]);
+
   const save = useCallback(async () => {
     if (!draft) return;
     setSaving(true);
@@ -658,6 +670,27 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
                   </small>
                 </div>
               </div>
+              {/* 12-26 用户令：Claude Code 比较特殊 —— 单独加一个「开启本地代理，同步模型配置」。 */}
+              {String(preview.bin ?? "").toLowerCase() === "claude" && (
+                <div className="agent-preview-section">
+                  <span className="agent-preview-label">本地代理</span>
+                  <label className="agent-preview-toggle">
+                    <span>开启本地代理，同步模型配置</span>
+                    <ToggleSwitch
+                      checked={preview.localProxy === true}
+                      onChange={(next) => void setLocalProxy(preview, next)}
+                      title="开启后 Claude Code 走应用本机的 Anthropic 兼容代理，并自动同步当前模型配置"
+                    />
+                  </label>
+                  <div className="agent-preview-meta">
+                    <span>
+                      开启后由应用本机代理转发当前主会话供应商 / 模型 / Key（切换供应商或模型自动跟随）；
+                      Claude 的 settings.json 与本机终端只写本机地址 + 占位令牌，<b>不落明文 Key</b>。
+                      {cliAuthSourceOf(preview.authSource) === "official" ? " 当前为「仅官方登录」，本地代理不生效。" : ""}
+                    </span>
+                  </div>
+                </div>
+              )}
               {/* 派活权限档（11-07 用户令）：无头模式下没人回答权限询问 ⇒ 档位决定模板追加哪组参数。 */}
               <div className="agent-preview-section">
                 <span className="agent-preview-label">派活权限档</span>

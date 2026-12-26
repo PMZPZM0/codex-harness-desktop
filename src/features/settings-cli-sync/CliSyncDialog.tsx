@@ -23,6 +23,8 @@ export type SyncTarget = {
   bin: string;
   installed: boolean;
   kind: "claude" | "keyed" | "config" | "env" | "own";
+  /** Claude 本地代理模式（12-26）：写的是本机代理地址 + 占位令牌（不含明文 Key）⇒ 免二次确认。 */
+  proxy?: boolean;
   action: string;
   status: string;
   /** own 类只能它自己登录 —— 给一个「去哪登录」的出口（官方文档）。 */
@@ -71,6 +73,8 @@ function summarizeResults(entries: SyncResult[]): string {
  *  所以这一行必须把「已同步 / 与当前不一致 / 未同步」直接摆在右边 ——
  *  用户切完供应商一眼就知道要回来手动同步一次。 */
 function claudeChip(status: string): { text: string; tone: "ok" | "warn" | "idle" } {
+  if (status.startsWith("本地代理已同步")) return { text: "已同步", tone: "ok" };
+  if (status.startsWith("本地代理")) return { text: "待同步", tone: "warn" };
   if (status.startsWith("已同步到当前供应商")) return { text: "已同步", tone: "ok" };
   if (status.startsWith("已同步到其它供应商")) return { text: "与当前不一致", tone: "warn" };
   return { text: "未同步", tone: "idle" };
@@ -173,7 +177,8 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
   const claude = targets.find((target) => target.kind === "claude") ?? null;
 
   const runClaude = async () => {
-    if (!confirmClaude) { setConfirmClaude(true); return; }
+    /* 本地代理模式（12-26）：settings.json 里没有明文 Key ⇒ 不需要二次确认。 */
+    if (!claude?.proxy && !confirmClaude) { setConfirmClaude(true); return; }
     setBusy("claude");
     try {
       const r = await window.codex.applyCliSync({ scope: "claude" });
@@ -229,8 +234,9 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
   const renderRow = (target: SyncTarget) => {
     const isClaude = target.kind === "claude";
     const canWrite = isClaude || target.kind === "keyed" || target.kind === "config";
-    const needConfirm = isClaude || target.kind === "keyed";
-    const confirming = isClaude ? confirmClaude : confirmKeyed === target.id;
+    /* Claude 本地代理模式不含明文 Key（proxy 标记来自主进程 inspect）⇒ 不需要二次确认。 */
+    const needConfirm = (isClaude && !target.proxy) || target.kind === "keyed";
+    const confirming = isClaude ? (!target.proxy && confirmClaude) : confirmKeyed === target.id;
     const busyThis = isClaude ? busy === "claude" : busyTarget === target.id;
     const entry = feedback[target.id];
     const claudeState = isClaude && !entry ? claudeChip(target.status) : null;
@@ -241,7 +247,7 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
         <div className="cli-sync-row-main">
           <div className="cli-sync-row-head">
             <b>{target.name}</b>
-            <span className="cli-sync-kind" data-kind={target.kind}>{KIND_LABEL[target.kind]}</span>
+            <span className="cli-sync-kind" data-kind={target.kind}>{target.proxy ? "本地代理（不含 Key）" : KIND_LABEL[target.kind]}</span>
             <code>{target.bin}</code>
           </div>
           <div className="cli-sync-row-note" title={target.status}>{target.action}</div>
@@ -273,7 +279,7 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
             <button
               className={confirming ? "danger-setting" : "secondary-setting"}
               disabled={busy !== "" || busyTarget !== "" || !provider?.ready}
-              title={needConfirm ? "这一步会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）" : "按当前供应商重写它的配置文件"}
+              title={target.proxy ? "重写 ~/.claude/settings.json 指向本机代理（不含明文 Key，随供应商自动同步）" : needConfirm ? "这一步会把当前供应商的 Key 明文写进它自己的配置文件（仅本机）" : "按当前供应商重写它的配置文件"}
               onClick={() => void (isClaude ? runClaude() : runOne(target, needConfirm))}
             >
               {busyThis

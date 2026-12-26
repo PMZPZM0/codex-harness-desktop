@@ -75,7 +75,7 @@ test("认证方式 authSource：缺省跟随主会话，仅显式 official 才�
   assert.equal(cliAuthSourceOf("official"), "official");
   const agentsSrc = fs.readFileSync("electron/cli-agents.ts", "utf8");
   assert.match(agentsSrc, /authSource: cliAuthSourceOf\(src\.authSource\)/);
-  assert.match(agentsSrc, /"permissionTier", "authSource"\] as const/);
+  assert.match(agentsSrc, /"permissionTier", "authSource", "localProxy"\] as const/);
   const syncSrc = fs.readFileSync("electron/cli-agent-provider-sync.ts", "utf8");
   assert.match(syncSrc, /cliAuthSourceOf\(agent\.authSource\) === "official"/);
   assert.match(syncSrc, /if \(skipOfficial\("codex"\)\)/);
@@ -88,8 +88,10 @@ test("仅官方登录：派活 / 群聊不注入主会话模型环境，Codex �
   /* 12-26：cliShellEnv 改为三支（official 只留收件箱 + 宿主工具桥；inherit 才注入模型环境与独立 CODEX_HOME）。 */
   assert.match(delegation, /const cliBridge = target\.kind === "cli"\s*\n\s*\? cliBridgeEnv\(/);
   const officialAt = delegation.search(/cliOfficial\s*\n\s*\? \{/);
-  const inheritAt = delegation.indexOf("...cliModelEnv(", officialAt);
+  /* 12-26：inherit 分支优先用 Claude 本地代理 env（claudeProxyShellEnv），没开代理才落回 cliModelEnv。 */
+  const inheritAt = delegation.indexOf("cliModelEnv(", officialAt);
   assert.ok(officialAt > 0 && inheritAt > officialAt, "delegation 缺 cliOfficial / inherit 两支 cliShellEnv");
+  assert.match(delegation, /claudeProxyShellEnv \?\? cliModelEnv\(/);
   const officialBranch = delegation.slice(officialAt, inheritAt);
   assert.ok(!/cliModelEnv|CODEX_HOME/.test(officialBranch), "official 分支不得注入主会话模型环境 / CODEX_HOME（会盖掉 CLI 官方登录）");
   assert.match(officialBranch, /HARNESS_INBOX_DIR/);
@@ -103,7 +105,9 @@ test("仅官方登录：派活 / 群聊不注入主会话模型环境，Codex �
   const directOfficialAt = directEnv.indexOf('=== "official") return');
   const directModelAt = directEnv.indexOf("cliModelEnv(", directOfficialAt);
   assert.ok(directOfficialAt > 0 && directModelAt > directOfficialAt, "cliDirectShellEnv 缺 official 提前返回 / inherit 分支");
-  assert.ok(!/cliModelEnv|CODEX_HOME/.test(directEnv.slice(directOfficialAt, directModelAt)), "群聊 official 分支不得注入模型环境 / CODEX_HOME");
+  /* 12-26：official 提前返回那一条语句里不得带模型环境 / CODEX_HOME（后面还有 Claude 本地代理分支，别整段切）。 */
+  const officialReturnLine = directEnv.slice(directOfficialAt, directEnv.indexOf("\n", directOfficialAt));
+  assert.ok(!/cliModelEnv|CODEX_HOME/.test(officialReturnLine), "群聊 official 分支不得注入模型环境 / CODEX_HOME");
   const loginSrc = fs.readFileSync("electron/cli-login.ts", "utf8");
   assert.match(loginSrc, /normalizeCliBin\(agent\.bin\) === "codex" && agent\.authSource !== "official" && cliCodexHomeReady\(\)/);
   assert.match(loginSrc, /withLoginEnv\(process\.platform, cliLoginCommandOf\(agent\), "CODEX_HOME", cliCodexHome\(\)\)/);
