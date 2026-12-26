@@ -329,7 +329,7 @@ export function FoldGroup({ title, leadGroup, variant, running, defaultOpen = fa
 }
 
 /** 回合折叠流：按折叠策略把 item 分成 thinking / body / keepVisible 并渲染。 */
-export function TurnFoldStream({ items, turn, running, fallbackWindow, waitingForApproval, handlers, finalAgentId, usage, tokenUsage, keepProcessOpen, completedSkin = true, reasoningFloatHost }: {
+export function TurnFoldStream({ items, turn, running, fallbackWindow, waitingForApproval, handlers, finalAgentId, usage, tokenUsage, keepProcessOpen, completedSkin = true, reasoningFloatHost, allowFollowup = false }: {
   items: ThreadItem[];
   turn: Turn;
   running: boolean;
@@ -349,6 +349,9 @@ export function TurnFoldStream({ items, turn, running, fallbackWindow, waitingFo
   /** ⛔ 推理浮窗宿主选择器（默认主对话 `.reasoning-float-host`）。群聊运行中走 TurnView 时必须显式传
    *  `.team-reasoning-float-host`，否则浮窗会挂到主对话那个宿主上、被群窗/设置弹层压住（11-09 回归）。 */
   reasoningFloatHost?: string;
+  /** 允许本回合最终答复展示追问建议胶囊（12-26：只有最新回合、且没有新消息在发送时由 TurnView 传 true；
+   *  旧回合 / 群聊等其它调用方缺省 false ⇒ 旧回合的追问建议自动隐藏）。 */
+  allowFollowup?: boolean;
 }) {
   /* ── 对话流：简洁（默认）────────────────────────────────────────────────────
      用户 10-31：「两个正文中间只展示一个把控，里面一直播放最新工具内容，也支持展开查看」。
@@ -402,6 +405,7 @@ export function TurnFoldStream({ items, turn, running, fallbackWindow, waitingFo
       item={unit.item}
       turn={turn}
       turnActive={unit.item.type === "reasoning" ? Boolean(reasoningActive) : running}
+      allowFollowup={Boolean(allowFollowup) && !running && Boolean(finalAgentId) && unit.item.id === finalAgentId}
       usage={unit.item.id === finalAgentId ? usage : null}
       tokenUsage={unit.item.id === finalAgentId ? tokenUsage : null}
       fallbackWindow={fallbackWindow}
@@ -593,6 +597,7 @@ export function TurnFoldStream({ items, turn, running, fallbackWindow, waitingFo
 const MemoItemView = memo(ItemView, (prev, next) =>
   prev.item === next.item
   && prev.turnActive === next.turnActive
+  && prev.allowFollowup === next.allowFollowup
   && prev.usage === next.usage
   && prev.tokenUsage === next.tokenUsage
   && prev.waitingForApproval === next.waitingForApproval

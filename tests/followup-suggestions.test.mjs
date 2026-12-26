@@ -54,7 +54,17 @@ test("接线：渲染层消费围栏 + 指令两处都有契约 + 样式已挂�
   const comp = fs.readFileSync("src/features/followup/FollowupSuggestions.tsx", "utf8");
   assert.match(comp, /sendToAssistant\(text\)/);
   assert.match(comp, /useFollowupSuggestionsEnabled\(\)/, "胶囊没有消费显示开关");
-  assert.match(comp, /if \(!enabled \|\| !host \|\| !items\.length\) return null/, "开关关闭时没有隐藏胶囊");
+  assert.match(comp, /if \(!enabled \|\| !host \|\| !items\.length \|\| sent\) return null/, "开关关闭时或选中后没有隐藏胶囊");
+  /* 12-26：选中后整排隐藏；未选中时发新消息（新回合 / 乐观气泡）由「仅最新回合最终答复」隐藏旧回合胶囊。 */
+  assert.match(view, /!turnActive && allowFollowup && followup && followup\.suggestions\.length/);
+  const fold = fs.readFileSync("src/features/session-queue/SessionQueue.tsx", "utf8");
+  assert.match(fold, /allowFollowup=\{Boolean\(allowFollowup\) && !running && Boolean\(finalAgentId\) && unit\.item\.id === finalAgentId\}/, "TurnFoldStream 未限定最终答复");
+  assert.match(fold, /prev\.allowFollowup === next\.allowFollowup/, "MemoItemView 漏比较 allowFollowup");
+  const turnView = fs.readFileSync("src/features/session-turn/SessionTurn/03-turn-view.tsx", "utf8");
+  assert.match(turnView, /allowFollowup=\{Boolean\(allowFollowup\)\}/, "TurnView 未透传 allowFollowup");
+  assert.match(turnView, /prev\.allowFollowup === next\.allowFollowup/, "MemoTurnView 漏比较 allowFollowup");
+  const timeline = fs.readFileSync("src/features/app-view/AppView/02-main-stage/01-timeline.tsx", "utf8");
+  assert.match(timeline, /allowFollowup=\{String\(turn\.id\) === lastId && !\(optimisticInput && !optimisticConfirmed\)\}/, "旧回合 / 发送中未隐藏追问建议");
   const appr = fs.readFileSync("src/features/settings-appearance/AppearanceSettingsSection.tsx", "utf8");
   assert.match(appr, /追问建议/, "外观页缺追问建议开关行");
   assert.match(appr, /setFollowupSuggestionsEnabled\(next\)/, "开关没有写偏好");

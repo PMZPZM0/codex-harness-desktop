@@ -29,9 +29,9 @@ import { TurnMediaCard } from "../../media";
 /** 回合视图：回合头（含 Codex 名字与耗时）+ 内容 + 底部状态。
  *  `assistantName` / `assistantAvatar`：群聊伙伴会话在外面显示**伙伴本人**的名字与头像
  *  （11-09 用户令：与群聊里看到的一致，历史回合也实时跟随）；缺省 = 全局 Codex 身份。 */
-export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, waitingForApproval, interruptedAt, elapsedSeconds, handlers, hooks, isLastTurn, assistantName, assistantAvatar, onOpenReview, extraFooter, reasoningFloatHost, suppressCompaction }: { turn: Turn; threadId: string; usage?: any; tokenUsage?: any; fallbackWindow?: number; waitingForApproval?: boolean; interruptedAt?: number; elapsedSeconds?: number; handlers: FoldHandlers; hooks?: any[] | null; isLastTurn?: boolean; assistantName?: string; assistantAvatar?: ReactNode; /** 群聊：汇总卡「审查」要把浮动侧栏开到审阅页（主对话不传 = 走全局右栏）。 */ onOpenReview?: () => void; /** 群聊：群特有的页脚项（追问 / 来源会话）接在**同一行**（⛔ 不另起一行留空白）。 */ extraFooter?: ReactNode; /** ⛔ 推理浮窗宿主（群聊传 `.team-reasoning-float-host`；缺省 = 主对话宿主）。 */ reasoningFloatHost?: string; /**
+export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, waitingForApproval, interruptedAt, elapsedSeconds, handlers, hooks, isLastTurn, assistantName, assistantAvatar, onOpenReview, extraFooter, reasoningFloatHost, suppressCompaction, allowFollowup = false }: { turn: Turn; threadId: string; usage?: any; tokenUsage?: any; fallbackWindow?: number; waitingForApproval?: boolean; interruptedAt?: number; elapsedSeconds?: number; handlers: FoldHandlers; hooks?: any[] | null; isLastTurn?: boolean; assistantName?: string; assistantAvatar?: ReactNode; /** 群聊：汇总卡「审查」要把浮动侧栏开到审阅页（主对话不传 = 走全局右栏）。 */ onOpenReview?: () => void; /** 群聊：群特有的页脚项（追问 / 来源会话）接在**同一行**（⛔ 不另起一行留空白）。 */ extraFooter?: ReactNode; /** ⛔ 推理浮窗宿主（群聊传 `.team-reasoning-float-host`；缺省 = 主对话宿主）。 */ reasoningFloatHost?: string; /**
    * 11-22：本回合的压缩项**由时间线统一画**（刚压缩完成那一刻必须看得见）—— 回合内先剔除，
-   * ⛔ 不这么做的后果：压缩项回到过程列表、跟着过程组一起折叠 ⇒ 用户「压缩完成后成功那条没了」。 */ suppressCompaction?: boolean }) {
+   * ⛔ 不这么做的后果：压缩项回到过程列表、跟着过程组一起折叠 ⇒ 用户「压缩完成后成功那条没了」。 */ suppressCompaction?: boolean; /** 12-26：允许本回合最终答复展示追问建议胶囊（缺省关闭；主时间线只对最新回合传 true）。 */ allowFollowup?: boolean }) {
   // Codex 的名字（09-17）：用户在用户中心取的；走外部 store 而不是逐层传 props
   // —— 回合标识（.turn-head）在 TurnView 渲染，这里取一次（见 codex-identity.mjs）。
   const codexName = useCodexName();
@@ -201,7 +201,7 @@ export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, wa
                           </div>
                         </div>
                       )}
-                      <TurnFoldStream items={segFold} turn={turn} running={running} fallbackWindow={fallbackWindow} waitingForApproval={waitingForApproval} handlers={handlers} reasoningFloatHost={reasoningFloatHost} finalAgentId={last ? finalAgent?.id : undefined} usage={usage} tokenUsage={tokenUsage} keepProcessOpen={userStopped} completedSkin={last} />
+                      <TurnFoldStream items={segFold} turn={turn} running={running} fallbackWindow={fallbackWindow} waitingForApproval={waitingForApproval} handlers={handlers} reasoningFloatHost={reasoningFloatHost} finalAgentId={last ? finalAgent?.id : undefined} usage={usage} tokenUsage={tokenUsage} keepProcessOpen={userStopped} completedSkin={last} allowFollowup={Boolean(allowFollowup) && last} />
                       {last && turnFinished && <CompletedChanges turn={turn} onOpenFile={handlers.onOpenFile} isLastTurn={isLastTurn} onReview={onOpenReview} />}
                       {turnFinished && <TurnMediaCard threadId={threadId} turnId={turn.id} />}
                       {last && userStopped && (
@@ -277,7 +277,7 @@ export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, wa
             </div>
           )}
           {/* inner 永远不渲染 finalAgent 的 footer（避免 running 时每个新 body 短暂成为 finalAgent 挂按钮 + 避免与外层 2129 行双排）。外层 turnFinished 决定最终是否独占渲染一份。CompletedChanges 仍需 completedTask（聊天回合没文件改动可显）。 */}
-          <TurnFoldStream items={foldItems} turn={turn} running={running} fallbackWindow={fallbackWindow} waitingForApproval={waitingForApproval} handlers={handlers} reasoningFloatHost={reasoningFloatHost} finalAgentId={finalAgent?.id} usage={usage} tokenUsage={tokenUsage} keepProcessOpen={userStopped} />
+          <TurnFoldStream items={foldItems} turn={turn} running={running} fallbackWindow={fallbackWindow} waitingForApproval={waitingForApproval} handlers={handlers} reasoningFloatHost={reasoningFloatHost} finalAgentId={finalAgent?.id} usage={usage} tokenUsage={tokenUsage} keepProcessOpen={userStopped} allowFollowup={Boolean(allowFollowup)} />
           {/* 文件更改汇报（汇总）：**任何收尾的回合**只要有文件改动就汇报（10-01 用户：「底部汇报改成跟 ZCode 一样」），不再限定 task 回合。
               10-06：把 onOpenFile 递进去 —— 汇报行点击 = 直接打开文件预览（用户对照 Qoder 效果图点名）。
               ⛔ 运行中的实时「编辑」行**不在这里**（用户 10-06 二次纠正：「在哪个地方就展示在哪个地方，
@@ -340,7 +340,8 @@ export const MemoTurnView = memo(TurnView, (prev, next) =>
   && prev.assistantName === next.assistantName
   && prev.assistantAvatar === next.assistantAvatar
   /* ⛔ 11-22：漏了这个比较 ⇒ 压缩完成那一刻回合不重渲染，回合内仍挂着那条已完成压缩项 ⇒ 同屏两条。 */
-  && prev.suppressCompaction === next.suppressCompaction,
+  && prev.suppressCompaction === next.suppressCompaction
+  && prev.allowFollowup === next.allowFollowup,
 );
 
 /** memo 用户消息：只有消息内容/回合变化才重渲染 */

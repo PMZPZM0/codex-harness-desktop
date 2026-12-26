@@ -341,7 +341,9 @@ export async function run() {
     "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
-    && /\$\{followupBlock \?/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc),
-    "CLI 追问建议：顶层 CLI 对话把 followups 围栏契约拼进本轮提示词（与 Codex 每轮作用域同一份），派活子会话不注入以免污染回执；渲染层 ItemView 同一套解析成胶囊");
+    && /\$\{followupBlock \?/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
+    && /allowFollowup=\{String\(turn\.id\) === lastId && !\(optimisticInput && !optimisticConfirmed\)\}/.test(readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8"))
+    && /\|\| sent\) return null/.test(readFileSync(join(ROOT, "src/features/followup/FollowupSuggestions.tsx"), "utf8")),
+    "CLI 追问建议：顶层 CLI 对话把 followups 围栏契约拼进本轮提示词（与 Codex 每轮作用域同一份），派活子会话不注入以免污染回执；仅最新回合最终答复展示胶囊，选中任意一条或发送新消息后隐藏；渲染层 ItemView 同一套解析成胶囊");
 }
 }

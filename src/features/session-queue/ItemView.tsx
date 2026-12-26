@@ -39,7 +39,7 @@ import { hasFollowupFence, extractFollowups } from "../../lib/followup-suggestio
 import { FollowupSuggestions } from "../followup";
 
 /** 单条 item 的分发渲染：用户消息、回复、思考、工具卡各走各自的视图。 */
-export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, tokenUsage, fallbackWindow, hideFooter, waitingForApproval, leadingAction, onCopy, onQuote, onFork, onImageCopy, onEditSubmit, onOpenFile, onOpenThread, onApplyPlan, pending }: { item: ThreadItem; turn?: Turn; turnActive?: boolean; reasoningFloatHost?: string; usage?: any; tokenUsage?: any; fallbackWindow?: number; hideFooter?: boolean; waitingForApproval?: boolean; leadingAction?: ReactNode; onCopy: (text: string) => void; onQuote: (text: string) => void; onFork?: () => void; onImageCopy?: (path: string) => void; onEditSubmit?: (item: ThreadItem) => void; onOpenFile?: (path: string) => void; onOpenThread?: (id: string) => void; onApplyPlan?: (markdown: string) => void; pending?: boolean }) {
+export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, tokenUsage, fallbackWindow, hideFooter, waitingForApproval, leadingAction, onCopy, onQuote, onFork, onImageCopy, onEditSubmit, onOpenFile, onOpenThread, onApplyPlan, pending, allowFollowup = true }: { item: ThreadItem; turn?: Turn; turnActive?: boolean; reasoningFloatHost?: string; usage?: any; tokenUsage?: any; fallbackWindow?: number; hideFooter?: boolean; waitingForApproval?: boolean; leadingAction?: ReactNode; onCopy: (text: string) => void; onQuote: (text: string) => void; onFork?: () => void; onImageCopy?: (path: string) => void; onEditSubmit?: (item: ThreadItem) => void; onOpenFile?: (path: string) => void; onOpenThread?: (id: string) => void; onApplyPlan?: (markdown: string) => void; pending?: boolean; /** 只有最新回合的最终答复才展示追问建议胶囊（旧回合隐藏；缺省 true 兼容其它调用方） */ allowFollowup?: boolean }) {
   if (item.type === "userMessage") {
     /* 11-11 用户令「注入提示词不要展示出来，隐藏掉」：语音委派是宿主拼给 Codex 的后台任务，
        模型要看得见，时间线里整条不渲染（否则用户会看到一大段机器指令）。 */
@@ -109,7 +109,7 @@ export function ItemView({ item, turn, turnActive, reasoningFloatHost, usage, to
             active={turnActive}
             footer={!hideFooter ? <MessageFooter item={item} turn={turn} usage={usage} tokenUsage={tokenUsage} fallbackWindow={fallbackWindow} onCopy={onCopy} onQuote={onQuote} onFork={onFork} /> : undefined}
           />
-          {!turnActive && followup && followup.suggestions.length ? <FollowupSuggestions items={followup.suggestions} /> : null}
+          {!turnActive && allowFollowup && followup && followup.suggestions.length ? <FollowupSuggestions items={followup.suggestions} /> : null}
           {inlineQuestions.length ? (
             <div className="agent-inline-questions">
               {inlineQuestions.map((question) => (
