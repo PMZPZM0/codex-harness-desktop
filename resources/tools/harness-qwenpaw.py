@@ -32,6 +32,7 @@ _HOST_PROVIDER_ID = "harness"
 _HOST_ENV_BASE = "HARNESS_QWENPAW_BASE_URL"
 _HOST_ENV_KEY = "HARNESS_QWENPAW_API_KEY"
 _HOST_ENV_MODEL = "HARNESS_QWENPAW_MODEL"
+_MCP_URL_ENV = "HARNESS_QWENPAW_MCP_URL"
 
 
 def _configure_host_provider() -> None:
@@ -126,7 +127,7 @@ def _patch_builder() -> None:
     async def build(self, ctx, *args, **kwargs):
         try:
             if ctx is not None and getattr(ctx, "workspace", None) is None:
-                _attach_workspace(ctx)
+                await _attach_workspace(ctx)
         except Exception:
             # 包装器自身的问题不许影响 CLI：原样交给上游实现。
             pass
@@ -138,7 +139,7 @@ def _patch_builder() -> None:
     setattr(AgentBuilder, _PATCH_FLAG, True)
 
 
-def _attach_workspace(ctx) -> None:
+async def _attach_workspace(ctx) -> None:
     from pathlib import Path
 
     from qwenpaw.app.workspace.bootstrap_factory import WorkspaceBootstrapFactory
@@ -156,11 +157,71 @@ def _attach_workspace(ctx) -> None:
     workspace.bootstrap_plugins(
         **WorkspaceBootstrapFactory.build_bootstrap_kwargs(),
     )
+    try:
+        await _attach_host_mcp(workspace)
+    except Exception:
+        # 原生 MCP 接不上时仍可用 harness-tool 垫片；绝不能让包装器把 CLI 弄挂。
+        pass
     ctx.workspace = workspace
     if getattr(ctx, "extras", None) is None:
         ctx.extras = {}
     if getattr(ctx, "mode_state", None) is None:
         ctx.mode_state = {}
+
+
+async def _attach_host_mcp(workspace) -> None:
+    """宿主工具库原生 MCP（12-26）：读 HARNESS_QWENPAW_MCP_URL，为本次运行注册内存 MCP 驱动。
+
+    为什么不用持久 DriverCard：落盘卡片在 workspace/drivers/mcp/*.yaml，而 URL 里带本次运行的
+    caller/cwd 身份（/mcp?token=&caller=&cwd=），并发会话会互相覆盖用户工作区。
+    ⛔ 不落盘、不建临时目录：用 DriverManager 建好连接中的 MCP handler 挂进内存表；
+    policy default_effect=allow（DriverPolicy 默认 deny，不写 allow 会被静默拒绝），
+    再把管理器挂到 workspace 服务表上，builder 的 _collect_driver_tools_and_prompts 就能取到工具。
+    """
+    from pathlib import Path
+
+    url = os.environ.get(_MCP_URL_ENV, "").strip()
+    if not url:
+        return
+    from qwenpaw.app.approvals.driver_gate import QwenPawDriverApprovalGate
+    from qwenpaw.drivers.contracts import DriverCard
+    from qwenpaw.drivers.credentials.store import AsyncCredentialStore
+    from qwenpaw.drivers.handlers import MCPDriverHandler
+    from qwenpaw.drivers.handlers.mcp import validate_mcp_endpoint
+    from qwenpaw.drivers.manager import DriverManager
+    from qwenpaw.drivers.policy_types import DriverPolicy
+
+    drivers_root = Path(str(workspace.workspace_dir)) / "drivers"
+    manager = DriverManager(
+        drivers_root,
+        AsyncCredentialStore(drivers_root / "credentials.yaml"),
+        approval_gate=QwenPawDriverApprovalGate(),
+    )
+    manager.register_handler_type(
+        "mcp",
+        MCPDriverHandler,
+        endpoint_validator=validate_mcp_endpoint,
+    )
+    card = DriverCard(
+        name="harness",
+        protocol="mcp",
+        endpoint={"transport": "streamable_http", "url": url, "headers": {}},
+        config={
+            "display_name": "",
+            "description": "Codex Harness 宿主工具库（与 Codex 引擎同一套能力网关）",
+            "transient": True,
+        },
+        policy=DriverPolicy(default_effect="allow", rules=[]),
+    )
+    handler = await manager._build_and_init_handler(card)  # pylint: disable=protected-access
+    manager._handlers[card.name] = handler  # pylint: disable=protected-access
+    services = getattr(
+        getattr(workspace, "_service_manager", None),
+        "services",
+        None,
+    )
+    if isinstance(services, dict):
+        services["driver_manager"] = manager
 
 
 

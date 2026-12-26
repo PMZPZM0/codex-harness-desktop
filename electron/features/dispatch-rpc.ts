@@ -1102,7 +1102,8 @@ export async function ensureDispatchHttp(): Promise<void> {
               reply({ content: [{ type: "text", text: out.ok ? String(out.output ?? "") : "调用被拒绝：" + String(out.error ?? "未知原因") }], isError: !out.ok });
               return;
             }
-            fail("method not found: " + String(msg.method));
+            /* ⛔ 标准 -32601：QwenPaw 等现代 MCP 客户端靠它判定「旧协议对端」并回落到 initialize 握手（-32000 会判成协议错误）。 */
+            res.end(JSON.stringify({ jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32601, message: "method not found: " + String(msg.method) } }));
           } catch (error: any) {
             fail(String(error?.message ?? error).slice(0, 300));
           }

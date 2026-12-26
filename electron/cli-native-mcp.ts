@@ -2,20 +2,26 @@
  * CLI 原生 MCP 配置注入（12-26）：把 `/mcp?token=&caller=&cwd=` 的**调用身份通道**写进各 CLI 自己的原生
  * MCP 配置，让支持原生 MCP 的 CLI 直接以原生工具看到宿主能力网关（不必经 shell 走 harness-tool 垫片）。
  *
- * 支持范围（纯函数与判定在 `src/lib/cli-native-mcp.mjs`，均已对照官方文档核实）：
+ * 支持范围（纯函数与判定在 `src/lib/cli-native-mcp.mjs`，均已对照官方文档/随包源码核实）：
  *   · claude —— `--mcp-config <每次运行生成的 JSON>`（+ `--allowedTools "mcp__harness__*"`）；
  *   · codex  —— `-c mcp_servers.harness.url="<url>"`（插在 `codex exec` 后）；
- *   · gemini —— 每次运行生成系统设置文件，`GEMINI_CLI_SYSTEM_SETTINGS_PATH` 指过去（⛔ 不改用户配置）。
- * 其余 CLI（QwenPaw / Qwen Code / Kimi / OpenCode …）没有核实过的原生注入方式 ⇒ 返回 null，回落垫片。
+ *   · gemini —— 每次运行生成系统设置文件，`GEMINI_CLI_SYSTEM_SETTINGS_PATH` 指过去（⛔ 不改用户配置）；
+ *   · qwen   —— Qwen Code：单次运行 `--mcp-config <本次生成的 JSON>`；
+ *   · kimi   —— Kimi Code：每次运行生成独立 home（复制用户 ~/.kimi-code 顶层配置文件 + 合并 mcp.json），
+ *               `KIMI_CODE_HOME` 指过去（⛔ 不改用户 ~/.kimi-code/mcp.json）；Kimi 的 mcp.json 用 `url` 字段。
+ *   · qwenpaw —— QwenPaw 不走这里（包装器 harness-qwenpaw.py 读 HARNESS_QWENPAW_MCP_URL 注册内存 DriverCard）。
+ * 其余 CLI 没有核实过的原生注入方式 ⇒ 返回 null，回落 harness-tool 垫片。
  * ⛔ 生成的配置文件只落在 `<userData>/cli-mcp/`（含令牌与身份参数，不进项目目录、不进用户全局配置）；
- *    顺手清理 3 天前的旧文件，避免长期堆积。
+ *    顺手清理 3 天前的旧产物，避免长期堆积。
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { app } from "electron";
 import { cliBridgeMcpUrl } from "./cli-bridge-env";
 import {
   applyNativeMcpToTemplate,
+  mergeKimiMcpConfig,
   nativeMcpConfigContent,
   nativeMcpConfigHash,
   nativeMcpKindOf,
@@ -26,6 +32,8 @@ import {
 export type CliNativeMcp = { kind: string; snippet: string; env?: Record<string, string> };
 
 const KEEP_MS = 3 * 24 * 3600 * 1000;
+const RUN_FILE_RE = /^(claude|gemini|qwen)-[a-z0-9]+\.json$/;
+const KIMI_DIR_RE = /^kimi-[a-z0-9]+$/;
 
 /** 写一份本次运行的配置文件并返回路径（按 kind + 身份哈希命名，同会话同目录复用）。 */
 function writeRunConfig(kind: string, hash: string, content: string): string {
@@ -37,16 +45,47 @@ function writeRunConfig(kind: string, hash: string, content: string): string {
   return file;
 }
 
-/** 清理 3 天前的旧生成文件（失败不影响本次注入）。 */
+/** 清理 3 天前的旧生成产物（失败不影响本次注入）。 */
 function pruneOld(dir: string): void {
   try {
     const now = Date.now();
     for (const name of fs.readdirSync(dir)) {
-      if (!/^(claude|gemini)-[a-z0-9]+\.json$/.test(name)) continue;
-      const file = path.join(dir, name);
-      if (now - fs.statSync(file).mtimeMs > KEEP_MS) fs.unlinkSync(file);
+      if (!RUN_FILE_RE.test(name) && !KIMI_DIR_RE.test(name)) continue;
+      const target = path.join(dir, name);
+      const stat = fs.statSync(target);
+      if (now - stat.mtimeMs <= KEEP_MS) continue;
+      if (stat.isDirectory()) fs.rmSync(target, { recursive: true, force: true });
+      else fs.unlinkSync(target);
     }
   } catch { /* 清理失败不阻塞 */ }
+}
+
+/**
+ * Kimi Code 的每次运行独立 home：
+ *   ① 复制用户 `~/.kimi-code` 的**顶层文件**（config.toml 的供应商/模型/权限、凭据等；⛔ 不带走 sessions/logs 目录）；
+ *   ② 合并用户 mcp.json（若有）并写入本次运行的 harness 地址；
+ *   ③ 返回该目录，由 `KIMI_CODE_HOME` 指向它。
+ */
+function prepareKimiHome(url: string, hash: string): string {
+  const base = path.join(app.getPath("userData"), "cli-mcp");
+  const dir = path.join(base, `kimi-${hash}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const real = path.join(os.homedir(), ".kimi-code");
+  let existingMcp = "";
+  try {
+    for (const entry of fs.readdirSync(real, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const from = path.join(real, entry.name);
+      if (entry.name === "mcp.json") {
+        existingMcp = fs.readFileSync(from, "utf8");
+        continue;
+      }
+      fs.copyFileSync(from, path.join(dir, entry.name));
+    }
+  } catch { /* 用户没有 ~/.kimi-code：空 home + 只有 mcp.json，仍可走默认配置 */ }
+  fs.writeFileSync(path.join(dir, "mcp.json"), mergeKimiMcpConfig(existingMcp, url), "utf8");
+  pruneOld(base);
+  return dir;
 }
 
 /** 为一次 CLI 运行准备原生 MCP 配置；不支持的 CLI / 没有桥接令牌时返回 null。 */
@@ -55,19 +94,18 @@ export async function prepareCliNativeMcp(bin: string, ctx: { callerId?: string;
   if (!kind) return null;
   const url = cliBridgeMcpUrl({ callerId: ctx.callerId, cwd: ctx.cwd });
   if (!url) return null;
-  if (kind === "codex") {
-    return { kind, snippet: nativeMcpSnippet(kind, url) };
-  }
+  if (kind === "codex") return { kind, snippet: nativeMcpSnippet(kind, url) };
+  const hash = nativeMcpConfigHash(ctx.callerId, ctx.cwd);
+  if (kind === "kimi") return { kind, snippet: "", env: { KIMI_CODE_HOME: prepareKimiHome(url, hash) } };
   const content = nativeMcpConfigContent(kind, url);
   if (!content) return null;
-  const hash = nativeMcpConfigHash(ctx.callerId, ctx.cwd);
   const file = writeRunConfig(kind, hash, content);
-  if (kind === "claude") return { kind, snippet: nativeMcpSnippet(kind, url, file) };
+  if (kind === "claude" || kind === "qwen") return { kind, snippet: nativeMcpSnippet(kind, url, file) };
   /* gemini：系统设置层（最高优先级）——只指路径，内容里带本次运行的 mcpServers.harness.httpUrl。 */
   return { kind, snippet: "", env: { GEMINI_CLI_SYSTEM_SETTINGS_PATH: file } };
 }
 
-/** 把原生 MCP 注入套到命令模板上（codex 插在 exec 后，claude 追加在末尾）。 */
+/** 把原生 MCP 注入套到命令模板上（codex 插在 exec 后，其余追加在末尾）。 */
 export function applyCliNativeMcp(template: string, native: CliNativeMcp | null): string {
   if (!native) return template;
   return applyNativeMcpToTemplate(template, native.kind, native.snippet);

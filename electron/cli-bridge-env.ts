@@ -42,6 +42,8 @@ export function cliBridgeEnv(input: { callerId?: string; cwd?: string } = {}): R
     HARNESS_BRIDGE_URL: `http://127.0.0.1:${base.port}/rpc?token=${encodeURIComponent(base.token)}`,
     ...(input.callerId ? { HARNESS_BRIDGE_CALLER: String(input.callerId) } : {}),
     ...(input.cwd ? { HARNESS_BRIDGE_CWD: String(input.cwd) } : {}),
+    /* 已知 caller+cwd 时顺带给出 /mcp 身份地址：QwenPaw 包装器（harness-qwenpaw.py）直接读它注册原生 MCP 驱动。 */
+    ...(input.callerId && input.cwd ? { HARNESS_QWENPAW_MCP_URL: cliBridgeMcpUrl(input) } : {}),
   };
 }
 

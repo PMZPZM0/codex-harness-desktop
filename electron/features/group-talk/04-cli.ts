@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
 import { cliDirectShellEnv } from "../../cli-direct-env";
+import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson } from "../../../src/lib/cli-tool-parse.mjs";
@@ -243,6 +244,11 @@ export async function runTalkCliDirect(
     if (scope && !env.HARNESS_BRIDGE_CALLER) env.HARNESS_BRIDGE_CALLER = scope;
     const cwd = String(options.cwd ?? "").trim();
     if (cwd && !env.HARNESS_BRIDGE_CWD) env.HARNESS_BRIDGE_CWD = cwd;
+    /* 12-26：QwenPaw 无命令行 MCP 开关 ⇒ 包装器（harness-qwenpaw.py）读这个地址注册原生 MCP 驱动（带 caller/cwd）。 */
+    if (env.HARNESS_BRIDGE_CALLER || env.HARNESS_BRIDGE_CWD) {
+      const mcpUrl = cliBridgeMcpUrl({ callerId: env.HARNESS_BRIDGE_CALLER, cwd: env.HARNESS_BRIDGE_CWD });
+      if (mcpUrl) env.HARNESS_QWENPAW_MCP_URL = mcpUrl;
+    }
   }
   const isWin = process.platform === "win32";
   const MARK_DELTA = "@@HARNESS_DELTA@@";

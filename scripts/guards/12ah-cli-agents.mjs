@@ -1225,6 +1225,14 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /GEMINI_CLI_SYSTEM_SETTINGS_PATH/.test(nativeMcpMain) && /prepareCliNativeMcp/.test(cliRunSrc)
     && /applyCliNativeMcp/.test(cliRunSrc),
     "CLI 原生 MCP 配置注入：/mcp 调用身份通道（caller/cwd）写进 claude --mcp-config / codex -c mcp_servers / gemini 系统设置；其余 CLI 回落 harness-tool 垫片");
+  /* 12-26：Qwen Code / Kimi / QwenPaw 的原生 MCP 注入（各自文档/随包源码核实）+ /mcp 标准 -32601 回落。 */
+  const qwenWrapperMcpSrc = readFileSync(join(ROOT, "resources/tools/harness-qwenpaw.py"), "utf8");
+  ok(/key === "qwen"/.test(nativeMcpLib) && /key === "kimi"/.test(nativeMcpLib) && /mergeKimiMcpConfig/.test(nativeMcpLib)
+    && /KIMI_CODE_HOME/.test(nativeMcpMain) && /prepareKimiHome/.test(nativeMcpMain) && /--mcp-config/.test(nativeMcpLib)
+    && /HARNESS_QWENPAW_MCP_URL/.test(cliRunSrc) && /HARNESS_QWENPAW_MCP_URL/.test(bridgeEnvSrc)
+    && /_MCP_URL_ENV/.test(qwenWrapperMcpSrc) && /_attach_host_mcp/.test(qwenWrapperMcpSrc) && /default_effect="allow"/.test(qwenWrapperMcpSrc)
+    && /-32601/.test(bridgeRpcSrc),
+    "Qwen Code / Kimi / QwenPaw 原生 MCP 注入：qwen --mcp-config、Kimi 独立 home mcp.json（url 字段）、QwenPaw 包装器内存 DriverCard（policy allow）+ /mcp 标准 -32601 让现代客户端回落 initialize");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

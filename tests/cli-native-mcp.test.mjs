@@ -2,18 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyNativeMcpToTemplate,
+  mergeKimiMcpConfig,
   nativeMcpConfigContent,
   nativeMcpConfigHash,
   nativeMcpKindOf,
   nativeMcpSnippet,
 } from "../src/lib/cli-native-mcp.mjs";
 
-/* 12-26：CLI 原生 MCP 配置纯函数（claude --mcp-config / codex -c mcp_servers / gemini 系统设置）。 */
-test("原生 MCP 注入判定：只认文档核实过的三种 CLI，其余回落垫片", () => {
+/* 12-26：CLI 原生 MCP 配置纯函数（claude / codex / gemini / qwen / kimi）。 */
+test("原生 MCP 注入判定：只认文档核实过的 CLI，其余回落垫片", () => {
   assert.equal(nativeMcpKindOf("claude"), "claude");
   assert.equal(nativeMcpKindOf("claude.cmd"), "claude");
   assert.equal(nativeMcpKindOf("codex"), "codex");
   assert.equal(nativeMcpKindOf("gemini"), "gemini");
+  assert.equal(nativeMcpKindOf("qwen"), "qwen");
+  assert.equal(nativeMcpKindOf("kimi"), "kimi");
+  assert.equal(nativeMcpKindOf("KIMI.CMD"), "kimi");
   assert.equal(nativeMcpKindOf("GEMINI.EXE"), "gemini");
   assert.equal(nativeMcpKindOf("qwenpaw"), "");
   assert.equal(nativeMcpKindOf("claude-code"), "");
@@ -55,4 +59,24 @@ test("配置文件短哈希：同 caller+cwd 稳定复用、不同会话不互�
   assert.notEqual(a, nativeMcpConfigHash("cli-session:2", "D:/proj"));
   assert.notEqual(a, nativeMcpConfigHash("cli-session:1", "D:/other"));
   assert.match(a, /^[a-z0-9]{7,}$/);
+});
+
+test("Qwen Code：--mcp-config 单次文件（httpUrl+trust）；Kimi：mcp.json 用 url 字段且保留用户已有 server", () => {
+  const url = "http://127.0.0.1:47120/mcp?token=abc&caller=cli-session%3Aq&cwd=D%3A%2Fp";
+  const qwenSnip = nativeMcpSnippet("qwen", url, "D:/data/cli-mcp/qwen-abc.json");
+  assert.equal(qwenSnip, '--mcp-config "D:/data/cli-mcp/qwen-abc.json"');
+  const qwenTpl = applyNativeMcpToTemplate('qwen --prompt "{prompt}" --auth-type openai', "qwen", qwenSnip);
+  assert.equal(qwenTpl, `qwen --prompt "{prompt}" --auth-type openai ${qwenSnip}`);
+  const qwenCfg = JSON.parse(nativeMcpConfigContent("qwen", url));
+  assert.equal(qwenCfg.mcpServers.harness.httpUrl, url);
+  assert.equal(qwenCfg.mcpServers.harness.trust, true);
+  /* Kimi：没有命令行片段（走 KIMI_CODE_HOME 独立 home 的 mcp.json） */
+  assert.equal(nativeMcpSnippet("kimi", url, "x"), "");
+  const merged = JSON.parse(mergeKimiMcpConfig(JSON.stringify({ mcpServers: { other: { url: "https://example.com/mcp" } }, theme: "dark" }), url));
+  assert.deepEqual(merged.mcpServers.other, { url: "https://example.com/mcp" });
+  assert.deepEqual(merged.mcpServers.harness, { url });
+  assert.equal(merged.theme, "dark");
+  /* 用户 mcp.json 不存在 / 坏了：退化成只剩 harness，不抛错 */
+  assert.deepEqual(JSON.parse(mergeKimiMcpConfig("", url)), { mcpServers: { harness: { url } } });
+  assert.deepEqual(JSON.parse(mergeKimiMcpConfig("{broken", url)), { mcpServers: { harness: { url } } });
 });

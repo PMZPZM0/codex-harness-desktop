@@ -6,7 +6,13 @@
  *               （Claude Code 的 MCP 工具默认需显式授权，acceptEdits 不自动批准 MCP 工具）；
  *   · codex  —— `-c mcp_servers.harness.url="<url>"`（必须插在 `codex exec` 子命令后，写 prompt 后会被当提示词）；
  *   · gemini —— `settings.json` 里 `mcpServers.<name>.httpUrl`；用 `GEMINI_CLI_SYSTEM_SETTINGS_PATH`
- *               指向每次运行独立生成的文件（系统设置层优先级最高，⛔ 不改用户 ~/.gemini/settings.json）。
+ *               指向每次运行独立生成的文件（系统设置层优先级最高，⛔ 不改用户 ~/.gemini/settings.json）；
+ *   · qwen   —— Qwen Code（Gemini CLI 同源）：单次运行 `--mcp-config <file>`（JSON 同 gemini 的 mcpServers.httpUrl）；
+ *   · kimi   —— Kimi Code：MCP 只在 `$KIMI_CODE_HOME/mcp.json`（`mcpServers.<name>.url`，不是 httpUrl）；
+ *               无单次开关 ⇒ 每次运行生成独立 home（复制用户 ~/.kimi-code 顶层配置文件 + 合并 mcp.json），
+ *               用 `KIMI_CODE_HOME` 指过去；
+ *   · qwenpaw —— QwenPaw：无命令行 MCP 开关；由包装器 harness-qwenpaw.py 读 HARNESS_QWENPAW_MCP_URL
+ *               注册内存 DriverCard（DriverManager + streamable_http），不走本文件的文件生成。
  * 其余 CLI 没有核实过的注入方式 ⇒ 一律返回空串，走 harness-tool 垫片回落（⛔ 不猜开关）。
  */
 
@@ -16,12 +22,15 @@ export function nativeMcpKindOf(bin) {
   if (key === "claude") return "claude";
   if (key === "codex") return "codex";
   if (key === "gemini") return "gemini";
+  if (key === "qwen") return "qwen";
+  if (key === "kimi") return "kimi";
   return "";
 }
 
 /** 命令模板里追加/插入的原生 MCP 片段（已按 shell 引用好；claude 的 `*` 在双引号内，sh/cmd 都不会展开）。 */
 export function nativeMcpSnippet(kind, url, configFile = "") {
   if (kind === "claude" && configFile) return `--mcp-config "${configFile}" --allowedTools "mcp__harness__*"`;
+  if (kind === "qwen" && configFile) return `--mcp-config "${configFile}"`;
   if (kind === "codex" && url) return `-c mcp_servers.harness.url="${url}"`;
   return "";
 }
@@ -38,17 +47,32 @@ export function applyNativeMcpToTemplate(template, kind, snippet) {
   return `${tpl} ${snip}`;
 }
 
-/** 每次运行独立的配置文件内容（claude / gemini）；不支持返回空串。 */
+/** 每次运行独立的配置文件内容（claude / gemini / qwen）；kimi 走 mergeKimiMcpConfig，不支持返回空串。 */
 export function nativeMcpConfigContent(kind, url) {
   if (!url) return "";
   if (kind === "claude") {
     return JSON.stringify({ mcpServers: { harness: { type: "http", url } } }, null, 2);
   }
-  if (kind === "gemini") {
+  if (kind === "gemini" || kind === "qwen") {
     /* trust=true：跳过该 MCP 服务器的工具调用确认（非 yolo 档位下也能直接调宿主工具）。 */
     return JSON.stringify({ mcpServers: { harness: { httpUrl: url, timeout: 20000, trust: true } } }, null, 2);
   }
   return "";
+}
+
+/** Kimi Code 的 mcp.json 合并：保留用户已有 server，只把 harness 换成本次运行的身份地址（`url` 字段，非 httpUrl）。 */
+export function mergeKimiMcpConfig(existingText, url) {
+  let base = {};
+  const raw = String(existingText ?? "").trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) base = parsed;
+    } catch { /* 用户 mcp.json 坏了：本次运行退化成只剩 harness */ }
+  }
+  const servers = base.mcpServers && typeof base.mcpServers === "object" && !Array.isArray(base.mcpServers) ? { ...base.mcpServers } : {};
+  servers.harness = { url: String(url ?? "") };
+  return JSON.stringify({ ...base, mcpServers: servers }, null, 2);
 }
 
 /** 配置文件名用的短哈希（djb2 → base36）：同 caller+cwd 复用一份文件，不同会话互不覆盖。 */
