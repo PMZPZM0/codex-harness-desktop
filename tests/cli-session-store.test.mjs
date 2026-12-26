@@ -22,7 +22,15 @@ globalThis.window = {
       listCalls += 1;
       return { items: [{ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话", preview: "你好", cwd: "D:/p", updatedAt: 123, messageCount: 2 }] };
     },
-    readCliSession: async () => ({ id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话", cwd: "D:/p", createdAt: 1, updatedAt: 2, messages: [{ id: "m1", role: "user", text: "在吗", at: 1 }, { id: "m2", role: "assistant", text: "在的", at: 2, ok: true }] }),
+    readCliSession: async (id) => (id === "cli-session:stopread"
+      ? {
+          id: "cli-session:stopread", agentId: "claude", agentName: "Claude Code", name: "停止记录", cwd: "D:/p", createdAt: 1, updatedAt: 3,
+          messages: [
+            { id: "su1", role: "user", text: "跑一下", at: 10 },
+            { id: "sa1", role: "assistant", text: "", at: 20, ok: true, stopped: true, thinking: "想了想", durationMs: 2400, tools: [{ id: "t1", name: "Bash", arguments: "{}", result: "ok", status: "completed", startedAt: 11, durationMs: 30 }] },
+          ],
+        }
+      : { id: "cli-session:abc", agentId: "qwen", agentName: "QwenPaw", name: "测试会话", cwd: "D:/p", createdAt: 1, updatedAt: 2, messages: [{ id: "m1", role: "user", text: "在吗", at: 1 }, { id: "m2", role: "assistant", text: "在的", at: 2, ok: true }] }),
     sendCliSessionMessage: async () => sendResult,
     stopCliSession: async () => ({ ok: true, killed: 1 }),
   },
@@ -280,4 +288,80 @@ test("工具与思考事件：实时进 liveTools/liveThinking，落定进存档
   assert.deepEqual(legacy[0].items.map((item) => item.type), ["userMessage", "agentMessage"]);
   assert.equal(legacy[0].durationMs, 60);
   sendResult = { ok: true, sessionId: "cli-session:abc", text: "你好，我是 CLI" };
+});
+
+test("停止保留运行记录（12-26）：stopped 事件落 stopped 消息（工具/思考/耗时保留，无正文也记），回合还原停止标记", async () => {
+  const id = "cli-session:stop1";
+  const tool = { id: "t1", name: "Bash", arguments: "{\"command\":\"ls\"}", result: "a.txt", status: "completed", startedAt: 110, durationMs: 25 };
+  sendResult = { ok: true, sessionId: id, text: "", stopped: true, tools: [tool], thinking: "想了想", durationMs: 2400 };
+  const p = store.sendCliSessionMessage({ sessionId: id, agentId: "claude", agentName: "Claude Code", text: "跑个任务", cwd: "" });
+  const turnId = store.cliTurnIdForSession(id);
+  assert.match(turnId, /^cli-turn-u-/, "停止标记与 buildCliConversationTurns 的回合 id 同源");
+  fire({ type: "cli-session-live", phase: "started", sessionId: id, at: 100 });
+  fire({ type: "cli-session-live", phase: "thinking", sessionId: id, text: "想了想" });
+  fire({ type: "cli-session-live", phase: "tool", sessionId: id, tool });
+  fire({ type: "cli-session-live", phase: "finished", sessionId: id, ok: true, stopped: true, text: "", at: 999, tools: [tool], thinking: "想了想", durationMs: 2400 });
+  const res = await p;
+  assert.equal(res.ok, true);
+  assert.equal(res.stopped, true);
+  const after = store.getCliSessionState(id);
+  assert.equal(after.running, false);
+  const last = after.messages.at(-1);
+  assert.equal(last.role, "assistant");
+  assert.equal(last.stopped, true, "停止标记必须落到消息（刷新/重载后还在）");
+  assert.equal(last.text, "");
+  assert.equal(last.tools.length, 1, "停止不能丢工具过程记录");
+  assert.equal(last.thinking, "想了想", "停止不能丢思考过程记录");
+  assert.equal(last.durationMs, 2400);
+  assert.equal(after.messages.filter((m) => m.role === "assistant").length, 1, "finished 事件与发送回包不重复追加");
+
+  const turns = store.buildCliConversationTurns({ messages: after.messages, running: false });
+  const turn = turns.at(-1);
+  assert.equal(turn.status, "interrupted");
+  assert.equal(turn.interruptedAt, 999, "重载后仍能显示「用户已停止」");
+  assert.equal(turn.stoppedElapsed, 2);
+  assert.equal(turn.durationMs, 2400);
+  assert.deepEqual(turn.items.map((item) => item.type), ["userMessage", "reasoning", "dynamicToolCall", "agentMessage"]);
+  assert.equal(turn.items[1].content[0], "想了想");
+  assert.equal(turn.items[2].tool, "Bash");
+  assert.equal(turn.items[3].text, "");
+  sendResult = { ok: true, sessionId: "cli-session:abc", text: "你好，我是 CLI" };
+});
+
+test("停止保留部分正文：已流出的文字不丢，回合仍带停止标记；老存档「（已停止）」兼容成停止块", () => {
+  const partial = store.buildCliConversationTurns({
+    messages: [
+      { id: "u1", role: "user", text: "写个长回答", at: 10 },
+      { id: "a1", role: "assistant", text: "我已经写到一半", at: 55, ok: true, stopped: true, durationMs: 3000 },
+    ],
+    running: false,
+  });
+  const turn = partial[0];
+  assert.equal(turn.status, "interrupted");
+  assert.equal(turn.interruptedAt, 55);
+  assert.equal(turn.stoppedElapsed, 3);
+  assert.equal(turn.items.at(-1).type, "agentMessage");
+  assert.equal(turn.items.at(-1).text, "我已经写到一半", "停止前已经输出的正文必须保留");
+
+  /* 12-26 之前的存档把停止写成「（已停止）」正文 ⇒ 渲染成停止块而不是一条普通回复 */
+  const legacy = store.buildCliConversationTurns({
+    messages: [{ id: "u2", role: "user", text: "跑", at: 20 }, { id: "a2", role: "assistant", text: "（已停止）", at: 40 }],
+    running: false,
+  });
+  assert.equal(legacy[0].status, "interrupted");
+  assert.equal(legacy[0].interruptedAt, 40);
+  assert.equal(legacy[0].items.at(-1).text, "");
+});
+
+test("停止接口返回回执（成功/失败都能给界面反馈）；读取存档保留 stopped 标记", async () => {
+  assert.deepEqual(await store.stopCliSessionRun("cli-session:abc"), { ok: true, killed: 1, error: "" });
+  const loaded = await store.ensureCliSessionLoaded("cli-session:stopread");
+  const msg = loaded.messages.at(-1);
+  assert.equal(msg.role, "assistant");
+  assert.equal(msg.stopped, true);
+  assert.equal(msg.text, "");
+  assert.equal(msg.durationMs, 2400);
+  const turn = store.buildCliConversationTurns({ messages: loaded.messages, running: false }).at(-1);
+  assert.equal(turn.status, "interrupted");
+  assert.equal(turn.interruptedAt, 20);
 });

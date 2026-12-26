@@ -61,12 +61,37 @@ function setSession(id, next) {
 function appendAssistantOnce(id, text, ok, at, meta = {}) {
   const cur = sessionOf(id);
   const clean = String(text ?? "").trim();
-  if (!clean) return;
-  const last = cur.messages[cur.messages.length - 1];
-  if (last && last.role === "assistant" && last.text === clean) return;
   const tools = (Array.isArray(meta?.tools) ? meta.tools : []).map((tool, index) => normalizeToolCall(tool, index)).filter(Boolean);
   const thinking = String(meta?.thinking ?? "").trim();
   const durationMs = Number(meta?.durationMs);
+  const stopped = meta?.stopped === true;
+  const hasMeta = tools.length > 0 || Boolean(thinking) || (Number.isFinite(durationMs) && durationMs > 0);
+  /* 12-26 停止保留记录：被停的那轮可能还没吐字（正文为空），但 stopped 标记 + 工具/思考/耗时仍要落成消息，
+     这样过程组和「用户已停止」才会出现（旧实现这里直接 return ⇒ 停止后整轮空白）。 */
+  if (!clean && !stopped && !hasMeta) return;
+  const last = cur.messages[cur.messages.length - 1];
+  if (!clean && stopped && last && last.role === "assistant" && last.stopped) {
+    const patch = {
+      ...(tools.length ? { tools } : {}),
+      ...(thinking ? { thinking: thinking.slice(0, 20000) } : {}),
+      ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
+    };
+    if (Object.keys(patch).length) {
+      setSession(id, { ...cur, messages: cur.messages.map((entry, index) => (index === cur.messages.length - 1 ? { ...entry, ...patch } : entry)) });
+    }
+    return;
+  }
+  if (clean && last && last.role === "assistant" && last.text === clean) {
+    if (stopped && !last.stopped) {
+      setSession(id, {
+        ...cur,
+        messages: cur.messages.map((entry, index) => (index === cur.messages.length - 1
+          ? { ...entry, stopped: true, ...(tools.length ? { tools } : {}), ...(thinking ? { thinking: thinking.slice(0, 20000) } : {}), ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}) }
+          : entry)),
+      });
+    }
+    return;
+  }
   setSession(id, {
     ...cur,
     messages: [...cur.messages, {
@@ -75,6 +100,7 @@ function appendAssistantOnce(id, text, ok, at, meta = {}) {
       text: clean,
       at,
       ok: ok !== false,
+      ...(stopped ? { stopped: true } : {}),
       ...(tools.length ? { tools } : {}),
       ...(thinking ? { thinking: thinking.slice(0, 20000) } : {}),
       ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
@@ -121,6 +147,8 @@ function wire() {
           tools: event.tools ?? cur.liveTools,
           thinking: event.thinking ?? cur.liveThinking,
           durationMs: event.durationMs,
+          /* 12-26：停止标记由主进程随 finished 广播（与 Codex 主对话框「用户已停止」同一轮语义）。 */
+          stopped: event.stopped === true,
         });
         const after = sessionOf(id);
         setSession(id, { ...after, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
@@ -241,12 +269,17 @@ export async function ensureCliSessionLoaded(id) {
       const tools = (Array.isArray(m.tools) ? m.tools : []).map((tool, index) => normalizeToolCall(tool, index)).filter(Boolean);
       const thinking = String(m.thinking ?? "").trim();
       const durationMs = Number(m.durationMs);
+      const rawText = String(m.text ?? "");
+      /* 12-26：老存档里被停那轮写的是「（已停止）」正文 ⇒ 兼容成 stopped 标记（清空正文，按停止块渲染）。 */
+      const legacyStopped = rawText.trim() === "（已停止）";
+      const stopped = m.stopped === true || legacyStopped;
       return {
         id: String(m.id ?? ""),
         role: m.role === "assistant" ? "assistant" : "user",
-        text: String(m.text ?? ""),
+        text: legacyStopped && stopped ? "" : rawText,
         at: Number(m.at ?? 0),
         ok: m.ok !== false,
+        ...(stopped ? { stopped: true } : {}),
         ...(Array.isArray(m.images) && m.images.length ? { images: m.images.map(String) } : {}),
         ...(tools.length ? { tools } : {}),
         ...(thinking ? { thinking } : {}),
@@ -294,8 +327,10 @@ export async function sendCliSessionMessage(input) {
       ...(String(input?.customAgentId ?? "").trim() ? { customAgentId: String(input.customAgentId) } : {}),
     });
     const after = sessionOf(sessionId);
-    const meta = { tools: res?.tools, thinking: res?.thinking, durationMs: res?.durationMs };
+    const meta = { tools: res?.tools, thinking: res?.thinking, durationMs: res?.durationMs, stopped: res?.stopped === true };
     if (res?.text) appendAssistantOnce(sessionId, res.text, res.ok !== false, Date.now(), meta);
+    /* 12-26：被停那轮可能没有任何输出文本 —— stopped 标记 + 工具/思考/耗时照样落成一条消息。 */
+    else if (res?.stopped) appendAssistantOnce(sessionId, "", res.ok !== false, Date.now(), meta);
     else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now(), meta);
     const settled = sessionOf(sessionId);
     if (settled.running || settled.liveText || settled.progressText || settled.liveThinking || (settled.liveTools ?? []).length) {
@@ -312,9 +347,22 @@ export async function sendCliSessionMessage(input) {
   }
 }
 
-/** 停止某条 CLI 会话正在运行的子进程。 */
+/** 停止某条 CLI 会话正在运行的子进程；返回主进程回执（供界面给明确反馈，⛔ 吞错会让停止看起来没接线）。 */
 export async function stopCliSessionRun(id) {
-  try { await window.codex.stopCliSession(id); } catch { /* ignore */ }
+  try {
+    const res = await window.codex.stopCliSession(String(id ?? ""));
+    return { ok: res?.ok !== false, killed: Number(res?.killed ?? 0), error: "" };
+  } catch (error) {
+    return { ok: false, killed: 0, error: String(error?.message ?? error ?? "停止失败") };
+  }
+}
+
+/** 当前会话最后一条用户消息对应的原生回合 id（与 buildCliConversationTurns 的 `cli-turn-<msgId>` 同源）。 */
+export function cliTurnIdForSession(id) {
+  const state = store.sessions.get(String(id ?? ""));
+  const messages = Array.isArray(state?.messages) ? state.messages : [];
+  const lastUser = [...messages].reverse().find((msg) => msg && msg.role === "user");
+  return lastUser?.id ? `cli-turn-${String(lastUser.id)}` : "";
 }
 
 /** 读取某条 CLI 会话的 worktree 隔离状态与改动概览（无隔离时 isolated:false）。 */
@@ -510,10 +558,24 @@ export function buildCliConversationTurns({ messages = [], liveText = "", runnin
         const item = toolItem(tool, msgKey, index);
         if (item) current.items.push(item);
       });
-      current.items.push({ id: `cli-a-${msgKey}`, type: "agentMessage", text: String(msg?.text ?? "") });
+      /* 12-26 停止保留记录：主进程落盘的 `stopped: true`（老存档兼容「（已停止）」正文）⇒
+         回合标成 interrupted + 带 interruptedAt/stoppedElapsed —— 与 Codex 主对话框「用户已停止」
+         同一套渲染（停止块 + 过程组默认展开 + 内容保留），重载/换机后也还在。 */
+      const rawText = String(msg?.text ?? "");
+      const legacyStopped = rawText.trim() === "（已停止）";
+      const stopped = msg?.stopped === true || legacyStopped;
+      current.items.push({ id: `cli-a-${msgKey}`, type: "agentMessage", text: legacyStopped && stopped ? "" : rawText });
       current.completedAt = Number(msg?.at ?? 0) || current.completedAt;
       const explicit = Number(msg?.durationMs);
       if (Number.isFinite(explicit) && explicit > 0) current.durationMs = explicit;
+      if (stopped) {
+        const ms = Number.isFinite(explicit) && explicit >= 0
+          ? explicit
+          : Math.max(0, (Number(current.completedAt) || 0) - (Number(current.startedAt) || 0));
+        current.stoppedElapsed = Math.max(1, Math.round((ms || 0) / 1000));
+        current.status = "interrupted";
+        current.interruptedAt = Number(msg?.at ?? 0) || Date.now();
+      }
     }
   }
   /* 回合耗时（与原生回合的「耗时 X」同源）：优先用主进程记录的耗时，老存档回落到时间差。 */

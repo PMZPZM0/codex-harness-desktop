@@ -383,5 +383,23 @@ export async function run() {
   ok(/proxy\?: boolean/.test(syncDialogSrc) && /!target\.proxy && confirmClaude/.test(syncDialogSrc)
     && /本地代理（不含 Key）/.test(syncDialogSrc) && /本地代理已同步/.test(syncSrc),
     "同步弹窗与配置模型：本地代理模式免二次确认（不含明文 Key），行标签「本地代理（不含 Key）」；inspect 状态区分代理同步态");
+
+  /* 12-26 用户令：CLI 会话停止必须像 Codex 主对话框一样有反馈 + 保留运行记录（⛔ 不许再只有静默 kill）。 */
+  const stopSegSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part08/03-seg.tsx"), "utf8");
+  const cliStoreSrcForStop = readFileSync(join(ROOT, "src/lib/cli-session-store.mjs"), "utf8");
+  const timelineSrcForStop = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8");
+  const turnViewSrcForStop = readFileSync(join(ROOT, "src/features/session-turn/SessionTurn/03-turn-view.tsx"), "utf8");
+  ok(/cliTurnIdForSession/.test(stopSegSrc) && /setInterruptedTurns/.test(stopSegSrc) && /setStoppedElapsed/.test(stopSegSrc)
+    && /运行过程与内容都已保留/.test(stopSegSrc) && /停止失败/.test(stopSegSrc)
+    && /shouldStop: \(\) => stoppedSessions\.has\(sessionId\)/.test(cliSessionsSrc)
+    && /options\.shouldStop\?\./.test(cliRunSrc) && /killTalkCliRuns/.test(cliSessionsSrc),
+    "CLI 会话停止接线（Codex 对话框同款）：点停止立刻打停止标记 + toast 反馈；主进程协作式 shouldStop（进程没起也能停）");
+  ok(/stopped: event\.stopped === true/.test(cliStoreSrcForStop) && /res\?\.stopped/.test(cliStoreSrcForStop)
+    && /current\.status = "interrupted"/.test(cliStoreSrcForStop) && /current\.interruptedAt/.test(cliStoreSrcForStop)
+    && /（已停止）/.test(cliStoreSrcForStop)
+    && /interruptedTurns\[turn\.id\] \?\? turn\.interruptedAt/.test(timelineSrcForStop)
+    && /stoppedElapsed\[turn\.id\] \?\? turn\.stoppedElapsed/.test(timelineSrcForStop)
+    && /\{stoppedWithoutReply &&/.test(turnViewSrcForStop) && /stopped\?: boolean/.test(readFileSync(join(ROOT, "electron/cli-sessions.ts"), "utf8")),
+    "CLI 停止保留运行记录：主进程落盘 stopped 标记（工具/思考/部分正文保留），store/回合构建还原 interruptedAt+stoppedElapsed，重载后仍显示「用户已停止」并展开过程组");
 }
 }

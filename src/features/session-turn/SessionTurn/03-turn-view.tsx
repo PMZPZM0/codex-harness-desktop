@@ -262,7 +262,7 @@ export function TurnView({ turn, threadId, usage, tokenUsage, fallbackWindow, wa
             思考卡自己也有「深度思考中」芯片，这里再写一遍就是三重重复。 */}
         <div className="turn-card-body">
           <div className="codex-turn">
-          {stoppedWithoutReply && <div className="interrupted-turn"><CircleStop size={15} /><div><strong>你在 {elapsedSeconds ?? 0} 秒后停止了</strong><span>Codex 尚未开始回复，因此没有生成内容。</span></div></div>}
+          {stoppedWithoutReply && <div className="interrupted-turn"><CircleStop size={15} /><div><strong>你在 {elapsedSeconds ?? 0} 秒后停止了</strong><span>{assistantName || codexName} 尚未开始回复，因此没有生成内容。</span></div></div>}
           {/* ⛔ 非正常结束的回合必须说清「为什么停」（09-18 用户实测「跑长任务老是中途自动停止」）：
               旧实现只显示「处理出错」四个字，用户既不知道是上下文超限、沙箱拒绝还是被中断，
               也不知道能不能接着跑。这里把引擎的分类（codexErrorInfo）与处置建议摆到明面上，

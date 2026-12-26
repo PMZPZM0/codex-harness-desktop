@@ -52,6 +52,8 @@ export type CliSessionMessage = {
   tools?: CliToolCall[];
   thinking?: string;
   durationMs?: number;
+  /** 12-26：用户主动停止（与 Codex 主对话框「用户已停止」同义；存档里保留工具/思考/部分正文，重载也显示停止标记）。 */
+  stopped?: boolean;
 };
 
 /** 一条 CLI 会话的完整落盘结构。 */
@@ -289,7 +291,7 @@ export async function runCliSessionTurn(input: {
   rolePrompt?: string;
   roleLabel?: string;
   customAgentId?: string;
-}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCall[]; thinking?: string; durationMs?: number }> {
+}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCall[]; thinking?: string; durationMs?: number; stopped?: boolean }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
   const sessionId = isSessionId(input?.sessionId) ? String(input?.sessionId) : `${CLI_SESSION_PREFIX}${randomUUID()}`;
@@ -461,6 +463,8 @@ export async function runCliSessionTurn(input: {
       scopeId: sessionId,
       cwd: record.worktree || record.cwd || os.homedir(),
       shellEnv,
+      /* 12-26：用户点停止（stopCliSession → stoppedSessions）后，哪怕进程还没 spawn 也按已停止收尾。 */
+      shouldStop: () => stoppedSessions.has(sessionId),
       timeoutMs: 1_800_000,
       onDelta: (delta) => broadcastHarnessEvent({ type: "cli-session-live", phase: "delta", sessionId, text: delta, at: Date.now() }),
       onProgress: (progress) => broadcastHarnessEvent({ type: "cli-session-live", phase: "progress", sessionId, text: progress, at: Date.now() }),
@@ -476,26 +480,35 @@ export async function runCliSessionTurn(input: {
       },
     });
     const stopped = stoppedSessions.has(sessionId);
-    const finalText = res.text && res.text !== "（CLI 没有输出）" ? res.text : stopped ? "（已停止）" : res.text;
-    const extras = finishTurnExtras();
+    /* ⛔ 12-26 用户令「停止也要保留运行记录」：
+       · 真输出（含被停前已经流出的部分正文）原样保留；
+       · 不再伪造一条「（已停止）」当回复正文 —— 停止状态落成 `stopped: true` 元数据，
+         渲染层按 Codex 主对话框同款渲染「用户已停止」+ 保留/展开工具与思考过程项；
+       · 被停不算失败（ok=true），避免前端弹「未能执行」并让存档标红。 */
+    const rawText = res.text && !String(res.text).startsWith("（CLI 没有输出）") ? res.text : "";
+    const finalText = rawText;
+    const extras = { ...finishTurnExtras(), ...(stopped ? { stopped: true } : {}) };
+    const ok = stopped ? true : res.ok;
     /* ⛔ 不能 `record.messages.push(...); writeRecord(record)`：那是开局快照，会覆盖本轮运行期间
        并发写入的内容（派活回执 / 重命名等）。重读最新记录，只追加本轮这条助手消息（按 id 去重）。 */
     await appendSessionMessages(
       sessionId,
-      [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok: res.ok, ...extras }],
+      [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok, ...extras }],
       { agentId: activeCli.id, agentName: activeCli.name },
     );
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: res.ok, stopped, text: finalText, at: Date.now(), ...extras });
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok, stopped, text: finalText, at: Date.now(), ...extras });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: res.ok, sessionId, text: finalText, ...extras, ...(res.ok ? {} : { error: finalText }) };
+    return { ok, sessionId, text: finalText, ...extras, ...(ok ? {} : { error: finalText }) };
   } catch (error: any) {
-    const message = String(error?.message ?? error).slice(0, 400) || "CLI 执行失败";
-    const extras = finishTurnExtras();
-    await appendSessionMessages(sessionId, [{ id: randomUUID(), role: "assistant", text: message, at: Date.now(), ok: false, ...extras }])
+    const stopped = stoppedSessions.has(sessionId);
+    const message = stopped ? "" : (String(error?.message ?? error).slice(0, 400) || "CLI 执行失败");
+    const extras = { ...finishTurnExtras(), ...(stopped ? { stopped: true } : {}) };
+    const ok = stopped ? true : false;
+    await appendSessionMessages(sessionId, [{ id: randomUUID(), role: "assistant", text: message, at: Date.now(), ok, ...extras }])
       .catch(() => undefined);
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok: false, text: message, at: Date.now(), ...extras });
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok, stopped, text: message, at: Date.now(), ...extras });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok: false, sessionId, error: message, ...extras };
+    return { ok, sessionId, ...(stopped ? { text: "", stopped: true } : { error: message }), ...extras };
   } finally {
     runningSessions.delete(sessionId);
     stoppedSessions.delete(sessionId);

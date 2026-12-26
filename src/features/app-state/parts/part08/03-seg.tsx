@@ -10,7 +10,7 @@ import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextI
 import { Turn } from "../../../../lib/turn";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror, releaseTurnOverlays } from "../../../app-view/helpers";
 import type { Bag } from "../bag-types";
-import { isCliSessionId, stopCliSessionRun } from "../../../../lib/cli-session-store.mjs";
+import { cliTurnIdForSession, isCliSessionId, stopCliSessionRun } from "../../../../lib/cli-session-store.mjs";
 
 /** bag 分片 08c：`/plan` 确认执行（把「按方案执行」以默认协作模式发进同一会话）。 */
 export function usePart08c(bag: Bag) {
@@ -58,16 +58,32 @@ bag.stopGoalLoop = stopGoalLoop as typeof bag.stopGoalLoop;
 
   async function interrupt() {
     if (!bag.thread) return;
-    /* 12-25：CLI 直连会话 —— 停止 = 真杀本地 CLI 子进程（引擎 turn/interrupt 管不到它）。 */
+    /* 12-25：CLI 直连会话 —— 停止 = 真杀本地 CLI 子进程（引擎 turn/interrupt 管不到它）。
+       12-26 用户令：停止必须像 Codex 主对话框一样有反馈 + 保留运行记录：
+         · 立刻打「用户已停止」标记（interruptedTurns / stoppedElapsed，TurnView 用同一套停止块 + 过程组默认展开）；
+         · 主进程按 stopped 落盘（工具 / 思考 / 已流出的部分正文都保留），失败也算明确反馈。 */
     if (isCliSessionId(bag.thread.id)) {
       const cliSessionId = bag.thread.id;
+      const elapsed = bag.workStartedAt != null ? Math.max(1, Math.round((Date.now() - bag.workStartedAt) / 1000)) : 1;
+      const turnId = cliTurnIdForSession(cliSessionId) || String(bag.thread.turns[bag.thread.turns.length - 1]?.id ?? "");
+      if (turnId) {
+        bag.setInterruptedTurns((current) => ({ ...current, [turnId]: Date.now() }));
+        bag.setStoppedElapsed((current) => ({ ...current, [turnId]: elapsed }));
+      }
       bag.setInterrupting(true);
       bag.setSending(false);
       bag.setActiveTurnId(null);
       bag.setWorkStartedAt(null);
       bag.markThreadStopped(cliSessionId);
-      await stopCliSessionRun(cliSessionId);
+      const res = await stopCliSessionRun(cliSessionId);
       bag.setInterrupting(false);
+      if (res.ok) {
+        bag.showToast("已停止", res.killed > 0
+          ? "运行过程与内容都已保留，接着发消息即可继续"
+          : "已请求停止本机 CLI 进程；运行过程与内容都会保留");
+      } else {
+        bag.showToast("停止失败", res.error || "停止请求没有送达，请再点一次");
+      }
       return;
     }
     const turnId = bag.activeTurnId ?? bag.runningTurnIdsRef.current.get(bag.thread.id);

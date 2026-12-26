@@ -250,6 +250,8 @@ export async function runTalkCliDirect(
     onTool?: (signal: CliRunToolSignal) => void;
     /** 思考增量（12-26）：QwenPaw 包装器 @@HARNESS_THINK@@。 */
     onThinking?: (delta: string) => void;
+    /** 协作式停止（12-26）：调用方要求停下时，进程还没起就别起、已经起了立刻杀（CLI 直连会话停止不漏）。 */
+    shouldStop?: () => boolean;
     timeoutMs?: number;
   },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
@@ -313,6 +315,9 @@ export async function runTalkCliDirect(
     let sawToolMarker = false;
     let settled = false;
     let forceTimer: ReturnType<typeof setTimeout> | null = null;
+    /* 12-26：用户在本机 CLI 进程真正起来之前就点了停止（配置/原生 MCP 准备有耗时）——
+       直接按「已停止」收尾，别让停掉的会话还偷偷起进程跑完整轮。 */
+    if (options.shouldStop?.()) { resolve({ ok: false, text: "", exitCode: null }); return; }
     const child = spawn(isWin ? "cmd" : "/bin/sh", [isWin ? "/c" : "-c", command], {
       cwd: String(options.cwd ?? "").trim() || process.cwd(),
       env,
@@ -465,5 +470,7 @@ export async function runTalkCliDirect(
     };
     child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false, null); });
     child.on("close", (code) => finish(code === 0, code));
+    /* 监听挂好后再补一次「已经要求停止」检查（spawn 与登记之间不留可漏的窗口）。 */
+    if (options.shouldStop?.()) killChildTree(child);
   });
 }
