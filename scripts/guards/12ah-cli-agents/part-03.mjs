@@ -265,6 +265,8 @@ export async function run() {
     /* 12-26 修复：默认模板运行时补结构化输出参数（Claude stream-json+verbose / Codex --json），
        且 JSON 事件正文走 structuredAnswerOf（工具结果不混进助手正文流）。 */
     && /applyStructuredCliOutput/.test(cliRunSrc) && /structuredAnswerOf/.test(cliRunSrc)
+    && /resolveCliAnswerText/.test(cliRunSrc) && /sawStructured/.test(cliRunSrc)
+    && /if \(streamMode === "json" && sawStructured\) return streamedText\.trim\(\);/.test(cliRunSrc)
     && /export function applyStructuredCliOutput/.test(readFileSync(join(ROOT, "src/lib/cli-command.mjs"), "utf8"))
     && /export function structuredAnswerOf/.test(readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8")),
     "CLI 会话共享 Codex 回合状态机：采集工具/思考/耗时 → 转成 reasoning + dynamicToolCall 过程项（origin=cli）→ 同一套工具卡/折叠/耗时线（Claude/Codex 默认模板结构化输出 + 正文事件过滤）");

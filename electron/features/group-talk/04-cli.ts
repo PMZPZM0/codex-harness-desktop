@@ -332,6 +332,8 @@ export async function runTalkCliDirect(
     let jsonLineBuf = "";
     let streamMode: "" | "text" | "json" = "";
     let streamedText = "";
+    /** 12-26：流里出现过结构化事件（Claude stream-json / Codex --json）⇒ 最终正文只认已汇总的正文事件。 */
+    let sawStructured = false;
     let lastProgress = "";
     /** 结构化工具标记（@@HARNESS_TOOL@@）出现过 ⇒ 不再拿 stderr 治理日志兜底造重复工具。
      *  ⚠️ 声明必须早于 child spawn 回调闭包使用（hoist：let 在下方声明会 TDZ，故提到这里）。 */
@@ -399,6 +401,7 @@ export async function runTalkCliDirect(
       }
       /* 12-26 修复：结构化事件只认正文事件（工具结果 / 系统事件不能经 pickText 泛化提取混进助手正文）。 */
       const structured = structuredAnswerOf(parsed);
+      if (structured !== null) sawStructured = true;
       const candidate = (structured !== null ? structured : pickText(parsed)).trim();
       if (!candidate) return;
       if (!streamedText) { streamedText = candidate; emitDelta(candidate); return; }
@@ -408,8 +411,10 @@ export async function runTalkCliDirect(
         return;
       }
       if (streamedText.endsWith(candidate) || streamedText.includes(candidate)) return;
-      streamedText += candidate;
-      emitDelta(candidate);
+      /* 不同正文段之间补空行，避免两段直接粘成一行。 */
+      const sep = /\n\s*$/.test(streamedText) ? "" : "\n\n";
+      streamedText += sep + candidate;
+      emitDelta(sep + candidate);
     };
     child.stdout?.on("data", (chunk: Buffer) => {
       if (!rawOutCut && rawOutBytes + chunk.length <= RAW_MAX) { rawOutChunks.push(chunk); rawOutBytes += chunk.length; } else rawOutCut = true;
@@ -485,6 +490,12 @@ export async function runTalkCliDirect(
         if (streamMode === "text") emitDelta(outTail);
         else if (streamMode === "json") jsonLineBuf += outTail;
       }
+      /* 末行没有换行符时也要解析（否则最后一条 result / agent_message 事件被丢掉）。 */
+      if (streamMode === "json" && jsonLineBuf.trim()) {
+        const restLine = jsonLineBuf.trim();
+        jsonLineBuf = "";
+        emitJsonLine(restLine);
+      }
       const errTail = errDecoder.end();
       if (errTail) errLineBuf += errTail;
       const tail = errLineBuf.replace(/\r$/, "");
@@ -510,7 +521,16 @@ export async function runTalkCliDirect(
         })
         .join("\n")
         .trim();
-      const text = unwrapCliStdout(outBase.trim()) || unwrapCliStdout(stderrText);
+      /* 12-26 修复（用户实测：一轮 97 次工具调用 ⇒ 11 万字工具输出糊在答复前面）：
+         结构化事件流（Claude stream-json / Codex --json）的正文 = 流式阶段按 structuredAnswerOf 汇总的正文事件；
+         ⛔ 不能再回落 unwrapCliStdout 的泛化 pickText —— 它会遍历每一行事件，把 user/tool_result 里的
+         工具输出（目录列表、读到的文件内容、报错）全拼进最终答复。
+         非结构化流（QwenPaw 最终 JSON 信封 / 纯文本）才走 unwrapCliStdout。 */
+      const resolveCliAnswerText = (): string => {
+        if (streamMode === "json" && sawStructured) return streamedText.trim();
+        return unwrapCliStdout(outBase.trim()) || unwrapCliStdout(stderrText);
+      };
+      const text = resolveCliAnswerText();
       /* 「执行失败/超时」信封：即使进程 exit=0 也按失败回报（⛔ 不能把失败当成功记）。 */
       const envelopeFailed = /^(执行失败|执行超时)/.test(text);
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
