@@ -163,6 +163,26 @@ export function applyStructuredCliOutput(template, bin) {
   return tpl;
 }
 
+/**
+ * 12-26：Windows `cmd /c` 的命令行上限 8191 字符 —— CLI 提示词整体塞在参数里，超长会被 cmd 直接拒
+ *  （中文系统回 GBK「命令行太长。」，进程秒退、没调模型）。
+ *  按「模板骨架 + 提示词」估算总长，超出时截断提示词并留标记。CLI 直连会话已在
+ *  `cli-session-prompt.mjs` 按预算组装；这里是其它入口（群聊 / 派活 / 测试）的兜底。
+ */
+export function fitCliPromptForCommandLine(template, prompt, maxChars = 7800) {
+  const tpl = String(template ?? "");
+  const text = String(prompt ?? "");
+  if (!tpl.includes("{prompt}")) return text;
+  const skeleton = tpl.split('"{prompt}"').join("").split("'{prompt}'").join("").split("{prompt}").join("");
+  const limit = Math.max(300, Number(maxChars) || 7800);
+  /* 预留 60 字符余量给 sanitize 前后差异 / 引号与转义。 */
+  const room = Math.max(0, limit - skeleton.length - 60);
+  if (text.length <= room) return text;
+  const marker = "…（提示词过长，已截断）";
+  if (room <= marker.length + 16) return text.slice(0, Math.max(0, room));
+  return `${text.slice(0, room - marker.length)}${marker}`;
+}
+
 function normalizeBinName(bin) {
   return String(bin ?? "").trim().toLowerCase().replace(/\.(exe|cmd|bat|ps1|sh)$/, "");
 }

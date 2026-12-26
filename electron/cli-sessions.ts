@@ -23,6 +23,7 @@ import { sendInboxMessage } from "./inbox";
 import { mergeSessionMessages } from "./session-record-merge";
 import { buildCliSharedContext } from "./cli-shared-context";
 import { followupSuggestionsInstruction } from "../src/lib/followup-suggestions-contract.mjs";
+import { buildCliSessionPrompt, CLI_SESSION_PROMPT_MAX_OTHER, CLI_SESSION_PROMPT_MAX_WIN } from "../src/lib/cli-session-prompt.mjs";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -249,26 +250,6 @@ function previewName(text: string): string {
   return String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 32) || "CLI 会话";
 }
 
-function buildPrompt(messages: CliSessionMessage[], agentName: string, currentText: string): string {
-  /* 只带最近 16 条、总量 ≤ 12000 字：CLI 单轮命令靠提示词携带上下文，太长会被各家截断/超限。 */
-  const picked: string[] = [];
-  let budget = 12000;
-  for (const msg of [...messages].reverse()) {
-    const text = String(msg?.text ?? "").trim();
-    if (!text) continue;
-    const line = msg.role === "user" ? `用户：${text}` : `${agentName}：${text}`;
-    if (line.length > budget) break;
-    budget -= line.length;
-    picked.unshift(line);
-    if (picked.length >= 16) break;
-  }
-  return [
-    `你正在 Codex Harness 桌面端里作为「${agentName}」直接与用户对话（本会话由你的本地 CLI 进程直接接管）。请直接回答用户最后一条消息，不要复述历史，也不要输出「${agentName}：」这类角色前缀。`,
-    picked.length ? `此前对话记录（仅供理解上下文）：\n${picked.join("\n")}` : "",
-    `用户的最新消息：\n${currentText}`,
-  ].filter(Boolean).join("\n");
-}
-
 /** 记一条失败回执（可附带本轮已跑过的工具 / 思考 / 耗时；老调用不传照旧）。 */
 function failRecord(record: CliSessionRecord, text: string, extra: Partial<Pick<CliSessionMessage, "tools" | "thinking" | "durationMs">> = {}): CliSessionRecord {
   record.messages.push({ id: randomUUID(), role: "assistant", text, at: Date.now(), ok: false, ...extra });
@@ -377,9 +358,6 @@ export async function runCliSessionTurn(input: {
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
 
   /* 12-26 角色直连会话：每轮把角色系统提示词拼在最前（CLI 单轮无状态，不带会掉人设）。 */
-  const rolePrefix = record.rolePrompt
-    ? `【角色设定${record.roleLabel ? ` · ${record.roleLabel}` : ""}】\n${record.rolePrompt}\n\n`
-    : "";
   /* 12-26 共享库上下文（与 Codex 引擎同一套技能 / 指令 / 插件目录；读取失败降级为空串，不影响 CLI 执行）。 */
   const sharedContext = await buildCliSharedContext({
     cwd: record.worktree || record.cwd || String(input?.cwd ?? "").trim(),
@@ -388,7 +366,19 @@ export async function runCliSessionTurn(input: {
   /* 12-26 追问建议：CLI 进程看不到 Codex 引擎每轮作用域下发的指令 ⇒ 顶层对话把同一份契约拼进本轮提示词
      （与渲染层 ItemView 的围栏解析同源；⛔ 派活的子会话不带：它的最终回复会被包成回执写回父会话，围栏会污染回执）。 */
   const followupBlock = record.parentSessionId ? "" : followupSuggestionsInstruction();
-  const prompt = `${rolePrefix}${sharedContext ? `${sharedContext}\n\n` : ""}${followupBlock ? `${followupBlock}\n\n` : ""}${buildPrompt(history, activeCli.name, text)}`;
+  /* ⛔⛔ 12-26 用户截图乱码根因：整段 prompt 走命令行参数，Windows cmd 上限 8191 字符 ⇒
+     历史（上一条回复 5728 字）+ 共享库上下文一叠加就超限，cmd 回 GBK「命令行太长。」并退出。
+     按平台预算组装（当前消息优先 / 共享上下文限量 / 最近历史优先），保证命令总长留足余量。 */
+  const prompt = buildCliSessionPrompt({
+    messages: history,
+    agentName: activeCli.name,
+    currentText: text,
+    rolePrompt: record.rolePrompt ?? "",
+    roleLabel: record.roleLabel ?? "",
+    sharedContext,
+    followupBlock,
+    maxChars: process.platform === "win32" ? CLI_SESSION_PROMPT_MAX_WIN : CLI_SESSION_PROMPT_MAX_OTHER,
+  });
   runningSessions.add(sessionId);
   stoppedSessions.delete(sessionId);
   const turnStartedAt = Date.now();

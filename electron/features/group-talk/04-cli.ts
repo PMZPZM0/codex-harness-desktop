@@ -10,11 +10,12 @@
  * ⛔ 流式：stdout 逐块广播 group-talk-live delta，群里"正在写"逐字上屏（与引擎成员同手感）。
  */
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
 import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
-import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
+import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf } from "../../../src/lib/cli-tool-parse.mjs";
 import { findTalkAgentPreset, talkAgentPersona } from "./06-agent";
 import type { TalkMember } from "./01-channel";
@@ -216,6 +217,10 @@ const FAILURE_HINTS: Array<[RegExp, string]> = [
 
   [/command not found|不是内部或外部命令|ENOENT/i,
     "命令行入口找不到：到「设置 → 开发工具 → CLI 智能体」确认这个 CLI 已安装。"],
+  /* 12-26：Windows cmd 命令行长度上限（8191 字符）—— 之前 prompt 超限时 cmd 回 GBK「命令行太长。」，
+     被按 UTF-8 解码成乱码，用户只看到一串 �。 */
+  [/命令行太长|command line is too long/i,
+    "提示词太长，超出了 Windows 命令行上限（8191 字符）：本轮历史或共享库上下文塞得太多。开一个新会话/缩短引用内容后重试（CLI 直连会话会自动裁剪历史与上下文）。"],
   /* 12-25：QwenPaw 用自带的免费模型（kilo）时请求必超时 —— 现已改为跟随主会话供应商；
      若仍超时，说明当前供应商本身响应慢/不可用。 */
   [/Request timed out|APITimeoutError|timed out/i,
@@ -227,6 +232,19 @@ function cliFailureHint(text: string, cli: CliAgentDef): string {
     if (pattern.test(text)) return hint.replace("{bin}", cli.bin || cli.name);
   }
   return "";
+}
+
+/** 12-26：Windows cmd / 部分 CLI 的中文输出是 GBK —— 按 UTF-8 解码会变成一串 U+FFFD（用户截图乱码）。
+ *  先按 UTF-8；替换符明显偏多时回退 GBK，返回更可读的一版。 */
+function decodeCliOutputBytes(buf: Buffer, utf8Fallback = ""): string {
+  const bytes = buf?.length ? buf : null;
+  const utf8 = bytes ? bytes.toString("utf8") : String(utf8Fallback ?? "");
+  const bad = (utf8.match(/\uFFFD/g) || []).length;
+  if (!bytes || bad < 2) return utf8;
+  try {
+    const gbk = new TextDecoder("gbk").decode(bytes);
+    return (gbk.match(/\uFFFD/g) || []).length < bad ? gbk : utf8;
+  } catch { return utf8; }
 }
 
 /** 直接起本地 CLI 子进程跑单轮命令，stdout 即回复；onDelta 逐块上屏，onProgress 回传工具/进度行。
@@ -260,7 +278,12 @@ export async function runTalkCliDirect(
   const baseTemplate = applyStructuredCliOutput(cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`, cli.bin);
   /* 12-26：原生 MCP 配置（带 /mcp 的 caller/cwd 身份通道）—— 支持的 CLI 直接原生挂宿主工具网关。 */
   const nativeMcp = await prepareCliNativeMcp(cli.bin, { callerId: options.scopeId, cwd: options.cwd }).catch(() => null);
-  const command = fillCliPromptTemplate(applyCliNativeMcp(baseTemplate, nativeMcp), input);
+  const runTemplate = applyCliNativeMcp(baseTemplate, nativeMcp);
+  /* 12-26：Windows cmd 命令行上限 8191 字符 —— 所有入口的兜底截断（直连会话另按预算组装，见 cli-session-prompt）。 */
+  const safeInput = process.platform === "win32"
+    ? fitCliPromptForCommandLine(runTemplate, String(input ?? ""), 7800)
+    : input;
+  const command = fillCliPromptTemplate(runTemplate, safeInput);
   const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), ...(options.shellEnv ?? {}), ...(nativeMcp?.env ?? {}) };
   /* 12-26：宿主能力桥接的调用者/工作目录（cliBridgeEnv 只管地址令牌；这里按本次运行补身份）。 */
   if (env.HARNESS_BRIDGE_URL) {
@@ -349,6 +372,16 @@ export async function runTalkCliDirect(
     }, options.timeoutMs ?? 600_000);
     /* ⛔ stdout/stderr 上限：CLI 刷屏（-v / 事件流）时不能无限吃内存。 */
     const MAX_OUT = 8 * 1024 * 1024;
+    /* 12-26：按块安全解码（StringDecoder 处理跨块多字节字符），并保留原始字节供 GBK 回退纠错。 */
+    const outDecoder = new StringDecoder("utf8");
+    const errDecoder = new StringDecoder("utf8");
+    const RAW_MAX = 2 * 1024 * 1024;
+    const rawOutChunks: Buffer[] = [];
+    const rawErrChunks: Buffer[] = [];
+    let rawOutBytes = 0;
+    let rawErrBytes = 0;
+    let rawOutCut = false;
+    let rawErrCut = false;
     const emitDelta = (text: string) => { if (text) options.onDelta?.(text); };
     const emitProgress = (text: string) => {
       if (!text || text === lastProgress) return;
@@ -379,7 +412,8 @@ export async function runTalkCliDirect(
       emitDelta(candidate);
     };
     child.stdout?.on("data", (chunk: Buffer) => {
-      const text = chunk.toString("utf8");
+      if (!rawOutCut && rawOutBytes + chunk.length <= RAW_MAX) { rawOutChunks.push(chunk); rawOutBytes += chunk.length; } else rawOutCut = true;
+      const text = outDecoder.write(chunk);
       if (out.length < MAX_OUT) out += text;
       if (!streamMode) {
         const trimmed = text.trimStart();
@@ -398,7 +432,8 @@ export async function runTalkCliDirect(
       }
     });
     child.stderr?.on("data", (chunk: Buffer) => {
-      errLineBuf += chunk.toString("utf8");
+      if (!rawErrCut && rawErrBytes + chunk.length <= RAW_MAX) { rawErrChunks.push(chunk); rawErrBytes += chunk.length; } else rawErrCut = true;
+      errLineBuf += errDecoder.write(chunk);
       let nl = errLineBuf.indexOf("\n");
       while (nl >= 0) {
         const rawLine = errLineBuf.slice(0, nl).replace(/\r$/, "");
@@ -444,11 +479,26 @@ export async function runTalkCliDirect(
       clearTimeout(timer);
       if (forceTimer) clearTimeout(forceTimer);
       untrack();
+      const outTail = outDecoder.end();
+      if (outTail) {
+        if (out.length < MAX_OUT) out += outTail;
+        if (streamMode === "text") emitDelta(outTail);
+        else if (streamMode === "json") jsonLineBuf += outTail;
+      }
+      const errTail = errDecoder.end();
+      if (errTail) errLineBuf += errTail;
       const tail = errLineBuf.replace(/\r$/, "");
       if (tail && !markerText(tail, MARK_DELTA) && !markerText(tail, MARK_STATUS) && errOut.length < MAX_OUT) errOut += tail;
+      /* 12-26：出现大量 U+FFFD 说明上游字节不是 UTF-8（Windows cmd 的中文错误是 GBK）⇒ 用原始字节回退 GBK 纠错。 */
+      const outBase = (out.match(/\uFFFD/g) || []).length >= 2 && rawOutBytes && !rawOutCut
+        ? decodeCliOutputBytes(Buffer.concat(rawOutChunks), out)
+        : out;
+      const errBase = (errOut.match(/\uFFFD/g) || []).length >= 2 && rawErrBytes && !rawErrCut
+        ? decodeCliOutputBytes(Buffer.concat(rawErrChunks), errOut)
+        : errOut;
       /* ⛔ 回复正文只取 stdout；stderr 仅在 stdout 为空且不是"日志眉"时兜底（停掉/中断时 stderr 里全是
          INFO 启动日志，当回复上屏就是一大坨路径噪声，12-25 实测）。日志眉格式：`INFO <路径> | 时间 | 消息`。 */
-      const stderrText = errOut
+      const stderrText = errBase
         .split(/\r?\n/)
         .filter((line) => {
           const t = line.trim();
@@ -460,11 +510,11 @@ export async function runTalkCliDirect(
         })
         .join("\n")
         .trim();
-      const text = unwrapCliStdout(out.trim()) || unwrapCliStdout(stderrText);
+      const text = unwrapCliStdout(outBase.trim()) || unwrapCliStdout(stderrText);
       /* 「执行失败/超时」信封：即使进程 exit=0 也按失败回报（⛔ 不能把失败当成功记）。 */
       const envelopeFailed = /^(执行失败|执行超时)/.test(text);
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
-      const hint = ok && out.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errOut}`, cli);
+      const hint = ok && outBase.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errBase}`, cli);
       const body = text || "（CLI 没有输出）";
       resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body, exitCode });
     };

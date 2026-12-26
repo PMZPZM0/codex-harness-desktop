@@ -48,7 +48,7 @@ export async function run() {
     && /export async function resolveRoleCli/.test(roleCliSrc) && /exitCode === 0/.test(roleCliSrc)
     && /resolveRoleCli/.test(delegationSrc) && /runRoleCliTurn/.test(delegationSrc)
     && /memberCliId/.test(teamInvokeSrc) && /invokeMemberViaCli/.test(teamInvokeSrc)
-    && /export async function createRoleCliSession/.test(cliSessionsSrc) && /rolePrefix/.test(cliSessionsSrc)
+    && /export async function createRoleCliSession/.test(cliSessionsSrc) && /rolePrompt: record\.rolePrompt/.test(cliSessionsSrc)
     && /createRoleCliSession\(/.test(teamSessionsSrc) && /setActiveTaskAgent/.test(teamSessionsSrc)
     && /"channel": "cliagents:session-create-role"/.test(manifestSrc),
     "专家/子智能体/专家团成员可配执行引擎（cliAgentId，默认 Codex 引擎）：配置落盘 + 编辑器下拉 + 派活/成员调度直跑 CLI + 单专家直连 CLI 会话");
@@ -274,7 +274,7 @@ export async function run() {
   ok(/buildCliSharedContext/.test(sharedCtxSrc) && /collectCliSkills/.test(sharedCtxSrc) && /collectCliCommands/.test(sharedCtxSrc)
     && /collectCliPlugins/.test(sharedCtxSrc) && /codexMarketDir/.test(sharedCtxSrc)
     && /buildCliSharedContext/.test(cliSessionsSrc) && /parseReferencedSkillNames/.test(toolParseSrc)
-    && /sharedContext \?/.test(cliSessionsSrc),
+    && /buildCliSessionPrompt\(\{[\s\S]{0,500}?sharedContext,/.test(cliSessionsSrc),
     "CLI 共享库上下文：与 Codex 同一份技能/指令/插件目录注入提示词（#技能 附 SKILL.md 全文，预算封顶、失败降级）");
   const slashCmdSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part07/01-seg/01-command-review-workspace.tsx"), "utf8");
   ok(/isCliSessionId/.test(slashCmdSrc) && /CLI 会话不支持/.test(slashCmdSrc)
@@ -346,7 +346,7 @@ export async function run() {
     "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
-    && /\$\{followupBlock \?/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
+    && /followupBlock,/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
     && /allowFollowup=\{String\(turn\.id\) === lastId && !\(optimisticInput && !optimisticConfirmed\)\}/.test(readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8"))
     && /\|\| sent\) return null/.test(readFileSync(join(ROOT, "src/features/followup/FollowupSuggestions.tsx"), "utf8")),
     "CLI 追问建议：顶层 CLI 对话把 followups 围栏契约拼进本轮提示词（与 Codex 每轮作用域同一份），派活子会话不注入以免污染回执；仅最新回合最终答复展示胶囊，选中任意一条或发送新消息后隐藏；渲染层 ItemView 同一套解析成胶囊");
@@ -401,5 +401,17 @@ export async function run() {
     && /stoppedElapsed\[turn\.id\] \?\? turn\.stoppedElapsed/.test(timelineSrcForStop)
     && /\{stoppedWithoutReply &&/.test(turnViewSrcForStop) && /stopped\?: boolean/.test(readFileSync(join(ROOT, "electron/cli-sessions.ts"), "utf8")),
     "CLI 停止保留运行记录：主进程落盘 stopped 标记（工具/思考/部分正文保留），store/回合构建还原 interruptedAt+stoppedElapsed，重载后仍显示「用户已停止」并展开过程组");
+
+  /* 12-26 用户截图乱码：Windows cmd 命令行上限 8191 字符 ⇒ CLI 会话 prompt 超长时 cmd 回 GBK「命令行太长。」秒退。 */
+  const promptLibSrc = readFileSync(join(ROOT, "src/lib/cli-session-prompt.mjs"), "utf8");
+  ok(/CLI_SESSION_PROMPT_MAX_WIN = 6800/.test(promptLibSrc) && /buildCliSessionPrompt/.test(cliSessionsSrc)
+    && /process\.platform === "win32" \? CLI_SESSION_PROMPT_MAX_WIN/.test(cliSessionsSrc)
+    && /（历史已截断）/.test(promptLibSrc) && !/function buildPrompt\(/.test(cliSessionsSrc),
+    "CLI 会话提示词预算：Windows cmd 命令行上限 8191 字符 ⇒ 按 6800 预算组装（当前消息优先 / 共享上下文限量 / 最近历史优先），不再把整段历史+共享库直接塞命令行");
+  ok(/fitCliPromptForCommandLine/.test(cliRunSrc) && /export function fitCliPromptForCommandLine/.test(readFileSync(join(ROOT, "src/lib/cli-command.mjs"), "utf8"))
+    && /decodeCliOutputBytes/.test(cliRunSrc) && /TextDecoder\("gbk"\)/.test(cliRunSrc)
+    && /StringDecoder\("utf8"\)/.test(cliRunSrc) && /rawOutChunks/.test(cliRunSrc)
+    && /命令行太长/.test(cliRunSrc),
+    "CLI 输出编码纠错与超长兜底：Windows cmd 中文错误（GBK「命令行太长。」）回退解码 + 可读提示；其它入口提示词超长按模板骨架截断；stdout/stderr 用 StringDecoder 防多字节字符被块边界劈坏");
 }
 }
