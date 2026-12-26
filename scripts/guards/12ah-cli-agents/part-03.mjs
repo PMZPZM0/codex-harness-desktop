@@ -261,8 +261,13 @@ export async function run() {
     && /liveTools/.test(cliStoreSrc) && /item\.origin === "cli" \? "工具"/.test(cliItemViewSrc)
     && /item\?\.type === "dynamicToolCall"/.test(cliTurnViewSrc)
     && /_MARK_TOOL/.test(qwenWrapperSrc) && /_MARK_THINK/.test(qwenWrapperSrc) && /ToolResultTextDeltaEvent/.test(qwenWrapperSrc)
-    && /toolSignalsFromJson/.test(cliRunSrc) && /options\.onThinking/.test(cliRunSrc),
-    "CLI 会话共享 Codex 回合状态机：采集工具/思考/耗时 → 转成 reasoning + dynamicToolCall 过程项（origin=cli）→ 同一套工具卡/折叠/耗时线");
+    && /toolSignalsFromJson/.test(cliRunSrc) && /options\.onThinking/.test(cliRunSrc)
+    /* 12-26 修复：默认模板运行时补结构化输出参数（Claude stream-json+verbose / Codex --json），
+       且 JSON 事件正文走 structuredAnswerOf（工具结果不混进助手正文流）。 */
+    && /applyStructuredCliOutput/.test(cliRunSrc) && /structuredAnswerOf/.test(cliRunSrc)
+    && /export function applyStructuredCliOutput/.test(readFileSync(join(ROOT, "src/lib/cli-command.mjs"), "utf8"))
+    && /export function structuredAnswerOf/.test(readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8")),
+    "CLI 会话共享 Codex 回合状态机：采集工具/思考/耗时 → 转成 reasoning + dynamicToolCall 过程项（origin=cli）→ 同一套工具卡/折叠/耗时线（Claude/Codex 默认模板结构化输出 + 正文事件过滤）");
   /* 12-26 用户令：技能 / 插件 / 指令共享同一份目录（CLI 是外部进程，以提示词上下文只读共享）。 */
   const sharedCtxSrc = readFileSync(join(ROOT, "electron/cli-shared-context.ts"), "utf8");
   const toolParseSrc = readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8");

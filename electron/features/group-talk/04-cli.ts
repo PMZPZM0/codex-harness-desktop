@@ -14,8 +14,8 @@ import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from 
 import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
-import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
-import { toolSignalsFromJson } from "../../../src/lib/cli-tool-parse.mjs";
+import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
+import { toolSignalsFromJson, structuredAnswerOf } from "../../../src/lib/cli-tool-parse.mjs";
 import { findTalkAgentPreset, talkAgentPersona } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
@@ -254,7 +254,8 @@ export async function runTalkCliDirect(
   },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
-  const baseTemplate = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
+  /* 12-26 修复：Claude / Codex 默认模板切结构化输出（Claude stream-json / Codex --json），工具卡与思考才能真被采集。 */
+  const baseTemplate = applyStructuredCliOutput(cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`, cli.bin);
   /* 12-26：原生 MCP 配置（带 /mcp 的 caller/cwd 身份通道）—— 支持的 CLI 直接原生挂宿主工具网关。 */
   const nativeMcp = await prepareCliNativeMcp(cli.bin, { callerId: options.scopeId, cwd: options.cwd }).catch(() => null);
   const command = fillCliPromptTemplate(applyCliNativeMcp(baseTemplate, nativeMcp), input);
@@ -358,7 +359,9 @@ export async function runTalkCliDirect(
         if (signal.phase === "start") sawToolMarker = true;
         options.onTool?.(signal);
       }
-      const candidate = pickText(parsed).trim();
+      /* 12-26 修复：结构化事件只认正文事件（工具结果 / 系统事件不能经 pickText 泛化提取混进助手正文）。 */
+      const structured = structuredAnswerOf(parsed);
+      const candidate = (structured !== null ? structured : pickText(parsed)).trim();
       if (!candidate) return;
       if (!streamedText) { streamedText = candidate; emitDelta(candidate); return; }
       if (candidate.startsWith(streamedText)) {

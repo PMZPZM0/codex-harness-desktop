@@ -784,9 +784,6 @@ export interface Bag {
   greetSub: string;
   mobileRemoteOpen: boolean;
   setMobileRemoteOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  botManagerOpen: boolean;
-  setBotManagerOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  botManagerOpenRef: React.RefObject<boolean>;
   botStream: { enabled: boolean; thinking: boolean; tools: boolean; };
   setBotStream: React.Dispatch<React.SetStateAction<{ enabled: boolean; thinking: boolean; tools: boolean; }>>;
   updateBotStream: (next: { enabled: boolean; thinking: boolean; tools: boolean; }) => void;
@@ -795,13 +792,7 @@ export interface Bag {
   setBotBinding: (channel: "telegram" | "wechat", threadId: string | null, title?: string | undefined) => Promise<void>;
   bots: BotEntry[];
   setBots: React.Dispatch<React.SetStateAction<BotEntry[]>>;
-  activeBotId: string | null;
-  setActiveBotId: React.Dispatch<React.SetStateAction<string | null>>;
   setBotsPersist: (updater: BotEntry[] | ((cur: BotEntry[]) => BotEntry[])) => void;
-  botChannelPick: string | null;
-  setBotChannelPick: React.Dispatch<React.SetStateAction<string | null>>;
-  botQr: string;
-  setBotQr: React.Dispatch<React.SetStateAction<string>>;
   remoteUrl: string;
   setRemoteUrl: React.Dispatch<React.SetStateAction<string>>;
   remoteDevices: any[];

@@ -134,3 +134,34 @@ export function parseReferencedSkillNames(text) {
   }
   return [...new Set(names)];
 }
+
+/**
+ * 结构化事件流的「助手正文」提取（12-26 修复：Claude / Codex 的 JSON 事件流只认正文事件，
+ * 工具调用 / 工具结果 / 系统事件一律不当作正文，避免 pickText 泛化提取把工具输出混进回复流）。
+ * 返回：
+ *   · string  —— 这是已知的结构化事件（含空串 = 事件本身没有正文，如工具结果/系统事件）；
+ *   · null    —— 不是已知结构化事件（调用方回落到通用 pickText，兼容 QwenPaw / OpenClaw 最终 JSON 信封）。
+ */
+export function structuredAnswerOf(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const type = String(parsed.type ?? "");
+  /* Claude Code stream-json（--output-format stream-json --verbose）：
+     system=初始化、user=tool_result、assistant=模型消息、result=最终汇总；只有 assistant 的 text 与 result.result 是正文。 */
+  if (type === "assistant" || type === "user" || type === "system" || type === "result" || type === "stream_event") {
+    if (type === "assistant") {
+      const content = Array.isArray(parsed.message?.content) ? parsed.message.content : [];
+      return content
+        .filter((part) => part && part.type === "text" && typeof part.text === "string")
+        .map((part) => String(part.text))
+        .join("");
+    }
+    if (type === "result") return typeof parsed.result === "string" ? parsed.result : "";
+    return "";
+  }
+  /* Codex CLI --json：thread.* / turn.* / item.*；只有 item.completed 的 agent_message 是正文。 */
+  if (/^(thread|turn|item)\./.test(type)) {
+    if (type === "item.completed" && String(parsed.item?.type ?? "") === "agent_message") return String(parsed.item?.text ?? "");
+    return "";
+  }
+  return null;
+}

@@ -44,26 +44,12 @@ export function usePart03a1(bag: Bag) {
     return () => { alive = false; };
   }, []);
 
-  // 打开机器人管理弹窗默认选中已配置的机器人（优先已启用的），不再显示空详情页
-  useEffect(() => {
-    if (!bag.botManagerOpen) return;
-    if (bag.bots.some((b) => b.id === bag.activeBotId)) return;
-    const first = bag.bots.find((b) => b.enabled) ?? bag.bots[0];
-    if (first) { bag.setActiveBotId(first.id); bag.setBotChannelPick(null); }
-  }, [bag.botManagerOpen, bag.bots, bag.activeBotId]);
-
   // 12-26：机器人连接弹窗迁到智能体管理页后不再依赖旧 botManagerOpen 开关 ⇒ 启动即加载绑定并订阅变更
   useEffect(() => {
     void window.codex.botBindingGet?.().then(bag.setBotBindings).catch(() => undefined);
     const off = window.codex.onBotBindingChanged?.((bindings) => bag.setBotBindings({ wechat: (bindings as any)?.wechat ?? null, telegram: (bindings as any)?.telegram ?? null }));
     return () => { off?.(); };
   }, []);
-
-  const [botChannelPick, setBotChannelPick] = useState<string | null>(null);
-bag.botChannelPick = botChannelPick as typeof bag.botChannelPick; bag.setBotChannelPick = setBotChannelPick as typeof bag.setBotChannelPick;
-
-  const [botQr, setBotQr] = useState("");
-bag.botQr = botQr as typeof bag.botQr; bag.setBotQr = setBotQr as typeof bag.setBotQr;
 
   const [remoteUrl, setRemoteUrl] = useState("");
 bag.remoteUrl = remoteUrl as typeof bag.remoteUrl; bag.setRemoteUrl = setRemoteUrl as typeof bag.setRemoteUrl;
@@ -134,12 +120,6 @@ bag.pairApproved = pairApproved as typeof bag.pairApproved; bag.setPairApproved 
     } catch { /* 拉取失败保持现状 */ }
   }, []);
 bag.loadPairStates = loadPairStates as typeof bag.loadPairStates;
-
-  // 机器人管理面板打开时拉一次配对状态（6 位码 + 待审批 + 已批准）——配对卡就显示在面板里
-  useEffect(() => {
-    if (!bag.botManagerOpen) return;
-    void bag.loadPairStates();
-  }, [bag.botManagerOpen, bag.loadPairStates]);
 
   const [userDataPath, setUserDataPath] = useState("");
 bag.userDataPath = userDataPath as typeof bag.userDataPath; bag.setUserDataPath = setUserDataPath as typeof bag.setUserDataPath;
@@ -250,5 +230,5 @@ bag.anchorSpacerRef = anchorSpacerRef as typeof bag.anchorSpacerRef;
    *  （锚点元素复用上方既有的 `anchorElRef`，它已经会跟到确认后的真实回合。） */
   const anchorPadAppliedRef = useRef<number | null>(null);
 bag.anchorPadAppliedRef = anchorPadAppliedRef as typeof bag.anchorPadAppliedRef;
-  return { botChannelPick, setBotChannelPick, botQr, setBotQr, remoteUrl, setRemoteUrl, remoteDevices, setRemoteDevices, remoteStatus, setRemoteStatus, remoteCmd, setRemoteCmd, remoteLog, setRemoteLog, remoteQr, setRemoteQr, pairCode, setPairCode, pairPending, setPairPending, pairApproved, setPairApproved, loadPairStates, userDataPath, setUserDataPath, taskMenuOpen, setTaskMenuOpen, renameDraft, setRenameDraft, inlineRename, setInlineRename, inlineRenameRef, interruptedTurns, setInterruptedTurns, stoppedElapsed, setStoppedElapsed, closeTaskMenu, awayFromBottom, setAwayFromBottom, stickToBottomRef, anchorTopRef, dbg, selfScrollUntilRef, anchorElRef, anchorTurnIdRef, contentAnchorTopRef, anchorTopOffsetRef, anchorHeightBaselineRef, anchorSpacerRef, anchorPadAppliedRef };
+  return { remoteUrl, setRemoteUrl, remoteDevices, setRemoteDevices, remoteStatus, setRemoteStatus, remoteCmd, setRemoteCmd, remoteLog, setRemoteLog, remoteQr, setRemoteQr, pairCode, setPairCode, pairPending, setPairPending, pairApproved, setPairApproved, loadPairStates, userDataPath, setUserDataPath, taskMenuOpen, setTaskMenuOpen, renameDraft, setRenameDraft, inlineRename, setInlineRename, inlineRenameRef, interruptedTurns, setInterruptedTurns, stoppedElapsed, setStoppedElapsed, closeTaskMenu, awayFromBottom, setAwayFromBottom, stickToBottomRef, anchorTopRef, dbg, selfScrollUntilRef, anchorElRef, anchorTurnIdRef, contentAnchorTopRef, anchorTopOffsetRef, anchorHeightBaselineRef, anchorSpacerRef, anchorPadAppliedRef };
 }

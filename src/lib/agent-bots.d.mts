@@ -55,3 +55,7 @@ export type TeamBotAgent = {
 export function teamMemberAgentId(teamId: unknown, memberId: unknown): string;
 export function parseTeamMemberAgentId(agentId: unknown): { teamId: string; memberId: string } | null;
 export function teamBotAgentsOf(teams: unknown): TeamBotAgent[];
+/** 专家团删除 / 成员移除时迁移成员机器人到内置默认智能体（返回新数组）。 */
+export function reassignTeamBots(bots: unknown, teamId: unknown, removedMemberIds?: unknown[] | null): AgentBotEntry[];
+/** 入站消息遇到失效的团队机器人归属时的隐藏提示文本。 */
+export function missingTeamBotNotice(agentId: unknown, info?: { teamExists?: boolean }): string;

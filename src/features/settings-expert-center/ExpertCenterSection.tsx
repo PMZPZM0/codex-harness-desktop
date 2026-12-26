@@ -351,7 +351,7 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
           </div>
           <div className="agent-preview-section">
             <RoleEngineSelect
-              value={preview.member.cliAgentId}
+              value={roleEngineDisabled ? "" : preview.member.cliAgentId}
               onChange={(next) => void changeRoleEngine(next)}
               label="执行引擎（CLI 智能体）"
               hint={preview.isLead ? "单个专家可切 CLI 智能体；不选则 Codex 引擎" : "该成员执行任务时由所选 CLI 智能体直接执行；不选则 Codex 引擎"}

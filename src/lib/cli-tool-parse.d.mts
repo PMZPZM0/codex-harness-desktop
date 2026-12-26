@@ -11,3 +11,4 @@ export type CliToolSignal = {
 
 export function toolSignalsFromJson(parsed: unknown): CliToolSignal[];
 export function parseReferencedSkillNames(text: unknown): string[];
+export function structuredAnswerOf(parsed: unknown): string | null;

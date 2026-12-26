@@ -268,15 +268,6 @@ bag.greeting = greeting as typeof bag.greeting; bag.greetSub = greetSub as typeo
 bag.mobileRemoteOpen = mobileRemoteOpen as typeof bag.mobileRemoteOpen; bag.setMobileRemoteOpen = setMobileRemoteOpen as typeof bag.setMobileRemoteOpen;
 
 
-  const [botManagerOpen, setBotManagerOpen] = useState(false);
-bag.botManagerOpen = botManagerOpen as typeof bag.botManagerOpen; bag.setBotManagerOpen = setBotManagerOpen as typeof bag.setBotManagerOpen;
-
-
-  // botManagerOpen 的 ref 镜像：配对请求到达时判断用户是否正开着机器人面板（决定弹不弹远控面板）
-  const botManagerOpenRef = useRef(false);
-bag.botManagerOpenRef = botManagerOpenRef as typeof bag.botManagerOpenRef;
-
-
   // 机器人管理弹窗打开期间轮询渠道在线状态（5s）：扫码绑定成功/断开时左侧徽章即时跟上，
   // 不依赖网关 log 事件转发链路（09-08 反馈：扫码连接成功但状态一直「未连接」）。
   // 09-13 改为**常驻**轮询：用户经常叉掉面板再回来看，关闭期间停轮询会导致重开瞬间
@@ -332,10 +323,6 @@ bag.setBotBinding = setBotBinding as typeof bag.setBotBinding;
 bag.bots = bots as typeof bag.bots; bag.setBots = setBots as typeof bag.setBots;
 
 
-  const [activeBotId, setActiveBotId] = useState<string | null>(null);
-bag.activeBotId = activeBotId as typeof bag.activeBotId; bag.setActiveBotId = setActiveBotId as typeof bag.setActiveBotId;
-
-
   const setBotsPersist = useCallback((updater: BotEntry[] | ((cur: BotEntry[]) => BotEntry[])) => {
     bag.setBots((cur) => {
       const next = typeof updater === "function" ? (updater as (c: BotEntry[]) => BotEntry[])(cur) : updater;
@@ -344,5 +331,5 @@ bag.activeBotId = activeBotId as typeof bag.activeBotId; bag.setActiveBotId = se
     });
   }, []);
 bag.setBotsPersist = setBotsPersist as typeof bag.setBotsPersist;
-  return { persistCommand, confirmDeleteCommand, useCommand, hookTrusting, setHookTrusting, hookBusy, setHookBusy, linkedBusy, setLinkedBusy, username, setUsername, userAvatar, setUserAvatar, accountEditing, setAccountEditing, accountDraft, setAccountDraft, accountNameRef, saveAccountName, startAccountEdit, greeting, greetSub, mobileRemoteOpen, setMobileRemoteOpen, botManagerOpen, setBotManagerOpen, botManagerOpenRef, botStream, setBotStream, updateBotStream, botBindings, setBotBindings, setBotBinding, bots, setBots, activeBotId, setActiveBotId, setBotsPersist };
+  return { persistCommand, confirmDeleteCommand, useCommand, hookTrusting, setHookTrusting, hookBusy, setHookBusy, linkedBusy, setLinkedBusy, username, setUsername, userAvatar, setUserAvatar, accountEditing, setAccountEditing, accountDraft, setAccountDraft, accountNameRef, saveAccountName, startAccountEdit, greeting, greetSub, mobileRemoteOpen, setMobileRemoteOpen, botStream, setBotStream, updateBotStream, botBindings, setBotBindings, setBotBinding, bots, setBots, setBotsPersist };
 }

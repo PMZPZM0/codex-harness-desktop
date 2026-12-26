@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyCliPermissionTier,
+  applyStructuredCliOutput,
   cliPermissionTierOf,
   cliPromptCommandFor,
   cliSupportsPermissionTier,
@@ -20,8 +21,10 @@ test("权限档：六个核实过的 CLI 各自追加正确参数", () => {
   assert.equal(cliPromptCommandFor("claude", "full"), 'claude -p "{prompt}" --permission-mode bypassPermissions');
   assert.equal(cliPromptCommandFor("codex", "standard"), 'codex exec --approve-for-me "{prompt}"');
   assert.equal(cliPromptCommandFor("codex", "safe"), 'codex exec --sandbox read-only "{prompt}"');
-  assert.equal(cliPromptCommandFor("gemini", "full"), 'gemini -p "{prompt}" --approval-mode yolo');
-  assert.equal(cliPromptCommandFor("qwen", "standard"), 'qwen --prompt "{prompt}" --approval-mode auto-edit');
+  /* 12-26：gemini 模板带 --skip-trust（官方 -p 非交互需显式跳过信任目录确认）；权限档追加在模板之后。 */
+  assert.equal(cliPromptCommandFor("gemini", "full"), 'gemini -p "{prompt}" --skip-trust --approval-mode yolo');
+  /* 12-26：qwen 模板带 --auth-type openai（避开中转的 Gemini 协议路径）；权限档追加在模板之后。 */
+  assert.equal(cliPromptCommandFor("qwen", "standard"), 'qwen --prompt "{prompt}" --auth-type openai --approval-mode auto-edit');
   assert.equal(cliPromptCommandFor("qoder", "standard"), 'qoder -p "{prompt}" --permission-mode accept_edits');
   assert.equal(cliPromptCommandFor("codebuddy", "full"), 'codebuddy -p "{prompt}" --permission-mode bypassPermissions');
 });
@@ -58,4 +61,19 @@ test("权限档：自定义 / 未知命令与无占位符文本不动", () => {
   assert.equal(applyCliPermissionTier('zcode -p "{prompt}"', "full"), 'zcode -p "{prompt}"');
   assert.equal(applyCliPermissionTier("echo hi", "full"), "echo hi");
   assert.equal(applyCliPermissionTier("", "full"), "");
+});
+
+test("结构化输出参数：Claude 加 stream-json+verbose、Codex --json 插在 exec 后、其它 CLI 原样", () => {
+  const claude = applyStructuredCliOutput('claude -p "{prompt}" --permission-mode acceptEdits', "claude");
+  assert.match(claude, /--output-format stream-json/);
+  assert.match(claude, /--verbose\b/);
+  /* 幂等：已经带了就不叠加 */
+  assert.equal(applyStructuredCliOutput(claude, "claude"), claude);
+  const codex = applyStructuredCliOutput('codex exec --approve-for-me "{prompt}"', "codex");
+  assert.equal(codex, 'codex exec --json --approve-for-me "{prompt}"');
+  assert.equal(codex.split('"{prompt}"')[0].includes("--json"), true, "--json 必须在提示词之前");
+  assert.equal(applyStructuredCliOutput(codex, "codex"), codex);
+  /* 其它 CLI 不改写（不猜开关） */
+  assert.equal(applyStructuredCliOutput('kimi -p "{prompt}"', "kimi"), 'kimi -p "{prompt}"');
+  assert.equal(applyStructuredCliOutput('qwen --prompt "{prompt}" --approval-mode auto-edit', "qwen"), 'qwen --prompt "{prompt}" --approval-mode auto-edit');
 });

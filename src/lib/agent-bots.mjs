@@ -173,6 +173,36 @@ export function botConnectionIsOnline(state) {
 
 /* ── 12-26：专家团成员的机器人连接（每个专家团角色可单独连机器人）────────────────── */
 
+/**
+ * 专家团成员机器人归属迁移（12-26 修复）：专家团被删除 / 某成员被移除后，
+ * 把这些成员的机器人（`agentId = team:<teamId>:<memberId>`）显式转给内置默认智能体，
+ * 避免它们变成孤儿被静默收容 / 入站时无声退回默认人设（与「删除智能体预设」同一迁移口径）。
+ * `removedMemberIds` 缺省 = 迁移该团全部成员机器人；传入数组 = 只迁移列出的成员。
+ * 返回新数组，不改入参；未命中的机器人原样保留。
+ */
+export function reassignTeamBots(bots, teamId, removedMemberIds = null) {
+  const tid = String(teamId ?? "").trim();
+  const prefix = tid ? `team:${tid}:` : "";
+  if (!prefix) return Array.isArray(bots) ? bots : [];
+  const only = Array.isArray(removedMemberIds)
+    ? new Set(removedMemberIds.map((id) => String(id ?? "").trim()).filter(Boolean))
+    : null;
+  return (Array.isArray(bots) ? bots : []).map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const agentId = String(raw.agentId ?? "").trim();
+    if (!agentId.startsWith(prefix)) return raw;
+    if (only && !only.has(agentId.slice(prefix.length))) return raw;
+    return { ...raw, agentId: BUILTIN_AGENT_ID };
+  });
+}
+
+/** 入站消息遇到「机器人原归属的专家团成员已失效」时的隐藏提示（模型据此告知用户，⛔ 不自行扮演该角色）。 */
+export function missingTeamBotNotice(agentId, { teamExists = false } = {}) {
+  const why = teamExists ? "所属专家团当前不可用（依赖工具未安装或已停用）" : "所属专家团或成员已被删除";
+  return `【机器人连接提示】这个机器人原绑定的专家团成员（${String(agentId ?? "")}）已失效：${why}。`
+    + "请直接告知用户到「设置 → 智能体管理」重新为该机器人指定归属；⛔ 不要自行扮演该角色，也不要假装仍在团队里。";
+}
+
 /** 专家团成员（主理人 / 成员）的机器人归属 id：`team:<teamId>:<memberId>`（与群聊合成成员 id 同形，可反解）。 */
 export function teamMemberAgentId(teamId, memberId) {
   const t = String(teamId ?? "").trim();

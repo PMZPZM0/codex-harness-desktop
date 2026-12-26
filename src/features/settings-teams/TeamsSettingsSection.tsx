@@ -127,7 +127,7 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
                                 return (
                                   <RoleEngineSelect
                                     key={busyKey}
-                                    value={member.cliAgentId}
+                                    value={leadLocked ? "" : member.cliAgentId}
                                     label={expertRoleLabel(member, isLead)}
                                     hint={leadLocked ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : "不选则 Codex 引擎"}
                                     disabled={leadLocked || engineBusyKey === busyKey}

@@ -7,6 +7,7 @@
  */
 import type { Bag } from "../../bag-types";
 import { normalizeSubagentEffort } from "../../../../../lib/effort";
+import { reassignTeamBots } from "../../../../../lib/agent-bots.mjs";
 
 /** bag 分片 07b1：连接器单卡启停（停用即从 config.toml 摘除，配置与密钥仍保留）。 */
 export function usePart07b1(bag: Bag) {
@@ -150,7 +151,22 @@ bag.refreshExpertTeams = refreshExpertTeams as typeof bag.refreshExpertTeams;
 
   async function saveExpertTeam(draft: ExpertTeamConfig) {
     try {
-      await window.codex.saveExpertTeam(draft);
+      const saved = (await window.codex.saveExpertTeam(draft)) as
+        | { teamId?: string; lead?: { id?: string }; members?: Array<{ id?: string } | null> }
+        | undefined;
+      /* 12-26 修复：编辑专家团时若移除了某成员，把它名下的机器人迁移到内置默认智能体
+         （与删除智能体预设同一迁移口径；不然机器人会变孤儿/入站静默退化）。 */
+      const savedId = String(saved?.teamId ?? draft.teamId ?? "");
+      const prevTeam = (Array.isArray(bag.expertTeams) ? bag.expertTeams : []).find(
+        (team) => String((team as { teamId?: string } | null)?.teamId ?? "") === savedId,
+      ) as { lead?: { id?: string }; members?: Array<{ id?: string } | null> } | undefined;
+      if (prevTeam && savedId) {
+        const idOf = (value: unknown) => { const item = value as { id?: unknown } | null | undefined; return String(item?.id ?? ""); };
+        const prevIds = [idOf(prevTeam.lead), ...(Array.isArray(prevTeam.members) ? prevTeam.members : []).map(idOf)].filter(Boolean);
+        const nextIds = new Set([idOf(saved?.lead), ...(Array.isArray(saved?.members) ? saved.members : []).map(idOf)].filter(Boolean));
+        const removedMemberIds = prevIds.filter((id) => !nextIds.has(id));
+        if (removedMemberIds.length) bag.setBotsPersist((cur) => reassignTeamBots(cur, savedId, removedMemberIds));
+      }
       await bag.refreshExpertTeams();
       bag.setExpertTeamEditorOpen(false);
       bag.setExpertTeamDraft(null);
@@ -171,6 +187,9 @@ bag.toggleExpertTeamEnabled = toggleExpertTeamEnabled as typeof bag.toggleExpert
   async function deleteExpertTeam(teamId: string) {
     try {
       await window.codex.removeExpertTeam(teamId);
+      /* 12-26 修复：删除专家团后把它全部成员机器人迁移到内置默认智能体
+         （不然机器人保持旧 team:<teamId>:<memberId> 归属 ⇒ 变孤儿 / 入站静默按默认人设回复）。 */
+      bag.setBotsPersist((cur) => reassignTeamBots(cur, teamId));
       await bag.refreshExpertTeams();
       bag.setNotice("专家团已删除");
     } catch (error: any) { bag.setNotice(`删除失败：${error.message}`); }

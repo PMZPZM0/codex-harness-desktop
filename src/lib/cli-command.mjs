@@ -139,6 +139,30 @@ export function cliPromptCommandFor(bin, tier = "standard") {
   return applyCliPermissionTier(cliPromptCommand(bin), tier);
 }
 
+/**
+ * 运行时给「有结构化事件流」的 CLI 补机器可读输出参数（12-26 修复：工具卡 / 思考采集对 Claude / Codex 不再沉睡）：
+ *   · claude —— `--output-format stream-json --verbose`（--print 下 stream-json 必须配 --verbose）；
+ *   · codex  —— `--json`（必须插在 `codex exec` 子命令之后、PROMPT 之前，与权限档同一条实测约束）。
+ * ⛔ 只补核实过事件格式的这两家；其它 CLI 原样返回（不猜开关）。幂等。
+ */
+export function applyStructuredCliOutput(template, bin) {
+  const tpl = String(template ?? "").trim();
+  if (!tpl.includes("{prompt}")) return tpl;
+  const key = normalizeBinName(bin || cliBinOf(tpl));
+  const canonical = BIN_ALIASES[key] ?? key;
+  if (canonical === "claude") {
+    let out = tpl;
+    if (!/--output-format\s+stream-json\b/.test(out)) out += " --output-format stream-json";
+    if (!/--verbose\b/.test(out)) out += " --verbose";
+    return out;
+  }
+  if (canonical === "codex") {
+    if (/--json\b/.test(tpl)) return tpl;
+    return /^\S+\s+exec\s+/.test(tpl) ? tpl.replace(/^(\S+\s+exec\s+)/, "$1--json ") : tpl;
+  }
+  return tpl;
+}
+
 function normalizeBinName(bin) {
   return String(bin ?? "").trim().toLowerCase().replace(/\.(exe|cmd|bat|ps1|sh)$/, "");
 }

@@ -239,10 +239,14 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, onClose }: AgentBot
     ctx.showToast("机器人已删除", "已从当前智能体移除；可随时重新新增");
   };
 
-  /** 换一个配对码（刷新回执：失败必须把原因说出来）。 */
+  /** 换一个配对码（刷新回执：失败必须把原因说出来；成功后重拉配对状态更新显示码）。 */
   const rotatePairCode = async () => {
-    try { await window.codex.remotePairRotate(); return ""; }
-    catch (error: unknown) { return errorText(error); }
+    try {
+      await window.codex.remotePairRotate();
+      /* 12-26 修复：原来丢弃返回值且不刷新 ⇒ 弹窗里 6 位码停在旧值（toast 却说成功）。 */
+      await ctx.loadPairStates();
+      return "";
+    } catch (error: unknown) { return errorText(error); }
   };
 
   const approvePair = async (rid: string) => {

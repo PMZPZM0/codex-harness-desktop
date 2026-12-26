@@ -30,7 +30,10 @@ bag.clearTeamCwd = clearTeamCwd as typeof bag.clearTeamCwd;
   async function startMemberDirectSession(team: ExpertTeamConfig, member: ExpertTeamMember, prefill?: string) {
     /* 12-26：这个角色的执行引擎选了 CLI 智能体 ⇒ 不走 Codex 引擎，直接开一条该 CLI 的会话
        （角色提示词写进记录，每轮拼进 prompt；切到该 CLI 智能体的会话列表，侧栏能正常显示它）。 */
-    const roleCliId = String(member.cliAgentId ?? "").trim();
+    /* 12-26 修复：多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员）—— 不只靠 UI 禁用；
+       这里与 delegation / normalizeTeamConfig 同口径兜底，旧档案残留的 lead.cliAgentId 不得生效。 */
+    const leadLockedToCodex = String(member.id ?? "") === String(team.lead?.id ?? "") && (team.members?.length ?? 0) > 0;
+    const roleCliId = leadLockedToCodex ? "" : String(member.cliAgentId ?? "").trim();
     if (roleCliId) {
       const cliCwd = String(bag.teamCwdMap[team.teamId] ?? bag.workspace ?? "").trim();
       const directKeyCli = `${team.teamId}:${member.id}`;

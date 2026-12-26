@@ -429,7 +429,7 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
   if (name === "expert_save") {
     /* ⛔ 11-25：名称校验**原始入参** —— normalize 会把空名默认成「未命名团队」，已造出垃圾专家（详情见 11i 守卫同名断言）。 */
     if (!String(args.displayNameZh ?? "").trim()) return { ok: false, error: "displayNameZh（专家/专家团名称）必填 —— 不传会建出「未命名团队」垃圾条目；只是要派活请用 agent_invoke，⛔ 不是本工具" };
-    const team = normalizeTeamConfig({
+    const teamInput = {
       displayName: { zh: String(args.displayNameZh ?? ""), en: String(args.displayNameEn ?? "") },
       profession: { zh: String(args.profession ?? "") },
       description: { zh: String(args.description ?? "") },
@@ -438,14 +438,15 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       lead: { name: String(args.leadName ?? ""), systemPrompt: String(args.leadSystemPrompt ?? "") },
       members: Array.isArray(args.members) ? args.members : [],
       quickPrompts: Array.isArray(args.quickPrompts) ? args.quickPrompts.map((q: unknown) => ({ zh: String(q) })) : [],
-    });
-    if (!team.lead?.name || !String(team.lead?.systemPrompt ?? "").trim()) return { ok: false, error: "lead 的 name 与 systemPrompt 必填（专家没有系统提示词就无法工作）" };
+    };
     const list = await readExpertTeams();
-    const existed = list.some((entry) => entry.teamId === team.teamId);
-    const next = existed ? list.map((entry) => (entry.teamId === team.teamId ? team : entry)) : [team, ...list];
+    const existing = list.find((entry) => entry.teamId === normalizeTeamConfig(teamInput).teamId);
+    const team = existing ? normalizeTeamConfig(teamInput, existing) : normalizeTeamConfig(teamInput);
+    if (!team.lead?.name || !String(team.lead?.systemPrompt ?? "").trim()) return { ok: false, error: "lead 的 name 与 systemPrompt 必填（专家没有系统提示词就无法工作）" };
+    const next = existing ? list.map((entry) => (entry.teamId === team.teamId ? team : entry)) : [team, ...list];
     await writeExpertTeams(next);
     const memberCount = Array.isArray(team.members) ? team.members.length : 0;
-    return { ok: true, output: `已${existed ? "更新" : "创建"}专家「${team.displayName?.zh}」（teamId: ${team.teamId}，主理人: ${team.lead?.name}${memberCount ? `，成员 ${memberCount} 名` : ""}）。专家列表在重启应用后可见；用相同 teamId 再次调用即更新。` };
+    return { ok: true, output: `已${existing ? "更新" : "创建"}专家「${team.displayName?.zh}」（teamId: ${team.teamId}，主理人: ${team.lead?.name}${memberCount ? `，成员 ${memberCount} 名` : ""}）。专家列表在重启应用后可见；用相同 teamId 再次调用即更新。` };
   }
   if (name === "expert_list") {
     const list = await readUsableExpertTeams();

@@ -12,10 +12,10 @@ import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentPresetEngineInstruction } from "../src/lib/agent-presets.mjs";
-import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
+import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, missingTeamBotNotice, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
 import { formatInlineNotice } from "../src/lib/inline-notices.mjs";
 import { readAgentPresets } from "./agent-presets";
-import { readUsableExpertTeams } from "./expert-teams";
+import { readExpertTeams, readUsableExpertTeams } from "./expert-teams";
 
 /** 渠道入站消息的智能体归属：名称用于日志/界面，instruction 为空表示不注入（默认智能体）。 */
 export type ChannelBotAgentRoute = {
@@ -58,11 +58,17 @@ export async function resolveChannelBotAgent(channel: string): Promise<ChannelBo
   if (teamRef) {
     const teams = await readUsableExpertTeams().catch(() => []);
     const team = teams.find((entry: { teamId?: string }) => String(entry?.teamId ?? "") === teamRef.teamId) ?? null;
-    if (!team) return base;
+    if (!team) {
+      /* 12-26 修复：团队被删 / 依赖工具未安装导致团队不可用 ⇒ 不再静默按默认 Codex 人设回复，
+         注入可读兜底提示（模型据此告知用户重新指定归属，⛔ 不自行扮演已失效角色）。 */
+      const rawTeams = await readExpertTeams().catch(() => []);
+      const teamExists = rawTeams.some((entry: { teamId?: string }) => String(entry?.teamId ?? "") === teamRef.teamId);
+      return { ...base, instruction: missingTeamBotNotice(agentId, { teamExists }) };
+    }
     const member = [team.lead, ...(Array.isArray(team.members) ? team.members : [])].find(
       (entry: { id?: string } | undefined) => String(entry?.id ?? "") === teamRef.memberId,
     ) ?? null;
-    if (!member) return base;
+    if (!member) return { ...base, instruction: missingTeamBotNotice(agentId, { teamExists: true }) };
     const role = String(member.systemPrompt ?? "").trim();
     const head = `你是「${String(team.displayName?.zh ?? teamRef.teamId)}」的${member.profession?.zh ? `${member.profession.zh} ` : ""}${member.name}。`;
     const instruction = role

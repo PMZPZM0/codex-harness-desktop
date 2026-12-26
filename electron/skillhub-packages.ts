@@ -167,8 +167,7 @@ export async function installSkillHubSkillset(input: { slug: string; destination
   }
   progress("expert", "正在创建对应专家卡片");
   const teams = await readExpertTeams();
-  const existing = teams.find((team) => String(team.displayName?.zh ?? "") === detail.displayName);
-  const team = normalizeTeamConfig({
+  const teamInput = {
     displayName: { zh: detail.displayName, en: "" },
     profession: { zh: "SkillHub 专家包" },
     description: { zh: detail.summary.slice(0, 200) },
@@ -176,7 +175,11 @@ export async function installSkillHubSkillset(input: { slug: string; destination
     lead: { name: detail.displayName, systemPrompt: stripFrontmatter(detail.content).slice(0, 8000) },
     members: [],
     quickPrompts: [],
-  });
+  };
+  const draft = normalizeTeamConfig(teamInput);
+  const existing = teams.find((team) => team.teamId === draft.teamId || String(team.displayName?.zh ?? "") === detail.displayName);
+  /* 12-26 修复：重装/更新专家包时保留旧档案能力字段（同 teams:save 口径，见 normalizeTeamConfig 的 previous 参数）。 */
+  const team = existing ? normalizeTeamConfig(teamInput, existing) : draft;
   const next = existing ? teams.map((entry) => (entry.teamId === team.teamId ? team : entry)) : [team, ...teams];
   await writeExpertTeams(next);
   return {

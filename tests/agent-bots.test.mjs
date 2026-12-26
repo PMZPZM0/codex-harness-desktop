@@ -15,9 +15,11 @@ import {
   botsOfAgent,
   channelOccupantFor,
   channelOwnerBotOf,
+  missingTeamBotNotice,
   normalizeBotChannel,
   normalizeBotEntry,
   parseTeamMemberAgentId,
+  reassignTeamBots,
   teamBotAgentsOf,
   teamMemberAgentId,
 } from "../src/lib/agent-bots.mjs";
@@ -106,6 +108,8 @@ test("接线：机器人连接迁入智能体管理（弹窗 / 每卡机器人�
   assert.match(dialog, /断开连接/);
   assert.match(dialog, /BotBindCard/);
   assert.match(dialog, /channelOccupantFor/);
+  /* 12-26 修复：刷新配对码后重拉配对状态，更新弹窗里显示的 6 位码。 */
+  assert.match(dialog, /await ctx\.loadPairStates\(\)/, "刷新配对码后未更新显示码");
   const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
   assert.match(section, /机器人连接/);
   assert.match(section, /AgentBotsDialog/);
@@ -170,4 +174,40 @@ test("专家团成员机器人归属：team:<teamId>:<memberId>、teamBotAgentsO
   const mainRoute = fs.readFileSync("electron/agent-bots.ts", "utf8");
   assert.match(mainRoute, /parseTeamMemberAgentId/);
   assert.match(mainRoute, /systemPrompt/);
+});
+
+test("专家团删除/成员移除：成员机器人迁移到内置默认智能体（只动本团/指定成员）", () => {
+  const bots = [
+    { id: "lead-bot", name: "主理人机器人", channel: "wechat", enabled: true, agentId: "team:t1:lead" },
+    { id: "dev-bot", name: "成员机器人", channel: "feishu", enabled: true, agentId: "team:t1:dev" },
+    { id: "other-bot", name: "别团机器人", channel: "qq", enabled: true, agentId: "team:t2:dev" },
+    { id: "legacy", name: "老机器人", channel: "telegram", enabled: true },
+  ];
+  /* 删整个团：该团全部成员机器人 → default；别团 / 老记录原样 */
+  const all = reassignTeamBots(bots, "t1");
+  assert.equal(all.find((b) => b.id === "lead-bot").agentId, BUILTIN_AGENT_ID);
+  assert.equal(all.find((b) => b.id === "dev-bot").agentId, BUILTIN_AGENT_ID);
+  assert.equal(all.find((b) => b.id === "other-bot").agentId, "team:t2:dev");
+  assert.equal(all.find((b) => b.id === "legacy").agentId, undefined);
+  /* 只移除 dev 成员：只迁移 dev 的机器人，主理人机器人保留 team:t1:lead */
+  const partial = reassignTeamBots(bots, "t1", ["dev"]);
+  assert.equal(partial.find((b) => b.id === "dev-bot").agentId, BUILTIN_AGENT_ID);
+  assert.equal(partial.find((b) => b.id === "lead-bot").agentId, "team:t1:lead");
+  /* 不改入参 */
+  assert.equal(bots[0].agentId, "team:t1:lead");
+});
+
+test("入站兜底：团队机器人归属失效时给出可读提示（不静默按默认人设）", () => {
+  const deleted = missingTeamBotNotice("team:t1:dev", { teamExists: false });
+  assert.match(deleted, /已被删除/);
+  assert.match(deleted, /智能体管理/);
+  const unavailable = missingTeamBotNotice("team:t1:dev", { teamExists: true });
+  assert.match(unavailable, /不可用/);
+  /* 接线：主进程命中失效团队时注入该提示；应用层删除/保存时迁移机器人 */
+  const mainRoute = fs.readFileSync("electron/agent-bots.ts", "utf8");
+  assert.match(mainRoute, /missingTeamBotNotice/);
+  assert.match(mainRoute, /teamExists/);
+  const appTeams = fs.readFileSync("src/features/app-state/parts/part07/02-seg/01-connectors-subagents-teams.tsx", "utf8");
+  assert.match(appTeams, /reassignTeamBots\(cur, teamId\)/);
+  assert.match(appTeams, /reassignTeamBots\(cur, savedId, removedMemberIds\)/);
 });

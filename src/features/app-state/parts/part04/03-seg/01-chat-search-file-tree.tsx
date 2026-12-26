@@ -119,8 +119,6 @@ bag.knownFilesRef = knownFilesRef as typeof bag.knownFilesRef;
 
   useEffect(() => { void window.codex.getUserData().then(bag.setUserDataPath).catch(() => undefined); }, []);
 
-  useEffect(() => { if (bag.activeBotId && bag.botChannelPick) void window.codex.remoteQrcode(bag.activeBotId).then((svg) => bag.setBotQr(svg)).catch(() => undefined); else bag.setBotQr(""); }, [bag.activeBotId, bag.botChannelPick]);
-
   useEffect(() => { if (localStorage.getItem("keep-awake") === "true") void window.codex.setAwake(true); }, []);
 
   useEffect(() => {
@@ -141,26 +139,22 @@ bag.knownFilesRef = knownFilesRef as typeof bag.knownFilesRef;
     return () => { offDevice(); offCommand(); };
   }, []);
 
-  // 手机提交了正确的 6 位配对码 → 这里收到挂起请求，弹审批卡等用户点「允许/拒绝」
-  // 09-13：机器人管理面板里也有配对卡了——若用户正开着它，请求直接在面板里审批，
-  // 不再叠弹「手机远控」面板（两层弹窗很割裂）。
-  useEffect(() => { bag.botManagerOpenRef.current = bag.botManagerOpen; }, [bag.botManagerOpen]);
-
+  /* 手机提交了正确的 6 位配对码 → 这里收到挂起请求，弹审批卡等用户点「允许/拒绝」。
+     12-26：机器人连接已迁入设置 → 智能体管理（独立弹窗），不再有「正开着机器人面板」这一态 ⇒
+     请求一到统一把「手机远控」面板顶到前台审批（该面板仍展示 pairPending 审批卡与配对码）。 */
   useEffect(() => {
     const offPair = window.codex.onRemotePairRequest((request) => {
       bag.setPairPending((current) => current.some((r) => r.rid === request.rid) ? current : [...current, request]);
-      // 审批只能在「手机远控」面板里做，而用户此刻大概率没开着它 —— 请求一到就把
-      // 面板顶到前台并刷新状态，否则请求会在 2 分钟后静默超时（等于"手机连不上"）。
-      if (!bag.botManagerOpenRef.current) bag.setMobileRemoteOpen(true);
+      bag.setMobileRemoteOpen(true);
       void bag.loadPairStates();
-      bag.showToast("手机请求连接", `${request.name}：请${bag.botManagerOpenRef.current ? "在本面板" : "在弹出的面板"}点允许或拒绝`);
+      bag.showToast("手机请求连接", `${request.name}：请在弹出的面板点允许或拒绝`);
     });
     // Bot Channel（微信/QQ/飞书/钉钉/Telegram）聊天里发来 6 位授权码 → 同一张审批卡（rid 以 bp- 开头）
     const offBotPair = window.codex.onBotPairRequest((request) => {
       bag.setPairPending((current) => current.some((r) => r.rid === request.rid) ? current : [...current, { rid: request.rid, name: request.name, createdAt: Date.now() }]);
-      if (!bag.botManagerOpenRef.current) bag.setMobileRemoteOpen(true);
+      bag.setMobileRemoteOpen(true);
       void bag.loadPairStates();
-      bag.showToast("机器人请求配对", `${request.name}：请${bag.botManagerOpenRef.current ? "在本面板" : "在弹出的面板"}点允许或拒绝`);
+      bag.showToast("机器人请求配对", `${request.name}：请在弹出的面板点允许或拒绝`);
     });
     return () => { offPair(); offBotPair(); };
   }, []);
@@ -250,7 +244,6 @@ bag.shortcutBindings = shortcutBindings as typeof bag.shortcutBindings;
     () => { if (bag.browserMenuOpen) { bag.setBrowserMenuOpen(false); return true; } return false; },
     () => { if (bag.sidebarFlyout) { bag.setSidebarFlyout(false); return true; } return false; },
     () => { if (bag.taskMenuOpen) { bag.setTaskMenuOpen(false); return true; } return false; },
-    () => { if (bag.botManagerOpen) { bag.setBotManagerOpen(false); return true; } return false; },
     () => { if (bag.mobileRemoteOpen) { bag.setMobileRemoteOpen(false); return true; } return false; },
     () => { if (bag.ctxMenuOpen) { bag.setCtxMenuOpen(false); return true; } return false; },
     () => { if (bag.accountMenuOpen) { bag.setAccountMenuOpen(false); return true; } return false; },

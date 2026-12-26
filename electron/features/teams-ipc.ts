@@ -82,8 +82,12 @@ export const teamsFeature = defineFeature<null>({
     });
     ipcHost.handle("teams:save", async (_event, input: any) => {
       const list = await readExpertTeams();
-      const team = normalizeTeamConfig(input);
-      const next = list.some((entry) => entry.teamId === team.teamId)
+      const draft = normalizeTeamConfig(input);
+      const existing = list.find((entry) => entry.teamId === draft.teamId);
+      /* 12-26 修复：更新已有专家时把旧档案的能力字段（tools / skills / requiresTool / skillBundle 及成员级）回填，
+         避免「只切执行引擎 / 编辑别的字段」的保存把能力声明静默抹掉。 */
+      const team = existing ? normalizeTeamConfig(input, existing) : draft;
+      const next = existing
         ? list.map((entry) => entry.teamId === team.teamId ? team : entry)
         : [team, ...list];
       await writeExpertTeams(next);
