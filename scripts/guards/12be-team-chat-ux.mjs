@@ -1815,9 +1815,9 @@ const catalog = [
     && /getTeamTalkThreads\(\)\.byId\[currentThreadId\]/.test(sidebar),
     "中枢登记守卫：过渡态已清 / 目标是伙伴会话 ⇒ 不登记（⛔ 点中枢后改点会话会把对方登记成中枢）");
   ok(/const partnerRow = thread\?\.id \? \(talkThreads\.byId\[thread\.id\] \?\? null\) : null/.test(timeline)
-    /* 12-25：CLI 智能体（直连）会话也走主时间线 ⇒ 回合头名字/头像先取该会话所属智能体（12-26 头像同步），再回落伙伴台账 */
-    && /assistantName=\{(?:cliAgentName \|\| )?partnerRow\?\.name \|\| undefined\} assistantAvatar=\{partnerAvatar \?\? cliAgentAvatar \?\? undefined\}/.test(timeline)
-    && /partnerRow\?\.name \|\| cliAgentName \|\| codexIdentity\.name/.test(timeline),
+    /* 12-25：CLI 智能体（直连）会话也走主时间线 ⇒ 回合头名字/头像先取该会话所属智能体（12-26 头像同步），再回落伙伴台账；12-26 新建智能体预设优先取预设名与 AgentPresetAvatar。 */
+    && /assistantName=\{(?:presetName \|\| )?(?:cliAgentName \|\| )?partnerRow\?\.name \|\| undefined\} assistantAvatar=\{partnerAvatar \?\? (?:presetAvatar \?\? )?cliAgentAvatar \?\? undefined\}/.test(timeline)
+    && /partnerRow\?\.name \|\| (?:presetName \|\| )?cliAgentName \|\| codexIdentity\.name/.test(timeline),
     "主时间线按伙伴台账传回合头身份（含乐观头）；历史回合渲染期解析 = 不刷新也跟随");
   ok(/assistantAvatar \?\? <CodexAvatar size=\{22\} \/>/.test(turnView)
     && /assistantName \|\| codexName/.test(turnView)

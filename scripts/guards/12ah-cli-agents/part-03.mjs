@@ -120,10 +120,19 @@ export async function run() {
   const timelineForCliAvatar = readFileSync(join(ROOT, "src/features/app-view/AppView/02-main-stage/01-timeline.tsx"), "utf8");
   ok(/const cliAgentAvatar = useMemo\(/.test(timelineForCliAvatar)
     && /<AgentAvatar kind="subagent" seed=\{cliThreadEntry\.cliAgentId \|\| cliThreadEntry\.cliAgentName \|\| "cli"\} size=\{22\} \/>/.test(timelineForCliAvatar)
-    && /assistantAvatar=\{partnerAvatar \?\? cliAgentAvatar \?\? undefined\}/.test(timelineForCliAvatar)
-    && /\{partnerAvatar \?\? cliAgentAvatar \?\? <CodexAvatar size=\{22\} \/>\}/.test(timelineForCliAvatar)
-    && /\{partnerRow\?\.name \|\| cliAgentName \|\| codexIdentity\.name\}/.test(timelineForCliAvatar),
+    && /assistantAvatar=\{partnerAvatar \?\? presetAvatar \?\? cliAgentAvatar \?\? undefined\}/.test(timelineForCliAvatar)
+    && /\{partnerAvatar \?\? presetAvatar \?\? cliAgentAvatar \?\? <CodexAvatar size=\{22\} \/>\}/.test(timelineForCliAvatar)
+    && /\{partnerRow\?\.name \|\| presetName \|\| cliAgentName \|\| codexIdentity\.name\}/.test(timelineForCliAvatar),
     "CLI 会话回合头头像同步为当前 CLI 智能体头像（真实回合 + 乐观头；seed=cliAgentId 与切换器/CLI 面板同源）");
+  /* 12-26 用户反馈「新建的专家，对话框里面的头像跟名字没有同步，还是默认 Codex」：回合头必须跟随智能体预设。 */
+  const taskAgentStoreSrc = readFileSync(join(ROOT, "src/lib/task-agent-store.mjs"), "utf8");
+  ok(/getThreadAgent\(thread\.id\)/.test(timelineForCliAvatar)
+    && /<AgentPresetAvatar agent=\{threadPreset\} experts=\{agentPresetsSnapshot\.experts\} size=\{22\} \/>/.test(timelineForCliAvatar)
+    && /assistantName=\{presetName \|\| cliAgentName \|\| partnerRow\?\.name \|\| undefined\}/.test(timelineForCliAvatar)
+    && /customAgentId/.test(timelineForCliAvatar)
+    && /export function bindThreadAgent[\s\S]*?emit\(\);/.test(taskAgentStoreSrc)
+    && /export function getTaskAgentVersion\(\)/.test(taskAgentStoreSrc),
+    "新建智能体主对话回合头同步：名字 = 预设名、头像 = AgentPresetAvatar（专家型跟随专家中心）；引擎会话读 thread 绑定（绑定即通知重渲染）、CLI 引擎型读 customAgentId 归属");
   ok(/export const COMM_TOOL_NAME = "agent_message"/.test(commCoreSrc)
     && /export function parseCommTarget/.test(commCoreSrc) && /export function commSyncOf/.test(commCoreSrc)
     && /name: "agent_message"/.test(dispatchCoreSrc) && /if \(name === "agent_message"\)/.test(dispatchRpcSrc)

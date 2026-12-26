@@ -26,12 +26,20 @@ function storage() {
   }
 }
 
+let changeVersion = 0;
+
 function emit() {
+  changeVersion += 1;
   try {
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new CustomEvent(TASK_AGENT_EVENT));
     }
   } catch { /* 无 window（测试/SSR） */ }
+}
+
+/** 选择/绑定变化版本号（useSyncExternalStore 的稳定快照：数字，变了即重读 thread 绑定）。 */
+export function getTaskAgentVersion() {
+  return changeVersion;
 }
 
 /** 归一化一个选择值；脏值一律回落 default。
@@ -147,6 +155,8 @@ export function bindThreadAgent(threadId, agent) {
   if (map[id]) return false;
   map[id] = normalized;
   try { store.setItem(THREAD_AGENT_KEY, JSON.stringify(map)); } catch { return false; }
+  /* 12-26：新会话绑定完成后立即通知（主对话时间线据 thread 绑定切换回合头名字/头像）。 */
+  emit();
   return true;
 }
 

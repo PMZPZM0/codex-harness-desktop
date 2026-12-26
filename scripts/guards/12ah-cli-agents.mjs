@@ -14,13 +14,14 @@
 
 /* 12-26 按【265】巨型文件棘轮拆分：原单文件 1252 行（净 1113）按语句边界切到 12ah-cli-agents/ 的 3 段
  * （part-01 466 / part-02 339 / part-03 289 净行；共享上下文在 _shared.mjs），已从 09-structural 的
- * GIANT_CAP 名录移除。断言逐条不变（仍 291 条 —— 下面的 EXPECTED_CHECKS 自检，拆段漏断言直接报红）。 */
+ * GIANT_CAP 名录移除。断言逐条不变（仍 291 条 —— 下面的 EXPECTED_CHECKS 自检，拆段漏断言直接报红）。
+ * 12-26 +1：新建智能体主对话回合头同步（名字 = 预设名、头像 = AgentPresetAvatar）→ 292 条。 */
 import { cleanup, state } from "./12ah-cli-agents/_shared.mjs";
 import { run as part01 } from "./12ah-cli-agents/part-01.mjs";
 import { run as part02 } from "./12ah-cli-agents/part-02.mjs";
 import { run as part03 } from "./12ah-cli-agents/part-03.mjs";
 
-const EXPECTED_CHECKS = 291;
+const EXPECTED_CHECKS = 292;
 
 await part01();
 await part02();

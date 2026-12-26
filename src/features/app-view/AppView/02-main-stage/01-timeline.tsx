@@ -182,6 +182,10 @@ const RUN_ACTIVITY_ICONS: Record<string, typeof Timer> = {
 import { BootIntroGate } from "../../../settings-appearance";
 import { HelpDialog, type HelpTopic } from "../../../../components/HelpDialog";
 import { CodexAvatar, useCodexName } from "../../../../components/CodexAvatar";
+/* 12-26：主对话回合头跟随「新建智能体」预设（名字 + 头像；专家型跟随专家中心）。 */
+import { AgentPresetAvatar } from "../../../agent-presets";
+import { getAgentPresetsState, subscribeAgentPresets } from "../../../../lib/agent-presets-store.mjs";
+import { getActiveTaskAgent, getTaskAgentVersion, getThreadAgent, subscribeTaskAgent } from "../../../../lib/task-agent-store.mjs";
 import { contentOffsetTop, historyPinStateFor, jumpToBottom, scrollToOffsetInstant } from "../../../../components/scroll-utils";
 import { visibleTurnWindow, mergeTurnListsById, turnHistoryPlan } from "../../../../lib/turn-order.mjs";
 import { setTurnHeightEstimate, setTurnWindowTail, subscribeTurnHistory, turnHistoryFor, turnHistoryVersion } from "../../../../lib/turn-history.mjs";
@@ -316,6 +320,50 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
     return cliThreadsForName.find((entry) => entry.id === id) ?? null;
   }, [thread?.id, cliThreadsForName]);
   const cliAgentName = cliThreadEntry?.cliAgentName || "";
+  /* 12-26 用户反馈「新建的专家，对话框里面的头像跟名字没有同步，还是默认 Codex」：
+     主对话回合头的名字/头像此前只认 CLI 直连会话与群聊伙伴；用「新建智能体」（kind=agent，
+     专家 / Codex 引擎型走引擎会话、CLI 引擎型走 CLI 会话）时没读 thread 绑定 ⇒ 回落全局 Codex 身份。
+     这里按会话归属解析智能体预设（引擎会话看 thread-agent 映射；CLI 会话看 customAgentId 归属），
+     名字用预设名、头像用 AgentPresetAvatar（专家型跟随专家中心实时解析，其它按预设 avatarSeed）。
+     ⛔ 渲染期解析不存快照：预设改名 / 专家头像变化即时跟随。 */
+  const agentPresetsSnapshot = useSyncExternalStore(subscribeAgentPresets, getAgentPresetsState, getAgentPresetsState);
+  const taskAgentVersion = useSyncExternalStore(subscribeTaskAgent, getTaskAgentVersion, getTaskAgentVersion);
+  const activeTaskAgent = useSyncExternalStore(subscribeTaskAgent, getActiveTaskAgent, getActiveTaskAgent);
+  const boundThreadAgent = useMemo(
+    () => (thread?.id ? getThreadAgent(thread.id) : null),
+    [thread?.id, taskAgentVersion],
+  );
+  /* 乐观气泡阶段新会话还没有 thread.id：与 taskAgentNoticeForThread 同口径，用顶栏当前选择（新建智能体时）。 */
+  const ownedAgentId = useMemo(() => {
+    if (boundThreadAgent && boundThreadAgent.kind === "agent") return boundThreadAgent.id;
+    if (!thread?.id && activeTaskAgent.kind === "agent") return activeTaskAgent.id;
+    return cliThreadEntry?.customAgentId || "";
+  }, [boundThreadAgent, thread?.id, activeTaskAgent, cliThreadEntry?.customAgentId]);
+  const threadPreset = useMemo(() => {
+    if (!ownedAgentId) return null;
+    const hit = agentPresetsSnapshot.items.find((entry) => entry.id === ownedAgentId);
+    if (hit) return hit;
+    /* 预设列表未加载 / 预设被删：按会话绑定快照兜底名字与默认头像（仍不回落全局 Codex 身份）。 */
+    if (boundThreadAgent && boundThreadAgent.kind === "agent") {
+      return {
+        id: boundThreadAgent.id,
+        type: boundThreadAgent.agentType === "expert" ? "expert" : boundThreadAgent.agentType === "cli" ? "cli" : "codex",
+        name: boundThreadAgent.name,
+        description: boundThreadAgent.description || "",
+        avatarSeed: boundThreadAgent.id,
+        expertSource: null,
+        engine: boundThreadAgent.engineCliId || "codex",
+        createdAt: 0,
+        updatedAt: 0,
+      } as const;
+    }
+    return null;
+  }, [ownedAgentId, agentPresetsSnapshot.items, boundThreadAgent]);
+  const presetName = threadPreset?.name || "";
+  const presetAvatar = useMemo(
+    () => (threadPreset ? <AgentPresetAvatar agent={threadPreset} experts={agentPresetsSnapshot.experts} size={22} /> : null),
+    [threadPreset, agentPresetsSnapshot.experts],
+  );
   const cliAgentAvatar = useMemo(
     () => (cliThreadEntry
       ? <AgentAvatar kind="subagent" seed={cliThreadEntry.cliAgentId || cliThreadEntry.cliAgentName || "cli"} size={22} />
@@ -747,7 +795,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                       ...visible.map((turn, i) => (
                       <Fragment key={turn.id}>
                         {compactionLine && i === insertBefore && compactionLine}
-                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={cliAgentName || partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? cliAgentAvatar ?? undefined} />
+                        <MemoTurnView turn={turn} threadId={thread?.id ?? ""} isLastTurn={String(turn.id) === lastId} usage={turn.usage ?? (turn.id === latestCompletedTurn?.id ? lastUsage : null)} tokenUsage={turn.id === latestCompletedTurn?.id || turn.id === activeTurnId ? tokenUsage : null} fallbackWindow={customModel?.contextWindow} waitingForApproval={waitingForApproval && turn.id === activeTurnId} interruptedAt={interruptedTurns[turn.id]} elapsedSeconds={stoppedElapsed[turn.id]} suppressCompaction={String(turn.id) === suppressCompactionTurnId} handlers={messageHandlers} hooks={hookPulse.hooks.length > 0 && turn.id === latestCompletedTurn?.id ? hookPulse.hooks : null} assistantName={presetName || cliAgentName || partnerRow?.name || undefined} assistantAvatar={partnerAvatar ?? presetAvatar ?? cliAgentAvatar ?? undefined} />
                       </Fragment>
                     )),
                       /* ⛔ 末尾插槽：手动压缩的锚点 = 压缩发生处（最后一回合之后） */
@@ -774,8 +822,8 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                         ⛔ 这里**不放**「正在处理 N 秒」：那段计时归真实回合的 .running-process-time，
                         两处都挂会各自从 0 计时、接管时数字跳回去。 */}
                     <div className="turn-head">
-                      <span className="turn-head-avatar">{partnerAvatar ?? cliAgentAvatar ?? <CodexAvatar size={22} />}</span>
-                      <span className="turn-head-name">{partnerRow?.name || cliAgentName || codexIdentity.name}</span>
+                      <span className="turn-head-avatar">{partnerAvatar ?? presetAvatar ?? cliAgentAvatar ?? <CodexAvatar size={22} />}</span>
+                      <span className="turn-head-name">{partnerRow?.name || presetName || cliAgentName || codexIdentity.name}</span>
                     </div>
                   </>}
                   {/* 插队消息的「待并入」气泡（11-05 用户令）：已点「立即」但还没交给引擎的那条，
