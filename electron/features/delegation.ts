@@ -21,6 +21,7 @@ import { buildDelegateMemory } from "../delegate-memory";
 /* 11-26：⛔ 不再引 allowedToolsFor / filterToolSurface（派生会话不吃 CORE 画像收窄，见 337 行注释）。 */
 import { binOnPath, buildCliRolePrompt, cliCodexHome, cliCodexHomeReady, cliModelEnv, readUsableCliAgents } from "../cli-agents";
 import { inboxRootPath } from "../inbox";
+import { cliBridgeEnv } from "../cli-bridge-env";
 import { isLocalBaseUrl, cliProtocolOf } from "../../src/lib/cli-provider-config.mjs";
 import { augmentedPath } from "../toolchain";
 import { broadcastHarnessEvent } from "../features/window-bus";
@@ -258,15 +259,20 @@ export async function runDelegatedTask(input: {
      否则主会话的 ANTHROPIC_API_KEY / OPENAI_BASE_URL 会盖掉它自己登录的官方账号，
      Codex 还会被指到应用自己的 home（读不到 ~/.codex/auth.json）。 */
   const cliOfficial = target.kind === "cli" && cliAgentAuthSource === "official";
+  /* 12-26：被委派会话里跑的 CLI 同样能经 harness-tool 垫片调宿主能力网关（与引擎共享同一套工具库）。 */
+  const cliBridge = target.kind === "cli"
+    ? cliBridgeEnv({ callerId: `delegate:${target.kind}:${target.key}`, cwd: String(input.cwd ?? "").trim() })
+    : {};
   const cliShellEnv = target.kind === "cli"
     ? (cliOfficial
-      ? { HARNESS_INBOX_DIR: inboxRootPath() }
+      ? { HARNESS_INBOX_DIR: inboxRootPath(), ...cliBridge }
       : {
           ...cliModelEnv({ provider, baseUrl: customModel?.baseUrl, model: effectiveModel, local: isLocalBaseUrl(customModel?.baseUrl), protocol: cliProtocolOf(cliAgentBin) }, apiKey),
           /* Codex CLI 用应用自己的独立 home（不碰用户 ~/.codex；配置没写就不设，退回用户登录态）。 */
           ...(cliCodexHomeReady() ? { CODEX_HOME: cliCodexHome() } : {}),
           /* 12-25 收件箱：CLI 代理把消息投到 $HARNESS_INBOX_DIR/outbox/ 即可被宿主接收/通知/唤醒。 */
           HARNESS_INBOX_DIR: inboxRootPath(),
+          ...cliBridge,
         })
     : null;
   const threadConfig: Record<string, unknown> = {};

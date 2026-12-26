@@ -72,6 +72,11 @@ resources/tools/*
 # harness-uia.mjs 是 MCP 门面、desktop-uia.ps1 调系统自带 UIAutomation，二者随包由 extraResources 带走。
 !resources/tools/harness-uia.mjs
 !resources/tools/desktop-uia.ps1
+# 12-26 CLI 共享宿主工具库桥垫片（源码脚本，随包分发必须进版本控制）
+!resources/tools/harness-tool-bridge.py
+!resources/tools/cli-shims/
+!resources/tools/cli-shims/harness-tool
+!resources/tools/cli-shims/harness-tool.cmd
 # pwsh 无窗口桥的编译源码（产物 pwsh.exe 由 CI 在 runner 上现编，见 scripts/prepare-windows-tools.cjs）
 !resources/tools/pwsh-headless/
 resources/tools/pwsh-headless/*

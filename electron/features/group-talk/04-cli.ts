@@ -233,7 +233,14 @@ export async function runTalkCliDirect(
   const tier = cliPermissionTierOf(cli.permissionTier);
   const template = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
   const command = fillCliPromptTemplate(template, input);
-  const env = { ...cliProcessEnv(), ...(options.shellEnv ?? {}) };
+  const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), ...(options.shellEnv ?? {}) };
+  /* 12-26：宿主能力桥接的调用者/工作目录（cliBridgeEnv 只管地址令牌；这里按本次运行补身份）。 */
+  if (env.HARNESS_BRIDGE_URL) {
+    const scope = String(options.scopeId ?? "").trim();
+    if (scope && !env.HARNESS_BRIDGE_CALLER) env.HARNESS_BRIDGE_CALLER = scope;
+    const cwd = String(options.cwd ?? "").trim();
+    if (cwd && !env.HARNESS_BRIDGE_CWD) env.HARNESS_BRIDGE_CWD = cwd;
+  }
   const isWin = process.platform === "win32";
   const MARK_DELTA = "@@HARNESS_DELTA@@";
   const MARK_STATUS = "@@HARNESS_STATUS@@";

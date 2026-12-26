@@ -26,6 +26,14 @@ const SKILL_CATALOG_MAX = 1800;
 const COMMAND_CATALOG_MAX = 900;
 const PLUGIN_CATALOG_MAX = 700;
 
+/** 宿主工具库说明（固定段）：CLI 经 `harness-tool` 垫片调与 Codex 引擎同一份能力网关。 */
+export const CLI_HOST_TOOL_HINT =
+  "【宿主工具库（与 Codex 引擎同一套能力网关）】\n"
+  + "shell 里有 `harness-tool` 命令：`harness-tool list` 列出宿主全部能力与参数说明；"
+  + "`harness-tool <工具名> '<JSON 参数>'` 调用（参数省略时从 stdin 读 JSON）。\n"
+  + "宿主独有的能力（图像生成 / 编辑 / 查看、记忆读写与检索、定时任务、知识库、画布、GitHub 热榜、视频理解等）从这里调；"
+  + "CLI 自带工具能做的照旧用它自己的。⛔ 不要凭空编工具名，先 `list` 看清再调。";
+
 function clip(value: string, max: number): string {
   const text = String(value ?? "");
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -213,5 +221,8 @@ export async function buildCliSharedContext(input: { cwd?: string; text?: string
     if (lines.length) sections.push(`【共享插件库（Codex 引擎同一套已安装插件）】\n${lines.join("\n")}`);
   }
 
-  return sections.length ? `【Codex Harness 共享库（与 Codex 引擎同一套技能 / 指令 / 插件；只读）】\n${sections.join("\n\n")}` : "";
+  /* 12-26：宿主工具库固定段（不依赖技能/指令/插件有没有装）。 */
+  sections.push(CLI_HOST_TOOL_HINT);
+
+  return sections.length ? `【Codex Harness 共享库（与 Codex 引擎同一套技能 / 指令 / 插件 / 工具库）】\n${sections.join("\n\n")}` : "";
 }

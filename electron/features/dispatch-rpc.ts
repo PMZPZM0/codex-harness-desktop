@@ -41,6 +41,7 @@ import { DUPLICATE_CRITERIA, KNOWLEDGE_GATE_CRITERIA, KNOWLEDGE_GATE_INSTRUCTION
    改由 image-lab 域自己的 IPC 承担（electron/features/image-lab.ts 的 image-lab:generate / :edit /
    :info / :view）。这里不再有它们的分支 —— 用户 10-09 要求「生成和编辑的 IPC 彻底分开」。 */
 import { backoffMs, clearPollAbort, isPollAborted, normalizePollConfig, readPollConfig } from "../poll-config";
+import { dispatchCliMcpContext, handleDispatchCliRpc } from "./dispatch-cli-bridge";
 /** 轮询等待用（10-09）：主进程里 sleep 不受 Chromium 后台节流影响，wait 循环的间隔才准。 */
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.floor(Number(ms) || 0))));
@@ -1097,7 +1098,7 @@ export async function ensureDispatchHttp(): Promise<void> {
             if (msg.method === "tools/list") { reply({ tools: dispatchMcpTools() }); return; }
             if (msg.method === "ping") { reply({}); return; }
             if (msg.method === "tools/call") {
-              const out = await dispatchRpcCall(msg.params?.name, msg.params?.arguments ?? {});
+              const out = await dispatchRpcCall(msg.params?.name, msg.params?.arguments ?? {}, dispatchCliMcpContext(req.url ?? ""));
               reply({ content: [{ type: "text", text: out.ok ? String(out.output ?? "") : "调用被拒绝：" + String(out.error ?? "未知原因") }], isError: !out.ok });
               return;
             }
@@ -1113,9 +1114,7 @@ export async function ensureDispatchHttp(): Promise<void> {
       req.on("data", (chunk) => { body += chunk; if (body.length > 1_000_000) req.destroy(); });
       req.on("end", async () => {
         try {
-          const payload = JSON.parse(body) as { token?: string; name?: string; args?: Record<string, unknown> };
-          if (!payload.token || payload.token !== dispatchToken) { res.end(JSON.stringify({ ok: false, error: "token 校验失败" })); return; }
-          res.end(JSON.stringify(await dispatchRpcCall(payload.name, payload.args ?? {})));
+          res.end(await handleDispatchCliRpc(body, req.url ?? "/rpc", dispatchToken, dispatchRpcCall, dispatchGatewayCatalogText));
         } catch (error: any) {
           res.end(JSON.stringify({ ok: false, error: String(error?.message ?? error).slice(0, 300) }));
         }

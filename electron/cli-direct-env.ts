@@ -10,11 +10,13 @@ import { safeStorage } from "electron";
 import { cliCodexHome, cliCodexHomeReady, cliModelEnv, type CliAgentDef } from "./cli-agents";
 import { inboxRootPath } from "./inbox";
 import { readCustomModel } from "./main/01-model-catalog";
+import { cliBridgeEnv } from "./cli-bridge-env";
 import { isLocalBaseUrl, cliProtocolOf } from "../src/lib/cli-provider-config.mjs";
 
 /** 为一次 CLI 直跑构造子进程环境变量（只返回增量，调用方与 cliProcessEnv() 合并）。 */
 export async function cliDirectShellEnv(cli: Pick<CliAgentDef, "bin" | "authSource">): Promise<Record<string, string>> {
-  if (String(cli.authSource ?? "") === "official") return { HARNESS_INBOX_DIR: inboxRootPath() };
+  const bridge = cliBridgeEnv();
+  if (String(cli.authSource ?? "") === "official") return { HARNESS_INBOX_DIR: inboxRootPath(), ...bridge };
   const custom = await readCustomModel().catch(() => null);
   const provider = custom?.provider ?? "openai";
   const apiKey = custom?.encryptedKey && safeStorage.isEncryptionAvailable()
@@ -24,5 +26,6 @@ export async function cliDirectShellEnv(cli: Pick<CliAgentDef, "bin" | "authSour
     ...cliModelEnv({ provider, baseUrl: custom?.baseUrl, model: custom?.model, local: isLocalBaseUrl(custom?.baseUrl), protocol: cliProtocolOf(cli.bin) }, apiKey),
     ...(cliCodexHomeReady() ? { CODEX_HOME: cliCodexHome() } : {}),
     HARNESS_INBOX_DIR: inboxRootPath(),
+    ...bridge,
   };
 }

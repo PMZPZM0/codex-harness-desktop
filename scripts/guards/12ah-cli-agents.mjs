@@ -1204,6 +1204,18 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /deleteThread\(cliThreadId, \{ confirmed: true \}\)/.test(slashCmdSrc)
     && /getCliSessionState\(cliThreadId\)\.running/.test(slashCmdSrc),
     "CLI 对话框斜杠指令接线：/stop 走 CLI 进程停止；/clear /delete 走 deleteThread 的 CLI 分支；引擎专属指令明确提示不支持");
+  /* 12-26 用户令：CLI 直调宿主工具库（本地桥 + harness-tool 垫片，与 Codex 同一套能力网关）。 */
+  const bridgeEnvSrc = readFileSync(join(ROOT, "electron/cli-bridge-env.ts"), "utf8");
+  const bridgeRpcSrc = readFileSync(join(ROOT, "electron/features/dispatch-rpc.ts"), "utf8");
+  const bridgeCoreSrc = readFileSync(join(ROOT, "electron/features/dispatch-cli-bridge.ts"), "utf8");
+  const bridgeShimSrc = readFileSync(join(ROOT, "resources/tools/cli-shims/harness-tool.cmd"), "utf8");
+  const bridgePySrc = readFileSync(join(ROOT, "resources/tools/harness-tool-bridge.py"), "utf8");
+  const bridgeDirectSrc = readFileSync(join(ROOT, "electron/cli-direct-env.ts"), "utf8");
+  ok(/cliBridgeEnv/.test(bridgeDirectSrc) && /dispatch-token\.txt/.test(bridgeEnvSrc) && /HARNESS_BRIDGE_URL/.test(bridgeEnvSrc)
+    && /@catalog/.test(bridgeCoreSrc) && /payload\.caller/.test(bridgeCoreSrc) && /dispatchCliMcpContext/.test(bridgeRpcSrc) && /dispatchCliMcpContext/.test(bridgeCoreSrc)
+    && /harness-tool-bridge\.py/.test(bridgeShimSrc) && /HARNESS_BRIDGE_CALLER/.test(bridgePySrc) && /ProxyHandler/.test(bridgePySrc)
+    && /HARNESS_BRIDGE_CALLER/.test(cliRunSrc) && /CLI_HOST_TOOL_HINT/.test(sharedCtxSrc),
+    "CLI 共享宿主工具库：本地桥接环境（令牌 + 调用者/目录）→ /rpc 透传 caller 与 @catalog 能力目录 → harness-tool 垫片（任意 CLI 经 shell 调宿主能力网关）");
 }
 
 rmSync(sandbox, { recursive: true, force: true });
