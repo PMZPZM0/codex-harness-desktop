@@ -291,7 +291,7 @@ export async function run() {
   const bridgePySrc = readFileSync(join(ROOT, "resources/tools/harness-tool-bridge.py"), "utf8");
   const bridgeDirectSrc = readFileSync(join(ROOT, "electron/cli-direct-env.ts"), "utf8");
   ok(/cliBridgeEnv/.test(bridgeDirectSrc) && /dispatch-token\.txt/.test(bridgeEnvSrc) && /HARNESS_BRIDGE_URL/.test(bridgeEnvSrc)
-    && /@catalog/.test(bridgeCoreSrc) && /payload\.caller/.test(bridgeCoreSrc) && /dispatchCliMcpContext/.test(bridgeRpcSrc) && /dispatchCliMcpContext/.test(bridgeCoreSrc)
+    && /@catalog/.test(bridgeCoreSrc) && /payload\.caller/.test(bridgeCoreSrc) && /dispatchCliMcpTools/.test(bridgeRpcSrc) && /dispatchCliMcpContext/.test(bridgeCoreSrc)
     && /harness-tool-bridge\.py/.test(bridgeShimSrc) && /HARNESS_BRIDGE_CALLER/.test(bridgePySrc) && /ProxyHandler/.test(bridgePySrc)
     && /HARNESS_BRIDGE_CALLER/.test(cliRunSrc) && /CLI_HOST_TOOL_HINT/.test(sharedCtxSrc),
     "CLI 共享宿主工具库：本地桥接环境（令牌 + 调用者/目录）→ /rpc 透传 caller 与 @catalog 能力目录 → harness-tool 垫片（任意 CLI 经 shell 调宿主能力网关）");
@@ -415,5 +415,18 @@ export async function run() {
     && /StringDecoder\("utf8"\)/.test(cliRunSrc) && /rawOutChunks/.test(cliRunSrc)
     && /命令行太长/.test(cliRunSrc),
     "CLI 输出编码纠错与超长兜底：Windows cmd 中文错误（GBK「命令行太长。」）回退解码 + 可读提示；其它入口提示词超长按模板骨架截断；stdout/stderr 用 StringDecoder 防多字节字符被块边界劈坏");
+
+  /* 12-26 用户令：CLI 对话也要接右侧边栏（图像工坊 / 3D / 媒体等）。 */
+  const cliImageToolsSrc = readFileSync(join(ROOT, "electron/cli-image-tools.ts"), "utf8");
+  const cliBridgeMapSrc = readFileSync(join(ROOT, "electron/features/dispatch-cli-bridge.ts"), "utf8");
+  const panelTabOpenSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part09/01-seg.tsx"), "utf8");
+  ok(/dispatchCliMcpTools/.test(cliBridgeMapSrc) && /runDispatchCliMcpCall/.test(cliBridgeMapSrc)
+    && /"image_generate"/.test(cliImageToolsSrc) && /"image_edit"/.test(cliImageToolsSrc) && /"image_info"/.test(cliImageToolsSrc) && /"image_view"/.test(cliImageToolsSrc)
+    && /runImageLabGenerate/.test(cliImageToolsSrc) && /runImageLabEdit/.test(cliImageToolsSrc) && /runImageLabView/.test(cliImageToolsSrc)
+    && /extra \? \[\.\.\.dispatchMcpTools\(\), \.\.\.extra\] : dispatchMcpTools\(\)/.test(bridgeRpcSrc)
+    && /runDispatchCliMcpCall\(msg\.params\?\.name/.test(bridgeRpcSrc),
+    "CLI 右栏联动：带 caller 的原生 MCP 连接拿到图像四件套（image_generate/edit/info/view），执行端复用 image-lab 同一实现（推 image-lab:event → 右栏「图像工坊」自动展开）；引擎自身工具面不重复");
+  ok(/function openPanelTab\([^)]*\) \{\r?\n    \/\* 12-26 修复：切右栏页签必须同时展开右栏[\s\S]{0,900}bag\.setRightOpen\(true\);/.test(panelTabOpenSrc),
+    "右栏自动展开：openPanelTab 同时 setRightOpen(true)（preview_3d / image_generate / media_preview / 画布工具触发的页签不再开在收起的侧栏里）");
 }
 }

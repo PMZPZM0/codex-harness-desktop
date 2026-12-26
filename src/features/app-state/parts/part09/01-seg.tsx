@@ -191,6 +191,22 @@ bag.onComposerKeyDown = onComposerKeyDown as typeof bag.onComposerKeyDown;
 bag.closePanelTab = closePanelTab as typeof bag.closePanelTab;
 
   function openPanelTab(key: string, name: string) {
+    /* 12-26 修复：切右栏页签必须同时展开右栏 —— 模型调 preview_3d / image_generate / media_preview /
+       画布工作流时桥只调 openPanelTab；右栏默认是收起的（localStorage 未设 ⇒ rightOpen=false），
+       旧实现只改 rightTab 不开 panel ⇒ 预览/工坊被「打开」到收起的侧栏里，界面什么都不出现。 */
+    bag.setRightOpen(true);
+    /* 12-26：右栏首次展开时 03-review-panel 会从 localStorage 恢复该会话标签（无记录 ⇒ 回到「新标签页」），
+       这一步会把刚点名的页签盖掉（实测 preview_3d 第一次只开出新标签页、第二次才正常）。
+       ⇒ 先把目标页签写进同一份会话标签记录，恢复时自然保留它。 */
+    try {
+      const storeKey = `panel-tabs:${bag.thread?.id || "global"}`;
+      const saved = JSON.parse(localStorage.getItem(storeKey) || "null");
+      const prevOpened: string[] = Array.isArray(saved?.opened)
+        ? saved.opened.filter((item: unknown): item is string => typeof item === "string" && item !== "newtab")
+        : [];
+      const opened = prevOpened.includes(key) ? prevOpened : [...prevOpened, key];
+      localStorage.setItem(storeKey, JSON.stringify({ opened, active: key }));
+    } catch { /* 隐私模式：内存态照常生效 */ }
     bag.setOpenTabs((current) => current.some((tab) => tab.key === key) ? current : [...current, { key, name }]);
     bag.setRightTab(key);
     bag.setRecentlyClosed((list) => list.filter((entry) => entry.name !== name));

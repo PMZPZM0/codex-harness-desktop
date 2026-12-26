@@ -114,13 +114,18 @@ export function ModelViewerPanel({ variant = "inline" }: { variant?: "overlay" |
  * ⛔ 右栏关着的时候也要收（store 是模块级的），否则模型一预览用户什么也看不到。
  */
 export function ModelViewerBridge({ onOpen }: { onOpen?: () => void }) {
+  /* ⛔ 12-26：`onOpen` 是 AppView 每次渲染都在变的箭头函数 —— 旧实现把它放进依赖 ⇒ 每渲染一次就
+     退订再重订，事件恰好落在这个空窗里就被**静默丢掉**（实测：CLI 第一次 preview_3d 没开右栏，
+     「图像工坊」之后第二次才开）。改成 ref + 空依赖，订阅只建一次。 */
+  const onOpenRef = useRef<(() => void) | null>(null);
+  onOpenRef.current = onOpen ?? null;
   useEffect(() => {
     const off = window.codex.onModelViewerOpen((event) => {
       if (!event?.path) return;
       setModelViewerTarget({ path: event.path, title: event.title ?? "" });
-      onOpen?.();
+      onOpenRef.current?.();
     });
     return () => { off?.(); };
-  }, [onOpen]);
+  }, []);
   return null;
 }

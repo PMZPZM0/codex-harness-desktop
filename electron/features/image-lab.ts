@@ -355,9 +355,202 @@ export function pushImageLabEvent(event: ImageLabEvent): void {
    ⛔ 身份来源：这些通道由**渲染层**发起（引擎 `item/tool/call` 事件里带真实 threadId），
       路由时原样传 `threadId` 过来，不接受模型自报。
    ⛔ 返回值统一 `{ ok, output, error }`，与 dispatchRpcCall 同形 —— 渲染层分支不必分两套写法。 */
-type LabToolResult = { ok: boolean; output: string; error?: string };
+export type LabToolResult = { ok: boolean; output: string; error?: string };
 const labFail = (error: string): LabToolResult => ({ ok: false, output: "", error });
 const newLabTaskId = () => `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/* ── 工具执行端（10-09：**图像族的 IPC 全部落在本前缀下**，与 agents / 能力网关零交集）────────
+   ⛔ 用户 10-09 两次点名：「工具区分开，不要共用一个工具」→「把生成和编辑的 IPC 也彻底分开，
+      不要混在一起」。⇒ 生图 / 修图 / 元信息 / 预览**各自一条通道**，全部是 `image-lab:`：
+        · image-lab:generate  生图 —— **唯一需要生图插件凭证的**（要调外部模型，会花钱）
+        · image-lab:edit      修图 —— 本地 jimp，**零配置**（生图没配 key 也照样能用）
+        · image-lab:info      读元信息（只读）
+        · image-lab:view      弹浮层预览（只读，不自动收起）
+        · image-lab:read      浮层取图片字节（既有读通道）
+      渲染层按工具名**分别**调它们（src/features/app-state/parts/part05/event-router/02-request.tsx），
+      **不再**经 `agents:dispatch-call` 转发 —— 那条通道只服务其余 25 个网关能力。
+   ⛔ 身份来源：这些通道由**渲染层**发起（引擎 `item/tool/call` 事件里带真实 threadId），
+      路由时原样传 `threadId` 过来，不接受模型自报。
+   ⛔ 返回值统一 `{ ok, output, error }`，与 dispatchRpcCall 同形 —— 渲染层分支不必分两套写法。
+   ⛔ 12-26 用户令「CLI 智能体对话也要接右侧边栏（图像工坊等）」：四个执行函数提到模块作用域
+      （runImageLab*），渲染层 IPC 与 CLI 的宿主 MCP 桥（electron/cli-image-tools.ts）共用
+      同一份实现与「已展示」状态 —— CLI 调 image_generate/edit/view 同样会推 image-lab:event
+      并弹出右栏「图像工坊」页，不再只服务 Codex 主对话框。 */
+
+/* ⛔ 11-25 用户实测：「生成完成时图已经在右下角图像工坊里展示过，模型又调一次
+   image_view 重新打开，等于重复弹一次」—— 记住「刚在浮窗里展示过的图」：
+   view 命中就不再发事件（不重开），只在回执里说明。
+   ⚠️ 用户**主动点 ✕** 关掉浮层时会走 `image-lab:dismiss` 清空 —— 那之后想再看就能正常重开。
+   （生成完成后的自动收起**不算**用户关，所以标记保留：用户确实已经看到了。） */
+const shownInLab = new Map<string, number>();
+/* 幂等只在「刚展示过」的短窗口内生效（模型紧接着重复调用的场景）。
+   ⛔ 不能永久生效：用户过一会儿说「重新打开我看看」，那也是合法的展示（用户实测被永久挡掉 ⇒ 以为浮窗被关了）。 */
+const SHOWN_WINDOW_MS = 45_000;
+/** 「是否同一张图」的比较键：resolve 一次 + 小写 —— 生图侧是 path.join、view 侧是 path.resolve，
+ *  盘符大小写/分隔符不一致时直接比字符串会判不出来（实测就是这么漏的）。 */
+const labKeyOf = (file: string) => path.resolve(String(file ?? "")).toLowerCase();
+
+/** 用户在浮窗里**主动点 ✕**（不是生成完成后的自动收起）：清掉"已展示"标记。
+ *  ⛔ 自动收起不能清 —— 用户确实看到了，清了模型就会重复弹。 */
+export function dismissImageLab(): void {
+  shownInLab.clear();
+}
+
+export type ImageGenerateInput = {
+  prompt?: string; count?: number; model?: string; size?: string; negative?: string;
+  /** 11-26 新增：给了源图就是**图生图**（网关 /images/edits），不给就是文生图。 */
+  source?: string;
+  quality?: string; background?: string; outputFormat?: string;
+  workspace?: string; name?: string; threadId?: string;
+};
+
+/* ── 生图（工具 image_generate）────────────────────────────────────────────────
+   ⛔ 与「修图」分属两条通道：这里要读生图插件凭证、要打外部网关、会花钱；
+      image-lab:edit 是纯本地像素运算、零凭证。混在一条通道上会让"没配 key 就整套不能用"的误解重现。
+   ⛔ 浮层「弹 → 亮产物 → 自动收起」与修图共用同一套事件协议（展示通道共用是合理的，
+      能力通道不共用）。 */
+export async function runImageLabGenerate(input: ImageGenerateInput = {}): Promise<LabToolResult> {
+  const prompt = String(input?.prompt ?? "").trim();
+  if (!prompt) return labFail("缺少 prompt（要画什么）");
+  const plugins = (await readBuiltinPlugins().catch(() => null)) as any;
+  const cfg = plugins?.image;
+  if (!cfg?.baseUrl || !cfg?.apiKey) return labFail("生图插件还没配置：到「设置 → 插件 → 内置插件」填 API 地址、密钥与模型");
+  const model = String(input.model || cfg.model || "").trim();
+  if (!model) return labFail("生图模型没配（设置 → 插件 → 内置插件 的模型字段）");
+  const count = Math.min(4, Math.max(1, Math.floor(Number(input.count) || 1)));
+  const cwd = String(input.workspace || threadCwd.get(String(input.threadId ?? "")) || "").trim();
+  const source = String(input.source ?? "").trim();
+  const labTaskId = newLabTaskId();
+  pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "generate", title: source ? "图像工坊 · 图生图" : "图像工坊 · 生成中", status: "running", images: [], note: prompt.slice(0, 100) });
+  const common = {
+    baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model, prompt,
+    size: input.size ? String(input.size) : undefined,
+    quality: input.quality ? String(input.quality) : undefined,
+    background: input.background ? String(input.background) : undefined,
+    outputFormat: input.outputFormat ? String(input.outputFormat) : undefined,
+  };
+  const results = await Promise.allSettled(
+    Array.from({ length: count }, () => (source
+      /* 图生图：语义级修改（换背景 / 换风格 / 加元素）走网关 edits —— 本地 jimp 做不到。 */
+      ? editImageWith({ ...common, imagePath: source })
+      : generateImageResilient({ ...common, negative: input.negative ? String(input.negative) : undefined }))),
+  );
+  const saved: string[] = [];
+  const errors: string[] = [];
+  for (const [index, result] of results.entries()) {
+    if (result.status !== "fulfilled") { errors.push(String((result.reason as Error)?.message ?? result.reason).slice(0, 140)); continue; }
+    let filePath = String(result.value?.path || "");
+    // 落进工作区（与画布同一棵树 .drama-canvas/assets/image）；没有工作目录就用 userData/images 那份
+    if (cwd && filePath) {
+      try {
+        const dir = path.join(cwd, ".drama-canvas", "assets", "image");
+        await fs.mkdir(dir, { recursive: true });
+        const ext = path.extname(filePath) || ".png";
+        const base = String(input.name || "img").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40) || "img";
+        const dest = path.join(dir, `${base}-${Date.now()}-${index + 1}${ext}`);
+        await fs.copyFile(filePath, dest);
+        filePath = dest;
+      } catch { /* 复制失败退回原路径，不影响"图已生成"这个事实 */ }
+    }
+    if (filePath) saved.push(filePath);
+  }
+  if (!saved.length) {
+    pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "generate", status: "error", images: [], note: String(errors[0] ?? "生成失败") });
+    pushImageLabEvent({ phase: "close", taskId: labTaskId });
+    return labFail(`生成失败：${errors[0] ?? "未知错误"}`);
+  }
+  pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "generate", title: "图像工坊 · 生成结果", status: "done", images: saved, note: `已生成 ${saved.length} 张` });
+  /* ⛔⛔ 11-25 用户实测（第三次同类反馈）：「生成完成后系统把浮窗关了，模型就以为没开过，又调一次」。
+     自动收起会让成品立刻消失 ⇒ 模型有理由重开、用户也看不着。成品**留在浮窗里**，由用户自己关（✕ / 最小化）。 */
+  for (const file of saved) shownInLab.set(labKeyOf(file), Date.now());
+  const lines = saved.map((file, i) => `${i + 1}. ${file}`).join("\n");
+  const tail = errors.length ? `\n（另有 ${errors.length} 张失败：${errors[0]}）` : "";
+  const where = cwd ? "" : "\n（未指定工作目录，文件在应用数据目录的 images/ 下）";
+  /* ⛔ 明确告诉模型「已经给用户看过了」——它看不到界面，不说就会再调一次 image_view（用户实测重复弹窗）。 */
+  const shown = "\n（成品现在正显示在右下角「图像工坊」里，用户能看见 —— 不要再调 image_view 重复展示；用户关掉之后才需要。）";
+  return { ok: true, output: `已生成 ${saved.length}/${count} 张：\n${lines}${tail}${where}${shown}` };
+}
+
+export type ImageEditToolInput = {
+  path?: string; paths?: string[]; ops?: ImageOp[]; output?: string; format?: ImageFormat; quality?: number;
+};
+
+/* ── 修图（工具 image_edit）：零凭证，纯本地 ───────────────────────────────── */
+export async function runImageLabEdit(input: ImageEditToolInput = {}): Promise<LabToolResult> {
+  const labTaskId = newLabTaskId();
+  const srcList = [
+    ...(Array.isArray(input?.paths) ? input.paths.map(String) : []),
+    ...(input?.path ? [String(input.path)] : []),
+  ].filter(Boolean);
+  try {
+    // 先亮源图（用户看得见"在改的是哪张"），编辑很快，出结果再换成产物
+    pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "edit", title: "图像工坊 · 编辑中", status: "running", images: srcList.slice(0, 1) });
+    const results = await imageEditCore({
+      path: input?.path ? String(input.path) : undefined,
+      paths: Array.isArray(input?.paths) ? input.paths.map((p) => String(p)) : undefined,
+      ops: (Array.isArray(input?.ops) ? input.ops : []) as ImageOp[],
+      output: input?.output ? String(input.output) : undefined,
+      format: input?.format ? (String(input.format) as ImageFormat) : undefined,
+      quality: input?.quality !== undefined ? Number(input.quality) : undefined,
+    });
+    pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "edit", title: "图像工坊 · 编辑结果", status: "done", images: results.map((r) => r.path), note: `已编辑 ${results.length} 张` });
+    /* 同 generate：成品留着，别自动收（11-25 用户令）。 */
+    for (const result of results) shownInLab.set(labKeyOf(result.path), Date.now());
+    const lines = results.map((r) => `${r.path}（${r.width}×${r.height}，${r.format}，${Math.round(r.bytes / 1024)}KB）`).join("\n");
+    const shown = "\n（结果现在正显示在右下角「图像工坊」里，用户能看见 —— 不要再调 image_view 重复展示。）";
+    /* ⛔ 11-26：`paths` 是给**画布**用的（点「清晰增强 / 放大」后要把节点指到产物）。
+       原来只回一段人话，渲染层只能靠正则从文案里抠路径 —— 那是脆的。
+       ⛔ 加字段不改协议形状（同一个通道、同一个对象），老调用方读 output 不受影响。 */
+    return { ok: true, output: `已编辑 ${results.length} 张，产出：\n${lines}${shown}`, paths: results.map((r) => r.path) } as LabToolResult;
+  } catch (error) {
+    const message = String((error as Error)?.message ?? error);
+    pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "edit", status: "error", images: [], note: message });
+    pushImageLabEvent({ phase: "close", taskId: labTaskId });
+    return labFail(`图像编辑失败：${message}`);
+  }
+}
+
+/* ── 读元信息（工具 image_info）：只读，不弹浮层 ─────────────────────────────── */
+export async function runImageLabInfo(input: { path?: string; paths?: string[] } = {}): Promise<LabToolResult> {
+  try {
+    const info = await imageInfoCore({
+      path: input?.path ? String(input.path) : undefined,
+      paths: Array.isArray(input?.paths) ? input.paths.map((p) => String(p)) : undefined,
+    });
+    return {
+      ok: true,
+      output: info
+        .map((i) => `${i.path}：${i.width}×${i.height}，${i.format}${i.hasAlpha ? "（带透明通道）" : ""}，${Math.round(i.bytes / 1024)}KB`)
+        .join("\n"),
+    };
+  } catch (error) {
+    return labFail(`读图片信息失败：${String((error as Error)?.message ?? error)}`);
+  }
+}
+
+/* ── 弹浮层预览（工具 image_view）：只读展示 ─────────────────────────────────── */
+export async function runImageLabView(input: { path?: string; title?: string; force?: boolean } = {}): Promise<LabToolResult> {
+  try {
+    const file = await resolveImagePath(String(input?.path ?? ""));
+    /* ⛔⛔ 11-25 用户令：生成/修图完成时图**已经在**右下角展示过（渲染层还会留 0.9s 让用户看清），
+       模型紧接着再调一次只是重复弹窗。命中就走回执，不再发事件。
+       用户主动点 ✕ 时渲染层会调 `image-lab:dismiss` 清标记 ⇒ 那之后要再看就能正常重开。
+       `force` 是给"用户明确说再看一次"留的出口。 */
+    const shownAt = shownInLab.get(labKeyOf(file)) ?? 0;
+    if (!input?.force && shownAt && Date.now() - shownAt < SHOWN_WINDOW_MS) {
+      /* ⛔ 回执必须说清「这次没有打开」——上一版写成「已经在…展示过」，模型据此回了
+         「已经重新打开了」，用户看到浮窗没出来，以为被关了。 */
+      return { ok: true, output: `这张图现在正显示在右下角「图像工坊」里（刚展示过），所以这次**没有再打开**。用户关掉之后要再看，重调一次并传 force=true 即可。` };
+    }
+    const labTaskId = newLabTaskId();
+    // ⛔ 这里**不发 close**：这是"把图亮给用户看"，由用户自己关（自动收掉等于没看）
+    pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "edit", title: String(input?.title ?? "").trim() || "图像预览", status: "done", images: [file] });
+    shownInLab.set(labKeyOf(file), Date.now());
+    return { ok: true, output: `已在应用内打开图像工坊预览：${file}（用户可放大查看，看完自己关）` };
+  } catch (error) {
+    return labFail(`无法打开图像预览：${String((error as Error)?.message ?? error)}`);
+  }
+}
 
 export const imageLabFeature = defineFeature<null>({
   id: "image-lab",
@@ -366,19 +559,6 @@ export const imageLabFeature = defineFeature<null>({
     const ipcHost = ctx.get<IpcHost>("ipc");
     if (!ipcHost) throw new Error("image-lab: 缺少 ipc 服务（宿主未提供）");
 
-    /* ⛔⛔ 11-25 用户实测：「生成完成时图已经在右下角图像工坊里展示过，模型又调一次
-       image_view 重新打开，等于重复弹一次」。这里记住「刚在浮窗里展示过的图」：
-       view 命中就不再发事件（不重开），只在回执里说明。
-       ⚠️ 用户**主动点 ✕** 关掉浮层时会走 `image-lab:dismiss` 清空 —— 那之后想再看就能正常重开。
-       （生成完成后的自动收起**不算**用户关，所以标记保留：用户确实已经看到了。） */
-    const shownInLab = new Map<string, number>();
-    /* 幂等只在「刚展示过」的短窗口内生效（模型紧接着重复调用的场景）。
-       ⛔ 不能永久生效：用户过一会儿说「重新打开我看看」，那也是合法的展示（用户实测被永久挡掉 ⇒ 以为浮窗被关了）。 */
-    const SHOWN_WINDOW_MS = 45_000;
-    /** 「是否同一张图」的比较键：resolve 一次 + 小写 —— 生图侧是 path.join、view 侧是 path.resolve，
-     *  盘符大小写/分隔符不一致时直接比字符串会判不出来（实测就是这么漏的）。 */
-    const labKeyOf = (file: string) => path.resolve(String(file ?? "")).toLowerCase();
-
     ipcHost.handle("image-lab:read", async (_event, input: { path?: string } = {}) => {
       const file = await resolveImagePath(String(input?.path ?? ""));
       const data = await fs.readFile(file);
@@ -386,162 +566,13 @@ export const imageLabFeature = defineFeature<null>({
       return { data: new Uint8Array(data), size: data.byteLength };
     });
 
-    /* ── 生图（工具 image_generate）────────────────────────────────────────────────
-       ⛔ 与「修图」分属两条通道：这里要读生图插件凭证、要打外部网关、会花钱；
-          image-lab:edit 是纯本地像素运算、零凭证。混在一条通道上会让"没配 key 就整套不能用"的误解重现。
-       ⛔ 浮层「弹 → 亮产物 → 自动收起」与修图共用同一套事件协议（展示通道共用是合理的，
-          能力通道不共用）。 */
-    ipcHost.handle("image-lab:generate", async (_event, input: {
-      prompt?: string; count?: number; model?: string; size?: string; negative?: string;
-      /** 11-26 新增：给了源图就是**图生图**（网关 /images/edits），不给就是文生图。 */
-      source?: string;
-      quality?: string; background?: string; outputFormat?: string;
-      workspace?: string; name?: string; threadId?: string;
-    } = {}): Promise<LabToolResult> => {
-      const prompt = String(input?.prompt ?? "").trim();
-      if (!prompt) return labFail("缺少 prompt（要画什么）");
-      const plugins = (await readBuiltinPlugins().catch(() => null)) as any;
-      const cfg = plugins?.image;
-      if (!cfg?.baseUrl || !cfg?.apiKey) return labFail("生图插件还没配置：到「设置 → 插件 → 内置插件」填 API 地址、密钥与模型");
-      const model = String(input.model || cfg.model || "").trim();
-      if (!model) return labFail("生图模型没配（设置 → 插件 → 内置插件 的模型字段）");
-      const count = Math.min(4, Math.max(1, Math.floor(Number(input.count) || 1)));
-      const cwd = String(input.workspace || threadCwd.get(String(input.threadId ?? "")) || "").trim();
-      const source = String(input.source ?? "").trim();
-      const labTaskId = newLabTaskId();
-      pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "generate", title: source ? "图像工坊 · 图生图" : "图像工坊 · 生成中", status: "running", images: [], note: prompt.slice(0, 100) });
-      const common = {
-        baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model, prompt,
-        size: input.size ? String(input.size) : undefined,
-        quality: input.quality ? String(input.quality) : undefined,
-        background: input.background ? String(input.background) : undefined,
-        outputFormat: input.outputFormat ? String(input.outputFormat) : undefined,
-      };
-      const results = await Promise.allSettled(
-        Array.from({ length: count }, () => (source
-          /* 图生图：语义级修改（换背景 / 换风格 / 加元素）走网关 edits —— 本地 jimp 做不到。 */
-          ? editImageWith({ ...common, imagePath: source })
-          : generateImageResilient({ ...common, negative: input.negative ? String(input.negative) : undefined }))),
-      );
-      const saved: string[] = [];
-      const errors: string[] = [];
-      for (const [index, result] of results.entries()) {
-        if (result.status !== "fulfilled") { errors.push(String((result.reason as Error)?.message ?? result.reason).slice(0, 140)); continue; }
-        let filePath = String(result.value?.path || "");
-        // 落进工作区（与画布同一棵树 .drama-canvas/assets/image）；没有工作目录就用 userData/images 那份
-        if (cwd && filePath) {
-          try {
-            const dir = path.join(cwd, ".drama-canvas", "assets", "image");
-            await fs.mkdir(dir, { recursive: true });
-            const ext = path.extname(filePath) || ".png";
-            const base = String(input.name || "img").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40) || "img";
-            const dest = path.join(dir, `${base}-${Date.now()}-${index + 1}${ext}`);
-            await fs.copyFile(filePath, dest);
-            filePath = dest;
-          } catch { /* 复制失败退回原路径，不影响"图已生成"这个事实 */ }
-        }
-        if (filePath) saved.push(filePath);
-      }
-      if (!saved.length) {
-        pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "generate", status: "error", images: [], note: String(errors[0] ?? "生成失败") });
-        pushImageLabEvent({ phase: "close", taskId: labTaskId });
-        return labFail(`生成失败：${errors[0] ?? "未知错误"}`);
-      }
-      pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "generate", title: "图像工坊 · 生成结果", status: "done", images: saved, note: `已生成 ${saved.length} 张` });
-      /* ⛔⛔ 11-25 用户实测（第三次同类反馈）：「生成完成后系统把浮窗关了，模型就以为没开过，又调一次」。
-         自动收起会让成品立刻消失 ⇒ 模型有理由重开、用户也看不着。成品**留在浮窗里**，由用户自己关（✕ / 最小化）。 */
-      for (const file of saved) shownInLab.set(labKeyOf(file), Date.now());
-      const lines = saved.map((file, i) => `${i + 1}. ${file}`).join("\n");
-      const tail = errors.length ? `\n（另有 ${errors.length} 张失败：${errors[0]}）` : "";
-      const where = cwd ? "" : "\n（未指定工作目录，文件在应用数据目录的 images/ 下）";
-      /* ⛔ 明确告诉模型「已经给用户看过了」——它看不到界面，不说就会再调一次 image_view（用户实测重复弹窗）。 */
-      const shown = "\n（成品现在正显示在右下角「图像工坊」里，用户能看见 —— 不要再调 image_view 重复展示；用户关掉之后才需要。）";
-      return { ok: true, output: `已生成 ${saved.length}/${count} 张：\n${lines}${tail}${where}${shown}` };
-    });
-
-    /* ── 修图（工具 image_edit）：零凭证，纯本地 ───────────────────────────────── */
-    ipcHost.handle("image-lab:edit", async (_event, input: {
-      path?: string; paths?: string[]; ops?: ImageOp[]; output?: string; format?: ImageFormat; quality?: number;
-    } = {}): Promise<LabToolResult> => {
-      const labTaskId = newLabTaskId();
-      const srcList = [
-        ...(Array.isArray(input?.paths) ? input.paths.map(String) : []),
-        ...(input?.path ? [String(input.path)] : []),
-      ].filter(Boolean);
-      try {
-        // 先亮源图（用户看得见"在改的是哪张"），编辑很快，出结果再换成产物
-        pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "edit", title: "图像工坊 · 编辑中", status: "running", images: srcList.slice(0, 1) });
-        const results = await imageEditCore({
-          path: input?.path ? String(input.path) : undefined,
-          paths: Array.isArray(input?.paths) ? input.paths.map((p) => String(p)) : undefined,
-          ops: (Array.isArray(input?.ops) ? input.ops : []) as ImageOp[],
-          output: input?.output ? String(input.output) : undefined,
-          format: input?.format ? (String(input.format) as ImageFormat) : undefined,
-          quality: input?.quality !== undefined ? Number(input.quality) : undefined,
-        });
-        pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "edit", title: "图像工坊 · 编辑结果", status: "done", images: results.map((r) => r.path), note: `已编辑 ${results.length} 张` });
-        /* 同 generate：成品留着，别自动收（11-25 用户令）。 */
-        for (const result of results) shownInLab.set(labKeyOf(result.path), Date.now());
-        const lines = results.map((r) => `${r.path}（${r.width}×${r.height}，${r.format}，${Math.round(r.bytes / 1024)}KB）`).join("\n");
-        const shown = "\n（结果现在正显示在右下角「图像工坊」里，用户能看见 —— 不要再调 image_view 重复展示。）";
-        /* ⛔ 11-26：`paths` 是给**画布**用的（点「清晰增强 / 放大」后要把节点指到产物）。
-           原来只回一段人话，渲染层只能靠正则从文案里抠路径 —— 那是脆的。
-           ⛔ 加字段不改协议形状（同一个通道、同一个对象），老调用方读 output 不受影响。 */
-        return { ok: true, output: `已编辑 ${results.length} 张，产出：\n${lines}${shown}`, paths: results.map((r) => r.path) } as LabToolResult;
-      } catch (error) {
-        const message = String((error as Error)?.message ?? error);
-        pushImageLabEvent({ phase: "update", taskId: labTaskId, mode: "edit", status: "error", images: [], note: message });
-        pushImageLabEvent({ phase: "close", taskId: labTaskId });
-        return labFail(`图像编辑失败：${message}`);
-      }
-    });
-
-    /* ── 读元信息（工具 image_info）：只读，不弹浮层 ─────────────────────────────── */
-    ipcHost.handle("image-lab:info", async (_event, input: { path?: string; paths?: string[] } = {}): Promise<LabToolResult> => {
-      try {
-        const info = await imageInfoCore({
-          path: input?.path ? String(input.path) : undefined,
-          paths: Array.isArray(input?.paths) ? input.paths.map((p) => String(p)) : undefined,
-        });
-        return {
-          ok: true,
-          output: info
-            .map((i) => `${i.path}：${i.width}×${i.height}，${i.format}${i.hasAlpha ? "（带透明通道）" : ""}，${Math.round(i.bytes / 1024)}KB`)
-            .join("\n"),
-        };
-      } catch (error) {
-        return labFail(`读图片信息失败：${String((error as Error)?.message ?? error)}`);
-      }
-    });
-
-    /* ── 弹浮层预览（工具 image_view）：只读展示 ─────────────────────────────────── */
-    ipcHost.handle("image-lab:view", async (_event, input: { path?: string; title?: string; force?: boolean } = {}): Promise<LabToolResult> => {
-      try {
-        const file = await resolveImagePath(String(input?.path ?? ""));
-        /* ⛔⛔ 11-25 用户令：生成/修图完成时图**已经在**右下角展示过（渲染层还会留 0.9s 让用户看清），
-           模型紧接着再调一次只是重复弹窗。命中就走回执，不再发事件。
-           用户主动点 ✕ 时渲染层会调 `image-lab:dismiss` 清标记 ⇒ 那之后要再看就能正常重开。
-           `force` 是给"用户明确说再看一次"留的出口。 */
-        const shownAt = shownInLab.get(labKeyOf(file)) ?? 0;
-        if (!input?.force && shownAt && Date.now() - shownAt < SHOWN_WINDOW_MS) {
-          /* ⛔ 回执必须说清「这次没有打开」——上一版写成「已经在…展示过」，模型据此回了
-             「已经重新打开了」，用户看到浮窗没出来，以为被关了。 */
-          return { ok: true, output: `这张图现在正显示在右下角「图像工坊」里（刚展示过），所以这次**没有再打开**。用户关掉之后要再看，重调一次并传 force=true 即可。` };
-        }
-        const labTaskId = newLabTaskId();
-        // ⛔ 这里**不发 close**：这是"把图亮给用户看"，由用户自己关（自动收掉等于没看）
-        pushImageLabEvent({ phase: "open", taskId: labTaskId, mode: "edit", title: String(input?.title ?? "").trim() || "图像预览", status: "done", images: [file] });
-        shownInLab.set(labKeyOf(file), Date.now());
-        return { ok: true, output: `已在应用内打开图像工坊预览：${file}（用户可放大查看，看完自己关）` };
-      } catch (error) {
-        return labFail(`无法打开图像预览：${String((error as Error)?.message ?? error)}`);
-      }
-    });
-
-    /* 用户在浮窗里**主动点 ✕**（不是生成完成后的自动收起）：清掉"已展示"标记。
-       ⛔ 自动收起不能清 —— 用户确实看到了，清了模型就会重复弹。 */
+    /* 四条工具通道 = 对应 runImageLab* 的薄壳（执行端在模块作用域，供 CLI 宿主 MCP 桥共用）。 */
+    ipcHost.handle("image-lab:generate", async (_event, input: ImageGenerateInput = {}) => runImageLabGenerate(input ?? {}));
+    ipcHost.handle("image-lab:edit", async (_event, input: ImageEditToolInput = {}) => runImageLabEdit(input ?? {}));
+    ipcHost.handle("image-lab:info", async (_event, input: { path?: string; paths?: string[] } = {}) => runImageLabInfo(input ?? {}));
+    ipcHost.handle("image-lab:view", async (_event, input: { path?: string; title?: string; force?: boolean } = {}) => runImageLabView(input ?? {}));
     ipcHost.handle("image-lab:dismiss", async (): Promise<{ ok: boolean }> => {
-      shownInLab.clear();
+      dismissImageLab();
       return { ok: true };
     });
 

@@ -41,7 +41,7 @@ import { DUPLICATE_CRITERIA, KNOWLEDGE_GATE_CRITERIA, KNOWLEDGE_GATE_INSTRUCTION
    改由 image-lab 域自己的 IPC 承担（electron/features/image-lab.ts 的 image-lab:generate / :edit /
    :info / :view）。这里不再有它们的分支 —— 用户 10-09 要求「生成和编辑的 IPC 彻底分开」。 */
 import { backoffMs, clearPollAbort, isPollAborted, normalizePollConfig, readPollConfig } from "../poll-config";
-import { dispatchCliMcpContext, handleDispatchCliRpc } from "./dispatch-cli-bridge";
+import { dispatchCliMcpTools, handleDispatchCliRpc, runDispatchCliMcpCall } from "./dispatch-cli-bridge";
 /** 轮询等待用（10-09）：主进程里 sleep 不受 Chromium 后台节流影响，wait 循环的间隔才准。 */
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.floor(Number(ms) || 0))));
@@ -1096,10 +1096,10 @@ export async function ensureDispatchHttp(): Promise<void> {
               reply({ protocolVersion: msg.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "harness-dispatch", version: "1.0.0" } });
               return;
             }
-            if (msg.method === "tools/list") { reply({ tools: dispatchMcpTools() }); return; }
+            if (msg.method === "tools/list") { /* 12-26：带 caller 的 CLI 原生 MCP 连接额外拿到渲染层专用工具（图像工坊四件套）；引擎自身不带 caller 保持不变。 */ const extra = dispatchCliMcpTools(req.url ?? ""); reply({ tools: extra ? [...dispatchMcpTools(), ...extra] : dispatchMcpTools() }); return; }
             if (msg.method === "ping") { reply({}); return; }
             if (msg.method === "tools/call") {
-              const out = await dispatchRpcCall(msg.params?.name, msg.params?.arguments ?? {}, dispatchCliMcpContext(req.url ?? ""));
+              const out = await runDispatchCliMcpCall(msg.params?.name, msg.params?.arguments ?? {}, req.url ?? "", dispatchRpcCall);
               reply({ content: [{ type: "text", text: out.ok ? String(out.output ?? "") : "调用被拒绝：" + String(out.error ?? "未知原因") }], isError: !out.ok });
               return;
             }
