@@ -26,12 +26,36 @@ const MAX_LEN = 80;
 /** 快速短路：文本里是否可能出现 followups 围栏（绝大多数消息不走解析）。 */
 export function hasFollowupFence(text: string): boolean {
   if (!text || !text.includes("```")) return false;
-  return /(^|\n) {0,3}```+[ \t]*(followups|follow-ups|suggestions)[ \t]*(\r?\n|$)/i.test(text);
+  if (/(^|\n) {0,3}```+[ \t]*(followups|follow-ups|suggestions)[ \t]*(\r?\n|$)/i.test(text)) return true;
+  return normalizeBareFence(text) !== text;
+}
+
+/**
+ * 12-26：有的模型（Claude Code 实测）不写围栏语言，而把 `followups [...]` 写在无语言的代码块里：
+ *   ```
+ *   followups ['选项一', '选项二']
+ *   ```
+ * 这里把这种「裸围栏 + followups 行 + 至少含一个 [」归一成标准 ```followups 围栏，后续照常解析。
+ * ⛔ 只认首行是 followups 关键字且块内含 `[` 的情形：普通无语言代码块（如测试里的 `followups` 单行）不受影响。
+ */
+function normalizeBareFence(source: string): string {
+  return source.replace(
+    /(^|\n)( {0,3}```+)[ \t]*\r?\n([\s\S]*?)(\r?\n {0,3}```+[ \t]*(?=\r?\n|$))/g,
+    (whole, lead: string, fence: string, body: string, tail: string) => {
+      const lines = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const head = lines[0] ?? "";
+      const named = /^(followups|follow-ups|suggestions)\b\s*[\[(]/i.test(head)
+        || (/^(followups|follow-ups|suggestions)$/i.test(head) && /^[\[(]/.test(lines[1] ?? ""));
+      if (!named || !body.includes("[")) return whole;
+      return `${lead}${fence}followups\n${body}${tail}`;
+    },
+  );
 }
 
 /** 解析并剔除 followups 围栏，返回净化后的正文与建议列表。 */
-export function extractFollowups(text: string): FollowupParseResult {
-  if (!hasFollowupFence(text)) return { text, suggestions: [] };
+export function extractFollowups(rawText: string): FollowupParseResult {
+  if (!hasFollowupFence(rawText)) return { text: rawText, suggestions: [] };
+  const text = normalizeBareFence(rawText);
   const lines = text.split("\n");
   const body: string[] = [];
   const suggestions: string[] = [];
@@ -70,7 +94,8 @@ export function extractFollowups(text: string): FollowupParseResult {
 
 /** 围栏内容 → 建议文案：优先按 JSON 数组，失败则逐行兜底。 */
 function parseItems(source: string): string[] {
-  const raw = source.trim();
+  /* 裸围栏变体：块内首行可能以 `followups` 关键字开头（`followups ['a', 'b']`），先剥掉关键字。 */
+  let raw = source.trim().replace(/^(?:followups|follow-ups|suggestions)\b[:：]?\s*/i, "").trim();
   if (!raw) return [];
   let values: unknown = null;
   try {
@@ -78,9 +103,17 @@ function parseItems(source: string): string[] {
   } catch {
     values = null;
   }
+  /* 单引号 Python 风格列表（Claude 实测 `['选项一', '选项二']`）：JSON 不认单引号，抽出引号内文本。 */
+  const quotedList = () => {
+    if (!/^[\[(]/.test(raw)) return [];
+    const hits = [...raw.matchAll(/'((?:\\'|[^'])*)'|"((?:\\"|[^"])*)"/g)].map((m) => (m[1] ?? m[2] ?? "").replace(/\\(['"])/g, "$1"));
+    return hits;
+  };
   const items: unknown[] = Array.isArray(values)
     ? values
-    : raw.split("\n").map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, "").trim());
+    : quotedList().length
+      ? quotedList()
+      : raw.split("\n").map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, "").trim());
   const out: string[] = [];
   for (const value of items) {
     if (typeof value !== "string") continue;

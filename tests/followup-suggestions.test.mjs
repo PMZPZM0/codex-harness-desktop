@@ -13,6 +13,21 @@ test("JSON 数组围栏：剔除围栏并产出建议", () => {
   assert.equal(hasFollowupFence(src), true);
 });
 
+test("裸围栏变体（Claude 实测）：无语言代码块里写 followups ['a', 'b']，剔除并产出建议", () => {
+  const src = "已经查完。\n\n```\nfollowups ['补回 pwsh', '装 ffmpeg']\n```";
+  assert.equal(hasFollowupFence(src), true);
+  const r = extractFollowups(src);
+  assert.deepEqual(r.suggestions, ["补回 pwsh", "装 ffmpeg"]);
+  assert.equal(r.text, "已经查完。");
+  /* 关键字单独一行 + 下一行是数组：同样认 */
+  const multi = "答完。\n```\nfollowups\n[\"下一步一\", \"下一步二\"]\n```";
+  assert.deepEqual(extractFollowups(multi).suggestions, ["下一步一", "下一步二"]);
+  /* 普通无语言代码块里出现 followups 变量赋值：不得误判为追问围栏 */
+  const code = "示例：\n```\nfollowups = []\nprint(followups)\n```";
+  assert.equal(hasFollowupFence(code), false);
+  assert.deepEqual(extractFollowups(code).suggestions, []);
+});
+
 test("未闭合围栏（流式中）：隐藏半截且不产出建议", () => {
   const src = "正在写总结\n```followups\n[\"下一步\"";
   const r = extractFollowups(src);
