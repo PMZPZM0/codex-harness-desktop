@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
 import { cliDirectShellEnv } from "../../cli-direct-env";
+import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson } from "../../../src/lib/cli-tool-parse.mjs";
 import type { TalkMember } from "./01-channel";
@@ -231,9 +232,11 @@ export async function runTalkCliDirect(
   },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
-  const template = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
-  const command = fillCliPromptTemplate(template, input);
-  const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), ...(options.shellEnv ?? {}) };
+  const baseTemplate = cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`;
+  /* 12-26：原生 MCP 配置（带 /mcp 的 caller/cwd 身份通道）—— 支持的 CLI 直接原生挂宿主工具网关。 */
+  const nativeMcp = await prepareCliNativeMcp(cli.bin, { callerId: options.scopeId, cwd: options.cwd }).catch(() => null);
+  const command = fillCliPromptTemplate(applyCliNativeMcp(baseTemplate, nativeMcp), input);
+  const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), ...(options.shellEnv ?? {}), ...(nativeMcp?.env ?? {}) };
   /* 12-26：宿主能力桥接的调用者/工作目录（cliBridgeEnv 只管地址令牌；这里按本次运行补身份）。 */
   if (env.HARNESS_BRIDGE_URL) {
     const scope = String(options.scopeId ?? "").trim();

@@ -1216,6 +1216,15 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /harness-tool-bridge\.py/.test(bridgeShimSrc) && /HARNESS_BRIDGE_CALLER/.test(bridgePySrc) && /ProxyHandler/.test(bridgePySrc)
     && /HARNESS_BRIDGE_CALLER/.test(cliRunSrc) && /CLI_HOST_TOOL_HINT/.test(sharedCtxSrc),
     "CLI 共享宿主工具库：本地桥接环境（令牌 + 调用者/目录）→ /rpc 透传 caller 与 @catalog 能力目录 → harness-tool 垫片（任意 CLI 经 shell 调宿主能力网关）");
+  /* 12-26：原生 MCP 配置注入（/mcp 的 caller/cwd 身份通道写进各 CLI 自己的 MCP 配置）。 */
+  const nativeMcpLib = readFileSync(join(ROOT, "src/lib/cli-native-mcp.mjs"), "utf8");
+  const nativeMcpMain = readFileSync(join(ROOT, "electron/cli-native-mcp.ts"), "utf8");
+  ok(/nativeMcpKindOf/.test(nativeMcpLib) && /--mcp-config/.test(nativeMcpLib) && /mcp_servers\.harness\.url/.test(nativeMcpLib)
+    && /httpUrl/.test(nativeMcpLib) && /mcp__harness__\*/.test(nativeMcpLib)
+    && /cliBridgeMcpUrl/.test(bridgeEnvSrc) && /\/mcp\?/.test(bridgeEnvSrc)
+    && /GEMINI_CLI_SYSTEM_SETTINGS_PATH/.test(nativeMcpMain) && /prepareCliNativeMcp/.test(cliRunSrc)
+    && /applyCliNativeMcp/.test(cliRunSrc),
+    "CLI 原生 MCP 配置注入：/mcp 调用身份通道（caller/cwd）写进 claude --mcp-config / codex -c mcp_servers / gemini 系统设置；其余 CLI 回落 harness-tool 垫片");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

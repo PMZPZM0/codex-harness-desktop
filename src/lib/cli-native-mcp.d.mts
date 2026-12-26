@@ -1,0 +1,5 @@
+export function nativeMcpKindOf(bin: string | null | undefined): "" | "claude" | "codex" | "gemini";
+export function nativeMcpSnippet(kind: string, url: string, configFile?: string): string;
+export function applyNativeMcpToTemplate(template: string, kind: string, snippet: string): string;
+export function nativeMcpConfigContent(kind: string, url: string): string;
+export function nativeMcpConfigHash(callerId: string | null | undefined, cwd: string | null | undefined): string;
