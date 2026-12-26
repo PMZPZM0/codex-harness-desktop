@@ -18,7 +18,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, FolderOpen, Search, Sparkles, Users, X } from "lucide-react";
 import { AppSelect } from "../../components/AppSelect";
 import { LOCAL_ACTOR_ID } from "./02-team-store";
-import { addModeStateOf } from "../../lib/team-models.mjs";
+import { addModeStateOf, PARTNER_ADD_MODES as ADD_MODES, PARTNER_MODE_KINDS as MODE_KINDS, PARTNER_MODE_LABEL as MODE_LABEL, PARTNER_MODE_HINT as MODE_HINT, PARTNER_KIND_LABEL as KIND_LABEL } from "../../lib/team-models.mjs";
+import { mergeAgentPresetTargets } from "./00-partner-targets";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 /* ⛔ 11-14 Phase 3 群模板：本地 localStorage 存群配置，新建时一键套用（无 IPC 通道）。 */
 import { listTemplates, removeTemplate, templateToCreateInput } from "../../lib/team-templates.mjs";
@@ -26,23 +27,8 @@ import type { TeamTemplate } from "../../lib/team-templates.mjs";
 
 type Target = { kind: string; key: string; name: string; profession?: string; installed?: boolean };
 
-type AddMode = "expert" | "team" | "custom";
-const MODE_KINDS: Record<AddMode, Set<string>> = {
-  /* ⛔ 11-08 用户（截图）：「创建群里…专家还是很少」—— 专家模式原来只筛 kind=expert，
-     专家团里的成员（问需/构梁/键客…）全被挡掉 ⇒ 只剩十来个「主理人 + 单人专家」。
-     ⇒ 团成员也是**单个专家**，一并列出（与群设置页「添加伙伴」同口径）。 */
-  expert: new Set(["expert", "member"]),
-  team: new Set(["team"]),
-  custom: new Set(["subagent", "cli"]),
-};
-const MODE_LABEL: Record<AddMode, string> = { expert: "专家模式", team: "专家团模式", custom: "自定义专家模式" };
-const MODE_HINT: Record<AddMode, string> = {
-  expert: "后台「专家中心」里的单个专家（含专家团里的角色），点名即派。",
-  team: "后台「专家团」列表，整团按 SOP 协作；只能在纯新群加。",
-  custom: "你自己建的子智能体，或本机 CLI。",
-};
-const ADD_MODES: AddMode[] = ["expert", "team", "custom"];
-const KIND_SHORT: Record<string, string> = { expert: "专家", team: "专家团", subagent: "子智能体", cli: "CLI", member: "团成员" };
+/* 添加模式（含「智能体组合」）的单一真相源在 src/lib/team-models.mjs 的 PARTNER_* 常量；这里只取类型别名。 */
+type AddMode = (typeof ADD_MODES)[number];
 
 /** 群名建议（点一下就填）—— 只是省打字，⛔ 不限制用户自己起名 */
 const NAME_IDEAS = ["内容生产组", "数据分析组", "前端攻坚组", "运营支持组"];
@@ -75,7 +61,7 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
   const [name, setName] = useState("");
   const [memory, setMemory] = useState("");
   const [workspace, setWorkspace] = useState("");
-  const [mode, setMode] = useState<AddMode>("expert");
+  const [mode, setMode] = useState<AddMode>("agent");
   const [picked, setPicked] = useState<Target[]>([]);
   const [query, setQuery] = useState("");
   const [targets, setTargets] = useState<Target[]>([]);
@@ -98,7 +84,7 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
     setName("");
     setMemory("");
     setWorkspace("");
-    setMode("expert");
+    setMode("agent");
     setPicked([]);
     setQuery("");
     setError("");
@@ -113,7 +99,8 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
     try {
       const res = await window.codex.listDispatchCatalog();
       const list = Array.isArray(res?.targets) ? (res.targets as Target[]) : [];
-      setTargets(list.filter((t) => t && t.kind && t.name && t.installed !== false));
+      const merged = await mergeAgentPresetTargets(list);
+      setTargets(merged.filter((t) => t && t.kind && t.name && t.installed !== false));
       setCatalogError("");
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : String(err));
@@ -131,6 +118,7 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
   const hasTeam = picked.some((t) => t.kind === "team");
   const blocked: Record<AddMode, { blocked: boolean; reason: string }> = useMemo(
     () => ({
+      agent: addModeStateOf(picked, "agent"),
       expert: addModeStateOf(picked, "expert"),
       team: addModeStateOf(picked, "team"),
       custom: addModeStateOf(picked, "custom"),
@@ -158,7 +146,7 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
   const rows = useMemo(
     () =>
       targets
-        .filter((t) => MODE_KINDS[mode].has(t.kind))
+        .filter((t) => MODE_KINDS[mode].includes(t.kind))
         .filter((t) => !q || t.name.toLowerCase().includes(q) || (t.profession ?? "").toLowerCase().includes(q)),
     [targets, mode, q],
   );
@@ -507,7 +495,7 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
                     <span className="team-sheet__check" aria-hidden>{on ? <Check size={12} /> : null}</span>
                     <span className="team-sheet__row-text">
                       <strong>{t.name}</strong>
-                      <small>{KIND_SHORT[t.kind] ?? t.kind}{t.profession ? ` · ${t.profession}` : ""}</small>
+                      <small>{KIND_LABEL[t.kind] ?? t.kind}{t.profession ? ` · ${t.profession}` : ""}</small>
                     </span>
                   </button>
                 );

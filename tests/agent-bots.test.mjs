@@ -17,6 +17,9 @@ import {
   channelOwnerBotOf,
   normalizeBotChannel,
   normalizeBotEntry,
+  parseTeamMemberAgentId,
+  teamBotAgentsOf,
+  teamMemberAgentId,
 } from "../src/lib/agent-bots.mjs";
 
 const LEGACY = { id: "b-legacy", name: "老微信机器人", channel: "wechat", enabled: true };
@@ -126,4 +129,45 @@ test("接线：机器人连接迁入智能体管理（弹窗 / 每卡机器人�
   assert.match(inbound, /channelBotAgentInputPrefix/);
   assert.match(mainRoute, /formatInlineNotice/);
   assert.match(mainRoute, /agentPresetEngineInstruction/);
+});
+
+test("专家团成员机器人归属：team:<teamId>:<memberId>、teamBotAgentsOf 展开主理人与成员、默认视图不误收容", async () => {
+  assert.equal(teamMemberAgentId("software-dev-team", "engineer"), "team:software-dev-team:engineer");
+  assert.equal(teamMemberAgentId("", "engineer"), "");
+  assert.deepEqual(parseTeamMemberAgentId("team:software-dev-team:engineer"), { teamId: "software-dev-team", memberId: "engineer" });
+  assert.equal(parseTeamMemberAgentId("agent:zhiwei"), null);
+  assert.equal(parseTeamMemberAgentId("default"), null);
+  const teams = [
+    {
+      teamId: "software-dev-team",
+      displayName: { zh: "软件开发专家团" },
+      lead: [{ id: "software-dev-team-lead", name: "承枢", profession: { zh: "交付总监" } }][0],
+      members: [{ id: "engineer", name: "键客", profession: { zh: "开发工程师" } }],
+    },
+  ];
+  const entries = teamBotAgentsOf(teams);
+  assert.deepEqual(entries.map((entry) => entry.agentId), ["team:software-dev-team:software-dev-team-lead", "team:software-dev-team:engineer"]);
+  assert.equal(entries[0].isLead, true);
+  assert.equal(entries[1].isLead, false);
+  assert.equal(entries[1].profession, "开发工程师");
+  /* 成员名下的机器人：只在成员自己视图出现；成员 id 进 known 后不会被内置默认视图误收容 */
+  const bots = [
+    LEGACY,
+    { id: "b-eng", name: "键客飞书", channel: "feishu", enabled: true, agentId: "team:software-dev-team:engineer" },
+  ];
+  const known = entries.map((entry) => entry.agentId);
+  assert.deepEqual(botsOfAgent(bots, "team:software-dev-team:engineer", known).map((b) => b.id), ["b-eng"]);
+  assert.deepEqual(botsOfAgent(bots, BUILTIN_AGENT_ID, known).map((b) => b.id), ["b-legacy"]);
+  /* 接线：成员机器人 UI 组件与主进程入站注入（成员 systemPrompt）已接通 */
+  const section = fs.readFileSync("src/features/agent-bots/AgentTeamBotsSection.tsx", "utf8");
+  assert.match(section, /teamBotAgentsOf/);
+  assert.match(section, /AgentBotsDialog/);
+  assert.match(section, /机器人连接/);
+  const presets = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.match(presets, /AgentTeamBotsSection/);
+  const teamsUi = fs.readFileSync("src/features/settings-teams/TeamsSettingsSection.tsx", "utf8");
+  assert.match(teamsUi, /AgentTeamBotsSection/);
+  const mainRoute = fs.readFileSync("electron/agent-bots.ts", "utf8");
+  assert.match(mainRoute, /parseTeamMemberAgentId/);
+  assert.match(mainRoute, /systemPrompt/);
 });

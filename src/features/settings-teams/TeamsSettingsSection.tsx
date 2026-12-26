@@ -14,13 +14,14 @@ import { AgentBadge } from "../../components/AgentBadge";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { expertRoleLabel } from "../../lib/expert-role-label";
 import { ExpertTeamEditorModal, RoleEngineSelect } from "../../features/experts-teams";
+import { AgentTeamBotsSection, type AgentBotsContext } from "../agent-bots";
 import { refreshWithReceipt } from "../../lib/refresh-receipt.mjs";
 
-export type TeamsSettingsSectionProps = { openNewExpertTeam: any; resetExpertTeams: any; refreshExpertTeams: any; resourceLoading: any; expertTeams: any; toggleExpertTeamEnabled: any; categoryLabel: any; expertTeamMemberRunning: any; expertTeamMemberDirect: any; startMemberDirectSession: any; teamCwdMap: any; workspace: any; chooseTeamCwd: any; clearTeamCwd: any; startTeamSession: any; expertTeamRunning: any; openEditExpertTeam: any; deleteExpertTeam: any; expertTeamEditorOpen: any; expertTeamDraft: any; setExpertTeamDraft: any; setExpertTeamEditorOpen: any; saveExpertTeam: any; setNotice: any; onBack?: () => void };
+export type TeamsSettingsSectionProps = { openNewExpertTeam: any; resetExpertTeams: any; refreshExpertTeams: any; resourceLoading: any; expertTeams: any; toggleExpertTeamEnabled: any; categoryLabel: any; expertTeamMemberRunning: any; expertTeamMemberDirect: any; startMemberDirectSession: any; teamCwdMap: any; workspace: any; chooseTeamCwd: any; clearTeamCwd: any; startTeamSession: any; expertTeamRunning: any; openEditExpertTeam: any; deleteExpertTeam: any; expertTeamEditorOpen: any; expertTeamDraft: any; setExpertTeamDraft: any; setExpertTeamEditorOpen: any; saveExpertTeam: any; setNotice: any; onBack?: () => void; botCtx?: AgentBotsContext };
 
 /** 专家团设置：团队列表、启停、新建与重置。 */
 export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
-  const { openNewExpertTeam, resetExpertTeams, refreshExpertTeams, resourceLoading, expertTeams, toggleExpertTeamEnabled, categoryLabel, expertTeamMemberRunning, expertTeamMemberDirect, startMemberDirectSession, teamCwdMap, workspace, chooseTeamCwd, clearTeamCwd, startTeamSession, expertTeamRunning, openEditExpertTeam, deleteExpertTeam, expertTeamEditorOpen, expertTeamDraft, setExpertTeamDraft, setExpertTeamEditorOpen, saveExpertTeam, setNotice, onBack } = props;
+  const { openNewExpertTeam, resetExpertTeams, refreshExpertTeams, resourceLoading, expertTeams, toggleExpertTeamEnabled, categoryLabel, expertTeamMemberRunning, expertTeamMemberDirect, startMemberDirectSession, teamCwdMap, workspace, chooseTeamCwd, clearTeamCwd, startTeamSession, expertTeamRunning, openEditExpertTeam, deleteExpertTeam, expertTeamEditorOpen, expertTeamDraft, setExpertTeamDraft, setExpertTeamEditorOpen, saveExpertTeam, setNotice, onBack, botCtx } = props;
   const [previewId, setPreviewId] = useState("");
   const [engineBusyKey, setEngineBusyKey] = useState("");
   const [engineNotice, setEngineNotice] = useState("");
@@ -138,6 +139,12 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
                             </div>
                             {engineNotice ? <p className="expert-engine-notice" role="status">{engineNotice}</p> : null}
                           </div>
+                          {botCtx ? (
+                            <div className="agent-preview-section">
+                              <span className="agent-preview-label">机器人连接（每个角色可单独连接）</span>
+                              <AgentTeamBotsSection compact teams={[preview]} botCtx={botCtx} />
+                            </div>
+                          ) : null}
                           <div className="agent-preview-section">
                             <span className="agent-preview-label">工作目录</span>
                             <div className="expert-team-cwd" title={teamCwdMap[preview.teamId] ?? workspace ?? "未选择项目"}>

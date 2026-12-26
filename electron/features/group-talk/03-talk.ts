@@ -181,6 +181,8 @@ export function buildTalkInput(
         );
       }
       lines.push("这里是群聊：刚那句是群里有人说的。是交给你的事就直接干（或派给该干的人），⛔ 不要只回一句「收到」就停在那里。");
+      /* 12-26「智能体组合」：智能体预设成员的人设/角色设定（专家型 = 专家中心该成员 systemPrompt）。 */
+      if (me.rolePrompt) lines.push("【你这个智能体的角色设定】", sanitizeForEnvelope(String(me.rolePrompt)), "【角色设定结束 · 在群里以这个名字和职责参与】");
       return lines;
     })(),
     `群里的人：${roster || "（暂时只有你自己）"}`,

@@ -300,3 +300,10 @@ export function talkPartnerIdentity(
   /** 调度目录（11-12 私聊头像同步）：主理人用 lead.key，⛔ 不能拿合成 id 拆出的裸 memberId。 */
   catalog?: ReadonlyArray<{ kind?: string; key?: string; teamId?: string; memberId?: string; name?: string }>,
 ): TalkPartnerIdentity;
+
+/* 12-26 工作伙伴「智能体组合」：添加伙伴模式目录（新建群 / 群设置共用单一真相源）。 */
+export const PARTNER_ADD_MODES: ReadonlyArray<"agent" | "expert" | "team" | "custom">;
+export const PARTNER_MODE_KINDS: Record<"agent" | "expert" | "team" | "custom", ReadonlyArray<string>>;
+export const PARTNER_MODE_LABEL: Record<"agent" | "expert" | "team" | "custom", string>;
+export const PARTNER_MODE_HINT: Record<"agent" | "expert" | "team" | "custom", string>;
+export const PARTNER_KIND_LABEL: Record<string, string>;

@@ -40,3 +40,18 @@ export function botChannelOnlineOf(bot: unknown, channelOnline: Record<string, b
 export function botConnectionStateOf(bot: unknown, bots: unknown, channelOnline: Record<string, boolean | undefined> | null | undefined): BotConnectionState;
 export function botConnectionLabel(state: string): string;
 export function botConnectionIsOnline(state: string): boolean;
+
+/* 12-26 专家团成员机器人连接：归属 id 与成员清单。 */
+export type TeamBotAgent = {
+  agentId: string;
+  teamId: string;
+  teamName: string;
+  memberId: string;
+  name: string;
+  profession: string;
+  isLead: boolean;
+  description: string;
+};
+export function teamMemberAgentId(teamId: unknown, memberId: unknown): string;
+export function parseTeamMemberAgentId(agentId: unknown): { teamId: string; memberId: string } | null;
+export function teamBotAgentsOf(teams: unknown): TeamBotAgent[];

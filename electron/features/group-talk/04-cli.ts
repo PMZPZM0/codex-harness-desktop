@@ -16,23 +16,44 @@ import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { cliPermissionTierOf, cliPromptCommandFor, fillCliPromptTemplate } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson } from "../../../src/lib/cli-tool-parse.mjs";
+import { findTalkAgentPreset, talkAgentPersona } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
 /** 工具/思考事件（CLI 直跑 → 会话层）：与 Codex 引擎回合过程项同口径采集。 */
 export type CliRunToolSignal = { phase: string; id?: string; name?: string; arguments?: string; delta?: string; state?: string };
 
 export type TalkCliPlan =
-  | { installed: true; cli: CliAgentDef; shellEnv: Record<string, string> }
+  | { installed: true; cli: CliAgentDef; shellEnv: Record<string, string>; rolePrefix?: string }
   | { installed: false; text: string };
 
-/** 非 CLI 成员返回 null（调用方据此完全走旧的引擎会话路径，零影响）。 */
+/** 非 CLI 成员返回 null（调用方据此完全走旧的引擎会话路径，零影响）。
+ *  12-26「智能体组合」：`targetKind === "agent"` 的智能体预设 —— CLI 引擎型（engine 非 codex）按 CLI 直跑
+ *  并带预设人设前缀；Codex / 专家引擎型返回 null 走引擎会话（人设由 buildTalkMemberBase → buildTalkInput 注入）。 */
 export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | null> {
-  if (member?.targetKind !== "cli") return null;
+  const kind = String(member?.targetKind ?? "");
+  if (kind !== "cli" && kind !== "agent") return null;
   const key = String(member?.targetKey ?? "").trim();
+  let cliKey = key;
+  let rolePrefix = "";
+  if (kind === "agent") {
+    const preset = await findTalkAgentPreset(member);
+    if (!preset) {
+      return { installed: false, text: `找不到智能体「${member.name || key}」——它可能已被删除。请到「设置 → 智能体管理」确认后再 @ 我。` };
+    }
+    const engine = String(preset.engine ?? "").trim() || "codex";
+    if (engine === "codex") return null;
+    cliKey = engine;
+    rolePrefix = await talkAgentPersona(preset);
+  }
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
-  const cli = agents.find((a) => String(a.id) === key) ?? null;
+  const cli = agents.find((a) => String(a.id) === cliKey) ?? null;
   if (!cli) {
-    return { installed: false, text: `找不到 CLI 智能体「${key || member.name}」。请到「设置 → 开发工具 → CLI 智能体」确认后再 @ 我。` };
+    return {
+      installed: false,
+      text: kind === "agent"
+        ? `智能体「${member.name || key}」配置的 CLI 引擎（${cliKey}）不存在或已停用。请到「设置 → 智能体管理」重新选择引擎后再 @ 我。`
+        : `找不到 CLI 智能体「${key || member.name}」。请到「设置 → 开发工具 → CLI 智能体」确认后再 @ 我。`,
+    };
   }
   const installed = await binOnPath(cli.bin).catch(() => false);
   if (!installed) {
@@ -42,7 +63,7 @@ export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | nul
     };
   }
   const shellEnv = await cliDirectShellEnv(cli);
-  return { installed: true, cli, shellEnv };
+  return { installed: true, cli, shellEnv, ...(rolePrefix ? { rolePrefix } : {}) };
 }
 
 /** CLI 输出里的 ANSI 颜色/光标控制（kimi / iflow 这类会带）——不剥掉会在群里显示乱码方块。 */

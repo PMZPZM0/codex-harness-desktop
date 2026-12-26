@@ -552,3 +552,17 @@
 .agent-bots-dialog button:disabled { opacity: 0.5; cursor: not-allowed; }
 .agent-bots-dialog .bot-channel-opt:disabled:hover { background: var(--panel); border-color: var(--line-soft); }
 .agent-bots-dialog .bot-pair-banner { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+
+/* 12-26 专家团成员的机器人连接区（智能体管理页 + 专家团预览弹窗共用） */
+.agent-team-bots { display: flex; flex-direction: column; gap: 10px; }
+.agent-team-bots-group { border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.agent-team-bots-team { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
+.agent-team-bots-team strong { font-size: 12.5px; color: var(--text); }
+.agent-team-bots-team span { font-size: 11px; color: var(--muted); }
+.agent-team-bots-rows { display: flex; flex-direction: column; gap: 6px; }
+.agent-team-bots-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--bg); }
+.agent-team-bots-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.agent-team-bots-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-team-bots-name strong { font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-team-bots-row > button { flex: 0 0 auto; white-space: nowrap; }
+.agent-team-bots.is-compact .agent-team-bots-group { background: transparent; }

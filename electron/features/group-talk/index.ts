@@ -9,3 +9,5 @@ export { planTalkCli, runTalkCliDirect, killTalkCliRuns } from "./04-cli";
 /* 11-10：代码层硬约束（独立板块，规则表可拓展；⛔ 不加看门狗） */
 export { evaluateMemberOutput } from "./05-guardrails";
 export type { TalkCliPlan } from "./04-cli";
+/* 12-26「智能体组合」：群里的智能体预设成员（人设解析 / 执行身份构建）。 */
+export { findTalkAgentPreset, talkAgentPersona, buildTalkMemberBase } from "./06-agent";

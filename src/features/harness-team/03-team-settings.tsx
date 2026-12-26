@@ -19,7 +19,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GroupSchedule, MemoryNote, MemoryNoteType, TeamFile, TeamGroup } from "./01-team-types";
 import { LOCAL_ACTOR_ID } from "./02-team-store";
 import { AlarmClock, AlignLeft, BookOpen, Columns2, FolderOpen, GitBranch, Inbox, ListChecks, MessagesSquare, Play, RefreshCw, Trash2, Users } from "lucide-react";
-import { addModeStateOf, resolveManagerId } from "../../lib/team-models.mjs";
+import { addModeStateOf, resolveManagerId, PARTNER_ADD_MODES as ADD_MODES, PARTNER_MODE_KINDS as MODE_KINDS, PARTNER_MODE_LABEL as MODE_LABEL, PARTNER_MODE_HINT as MODE_HINT, PARTNER_KIND_LABEL as KIND_LABEL } from "../../lib/team-models.mjs";
+import { mergeAgentPresetTargets, type PartnerTarget } from "./00-partner-targets";
 import {
   MAX_GROUP_SCHEDULES,
   MAX_SCHEDULE_PROMPT_CHARS,
@@ -64,42 +65,12 @@ type Props = {
   onRunSchedule: (scheduleId: string) => Promise<{ ok: boolean; error?: string; sent?: number }>;
 };
 
-/** 调度目标的一条（与 `listDispatchCatalog()` 的返回一致；这里只声明用得到的字段）。 */
-type Target = { kind: string; key: string; name: string; profession?: string; teamId?: string; installed?: boolean };
+/** 调度目标的一条（调度目录 + 「我的智能体」预设合并后的形状；见 `00-partner-targets.ts`）。 */
+type Target = PartnerTarget;
 
-/* ⛔└ 11-06 用户令：「新增专家团直接调度功能，三种模式：专家模式 / 专家团模式 /
-   自定义专家模式，同步我们的后台，专家列表和专家团列表」。
-   数据只认 `agents:catalog`（主进程 buildDispatchCatalog 实时读后台 expert-teams.json /
-   sub-agents.json / CLI 配置），⛔ 不另建一套池子。
-   三种模式 = 同一份目录按 kind 切视图；专家团直派的执行端许可已在 delegation.ts 对
-   origin="" 的界面直派合并，⛔ 不再是「选了派不出去」。 */
-type AddMode = "expert" | "team" | "custom";
-const MODE_KINDS: Record<AddMode, Set<string>> = {
-  /* ⛔ 11-08 用户令「专家不管什么时候都要能直接调用」：团成员也是**单个专家**，
-     专家模式里一并列出（可只加这一位，不必把整团拉进群）。 */
-  expert: new Set(["expert", "member"]),
-  team: new Set(["team"]),
-  custom: new Set(["subagent", "cli"]),
-};
-const MODE_LABEL: Record<AddMode, string> = {
-  expert: "专家模式",
-  team: "专家团模式",
-  custom: "自定义专家模式",
-};
-const MODE_HINT: Record<AddMode, string> = {
-  expert: "来自后台「专家中心」的单个专家，点名即派。",
-  team: "来自后台「专家团」列表，整团按 SOP 协作；一次派活会拉起多名成员，注意用量。",
-  custom: "你在后台自定义的子智能体与本机 CLI（可自建、可配模型与提示词）。",
-};
-const ADD_MODES: AddMode[] = ["expert", "team", "custom"];
-
-const KIND_LABEL: Record<string, string> = {
-  member: "专家团成员",
-  expert: "专家",
-  team: "专家团",
-  subagent: "子智能体",
-  cli: "本机 CLI",
-};
+/* 添加伙伴模式（智能体组合 / 专家 / 专家团 / 自定义）的唯一真相源在 `lib/team-models.mjs`
+   （`PARTNER_*`，新建群弹窗同用一份）⇒ 这里不再自己维护一份常量。 */
+type AddMode = (typeof ADD_MODES)[number];
 
 const MEMORY_MAX = 4000;
 const RULES_MAX = 2000;
@@ -285,7 +256,7 @@ function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner,
   const [targets, setTargets] = useState<Target[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [pick, setPick] = useState("");
-  const [addMode, setAddMode] = useState<AddMode>("expert");
+  const [addMode, setAddMode] = useState<AddMode>("agent");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState("");
@@ -349,7 +320,8 @@ function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner,
     try {
       const res = await window.codex.listDispatchCatalog();
       const list = Array.isArray(res?.targets) ? (res.targets as Target[]) : [];
-      setTargets(list.filter((t) => t && t.kind && t.name && t.installed !== false));
+      const merged = await mergeAgentPresetTargets(list);
+      setTargets(merged.filter((t) => t && t.kind && t.name && t.installed !== false));
       setCatalogError("");
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : String(err));
@@ -364,7 +336,7 @@ function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner,
     return targets
       .map((t, index) => ({ index, t }))
       .filter(({ t }) => !taken.has(`${t.kind}:${t.key}`))
-      .filter(({ t }) => MODE_KINDS[addMode].has(t.kind))
+      .filter(({ t }) => MODE_KINDS[addMode].includes(t.kind))
       .map(({ index, t }) => ({
         value: String(index),
         label: `${KIND_LABEL[t.kind] ?? t.kind} · ${t.name}${t.profession ? `（${t.profession}）` : ""}`,
@@ -376,6 +348,7 @@ function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner,
      正反向联动的唯一真相源在 lib/team-models.mjs（有单测）；这里按最新伙伴表实时重算，
      移除伙伴后自动恢复，⛔ 不缓存、不在两处各写一套判据。 */
   const modeStates = useMemo(() => ({
+    agent: addModeStateOf(partners, "agent"),
     expert: addModeStateOf(partners, "expert"),
     team: addModeStateOf(partners, "team"),
     custom: addModeStateOf(partners, "custom"),

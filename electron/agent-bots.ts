@@ -12,9 +12,10 @@ import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentPresetEngineInstruction } from "../src/lib/agent-presets.mjs";
-import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
+import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
 import { formatInlineNotice } from "../src/lib/inline-notices.mjs";
 import { readAgentPresets } from "./agent-presets";
+import { readUsableExpertTeams } from "./expert-teams";
 
 /** 渠道入站消息的智能体归属：名称用于日志/界面，instruction 为空表示不注入（默认智能体）。 */
 export type ChannelBotAgentRoute = {
@@ -52,6 +53,23 @@ export async function resolveChannelBotAgent(channel: string): Promise<ChannelBo
   const agentId = botAgentIdOf(bot);
   const base: ChannelBotAgentRoute = { botId: bot.id, botName: bot.name, agentId, agentName: "", instruction: "" };
   if (agentId === BUILTIN_AGENT_ID) return base;
+  /* 12-26：专家团成员（agentId = team:<teamId>:<memberId>）的机器人——把该成员的角色定义注入对话。 */
+  const teamRef = parseTeamMemberAgentId(agentId);
+  if (teamRef) {
+    const teams = await readUsableExpertTeams().catch(() => []);
+    const team = teams.find((entry: { teamId?: string }) => String(entry?.teamId ?? "") === teamRef.teamId) ?? null;
+    if (!team) return base;
+    const member = [team.lead, ...(Array.isArray(team.members) ? team.members : [])].find(
+      (entry: { id?: string } | undefined) => String(entry?.id ?? "") === teamRef.memberId,
+    ) ?? null;
+    if (!member) return base;
+    const role = String(member.systemPrompt ?? "").trim();
+    const head = `你是「${String(team.displayName?.zh ?? teamRef.teamId)}」的${member.profession?.zh ? `${member.profession.zh} ` : ""}${member.name}。`;
+    const instruction = role
+      ? `${head}\n${role}`
+      : agentPresetEngineInstruction({ name: member.name, description: member.description || head });
+    return { ...base, agentName: String(member.name ?? ""), instruction };
+  }
   const presets = await readAgentPresets().catch(() => []);
   const preset = presets.find((item) => item.id === agentId);
   if (!preset) return base;

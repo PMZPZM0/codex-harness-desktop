@@ -149,6 +149,8 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
     trustAllHooks,
     workspace,
   } = app;
+  /* 12-26：机器人连接上下文（智能体管理 / 专家团预览共用同一份，成员可单独连机器人）。 */
+  const botCtx = { bots, setBotsPersist, channelOnline, setChannelOnline, threads, botBindings, setBotBinding, botStream, updateBotStream, openAppConfirm, showToast, loadPairStates, pairCode, pairPending, setPairPending };
   return {
     automation: { render: () => <AutomationSettingsSection setSettingsPage={setSettingsPage} setNotice={setNotice} rpaRecipeCount={(rpaRecipes ?? []).length} /> },
     schedule: { render: () => <ScheduleSettingsSection setScheduleDraft={setScheduleDraft} workspace={workspace} setAutoFormVisible={setAutoFormVisible} scheduledTasks={scheduledTasks} toggleSchedule={toggleSchedule} describeSchedule={describeSchedule} runSchedule={runSchedule} editSchedule={editSchedule} deleteSchedule={deleteSchedule} keepAwake={keepAwake} setKeepAwake={setKeepAwake} idleTemplates={idleTemplates} cronTemplates={cronTemplates} setScheduledTasks={setScheduledTasks} setNotice={setNotice} /> },
@@ -164,7 +166,7 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
     /* 10-27 用户令：「把上面三个插件放到已安装里面」⇒ 内置三件不再单独占一段，
    作为 builtinSlot 传进插件页，只在「已安装」视图里出现。 */
     agents: { render: () => <AgentsSettingsSection openNewSubAgent={openNewSubAgent} refreshSubAgents={refreshSubAgents} resourceLoading={resourceLoading} subAgents={subAgents} toggleSubAgentEnabled={toggleSubAgentEnabled} openEditSubAgent={openEditSubAgent} deleteSubAgent={deleteSubAgent} subAgentEditorOpen={subAgentEditorOpen} subAgentDraft={subAgentDraft} setSubAgentDraft={setSubAgentDraft} setSubAgentEditorOpen={setSubAgentEditorOpen} saveSubAgent={saveSubAgent} setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} /> },
-    teams: { render: () => <TeamsSettingsSection openNewExpertTeam={openNewExpertTeam} resetExpertTeams={resetExpertTeams} refreshExpertTeams={refreshExpertTeams} resourceLoading={resourceLoading} expertTeams={expertTeams} toggleExpertTeamEnabled={toggleExpertTeamEnabled} categoryLabel={categoryLabel} expertTeamMemberRunning={expertTeamMemberRunning} expertTeamMemberDirect={expertTeamMemberDirect} startMemberDirectSession={startMemberDirectSession} teamCwdMap={teamCwdMap} workspace={workspace} chooseTeamCwd={chooseTeamCwd} clearTeamCwd={clearTeamCwd} startTeamSession={startTeamSession} expertTeamRunning={expertTeamRunning} openEditExpertTeam={openEditExpertTeam} deleteExpertTeam={deleteExpertTeam} expertTeamEditorOpen={expertTeamEditorOpen} expertTeamDraft={expertTeamDraft} setExpertTeamDraft={setExpertTeamDraft} setExpertTeamEditorOpen={setExpertTeamEditorOpen}saveExpertTeam={saveExpertTeam} setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} /> },
+    teams: { render: () => <TeamsSettingsSection openNewExpertTeam={openNewExpertTeam} resetExpertTeams={resetExpertTeams} refreshExpertTeams={refreshExpertTeams} resourceLoading={resourceLoading} expertTeams={expertTeams} toggleExpertTeamEnabled={toggleExpertTeamEnabled} categoryLabel={categoryLabel} expertTeamMemberRunning={expertTeamMemberRunning} expertTeamMemberDirect={expertTeamMemberDirect} startMemberDirectSession={startMemberDirectSession} teamCwdMap={teamCwdMap} workspace={workspace} chooseTeamCwd={chooseTeamCwd} clearTeamCwd={clearTeamCwd} startTeamSession={startTeamSession} expertTeamRunning={expertTeamRunning} openEditExpertTeam={openEditExpertTeam} deleteExpertTeam={deleteExpertTeam} expertTeamEditorOpen={expertTeamEditorOpen} expertTeamDraft={expertTeamDraft} setExpertTeamDraft={setExpertTeamDraft} setExpertTeamEditorOpen={setExpertTeamEditorOpen}saveExpertTeam={saveExpertTeam} setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} botCtx={botCtx} /> },
     "expert-center": { render: () => expertMarketOpen ? <ExpertMarketSection localSkills={localSkills} onBack={() => setExpertMarketOpen(false)} onInstalled={() => void refreshExpertCenterData()} onNotice={(m) => setNotice(m)} /> : <><ExpertCenterSection expertTeams={expertTeams} EXPERT_CATEGORY_DEFS={EXPERT_CATEGORY_DEFS} expertTeamMemberDirect={expertTeamMemberDirect} startMemberDirectSession={startMemberDirectSession} onOpenMarket={() => setExpertMarketOpen(true)} saveExpertTeam={saveExpertTeam} refreshExpertTeams={() => void refreshExpertCenterData()} onBack={() => setSettingsPage("agentteam")} /></> },
     /* 10-31 用户令：CLI 智能体入口从「开发工具」挪到「专家/专家团」（它是调度对象，不是开发工具）。 */
     "cli-agents": { render: () => <CliAgentsSettingsSection setNotice={setNotice} onBack={() => setSettingsPage("agentteam")} onOpenModelSettings={() => setSettingsPage("model")} /> },
@@ -173,7 +175,7 @@ export function automationAgentsPages(app: HarnessAppApi): Partial<Record<Settin
         <AgentPresetsSettingsSection
           setNotice={setNotice}
           onBack={() => setSettingsPage("agentteam")}
-          botCtx={{ bots, setBotsPersist, channelOnline, setChannelOnline, threads, botBindings, setBotBinding, botStream, updateBotStream, openAppConfirm, showToast, loadPairStates, pairCode, pairPending, setPairPending }}
+          botCtx={botCtx}
         />
       ),
     },

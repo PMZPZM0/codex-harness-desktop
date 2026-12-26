@@ -89,7 +89,7 @@ import { buildRRuleFromInput, computeNextRunAt } from "../scheduler";
 import { buildDispatchCatalog } from "./dispatch-core";
 /* ⛔⛔ 11-07 用户令：「群聊是独立板块、独立通道，群聊不需要调度」 ——
    群聊会话/工具/消息投递全在 group-talk/ 里，⛔ 不走外面的 runDelegatedTask 调度链。 */
-import { runTalkTurn, ensureTalkThread, peekTalkThread, queueTalkDelivery, buildTalkInput, setGroupTalkHooks, attachGroupTalkEvents, listTalkThreads, forgetTalkThreads, renameTalkMember, planTalkCli, runTalkCliDirect, TALK_HISTORY_LIMIT, evaluateMemberOutput, buildGroupTalkTools, adoptTalkThreadAlias, type TalkMember } from "./group-talk";
+import { runTalkTurn, ensureTalkThread, peekTalkThread, queueTalkDelivery, buildTalkInput, setGroupTalkHooks, attachGroupTalkEvents, listTalkThreads, forgetTalkThreads, renameTalkMember, planTalkCli, runTalkCliDirect, TALK_HISTORY_LIMIT, evaluateMemberOutput, buildGroupTalkTools, adoptTalkThreadAlias, buildTalkMemberBase, type TalkMember } from "./group-talk";
 /* 11-12 三条群聊编排机制（② 显式发言权 / ③ 宿主判定终止）：纯函数策略，宿主侧仲裁。 */
 import { canSpeak, shouldStopGroupTurn, resolveGroupTeamSeat } from "../../src/lib/group-orchestration.mjs";
 import { broadcastHarnessEvent } from "./window-bus";
@@ -1429,16 +1429,14 @@ async function runDispatchRounds(
       /* ⛔ `partner` 只是派活目标（GroupTarget），没有 teamRole / teamName / isAdmin ⇒ 原来
          buildTalkInput 里「你在团队里的位置」「你是主持人」两段**永远不生效**（主理人不知道自己是谁）。
          座位信息 roster 里已经算好，这里合并进去；⛔ id / name 仍以 partner 为准（别被 roster 改掉）。 */
-      const me: TalkMember = {
-        ...(partner as TalkMember),
-        ...(seatSelf ?? {}),
-        id: partner.id,
-        name: partner.name,
-        ...(isLeadSeat && groupTeam
-          ? { teamRole: "lead" as const, teamName: groupTeam.displayName.zh, teamId: String(groupTeam.teamId) }
-          : {}),
-        ...(partnerToolNames.length ? { dispatchTools: partnerToolNames, harnessGateway: true } : {}),
-      };
+      /* 12-26「智能体组合」：身份构造收进 group-talk/06-agent（补智能体预设人设 rolePrompt）；座位/工具口径不变。 */
+      const me: TalkMember = await buildTalkMemberBase({
+        partner: partner as TalkMember,
+        seatSelf: seatSelf ?? null,
+        isLeadSeat,
+        groupTeam,
+        toolNames: partnerToolNames,
+      });
       /* 真机排障用：主理人这一轮到底挂没挂团队工具（⛔ 不刷屏，只在团群主理人回合打一条）。 */
       if (isLeadSeat) {
         console.log("[group-tools] 主理人「" + partner.name + "」工具面："
@@ -1497,7 +1495,7 @@ async function runDispatchRounds(
         options.onPhase?.("started", partner, {});
         broadcastHarnessEvent({ type: "group-talk-live", phase: "started", groupId: group.id, memberId: speakerId, name: speakerName, threadId: liveId, runId, at: Date.now() } as never);
         const res = cliPlan.installed
-          ? await queueTalkDelivery(group.id, partner.id, () => runTalkCliDirect(cliPlan.cli, String(bodyText ?? "").trim() || query, {
+          ? await queueTalkDelivery(group.id, partner.id, () => runTalkCliDirect(cliPlan.cli, `${cliPlan.rolePrefix ? `${cliPlan.rolePrefix}\n\n` : ""}${String(bodyText ?? "").trim() || query}`, {
             scopeId: `${group.id}::${partner.id}`,
             cwd: group.workspace || undefined,
             shellEnv: cliPlan.shellEnv,

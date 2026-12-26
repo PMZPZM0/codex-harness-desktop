@@ -170,3 +170,55 @@ export function botConnectionLabel(state) {
 export function botConnectionIsOnline(state) {
   return state === "connected";
 }
+
+/* ── 12-26：专家团成员的机器人连接（每个专家团角色可单独连机器人）────────────────── */
+
+/** 专家团成员（主理人 / 成员）的机器人归属 id：`team:<teamId>:<memberId>`（与群聊合成成员 id 同形，可反解）。 */
+export function teamMemberAgentId(teamId, memberId) {
+  const t = String(teamId ?? "").trim();
+  const m = String(memberId ?? "").trim();
+  return t && m ? `team:${t}:${m}` : "";
+}
+
+/** 反解 `teamMemberAgentId` 的产物；不是这个形状（预设 id / 内置默认）返回 null。 */
+export function parseTeamMemberAgentId(agentId) {
+  const src = String(agentId ?? "");
+  if (!src.startsWith("team:")) return null;
+  const rest = src.slice(5);
+  const cut = rest.indexOf(":");
+  if (cut <= 0 || cut === rest.length - 1) return null;
+  return { teamId: rest.slice(0, cut), memberId: rest.slice(cut + 1) };
+}
+
+/**
+ * 专家团清单（`listExpertTeams` 结果）→ 可单独连接机器人的成员列表（主理人 + 成员）。
+ * 每项带 `agentId`（= robots 的 agentId 字段）与展示信息；备选「机器人连接」界面与 knownAgentIds 用。
+ */
+export function teamBotAgentsOf(teams) {
+  const out = [];
+  for (const team of Array.isArray(teams) ? teams : []) {
+    const teamId = String(team?.teamId ?? "").trim();
+    if (!teamId) continue;
+    const teamName = String(team?.displayName?.zh ?? "").trim() || teamId;
+    const rows = [
+      { member: team?.lead, isLead: true },
+      ...(Array.isArray(team?.members) ? team.members : []).map((member) => ({ member, isLead: false })),
+    ];
+    for (const { member, isLead } of rows) {
+      const memberId = String(member?.id ?? "").trim();
+      const agentId = teamMemberAgentId(teamId, memberId);
+      if (!memberId || !agentId) continue;
+      out.push({
+        agentId,
+        teamId,
+        teamName,
+        memberId,
+        name: String(member?.name ?? "").trim() || memberId,
+        profession: String(member?.profession?.zh ?? "").trim(),
+        isLead,
+        description: String(member?.description ?? "").trim(),
+      });
+    }
+  }
+  return out;
+}

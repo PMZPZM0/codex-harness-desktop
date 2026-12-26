@@ -474,8 +474,7 @@ const catalog = [
       && /buildTeamPhaseTool\(groupTeam\)/.test(dispatch)
       && /buildDelegateHarnessTool\(\)/.test(dispatch)
       && /harness_tools/.test(dispatch)
-      && /harnessGateway: true/.test(dispatch)
-      && /me\.harnessGateway/.test(talk) && /定时任务不在你这儿建/.test(talk),
+      && /harnessGateway: true/.test(read("electron/features/group-talk/06-agent.ts")) && /me\.harnessGateway/.test(talk) && /定时任务不在你这儿建/.test(talk),
       "团群主理人拿到宿主能力网关；没拿到的会话被明确告知定时任务该交给谁");
     /* ⛔⛔ 11-11 用户令（「@整团 复用主理人那条，只保留一个承枢」）：
        整团槽 `tgt:team:<团>` 只是派活入口，真正说话的是主理人 ⇒ 会话身份必须归一到合成 id。
@@ -1396,9 +1395,9 @@ const catalog = [
   ok(/filter\(\(item\) => !\(item as \{ library\?: boolean \}\)\.library\)/.test(view),
     "⛔ 专家库条目不进候选目标表（否则手打库里的名字会让发送键亮起、主进程却找不到这个群成员）");
   const createSrc = read("src/features/harness-team/12-team-create.tsx");
-  ok(/expert: new Set\(\["expert", "member"\]\)/.test(settings)
-    && /expert: new Set\(\["expert", "member"\]\)/.test(createSrc),
-    "「添加伙伴 → 专家模式」与「创建群初始伙伴」都列出团成员（⛔ 两个入口各写一份筛选，必须同口径）");
+  ok(/PARTNER_MODE_KINDS as MODE_KINDS/.test(settings) && /PARTNER_MODE_KINDS as MODE_KINDS/.test(createSrc)
+    && /expert: \["expert", "member"\]/.test(read("src/lib/team-models.mjs")),
+    "「添加伙伴 → 专家模式」与「创建群初始伙伴」共用 PARTNER_MODE_KINDS（单一真相源），都列出团成员（同口径）");
   ok(/专家库：/.test(pickTest),
     "专家库分组有单测（在群的团 / 已加过的专家不重复列）");
 }

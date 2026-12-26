@@ -316,5 +316,28 @@ export async function run() {
     && /cursorPluginManifestContent/.test(nativeMcpLib) && /prepareCursorPlugin/.test(nativeMcpMain)
     && /\.cursor-plugin/.test(nativeMcpMain) && /CURSOR_DIR_RE/.test(nativeMcpMain),
     "Cursor 原生 MCP 注入：每次运行生成本地插件目录（.cursor-plugin/plugin.json + .mcp.json），--plugin-dir + --approve-mcps；不碰用户 ~/.cursor/mcp.json、不写项目目录");
+  /* 12-26 用户令：工作伙伴升级成「智能体组合」（我的智能体可作为群成员），专家团成员可单独连接机器人。 */
+  const teamModelsSrcForCombo = readFileSync(join(ROOT, "src/lib/team-models.mjs"), "utf8");
+  const teamSettingsSrcForCombo = readFileSync(join(ROOT, "src/features/harness-team/03-team-settings.tsx"), "utf8");
+  const teamCreateSrcForCombo = readFileSync(join(ROOT, "src/features/harness-team/12-team-create.tsx"), "utf8");
+  const talkAgentSrcForCombo = readFileSync(join(ROOT, "electron/features/group-talk/06-agent.ts"), "utf8");
+  const talkInputSrcForCombo = readFileSync(join(ROOT, "electron/features/group-talk/03-talk.ts"), "utf8");
+  const talkChannelSrcForCombo = readFileSync(join(ROOT, "electron/features/group-talk/01-channel.ts"), "utf8");
+  ok(/PARTNER_ADD_MODES = \["agent", "expert", "team", "custom"\]/.test(teamModelsSrcForCombo)
+    && /\["expert", "team", "member", "subagent", "cli", "agent"\]/.test(teamModelsSrcForCombo)
+    && /mergeAgentPresetTargets/.test(teamSettingsSrcForCombo) && /mergeAgentPresetTargets/.test(teamCreateSrcForCombo)
+    && /PARTNER_MODE_KINDS as MODE_KINDS/.test(teamSettingsSrcForCombo) && /PARTNER_MODE_KINDS as MODE_KINDS/.test(teamCreateSrcForCombo)
+    && /findTalkAgentPreset/.test(talkAgentSrcForCombo) && /buildTalkMemberBase/.test(talkAgentSrcForCombo)
+    && /buildTalkMemberBase\(/.test(readFileSync(join(ROOT, "electron/features/harness-team-ipc.ts"), "utf8"))
+    && /targetKind === "agent"/.test(cliRunSrc) && /rolePrefix/.test(cliRunSrc)
+    && /me\.rolePrompt/.test(talkInputSrcForCombo) && /rolePrompt\?: string/.test(talkChannelSrcForCombo),
+    "工作伙伴升级智能体组合：「智能体组合」模式把新建智能体预设并入伙伴目标（targetKind=agent）；CLI 引擎型预设走 CLI 直跑 + 人设前缀，Codex/专家引擎型在群聊会话注入 rolePrompt");
+  const teamBotsSectionSrcForPresets = readFileSync(join(ROOT, "src/features/agent-bots/AgentTeamBotsSection.tsx"), "utf8");
+  ok(/teamMemberAgentId/.test(readFileSync(join(ROOT, "src/lib/agent-bots.mjs"), "utf8"))
+    && /teamBotAgentsOf/.test(teamBotsSectionSrcForPresets) && /AgentBotsDialog/.test(teamBotsSectionSrcForPresets)
+    && /AgentTeamBotsSection/.test(presetSectionSrc)
+    && /AgentTeamBotsSection/.test(readFileSync(join(ROOT, "src/features/settings-teams/TeamsSettingsSection.tsx"), "utf8"))
+    && /parseTeamMemberAgentId/.test(botMainRouteSrc) && /systemPrompt/.test(botMainRouteSrc),
+    "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
 }
 }

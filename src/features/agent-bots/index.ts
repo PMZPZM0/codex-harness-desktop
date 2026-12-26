@@ -8,3 +8,5 @@ export type {
   AgentBotPendingRequest,
   AgentBotThread,
 } from "./AgentBotsDialog";
+export { AgentTeamBotsSection } from "./AgentTeamBotsSection";
+export type { AgentTeamBotsSectionProps } from "./AgentTeamBotsSection";

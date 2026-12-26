@@ -16,7 +16,7 @@ import { ArrowLeft, Bot, Link2, PencilLine, Plus, RefreshCw, Trash2 } from "luci
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { CodexAvatar } from "../../components/CodexAvatar";
 import { AgentPresetAvatar, AgentPresetDialog } from "../agent-presets";
-import { AgentBotsDialog, type AgentBotsContext, type AgentBotsTarget } from "../agent-bots";
+import { AgentBotsDialog, AgentTeamBotsSection, type AgentBotsContext, type AgentBotsTarget } from "../agent-bots";
 import {
   AGENT_PRESET_TYPE_LABELS,
   agentPresetAvailability,
@@ -32,6 +32,7 @@ import {
   botConnectionLabel,
   botConnectionStateOf,
   botsOfAgent,
+  teamBotAgentsOf,
 } from "../../lib/agent-bots.mjs";
 import {
   agentPresetCliInstalledOf,
@@ -60,14 +61,19 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   const cliInstalled = useMemo(() => agentPresetCliInstalledOf(snapshot), [snapshot]);
   const expertsKeys = useMemo(() => expertSourceKeysOf(snapshot.experts), [snapshot.experts]);
   const items = snapshot.items;
-  const knownIds = useMemo(() => items.map((item) => item.id), [items]);
+  const presetAgentIds = useMemo(() => items.map((item) => item.id), [items]);
+  /* 12-26：专家团成员也可单独连接机器人（归属 id = team:<teamId>:<memberId>）——
+     成员 id 与预设一起进 knownAgentIds，避免成员机器人被误收容到内置默认卡片。 */
+  const teamMembers = useMemo(() => teamBotAgentsOf(snapshot.experts), [snapshot.experts]);
+  const knownIds = useMemo(() => [...presetAgentIds, ...teamMembers.map((entry) => entry.agentId)], [presetAgentIds, teamMembers]);
   const allBots = botCtx?.bots ?? [];
   const channelOnline = botCtx?.channelOnline ?? {};
+  const presetNames = useMemo(() => Object.fromEntries(items.map((item) => [item.id, item.name])) as Record<string, string>, [items]);
   const agentNames = useMemo(() => {
-    const map: Record<string, string> = { [BUILTIN_AGENT_ID]: BUILTIN_AGENT_NAME };
-    for (const item of items) map[item.id] = item.name;
+    const map: Record<string, string> = { [BUILTIN_AGENT_ID]: BUILTIN_AGENT_NAME, ...presetNames };
+    for (const entry of teamMembers) map[entry.agentId] = entry.name;
     return map;
-  }, [items]);
+  }, [presetNames, teamMembers]);
 
   /** 该智能体名下的机器人（含内置默认视图里收容的老配置/孤儿机器人）。 */
   const botsOf = (agentId: string) => (botCtx ? botsOfAgent(allBots, agentId, knownIds) : []);
@@ -205,6 +211,8 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
           <button type="button" className="primary-setting" onClick={() => setEditor({ mode: "create" })}><Plus size={14} />创建第一个智能体</button>
         </div>
       ) : null}
+
+      {botCtx ? <AgentTeamBotsSection teams={snapshot.experts} botCtx={botCtx} presetAgentIds={presetAgentIds} presetNames={presetNames} /> : null}
 
       {botAgent && botCtx ? (
         <AgentBotsDialog agent={botAgent} knownAgentIds={knownIds} ctx={{ ...botCtx, agentNames }} onClose={() => setBotAgent(null)} />

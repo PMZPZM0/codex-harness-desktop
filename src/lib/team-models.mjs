@@ -112,7 +112,8 @@ export function normalizeMember(entry) {
      落不到任何子会话上 —— 那是纯装饰。`targetKind/targetKey` 就是那条目标的身份，
      `name` 只是显示名（可与目标同名，也可以改）。老群里的自由命名伙伴这两项为空 ⇒
      界面上标注「未绑定」，派活时被明确拒绝（⛔ 不静默当成成功）。 */
-  const targetKind = ["expert", "team", "member", "subagent", "cli"].includes(String(entry?.targetKind ?? ""))
+  /* 12-26「工作伙伴升级智能体组合」：`agent` = 「新建智能体」预设（agent-presets.json 里的 id 作为 targetKey）。 */
+  const targetKind = ["expert", "team", "member", "subagent", "cli", "agent"].includes(String(entry?.targetKind ?? ""))
     ? String(entry.targetKind)
     : "";
   return {
@@ -1102,6 +1103,46 @@ export function groupIssues(group) {
   return issues;
 }
 
+
+/* 「工作伙伴 → 添加伙伴」的模式目录（12-26 单一真相源：**新建群弹窗 12-team-create 与群设置 03-team-settings 共用**，
+   ⛔ 以前两处各写一份常量，加「智能体组合」模式时会对不上）。
+   `agent` 模式 = 「新建智能体」预设（`listAgentPresets()` 由渲染层合并进目标列表，
+   targetKind 存 `"agent"`、targetKey 存预设 id）。 */
+export const PARTNER_ADD_MODES = ["agent", "expert", "team", "custom"];
+
+/** 各添加模式能看到的目标 kind（`agent` 模式只看智能体预设；`expert` 含专家团里单个角色）。 */
+export const PARTNER_MODE_KINDS = {
+  agent: ["agent"],
+  expert: ["expert", "member"],
+  team: ["team"],
+  custom: ["subagent", "cli"],
+};
+
+/** 添加模式的标签（群设置模式 tab 与建群弹窗共用）。 */
+export const PARTNER_MODE_LABEL = {
+  agent: "智能体组合",
+  expert: "专家模式",
+  team: "专家团模式",
+  custom: "自定义专家模式",
+};
+
+/** 添加模式的说明文案（选中模式 tab 后展示）。 */
+export const PARTNER_MODE_HINT = {
+  agent: "由「新建智能体」创建的智能体（Codex 引擎 / 专家 / CLI 引擎）；可把它们组合进同一个工作伙伴群，@ 一下各聊各的。",
+  expert: "来自后台「专家中心」的单个专家（含专家团里的角色），点名即派。",
+  team: "来自后台「专家团」列表，整团按 SOP 协作；一次派活会拉起多名成员，注意用量。",
+  custom: "你在后台自定义的子智能体与本机 CLI（可自建、可配模型与提示词）。",
+};
+
+/** 伙伴目标 kind → 中文标签（成员列表 / 加入完成屏共用）。 */
+export const PARTNER_KIND_LABEL = {
+  agent: "智能体",
+  member: "专家团成员",
+  expert: "专家",
+  team: "专家团",
+  subagent: "子智能体",
+  cli: "本机 CLI",
+};
 
 /**
  * 伙伴添加模式的正反向联动（11-06 用户令：「专家团，就要纯新群聊才能加，

@@ -67,6 +67,8 @@ export type TalkMember = {
      ⇒ 身份随名册一起下发：prompt 的「群里的人」、group_members 工具、
        group_say 的「管理员」别名，全都读这一份。⛔ 专家团群恒 false（不启用管理员）。 */
   isAdmin?: boolean;
+  /** 12-26「智能体组合」：这位成员是「新建智能体」预设时，本轮注入的人设/角色设定（buildTalkInput 拼在身份后面）。 */
+  rolePrompt?: string;
 };
 
 type Entry = { threadId: string; name: string; at: number };
