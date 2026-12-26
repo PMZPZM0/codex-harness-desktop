@@ -275,8 +275,14 @@ export async function checkForUpdate(): Promise<UpdateSnapshot> {
   const current = String(app.getVersion() || "0.0.0");
   const feed = await fetchFeed();
   if (!feed) {
-    /* 拿不到元数据不算失败（网络/镜像抖动）⇒ 保持当前状态，只报一句可读的原因。 */
-    return emit({ error: "检查更新失败：拿不到版本信息（网络或镜像不可用）", phase: snapshot.phase === "ready" ? "ready" : "failed" });
+    /* 12-26 修复：检查失败只是网络/镜像一时不可用 —— ⛔ 不要把状态机打成 failed：渲染层会把 failed
+       渲染成侧栏常驻的蓝色「重试」胶囊（用户没点过更新、也没发新版本，却一直看到它，且不会自愈）。
+       保持现有相位（idle 就仍是 idle；已就绪的 ready 也保持），只记 error 给账号菜单「检查更新」展示。 */
+    const keep = snapshot.phase === "available" || snapshot.phase === "downloading"
+      || snapshot.phase === "ready" || snapshot.phase === "installing"
+      ? snapshot.phase
+      : "idle";
+    return emit({ phase: keep, error: "检查更新失败：拿不到版本信息（网络或镜像不可用）" });
   }
   if (compareVersions(feed.version, current) <= 0) {
     /* 已是最新：把可能残留的旧状态清掉（例如上一版装完没清）。 */

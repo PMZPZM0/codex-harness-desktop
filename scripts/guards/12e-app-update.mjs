@@ -83,6 +83,15 @@ ok(/updateOnState/.test(hook) && !/hasUpdate/.test(hook), "只订阅 update:stat
 const badge = read("src/features/app-update/UpdateBadge.tsx");
 ok(/phase === "ready"[\s\S]{0,120}install\(\)/.test(badge) && /phase === "available"[\s\S]{0,80}download\(\)/.test(badge),
   "徽标映射：ready → 安装、available → 下载（⛔ 两态不许混成一个按钮）");
+/* 12-26 用户实测：没发新版本，侧栏左下却一直挂着蓝色「重试」—— 启动检查更新遇网络/镜像瞬断
+   ⇒ 主进程打成 failed ⇒ 胶囊常驻且不自愈。修：检查失败保持原相位只记 error；徽标不显示
+   「无目标版本的 failed」。 */
+ok(/if \(!feed\)[\s\S]{0,700}return emit\(\{ phase: keep, error: "检查更新失败/.test(service),
+  "检查更新失败（网络/镜像瞬断）不打成 failed：保持 idle/ready，只记 error（⛔ 不再常驻「重试」胶囊）");
+ok(/phase === "failed" && !state\.version\) return null/.test(badge),
+  "徽标：无目标版本的 failed（检查失败）不显示；只有下载/安装失败才给「重试」");
+ok(/Boolean\(nextState\?\.error\) && !nextState\?\.version/.test(hook),
+  "检查更新反馈按 error 判失败（⛔ 不再把检查失败误报成「已是最新」）");
 
 console.log("\n【⑥ 闭环审查（11-21）三处断点必须有出口】");
 /* ① 重启后 ready 推不到界面：本域在 nextTick 挂载，早于窗口创建 ⇒ 推送发给不存在的窗口。

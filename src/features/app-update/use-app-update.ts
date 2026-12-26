@@ -62,8 +62,11 @@ export function useAppUpdate() {
       const r = (await window.codex.updateCheck?.()) as UpdateReply | undefined;
       if (r?.state) setState((prev) => ({ ...prev, ...r.state }));
       const nextState = r?.state;
-      /* 三种结论：失败（网络/镜像）→ 有新版（带回 version）→ 已是最新（phase 回 idle）。 */
-      const failed = !r?.ok || (nextState?.phase === "failed" && !nextState?.version);
+      /* 三种结论：失败（网络/镜像）→ 有新版（带回 version）→ 已是最新（phase 回 idle）。
+         12-26：检查失败现在保持 idle/ready 只带 error ⇒ 也要按 error 判失败，别误报「已是最新」。 */
+      const failed = !r?.ok
+        || (nextState?.phase === "failed" && !nextState?.version)
+        || (Boolean(nextState?.error) && !nextState?.version);
       setLastCheck({
         ok: !failed,
         latest: !failed && !nextState?.version,

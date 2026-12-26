@@ -23,6 +23,10 @@ export function UpdateBadge() {
 
   /* 平时什么都不显示：⛔ 不弹卡片、不提示、不自动下载。 */
   if (phase === "idle") return null;
+  /* 12-26 修复：检查更新失败（拿不到版本信息 = 没有目标版本号）⛔ 不显示常驻胶囊 ——
+     那只是网络/镜像瞬断，用户没点过更新也会在侧栏一直挂个「重试」；只有下载/安装失败
+     （已有目标版本号）才给重试出口。 */
+  if (phase === "failed" && !state.version) return null;
 
   const label =
     phase === "available" ? "更新"
