@@ -339,5 +339,9 @@ export async function run() {
     && /AgentTeamBotsSection/.test(readFileSync(join(ROOT, "src/features/settings-teams/TeamsSettingsSection.tsx"), "utf8"))
     && /parseTeamMemberAgentId/.test(botMainRouteSrc) && /systemPrompt/.test(botMainRouteSrc),
     "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
+  /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
+  ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
+    && /\$\{followupBlock \?/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc),
+    "CLI 追问建议：顶层 CLI 对话把 followups 围栏契约拼进本轮提示词（与 Codex 每轮作用域同一份），派活子会话不注入以免污染回执；渲染层 ItemView 同一套解析成胶囊");
 }
 }

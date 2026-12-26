@@ -22,6 +22,7 @@ import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
 import { sendInboxMessage } from "./inbox";
 import { mergeSessionMessages } from "./session-record-merge";
 import { buildCliSharedContext } from "./cli-shared-context";
+import { followupSuggestionsInstruction } from "../src/lib/followup-suggestions-contract.mjs";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -382,7 +383,10 @@ export async function runCliSessionTurn(input: {
     cwd: record.worktree || record.cwd || String(input?.cwd ?? "").trim(),
     text,
   }).catch(() => "");
-  const prompt = `${rolePrefix}${sharedContext ? `${sharedContext}\n\n` : ""}${buildPrompt(history, activeCli.name, text)}`;
+  /* 12-26 追问建议：CLI 进程看不到 Codex 引擎每轮作用域下发的指令 ⇒ 顶层对话把同一份契约拼进本轮提示词
+     （与渲染层 ItemView 的围栏解析同源；⛔ 派活的子会话不带：它的最终回复会被包成回执写回父会话，围栏会污染回执）。 */
+  const followupBlock = record.parentSessionId ? "" : followupSuggestionsInstruction();
+  const prompt = `${rolePrefix}${sharedContext ? `${sharedContext}\n\n` : ""}${followupBlock ? `${followupBlock}\n\n` : ""}${buildPrompt(history, activeCli.name, text)}`;
   runningSessions.add(sessionId);
   stoppedSessions.delete(sessionId);
   const turnStartedAt = Date.now();

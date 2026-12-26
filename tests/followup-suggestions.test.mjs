@@ -68,6 +68,10 @@ test("接线：渲染层消费围栏 + 指令两处都有契约 + 样式已挂�
   assert.match(turnScope, /followup:\$\{.*followupOn.*\}/, "作用域签名未带追问开关（切换后不会重下发）");
   const threadStart = fs.readFileSync("src/features/app-state/parts/part08/01-seg.tsx", "utf8");
   assert.match(threadStart, /followupSuggestionsInstruction\(\)/, "新会话首回合缺追问契约");
+  /* 12-26：CLI 直连对话同样注入追问契约（CLI 看不到引擎作用域指令）；派活子会话不注入。 */
+  const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
+  assert.match(cliSessions, /followupSuggestionsInstruction\(\)/, "CLI 对话缺追问契约注入");
+  assert.match(cliSessions, /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/, "派活子会话不该注入追问契约");
   const dev = fs.readFileSync("electron/developer-instructions.ts", "utf8");
   assert.doesNotMatch(dev, /FOLLOWUP_SUGGESTIONS_CONTRACT/, "基础指令里不再重复写追问契约（避免新会话双份）");
   const css = fs.readFileSync("src/styles.css", "utf8");
