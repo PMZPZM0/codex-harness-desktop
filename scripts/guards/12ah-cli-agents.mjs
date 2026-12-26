@@ -1233,12 +1233,17 @@ const dts = readFileSync(join(ROOT, "src/vite-env.d.ts"), "utf8");
     && /_MCP_URL_ENV/.test(qwenWrapperMcpSrc) && /_attach_host_mcp/.test(qwenWrapperMcpSrc) && /default_effect="allow"/.test(qwenWrapperMcpSrc)
     && /-32601/.test(bridgeRpcSrc),
     "Qwen Code / Kimi / QwenPaw 原生 MCP 注入：qwen --mcp-config、Kimi 独立 home mcp.json（url 字段）、QwenPaw 包装器内存 DriverCard（policy allow）+ /mcp 标准 -32601 让现代客户端回落 initialize");
-  /* 12-26：OpenCode / Copilot / Qoder / CodeBuddy / Amp 原生 MCP 注入（官方文档 / --help 实测核实；Cursor 无单次开关不猜）。 */
+  /* 12-26：OpenCode / Copilot / Qoder / CodeBuddy / Amp 原生 MCP 注入（官方文档 / --help 实测核实）。 */
   ok(/key === "opencode"/.test(nativeMcpLib) && /key === "copilot"/.test(nativeMcpLib) && /key === "qoder"/.test(nativeMcpLib)
     && /key === "codebuddy"/.test(nativeMcpLib) && /key === "amp"/.test(nativeMcpLib)
     && /OPENCODE_CONFIG/.test(nativeMcpMain) && /additional-mcp-config/.test(nativeMcpLib) && /allow-tool=harness/.test(nativeMcpLib)
     && /type: "remote"/.test(nativeMcpLib) && /oauth: false/.test(nativeMcpLib) && /tools: \["\*"\]/.test(nativeMcpLib),
     "OpenCode / Copilot / Qoder / CodeBuddy / Amp 原生 MCP 注入：OpenCode OPENCODE_CONFIG（mcp.servers + type remote）、Copilot --additional-mcp-config @file + --allow-tool=harness、Qoder/CodeBuddy --mcp-config、Amp --mcp-config（顶层服务器名→配置）");
+  /* 12-26：Cursor 原生 MCP 注入（无 --mcp-config、CURSOR_CONFIG_DIR 不重定向 mcp.json ⇒ 每次运行本地插件目录 + --plugin-dir）。 */
+  ok(/key === "cursor-agent"/.test(nativeMcpLib) && /--plugin-dir/.test(nativeMcpLib) && /--approve-mcps/.test(nativeMcpLib)
+    && /cursorPluginManifestContent/.test(nativeMcpLib) && /prepareCursorPlugin/.test(nativeMcpMain)
+    && /\.cursor-plugin/.test(nativeMcpMain) && /CURSOR_DIR_RE/.test(nativeMcpMain),
+    "Cursor 原生 MCP 注入：每次运行生成本地插件目录（.cursor-plugin/plugin.json + .mcp.json），--plugin-dir + --approve-mcps；不碰用户 ~/.cursor/mcp.json、不写项目目录");
 }
 
 rmSync(sandbox, { recursive: true, force: true });

@@ -7,6 +7,7 @@ import {
   nativeMcpConfigHash,
   nativeMcpKindOf,
   nativeMcpSnippet,
+  cursorPluginManifestContent,
 } from "../src/lib/cli-native-mcp.mjs";
 
 /* 12-26：CLI 原生 MCP 配置纯函数（claude / codex / gemini / qwen / kimi）。 */
@@ -26,8 +27,9 @@ test("原生 MCP 注入判定：只认文档核实过的 CLI，其余回落垫�
   assert.equal(nativeMcpKindOf("qodercli.cmd"), "qoder");
   assert.equal(nativeMcpKindOf("codebuddy"), "codebuddy");
   assert.equal(nativeMcpKindOf("amp"), "amp");
-  /* Cursor CLI 没有单次 MCP 开关（--help 只有 --approve-mcps），不猜。 */
-  assert.equal(nativeMcpKindOf("cursor-agent"), "");
+  /* Cursor CLI：没有单次 MCP 开关，走 --plugin-dir 本地插件目录注入。 */
+  assert.equal(nativeMcpKindOf("cursor-agent"), "cursor");
+  assert.equal(nativeMcpKindOf("cursor-agent.cmd"), "cursor");
   assert.equal(nativeMcpKindOf("claude-code"), "");
   assert.equal(nativeMcpKindOf(""), "");
   assert.equal(nativeMcpKindOf(null), "");
@@ -113,4 +115,19 @@ test("OpenCode / Copilot / Qoder / CodeBuddy / Amp 原生 MCP：片段与配置�
   assert.deepEqual(JSON.parse(nativeMcpConfigContent("opencode", url)), {
     mcp: { servers: { harness: { type: "remote", url, oauth: false } } },
   });
+});
+
+test("Cursor：--plugin-dir 本地插件（清单 kebab-case + .mcp.json url）+ --approve-mcps", () => {
+  const url = "http://127.0.0.1:47120/mcp?token=abc&caller=cli-session%3Ac&cwd=D%3A%2Fp";
+  const dir = "D:/data/cli-mcp/cursor-abc1234";
+  const snip = nativeMcpSnippet("cursor", url, dir);
+  assert.equal(snip, '--plugin-dir "D:/data/cli-mcp/cursor-abc1234" --approve-mcps');
+  const tpl = applyNativeMcpToTemplate('cursor-agent -p "{prompt}"', "cursor", snip);
+  assert.equal(tpl, `cursor-agent -p "{prompt}" ${snip}`);
+  /* 插件根 .mcp.json：mcpServers.harness.{url}（无 type） */
+  assert.deepEqual(JSON.parse(nativeMcpConfigContent("cursor", url)), { mcpServers: { harness: { url } } });
+  /* 清单 name 必须 kebab-case（Cursor schema：^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$） */
+  const manifest = JSON.parse(cursorPluginManifestContent());
+  assert.match(manifest.name, /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/);
+  assert.equal(typeof manifest.version, "string");
 });

@@ -14,6 +14,9 @@
  *   · copilot —— GitHub Copilot CLI：`--additional-mcp-config "@<本次生成的文件>"` + `--allow-tool=harness`；
  *   · qoder / codebuddy —— `--mcp-config "<本次生成的文件>"`（Claude Code 同形 mcpServers + type http）；
  *   · amp —— `--mcp-config "<本次生成的文件>"`（顶层直接是服务器名 → 配置的 JSON）。
+ *   · cursor —— Cursor CLI（cursor-agent）：没有 --mcp-config、mcp.json 路径写死在 homedir()/.cursor（实测 CURSOR_CONFIG_DIR
+ *               不重定向它）⇒ 每次运行生成**本地插件目录**（`.cursor-plugin/plugin.json` + `.mcp.json`），
+ *               以 `--plugin-dir "<目录>" --approve-mcps` 注入（不碰用户 ~/.cursor/mcp.json、不写项目目录）。
  * 其余 CLI 没有核实过的原生注入方式 ⇒ 返回 null，回落 harness-tool 垫片。
  * ⛔ 生成的配置文件只落在 `<userData>/cli-mcp/`（含令牌与身份参数，不进项目目录、不进用户全局配置）；
  *    顺手清理 3 天前的旧产物，避免长期堆积。
@@ -25,6 +28,7 @@ import { app } from "electron";
 import { cliBridgeMcpUrl } from "./cli-bridge-env";
 import {
   applyNativeMcpToTemplate,
+  cursorPluginManifestContent,
   mergeKimiMcpConfig,
   nativeMcpConfigContent,
   nativeMcpConfigHash,
@@ -38,6 +42,7 @@ export type CliNativeMcp = { kind: string; snippet: string; env?: Record<string,
 const KEEP_MS = 3 * 24 * 3600 * 1000;
 const RUN_FILE_RE = /^(claude|gemini|qwen|copilot|qoder|codebuddy|amp|opencode)-[a-z0-9]+\.json$/;
 const KIMI_DIR_RE = /^kimi-[a-z0-9]+$/;
+const CURSOR_DIR_RE = /^cursor-[a-z0-9]+$/;
 
 /** 写一份本次运行的配置文件并返回路径（按 kind + 身份哈希命名，同会话同目录复用）。 */
 function writeRunConfig(kind: string, hash: string, content: string): string {
@@ -54,7 +59,7 @@ function pruneOld(dir: string): void {
   try {
     const now = Date.now();
     for (const name of fs.readdirSync(dir)) {
-      if (!RUN_FILE_RE.test(name) && !KIMI_DIR_RE.test(name)) continue;
+      if (!RUN_FILE_RE.test(name) && !KIMI_DIR_RE.test(name) && !CURSOR_DIR_RE.test(name)) continue;
       const target = path.join(dir, name);
       const stat = fs.statSync(target);
       if (now - stat.mtimeMs <= KEEP_MS) continue;
@@ -92,6 +97,21 @@ function prepareKimiHome(url: string, hash: string): string {
   return dir;
 }
 
+/**
+ * Cursor 的每次运行本地插件目录：
+ *   `.cursor-plugin/plugin.json`（清单，name 必须 kebab-case）+ `.mcp.json`（mcpServers.harness.url）。
+ * 返回该目录，由 `--plugin-dir "<目录>"` 指给 cursor-agent。
+ */
+function prepareCursorPlugin(url: string, hash: string): string {
+  const base = path.join(app.getPath("userData"), "cli-mcp");
+  const dir = path.join(base, `cursor-${hash}`);
+  fs.mkdirSync(path.join(dir, ".cursor-plugin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".cursor-plugin", "plugin.json"), cursorPluginManifestContent(), "utf8");
+  fs.writeFileSync(path.join(dir, ".mcp.json"), nativeMcpConfigContent("cursor", url), "utf8");
+  pruneOld(base);
+  return dir;
+}
+
 /** 为一次 CLI 运行准备原生 MCP 配置；不支持的 CLI / 没有桥接令牌时返回 null。 */
 export async function prepareCliNativeMcp(bin: string, ctx: { callerId?: string; cwd?: string } = {}): Promise<CliNativeMcp | null> {
   const kind = nativeMcpKindOf(bin);
@@ -101,6 +121,7 @@ export async function prepareCliNativeMcp(bin: string, ctx: { callerId?: string;
   if (kind === "codex") return { kind, snippet: nativeMcpSnippet(kind, url) };
   const hash = nativeMcpConfigHash(ctx.callerId, ctx.cwd);
   if (kind === "kimi") return { kind, snippet: "", env: { KIMI_CODE_HOME: prepareKimiHome(url, hash) } };
+  if (kind === "cursor") return { kind, snippet: nativeMcpSnippet(kind, url, prepareCursorPlugin(url, hash)) };
   const content = nativeMcpConfigContent(kind, url);
   if (!content) return null;
   const file = writeRunConfig(kind, hash, content);

@@ -22,6 +22,11 @@
  *   · codebuddy —— CodeBuddy CLI：`--mcp-config "<file>"`（官方命令参考；形状 `mcpServers.<name>.{type:"http",url}`）；
  *   · amp     —— Amp CLI：`--mcp-config "<file>"`（官方 --help：JSON 配置或文件路径，与现有设置合并）；
  *               ⛔ 顶层直接是「服务器名 → 配置」`{"harness":{"url":...}}`（实测：带 amp.mcpServers/mcpServers 外壳会被判 Invalid input）。
+ *   · cursor  —— Cursor CLI（cursor-agent / agent）：⛔ 没有 --mcp-config；`~/.cursor/mcp.json` 路径在产物里写死
+ *               `homedir()/.cursor/mcp.json`（`CURSOR_CONFIG_DIR` 只改 cli-config.json，实测不重定向 mcp.json；
+ *               `CURSOR_WORKER_MCP_CONFIG_JSON` 只用于 worker）。改成每次运行生成**本地插件目录**
+ *               （`.cursor-plugin/plugin.json` + `.mcp.json`），用 `--plugin-dir "<dir>" --approve-mcps` 注入；
+ *               不碰用户 `~/.cursor/mcp.json`、不往项目目录写；对应代码在 electron/cli-native-mcp.ts prepareCursorPlugin。
  * 其余 CLI 没有核实过的注入方式 ⇒ 一律返回空串，走 harness-tool 垫片回落（⛔ 不猜开关）。
  */
 
@@ -38,6 +43,7 @@ export function nativeMcpKindOf(bin) {
   if (key === "qoder" || key === "qodercli") return "qoder";
   if (key === "codebuddy") return "codebuddy";
   if (key === "amp") return "amp";
+  if (key === "cursor-agent") return "cursor";
   return "";
 }
 
@@ -46,6 +52,8 @@ export function nativeMcpSnippet(kind, url, configFile = "") {
   if (kind === "claude" && configFile) return `--mcp-config "${configFile}" --allowedTools "mcp__harness__*"`;
   if (kind === "copilot" && configFile) return `--additional-mcp-config "@${configFile}" --allow-tool=harness`;
   if ((kind === "qwen" || kind === "qoder" || kind === "codebuddy" || kind === "amp") && configFile) return `--mcp-config "${configFile}"`;
+  /* Cursor：configFile 是本次运行的插件目录（内含 .cursor-plugin/plugin.json + .mcp.json），不是 JSON 文件。 */
+  if (kind === "cursor" && configFile) return `--plugin-dir "${configFile}" --approve-mcps`;
   if (kind === "codex" && url) return `-c mcp_servers.harness.url="${url}"`;
   return "";
 }
@@ -79,6 +87,10 @@ export function nativeMcpConfigContent(kind, url) {
     /* OpenCode v2：mcp.servers.<name>；oauth:false 防止对它发起 OAuth 探测（令牌在 URL query 里）。 */
     return JSON.stringify({ mcp: { servers: { harness: { type: "remote", url, oauth: false } } } }, null, 2);
   }
+  if (kind === "cursor") {
+    /* Cursor 本地插件的 `.mcp.json`（字段 url，无 type）。 */
+    return JSON.stringify({ mcpServers: { harness: { url } } }, null, 2);
+  }
   if (kind === "gemini" || kind === "qwen") {
     /* trust=true：跳过该 MCP 服务器的工具调用确认（非 yolo 档位下也能直接调宿主工具）。 */
     return JSON.stringify({ mcpServers: { harness: { httpUrl: url, timeout: 20000, trust: true } } }, null, 2);
@@ -107,4 +119,17 @@ export function nativeMcpConfigHash(callerId, cwd) {
   let h = 5381;
   for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return h.toString(36).padStart(7, "0");
+}
+
+/**
+ * Cursor 本地插件清单（`.cursor-plugin/plugin.json`）内容。
+ * name 必须是 kebab-case（Cursor 清单 schema：`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`，必填）；
+ * MCP 服务器写在同目录 `.mcp.json`（nativeMcpConfigContent("cursor", url)）。
+ */
+export function cursorPluginManifestContent() {
+  return JSON.stringify({
+    name: "harness-host-tools",
+    version: "1.0.0",
+    description: "Codex Harness 宿主工具库（本轮运行注入；MCP 服务器见 .mcp.json）",
+  }, null, 2);
 }
