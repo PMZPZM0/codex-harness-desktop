@@ -85,11 +85,25 @@ test("仅官方登录：派活 / 群聊不注入主会话模型环境，Codex �
   const delegation = fs.readFileSync("electron/features/delegation.ts", "utf8");
   assert.match(delegation, /cliAgentAuthSource = cli\.authSource === "official" \? "official" : "inherit"/);
   assert.match(delegation, /const cliOfficial = target\.kind === "cli" && cliAgentAuthSource === "official"/);
-  assert.match(delegation, /const cliShellEnv = target\.kind === "cli" && !cliOfficial/);
+  /* 12-26：cliShellEnv 改为三支（official 只留收件箱 + 宿主工具桥；inherit 才注入模型环境与独立 CODEX_HOME）。 */
+  assert.match(delegation, /const cliBridge = target\.kind === "cli"\s*\n\s*\? cliBridgeEnv\(/);
+  const officialAt = delegation.search(/cliOfficial\s*\n\s*\? \{/);
+  const inheritAt = delegation.indexOf("...cliModelEnv(", officialAt);
+  assert.ok(officialAt > 0 && inheritAt > officialAt, "delegation 缺 cliOfficial / inherit 两支 cliShellEnv");
+  const officialBranch = delegation.slice(officialAt, inheritAt);
+  assert.ok(!/cliModelEnv|CODEX_HOME/.test(officialBranch), "official 分支不得注入主会话模型环境 / CODEX_HOME（会盖掉 CLI 官方登录）");
+  assert.match(officialBranch, /HARNESS_INBOX_DIR/);
+  assert.match(delegation, /CODEX_HOME: cliCodexHome\(\)/);
   const bossEnv = fs.readFileSync("electron/boss-groups/cli-env.ts", "utf8");
   assert.match(bossEnv, /if \(authSource === "official"\) return env;/);
   const talkCli = fs.readFileSync("electron/features/group-talk/04-cli.ts", "utf8");
-  assert.match(talkCli, /const shellEnv: Record<string, string> = cli\.authSource === "official" \? \{\} : \{/);
+  assert.match(talkCli, /const shellEnv = await cliDirectShellEnv\(cli\)/);
+  const directEnv = fs.readFileSync("electron/cli-direct-env.ts", "utf8");
+  assert.match(directEnv, /if \(String\(cli\.authSource \?\? ""\) === "official"\) return \{ HARNESS_INBOX_DIR: inboxRootPath\(\), \.\.\.bridge \};/);
+  const directOfficialAt = directEnv.indexOf('=== "official") return');
+  const directModelAt = directEnv.indexOf("cliModelEnv(", directOfficialAt);
+  assert.ok(directOfficialAt > 0 && directModelAt > directOfficialAt, "cliDirectShellEnv 缺 official 提前返回 / inherit 分支");
+  assert.ok(!/cliModelEnv|CODEX_HOME/.test(directEnv.slice(directOfficialAt, directModelAt)), "群聊 official 分支不得注入模型环境 / CODEX_HOME");
   const loginSrc = fs.readFileSync("electron/cli-login.ts", "utf8");
   assert.match(loginSrc, /normalizeCliBin\(agent\.bin\) === "codex" && agent\.authSource !== "official" && cliCodexHomeReady\(\)/);
   assert.match(loginSrc, /withLoginEnv\(process\.platform, cliLoginCommandOf\(agent\), "CODEX_HOME", cliCodexHome\(\)\)/);

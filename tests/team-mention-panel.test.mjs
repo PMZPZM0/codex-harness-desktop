@@ -116,15 +116,21 @@ test("回归：没有 caret 的老调用仍按扫描兜底", () => {
 /* ── 11-08：@ 的唯一真相源改成正文（框上不再有 chip 行） ── */
 import { mentionTargetsInText, removeMentionsFromText } from "../src/lib/team-mention.mjs";
 
-test("正文反查 @ 目标：长名优先 / 去重 / 按出现顺序", () => {
+test("正文反查 @ 目标：只认行首（11-10 派活口径）/ 长名优先 / 按出现顺序 / 唯一行中命中兜底", () => {
   const cands = [
     { selectId: "a", name: "阿团" },
     { selectId: "b", name: "阿团子" },
     { selectId: "c", name: "构梁" },
   ];
-  assert.deepEqual(mentionTargetsInText("你好 @构梁 和 @阿团子", cands), ["c", "b"]);
-  assert.deepEqual(mentionTargetsInText("@阿团子@构梁", cands), ["b", "c"]);
+  /* 行首多目标：按出现顺序（与主进程 parseAgentMentions 同口径） */
+  assert.deepEqual(mentionTargetsInText("@构梁\n@阿团子", cands), ["c", "b"]);
+  /* 行中多处提及只是文字：任务书里写 「@落纸 先给选题」「@砚云 写正文」不再同时唤起全员 */
+  assert.deepEqual(mentionTargetsInText("你好 @构梁 和 @阿团子", cands), []);
+  /* 长名优先：@阿团子 只认阿团子，不再顺带命中 @阿团 */
+  assert.deepEqual(mentionTargetsInText("@阿团子 你好", cands), ["b"]);
   assert.deepEqual(mentionTargetsInText("@阿团", cands), ["a"]);
+  /* 整段没有行首 @，但正文里唯一命中某人 ⇒ 仍认他（点选插在句中的场景） */
+  assert.deepEqual(mentionTargetsInText("请 @阿团 看一下", cands), ["a"]);
   assert.deepEqual(mentionTargetsInText("没有提及", cands), []);
 });
 
