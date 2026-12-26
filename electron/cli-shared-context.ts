@@ -32,7 +32,8 @@ export const CLI_HOST_TOOL_HINT =
   + "shell 里有 `harness-tool` 命令：`harness-tool list` 列出宿主全部能力与参数说明；"
   + "`harness-tool <工具名> '<JSON 参数>'` 调用（参数省略时从 stdin 读 JSON）。\n"
   + "宿主独有的能力（图像生成 / 编辑 / 查看、记忆读写与检索、定时任务、知识库、画布、GitHub 热榜、视频理解等）从这里调；"
-  + "CLI 自带工具能做的照旧用它自己的。⛔ 不要凭空编工具名，先 `list` 看清再调。";
+  + "CLI 自带工具能做的照旧用它自己的。⛔ 不要凭空编工具名，先 `list` 看清再调。\n"
+  + "若本轮已接入原生 MCP，还会直接看到 harness 服务器的 MCP 工具（与 harness-tool 同一套能力），两种入口任选。";
 
 function clip(value: string, max: number): string {
   const text = String(value ?? "");

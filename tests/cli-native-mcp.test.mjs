@@ -20,6 +20,14 @@ test("原生 MCP 注入判定：只认文档核实过的 CLI，其余回落垫�
   assert.equal(nativeMcpKindOf("KIMI.CMD"), "kimi");
   assert.equal(nativeMcpKindOf("GEMINI.EXE"), "gemini");
   assert.equal(nativeMcpKindOf("qwenpaw"), "");
+  assert.equal(nativeMcpKindOf("opencode"), "opencode");
+  assert.equal(nativeMcpKindOf("copilot"), "copilot");
+  assert.equal(nativeMcpKindOf("qoder"), "qoder");
+  assert.equal(nativeMcpKindOf("qodercli.cmd"), "qoder");
+  assert.equal(nativeMcpKindOf("codebuddy"), "codebuddy");
+  assert.equal(nativeMcpKindOf("amp"), "amp");
+  /* Cursor CLI 没有单次 MCP 开关（--help 只有 --approve-mcps），不猜。 */
+  assert.equal(nativeMcpKindOf("cursor-agent"), "");
   assert.equal(nativeMcpKindOf("claude-code"), "");
   assert.equal(nativeMcpKindOf(""), "");
   assert.equal(nativeMcpKindOf(null), "");
@@ -79,4 +87,30 @@ test("Qwen Code：--mcp-config 单次文件（httpUrl+trust）；Kimi：mcp.json
   /* 用户 mcp.json 不存在 / 坏了：退化成只剩 harness，不抛错 */
   assert.deepEqual(JSON.parse(mergeKimiMcpConfig("", url)), { mcpServers: { harness: { url } } });
   assert.deepEqual(JSON.parse(mergeKimiMcpConfig("{broken", url)), { mcpServers: { harness: { url } } });
+});
+
+test("OpenCode / Copilot / Qoder / CodeBuddy / Amp 原生 MCP：片段与配置形状", () => {
+  const url = "http://127.0.0.1:47120/mcp?token=abc&caller=cli-session%3Ao&cwd=D%3A%2Fp";
+  const file = "D:/data/cli-mcp/x-abc.json";
+  /* Copilot：--additional-mcp-config @file（单次合并）+ --allow-tool=harness（非交互不授权则不调 MCP 工具） */
+  const copilotSnip = nativeMcpSnippet("copilot", url, file);
+  assert.equal(copilotSnip, '--additional-mcp-config "@D:/data/cli-mcp/x-abc.json" --allow-tool=harness');
+  const copilotTpl = applyNativeMcpToTemplate('copilot -p "{prompt}" -s', "copilot", copilotSnip);
+  assert.equal(copilotTpl, `copilot -p "{prompt}" -s ${copilotSnip}`);
+  const copilotCfg = JSON.parse(nativeMcpConfigContent("copilot", url));
+  assert.deepEqual(copilotCfg, { mcpServers: { harness: { type: "http", url, tools: ["*"] } } });
+  /* Qoder / CodeBuddy：--mcp-config <file>，Claude 同形 mcpServers + type http */
+  for (const kind of ["qoder", "codebuddy"]) {
+    assert.equal(nativeMcpSnippet(kind, url, file), `--mcp-config "${file}"`);
+    assert.deepEqual(JSON.parse(nativeMcpConfigContent(kind, url)), { mcpServers: { harness: { type: "http", url } } });
+  }
+  /* Amp：--mcp-config <file>；⛔ 顶层直接是服务器名（实测带外壳被判 Invalid input） */
+  assert.equal(nativeMcpSnippet("amp", url, file), `--mcp-config "${file}"`);
+  assert.equal(applyNativeMcpToTemplate('amp -x "{prompt}"', "amp", `--mcp-config "${file}"`), `amp -x "{prompt}" --mcp-config "${file}"`);
+  assert.deepEqual(JSON.parse(nativeMcpConfigContent("amp", url)), { harness: { url } });
+  /* OpenCode：没有命令行片段（OPENCODE_CONFIG 环境变量指文件）；v2 形状 mcp.servers + type remote + oauth:false */
+  assert.equal(nativeMcpSnippet("opencode", url, file), "");
+  assert.deepEqual(JSON.parse(nativeMcpConfigContent("opencode", url)), {
+    mcp: { servers: { harness: { type: "remote", url, oauth: false } } },
+  });
 });

@@ -13,6 +13,15 @@
  *               用 `KIMI_CODE_HOME` 指过去；
  *   · qwenpaw —— QwenPaw：无命令行 MCP 开关；由包装器 harness-qwenpaw.py 读 HARNESS_QWENPAW_MCP_URL
  *               注册内存 DriverCard（DriverManager + streamable_http），不走本文件的文件生成。
+ *   · opencode —— OpenCode：`OPENCODE_CONFIG=<file>`（自定义配置层，与全局/项目配置合并）；
+ *               v2 形状 `mcp.servers.<name>.{type:"remote",url,oauth:false}`（⛔ 不是 v1 的 `mcp.<name>`）；
+ *   · copilot —— GitHub Copilot CLI：`--additional-mcp-config "@<file>"`（单次合并、同名覆盖）
+ *               + `--allow-tool=harness`（非交互模式不授权则 MCP 工具不调用）；形状 `mcpServers.<name>.{type:"http",url,tools:["*"]}`；
+ *   · qoder   —— Qoder CLI：`--mcp-config "<file>"`（Claude Code 同形 `mcpServers` + type http；捆绑产物解析 `A.mcpServers` 核实）、
+ *               另有 `--strict-mcp-config`（⛔ 不用：会丢掉用户自己的 MCP 配置）；
+ *   · codebuddy —— CodeBuddy CLI：`--mcp-config "<file>"`（官方命令参考；形状 `mcpServers.<name>.{type:"http",url}`）；
+ *   · amp     —— Amp CLI：`--mcp-config "<file>"`（官方 --help：JSON 配置或文件路径，与现有设置合并）；
+ *               ⛔ 顶层直接是「服务器名 → 配置」`{"harness":{"url":...}}`（实测：带 amp.mcpServers/mcpServers 外壳会被判 Invalid input）。
  * 其余 CLI 没有核实过的注入方式 ⇒ 一律返回空串，走 harness-tool 垫片回落（⛔ 不猜开关）。
  */
 
@@ -24,13 +33,19 @@ export function nativeMcpKindOf(bin) {
   if (key === "gemini") return "gemini";
   if (key === "qwen") return "qwen";
   if (key === "kimi") return "kimi";
+  if (key === "opencode") return "opencode";
+  if (key === "copilot") return "copilot";
+  if (key === "qoder" || key === "qodercli") return "qoder";
+  if (key === "codebuddy") return "codebuddy";
+  if (key === "amp") return "amp";
   return "";
 }
 
 /** 命令模板里追加/插入的原生 MCP 片段（已按 shell 引用好；claude 的 `*` 在双引号内，sh/cmd 都不会展开）。 */
 export function nativeMcpSnippet(kind, url, configFile = "") {
   if (kind === "claude" && configFile) return `--mcp-config "${configFile}" --allowedTools "mcp__harness__*"`;
-  if (kind === "qwen" && configFile) return `--mcp-config "${configFile}"`;
+  if (kind === "copilot" && configFile) return `--additional-mcp-config "@${configFile}" --allow-tool=harness`;
+  if ((kind === "qwen" || kind === "qoder" || kind === "codebuddy" || kind === "amp") && configFile) return `--mcp-config "${configFile}"`;
   if (kind === "codex" && url) return `-c mcp_servers.harness.url="${url}"`;
   return "";
 }
@@ -50,8 +65,19 @@ export function applyNativeMcpToTemplate(template, kind, snippet) {
 /** 每次运行独立的配置文件内容（claude / gemini / qwen）；kimi 走 mergeKimiMcpConfig，不支持返回空串。 */
 export function nativeMcpConfigContent(kind, url) {
   if (!url) return "";
-  if (kind === "claude") {
+  if (kind === "claude" || kind === "qoder" || kind === "codebuddy") {
     return JSON.stringify({ mcpServers: { harness: { type: "http", url } } }, null, 2);
+  }
+  if (kind === "copilot") {
+    return JSON.stringify({ mcpServers: { harness: { type: "http", url, tools: ["*"] } } }, null, 2);
+  }
+  if (kind === "amp") {
+    /* ⛔ Amp --mcp-config 顶层直接是服务器名（实测带外壳会被判 Invalid input），合并进 amp.mcpServers。 */
+    return JSON.stringify({ harness: { url } }, null, 2);
+  }
+  if (kind === "opencode") {
+    /* OpenCode v2：mcp.servers.<name>；oauth:false 防止对它发起 OAuth 探测（令牌在 URL query 里）。 */
+    return JSON.stringify({ mcp: { servers: { harness: { type: "remote", url, oauth: false } } } }, null, 2);
   }
   if (kind === "gemini" || kind === "qwen") {
     /* trust=true：跳过该 MCP 服务器的工具调用确认（非 yolo 档位下也能直接调宿主工具）。 */

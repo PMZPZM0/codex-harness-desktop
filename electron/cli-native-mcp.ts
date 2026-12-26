@@ -10,6 +10,10 @@
  *   · kimi   —— Kimi Code：每次运行生成独立 home（复制用户 ~/.kimi-code 顶层配置文件 + 合并 mcp.json），
  *               `KIMI_CODE_HOME` 指过去（⛔ 不改用户 ~/.kimi-code/mcp.json）；Kimi 的 mcp.json 用 `url` 字段。
  *   · qwenpaw —— QwenPaw 不走这里（包装器 harness-qwenpaw.py 读 HARNESS_QWENPAW_MCP_URL 注册内存 DriverCard）。
+ *   · opencode —— OpenCode：每次运行生成配置文件，`OPENCODE_CONFIG` 指过去（与全局/项目配置合并）；形状 mcp.servers + type remote；
+ *   · copilot —— GitHub Copilot CLI：`--additional-mcp-config "@<本次生成的文件>"` + `--allow-tool=harness`；
+ *   · qoder / codebuddy —— `--mcp-config "<本次生成的文件>"`（Claude Code 同形 mcpServers + type http）；
+ *   · amp —— `--mcp-config "<本次生成的文件>"`（顶层直接是服务器名 → 配置的 JSON）。
  * 其余 CLI 没有核实过的原生注入方式 ⇒ 返回 null，回落 harness-tool 垫片。
  * ⛔ 生成的配置文件只落在 `<userData>/cli-mcp/`（含令牌与身份参数，不进项目目录、不进用户全局配置）；
  *    顺手清理 3 天前的旧产物，避免长期堆积。
@@ -32,7 +36,7 @@ import {
 export type CliNativeMcp = { kind: string; snippet: string; env?: Record<string, string> };
 
 const KEEP_MS = 3 * 24 * 3600 * 1000;
-const RUN_FILE_RE = /^(claude|gemini|qwen)-[a-z0-9]+\.json$/;
+const RUN_FILE_RE = /^(claude|gemini|qwen|copilot|qoder|codebuddy|amp|opencode)-[a-z0-9]+\.json$/;
 const KIMI_DIR_RE = /^kimi-[a-z0-9]+$/;
 
 /** 写一份本次运行的配置文件并返回路径（按 kind + 身份哈希命名，同会话同目录复用）。 */
@@ -100,9 +104,10 @@ export async function prepareCliNativeMcp(bin: string, ctx: { callerId?: string;
   const content = nativeMcpConfigContent(kind, url);
   if (!content) return null;
   const file = writeRunConfig(kind, hash, content);
-  if (kind === "claude" || kind === "qwen") return { kind, snippet: nativeMcpSnippet(kind, url, file) };
-  /* gemini：系统设置层（最高优先级）——只指路径，内容里带本次运行的 mcpServers.harness.httpUrl。 */
-  return { kind, snippet: "", env: { GEMINI_CLI_SYSTEM_SETTINGS_PATH: file } };
+  /* gemini：系统设置层（最高优先级）；opencode：自定义配置层（OPENCODE_CONFIG）——两者都只经环境变量指路径。 */
+  if (kind === "gemini") return { kind, snippet: "", env: { GEMINI_CLI_SYSTEM_SETTINGS_PATH: file } };
+  if (kind === "opencode") return { kind, snippet: "", env: { OPENCODE_CONFIG: file } };
+  return { kind, snippet: nativeMcpSnippet(kind, url, file) };
 }
 
 /** 把原生 MCP 注入套到命令模板上（codex 插在 exec 后，其余追加在末尾）。 */
