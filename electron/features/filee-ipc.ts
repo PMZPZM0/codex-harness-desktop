@@ -164,6 +164,11 @@ async function convert(input: FileeConvertInput): Promise<FileeConvertResult> {
   return { ok, code: result.code, report, error, raw: (result.stdout + (result.stderr ? `\n[stderr] ${result.stderr}` : "")).slice(0, MAX_OUTPUT) };
 }
 
+/** 直接执行 Filee 文件转换（供 IPC 与 CLI 智能体宿主 MCP 桥共用；未安装时回可读指引）。 */
+export async function runFileeConvert(input: FileeConvertInput): Promise<FileeConvertResult> {
+  return convert(input);
+}
+
 const FILEE_CHANNELS = ["filee:status", "filee:convert"];
 
 export const fileeFeature = defineFeature<null>({

@@ -22,9 +22,22 @@
  */
 export const MODELING_3D_SKILL = `---
 name: 3d-modeling
-description: 3D 建模的操作手册。当用户要「建模 / 生成 3D 模型 / 图生 3D / 商品出 3D / 导出 GLB / 做 3D 资产 / 白模 / 场景组装渲染」时使用。含 Sculta（参数化零件）、Blender（场景与渲染）、Aholo Lux3D（图生 3D）三者的选型与分工、官方 API 要点、电商资产规范。
+description: 3D 建模速查：建模/CAD/零件/3D打印/GLB/场景渲染/白模 → Sculta+Blender 选型、30 秒上手步骤、拿到模型立刻 preview_3d。
 ---
-# 3D 建模（Aholo Lux3D + Blender）
+# 3D 建模（Sculta / Blender / Aholo Lux3D 速查）
+
+## 零、30 秒上手（先看这个，照做就行）
+
+| 用户说 / 要做的事 | 选谁 | 第一动作（立刻执行） | 交付 |
+|---|---|---|---|
+| 有尺寸的零件 / 外壳 / 支架 / 法兰 / 齿轮 / 螺纹 / CAD / STEP / 3MF / 3D 打印件 | **Sculta**（\`sculta_cli\`，或 MCP \`eval/inspect/tx/export\`） | ① \`sculta_cli({args:["spec"]})\` 查语法（或读技能 \`sculta\`）② 用写文件工具把 \`.sculta\` 写进工作区 ③ \`sculta_cli({args:["eval","--strict","--out","part.glb","--render","preview.png","part.sculta"]})\`（多零件加 \`--scene\`） | \`.glb\` + PNG，**同轮调 \`preview_3d\`** |
+| 场景组装 / 材质 / 灯光 / 相机动画 / 渲染产品图 / 白模预演 / 转格式 | **Blender**（\`blender_cli\`） | ① \`blender_cli({args:["--version"]})\` 确认已装 ② 写 bpy \`.py\` 到工作区 ③ \`blender_cli({args:["--background","--python","scene.py"]})\` | PNG/GLB/MP4：图片用 markdown 给路径，模型 \`preview_3d\` |
+| 只有一张图 / 一句话想长出带 PBR 的成品资产 | **Aholo Lux3D**（**无内置生成工具**，走官方 Web 或 API） | 先把参考图要求 + 提示词给到位；用户有 API Key 时用脚本调官方 API（见第五节） | GLB → 进 Blender 组装渲染 |
+| 拿到 \`.glb\` / \`.gltf\` 之后 | 任何路线都一样 | **立刻**调 \`preview_3d\`（或 \`harness_tools\` 里 \`name:"preview_3d"\`）让用户在右栏「3D」页旋转查看 | 用户确认后再继续 |
+
+⛔ 没装工具的回执会明确写「去 设置 → 开发工具 → 3D 建模 → Sculta/Blender 点安装」——照念给用户，别假装调用成功。
+⛔ CLI 智能体（Claude Code 等）里工具名带 \`mcp__harness__\` 前缀（如 \`mcp__harness__sculta_cli\`），参数相同。
+⛔ 技能配合：参数化细节读 \`sculta\`；渲染/材质/动画读 \`blender\`；白模参考视频读 \`whitebox-video\`；电商主图/详情规范见第八节。
 
 ## 一、先说清楚现状（别答错）
 

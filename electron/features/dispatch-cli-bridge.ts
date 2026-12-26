@@ -8,22 +8,23 @@
  * ⛔ 不做权限判定（全在 dispatchRpcCall 内）；这里只负责解析、令牌校验与工作目录登记。
  */
 import { threadCwd } from "../runtime-refs";
-import { cliImageCatalogText, cliImageToolDefs, isCliImageTool, runCliImageTool } from "../cli-image-tools";
+import { cliHostCatalogText, cliHostToolDefs, runCliHostTool } from "../cli-host-tools";
 
 type RpcResult = { ok: boolean; output?: string; error?: string };
 
-/** /mcp 的 tools/list：带 caller 的 CLI 原生 MCP 连接额外拿到图像四件套（渲染层专用工具，不进引擎网关面）。
- *  引擎自己的 harness-dispatch 连接不带 caller ⇒ 仍只返回 dispatchMcpTools()，不会与 dynamicTools 重复。 */
+/** /mcp 的 tools/list：带 caller 的 CLI 原生 MCP 连接额外拿到渲染层专用工具（图像工坊四件套 / 建模 CLI /
+ *  视频剪辑 OpenFilm / 幻灯片预览 / 前端开发 / 文件转换等）；引擎自己的 harness-dispatch 连接不带 caller ⇒
+ *  仍只返回 dispatchMcpTools()，不会与 dynamicTools 撞名重复。 */
 export function dispatchCliMcpTools(url: string): unknown[] | null {
   try {
     const caller = String(new URL(url, "http://x").searchParams.get("caller") ?? "").trim();
-    return caller ? cliImageToolDefs() : null;
+    return caller ? cliHostToolDefs() : null;
   } catch {
     return null;
   }
 }
 
-/** /mcp 的 tools/call：带 caller 的 CLI 调图像四件套走共享执行端（同一份 image-lab 实现 + 右栏联动）；
+/** /mcp 的 tools/call：带 caller 的 CLI 调额外同步工具走共享执行端（与渲染层/Codex 同一份实现）；
  *  其它工具仍交 dispatchRpcCall。先按 URL 登记 caller/cwd，保证执行端解析得到工作目录。 */
 export async function runDispatchCliMcpCall(
   name: unknown,
@@ -32,9 +33,9 @@ export async function runDispatchCliMcpCall(
   fallback: (name: unknown, args: Record<string, unknown>, caller?: string) => Promise<RpcResult>,
 ): Promise<RpcResult> {
   const caller = dispatchCliMcpContext(url);
-  if (caller && isCliImageTool(name)) {
+  if (caller) {
     const cwd = String(new URL(url, "http://x").searchParams.get("cwd") ?? "").trim();
-    const out = await runCliImageTool(name, args, { caller, cwd });
+    const out = await runCliHostTool(name, args, { caller, cwd });
     if (out) return out;
   }
   return fallback(name, args, caller);
@@ -68,10 +69,10 @@ export async function handleDispatchCliRpc(
   const caller = String(payload.caller ?? "").trim();
   const cwd = String(payload.cwd ?? "").trim();
   if (caller && cwd) threadCwd.set(caller, cwd);
-  if (payload.name === "@catalog") return JSON.stringify({ ok: true, output: catalog() + cliImageCatalogText() });
-  /* 12-26：CLI 垫片也能直接调图像四件套（与 /mcp 同一执行端；结果照样弹右栏「图像工坊」）。 */
-  if (isCliImageTool(payload.name)) {
-    const out = await runCliImageTool(payload.name, payload.args ?? {}, { caller, cwd });
+  if (payload.name === "@catalog") return JSON.stringify({ ok: true, output: catalog() + cliHostCatalogText() });
+  /* 12-26：CLI 垫片也能直接调宿主补齐工具（与 /mcp 同一执行端；建模/剪辑/图像等照常联动右栏）。 */
+  {
+    const out = await runCliHostTool(payload.name, payload.args ?? {}, { caller, cwd });
     if (out) return JSON.stringify(out);
   }
   return JSON.stringify(await call(payload.name, payload.args ?? {}, caller || undefined));

@@ -170,6 +170,7 @@ import { PetFocusBridge } from "../pet";
 /* 云账号「登录即用」的后台联动桥（10-22）：只刷新已接通的云端知识库/记忆，返回 null。 */
 import { CloudAccountSyncBridge } from "../settings-cloud";
 import { RightFileBridge } from "./AppView/RightFileBridge";
+import { CliHostToolBridge } from "./AppView/CliHostToolBridge";
 import { FileContextMenuHost } from "../shared/FileContextMenuHost";
 import { LinkContextMenuHost } from "../shared/LinkContextMenuHost";
 import { subscribeCanvasImage } from "../../lib/canvas-open.mjs";
@@ -638,6 +639,8 @@ export function AppView({ app }: { app: HarnessAppApi }) {
       <OpenfilmBridge app={{ openInBrowserPane: app.openInBrowserPane, setNotice: app.setNotice }} onOpen={() => app.openPanelTab("film", "影片剪辑")} />
       {!popoutThreadId && <CloudAccountSyncBridge />}
       {!popoutThreadId && <RightFileBridge app={app} />}
+      {/* 12-26：CLI 智能体 → 渲染层专用工具的桥（slide_show / frontend_get_doc / frontend_apply_doc / open_in_codex）。 */}
+      <CliHostToolBridge app={app} />
       <FileContextMenuHost openCanvas={() => { app.setRightTab("canvas"); app.setRightOpen(true); }} />
       {/* 12-13：链接右键菜单（右栏打开 / 系统浏览器 / 复制链接 / 复制文字）—— 与文件菜单同一点挂载。 */}
       <LinkContextMenuHost openBrowser={app.openInBrowserPane} />

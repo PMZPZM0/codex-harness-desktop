@@ -405,6 +405,26 @@ async function toolSkill(args: any, workspace: string): Promise<{ ok: boolean; t
 
 /* ── 主进程应答（boot.ts 在事件流里调用） ───────────────────────────────── */
 
+/** 直接执行一条 openfilm_* 工具（供 Codex 工具事件与 CLI 智能体宿主 MCP 桥共用；workspace = 调用方工作目录）。 */
+export async function runOpenfilmToolDirect(tool: string, args: any, workspace: string): Promise<{ ok: boolean; text: string }> {
+  try {
+    if (!cliVersion() && tool !== "openfilm_status") return { ok: false, text: notReadyText(await openfilmStatus()) };
+    if (!workspace && tool !== "openfilm_status") return { ok: false, text: "拿不到当前会话的工作区，无法定位影片目录：请让用户在新会话里重试，或先打开一个项目。" };
+    switch (tool) {
+      case "openfilm_status": return { ok: true, text: await toolStatus() };
+      case "openfilm_make_film": return toolMakeFilm(args, workspace);
+      case "openfilm_check": return toolCheck(args, workspace);
+      case "openfilm_render": return toolRender(args, workspace);
+      case "openfilm_get": return toolGet(args, workspace);
+      case "openfilm_skill": return toolSkill(args, workspace);
+      default: return { ok: false, text: `未知 OpenFilm 工具：${tool}` };
+    }
+  } catch (error: any) {
+    return { ok: false, text: `OpenFilm 工具执行异常：${String(error?.message ?? error)}` };
+  }
+}
+
+/** Codex 工具事件里的 openfilm_* 分发：解析参数与 threadId 工作区 → 调 runOpenfilmToolDirect → 回执。 */
 export async function handleOpenfilmToolCall(input: {
   event: { id?: string | number; method?: string; params?: any };
   respond: (id: string | number, result: unknown) => void;
@@ -429,48 +449,11 @@ export async function handleOpenfilmToolCall(input: {
     respond(id, { contentItems: [text(result.text)], success: ok && result.ok });
 
   try {
-    if (!cliVersion() && tool !== "openfilm_status") {
-      reply(false, { ok: false, text: notReadyText(await openfilmStatus()) });
-      return true;
-    }
-    if (!workspace && tool !== "openfilm_status") {
-      reply(false, { ok: false, text: "拿不到当前会话的工作区，无法定位影片目录：请让用户在新会话里重试，或先打开一个项目。" });
-      return true;
-    }
-    switch (tool) {
-      case "openfilm_status": {
-        const body = await toolStatus();
-        reply(true, { ok: true, text: body });
-        return true;
-      }
-      case "openfilm_make_film": {
-        const result = await toolMakeFilm(args, workspace);
-        reply(result.ok, result);
-        return true;
-      }
-      case "openfilm_check": {
-        const result = await toolCheck(args, workspace);
-        reply(result.ok, result);
-        return true;
-      }
-      case "openfilm_render": {
-        const result = await toolRender(args, workspace);
-        reply(result.ok, result);
-        return true;
-      }
-      case "openfilm_get": {
-        const result = await toolGet(args, workspace);
-        reply(result.ok, result);
-        return true;
-      }
-      case "openfilm_skill": {
-        const result = await toolSkill(args, workspace);
-        reply(result.ok, result);
-        return true;
-      }
-      default:
-        return false;      // 不是本批工具，交回原流程
-    }
+    const known = ["openfilm_status", "openfilm_make_film", "openfilm_check", "openfilm_render", "openfilm_get", "openfilm_skill"];
+    if (!known.includes(tool)) return false;      // 不是本批工具，交回原流程
+    const result = await runOpenfilmToolDirect(tool, args, workspace);
+    reply(result.ok, result);
+    return true;
   } catch (error: any) {
     reply(false, { ok: false, text: `OpenFilm 工具执行异常：${String(error?.message ?? error)}` });
     return true;

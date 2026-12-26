@@ -1337,6 +1337,11 @@ onRuntimeProgress: (listener: (event: unknown) => void) =>
      单通道三态（open 弹出 / update 换状态与图 / close 收起）。推送类手写桥，不在 gen 段。 */
   onImageLabEvent: (listener: (event: { phase: "open" | "update" | "close"; taskId: string; mode?: "generate" | "edit"; title?: string; status?: "running" | "done" | "error"; images?: string[]; note?: string }) => void) =>
     __on("image-lab:event", listener, (listener) => (_e: unknown, payload: unknown) => listener(payload as { phase: "open" | "update" | "close"; taskId: string; mode?: "generate" | "edit"; title?: string; status?: "running" | "done" | "error"; images?: string[]; note?: string })),
+  /* CLI 智能体 → 渲染层专用工具（12-26）：主进程 cli-renderer-bridge 发工具请求（幻灯片预览 / 前端画布 /
+     内置浏览器），渲染层 AppView 的 CliHostToolBridge 执行后用 respondCliToolCall 回传结果。手写桥，不在 gen 段。 */
+  onCliToolCall: (listener: (event: { requestId?: string; tool?: string; args?: Record<string, unknown>; caller?: string; cwd?: string }) => void) =>
+    __on("harness:cli-tool-call", listener, (listener) => (_e: unknown, payload: unknown) => listener(payload as { requestId?: string; tool?: string; args?: Record<string, unknown>; caller?: string; cwd?: string })),
+  respondCliToolCall: (payload: { requestId?: string; ok?: boolean; output?: string; error?: string }) => { try { ipcRenderer.send("harness:cli-tool-result", payload); } catch { /* 窗口关闭中 */ } },
   /* 壁纸应用推送（wallpaper 域，10-06）：引擎 harness_tools wallpaper_set → 主进程校验 →
      sendToWindow("wallpaper:apply") → 渲染层 saveWallpaper（与设置页同一条链路）。 */
   onWallpaperApply: (listener: (event: { mode: string; pattern: string; opacity: number; image: string }) => void) =>

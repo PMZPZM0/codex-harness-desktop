@@ -15,9 +15,19 @@
  */
 export const SCULTA_SKILL = `---
 name: sculta
-description: 用 Sculta（纯 Rust 无头 3D 建模引擎）做参数化建模的手册。当用户要「建个零件 / 外壳 / 支架 / 法兰 / 齿轮 / 螺纹 / 管道 / 做 CAD / 出 STEP 或 3MF / 批量生成 3D 几何 / 3D 打印件」时使用。含 Sculta-Pipe 语法要点、CLI 与 MCP 两条通道、导出与校验流程、与 Blender 的分工。
+description: Sculta 参数化 3D 建模：零件/外壳/支架/齿轮/螺纹/CAD/STEP/3MF/3D打印件，含语法、CLI/MCP、导出校验流程。
 ---
 # Sculta 无头建模（参数化零件 / CAD / 3D 打印）
+
+## 零、30 秒上手
+
+1. 先 \`sculta_cli({args:["version"]})\` 确认已装（未装：让用户去「设置 → 开发工具 → 3D 建模 → Sculta」点安装）；语法不确定就 \`sculta_cli({args:["spec"]})\` 或读下一节。
+2. **先用写文件工具把脚本写成 \`.sculta\` 文件**（\`workspace/part.sculta\`；本通道不支持 stdin）。
+3. \`sculta_cli({args:["eval","--strict","--out","part.glb","--render","preview.png","part.sculta"]})\` —— 多零件必须加 \`--scene\`，否则只导出最后一个零件。
+4. 拿到 \`part.glb\` **同轮**调 \`preview_3d({path:"<绝对路径>"})\` 给用户旋转检查；要出工程图/打印再加 \`--draw blueprint.svg\` / 导出 3MF·STL。
+5. 想连 Blender 做材质灯光渲染 → 导出 GLB 后读技能 \`blender\`（\`blender_cli\` 导入同目录相对路径即可）。
+
+⛔ 常见三坑：忘记 \`--scene\`（多零件漏导）；把大段脚本塞进 \`args\` 里的 \`--code\`（先写文件）；失败直接把 stderr 当成功汇报（\`--strict\` 非水密会报错回滚，按错误改几何）。
 
 ## 一、先判断：这件事该不该用 Sculta
 

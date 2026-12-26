@@ -45,6 +45,8 @@ import { RATTLE_SKILL } from "./builtin-skills/37-skill-rattle";
 import { ANTT_SKILL } from "./builtin-skills/38-skill-antt";
 /* 12-20：可交互卡片（OpenUI Lang）—— 教模型在回复里输出 ```openui 围栏。 */
 import { OPENUI_CARDS_SKILL } from "./builtin-skills/39-skill-openui-cards";
+/* 12-26 用户令（重点优化建模 + 代码视频）：HTML/CSS/JS 动画 → 本地 MP4 的代码视频手册（video_render_html）。 */
+import { CODE_VIDEO_SKILL } from "./builtin-skills/40-skill-code-video";
 import { VISUALIZATION_SKILL } from "./builtin-skills/21-skill-visualization";
 import { GRILL_ME_SKILL } from "./builtin-skills/24-skill-grill-me";
 import { CHALLENGE_REQUIREMENTS_SKILL } from "./builtin-skills/25-skill-challenge-requirements";
@@ -154,6 +156,8 @@ export async function ensureBuiltinSkills(skillsDir: string) {
     /* 12-20：可交互卡片（OpenUI Lang）—— 回复里一个 ```openui 围栏，渲染层画成可点可填的原生卡片。 */
     ["openui-cards", OPENUI_CARDS_SKILL],
     ["whitebox-video", WHITEBOX_VIDEO_SKILL],
+    /* 12-26：代码视频（HTML/CSS/JS 动画 → video_render_html 本地 MP4，零 ffmpeg、无声；含 3 个可直接改的模板）。 */
+    ["code-video", CODE_VIDEO_SKILL],
     ["self-tools", SELF_TOOLS_SKILL],
     ["browser-skill", BROWSER_SKILL],
     // 写作/输出风格类内置技能（09-21 用户：「对我们有帮助的都内置安装好」）。

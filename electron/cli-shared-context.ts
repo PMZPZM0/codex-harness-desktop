@@ -31,8 +31,10 @@ export const CLI_HOST_TOOL_HINT =
   "【宿主工具库（与 Codex 引擎同一套能力网关）】\n"
   + "shell 里有 `harness-tool` 命令：`harness-tool list` 列出宿主全部能力与参数说明；"
   + "`harness-tool <工具名> '<JSON 参数>'` 调用（参数省略时从 stdin 读 JSON）。\n"
-  + "宿主独有的能力（图像生成 / 编辑 / 查看、记忆读写与检索、定时任务、知识库、画布、GitHub 热榜、视频理解等）从这里调；"
+  + "宿主独有的能力（图像生成 / 编辑 / 查看、建模、代码视频、视频剪辑、幻灯片预览、前端画布、文件转换、记忆读写与检索、定时任务、知识库、画布、GitHub 热榜、视频理解等）从这里调；"
   + "CLI 自带工具能做的照旧用它自己的。⛔ 不要凭空编工具名，先 `list` 看清再调。\n"
+  + "建模 / 代码视频快查：3D 零件/CAD/3D 打印 → `sculta_cli`（先读技能 sculta）；场景/灯光/渲染 → `blender_cli`（技能 blender）；拿到 .glb 立刻 `preview_3d`；"
+  + "代码视频（HTML/CSS/JS 动画 → 本地 MP4）→ 写 .html 后 `video_render_html` → `media_preview` 播放（技能 code-video 有模板）；视频成片剪辑 → `openfilm_*`（技能 openfilm-video-editing）。\n"
   + "若本轮已接入原生 MCP，还会直接看到 harness 服务器的 MCP 工具（与 harness-tool 同一套能力），两种入口任选。";
 
 function clip(value: string, max: number): string {

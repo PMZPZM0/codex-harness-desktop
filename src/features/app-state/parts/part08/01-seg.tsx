@@ -779,12 +779,12 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
          ⛔ 口径同 feishu_cli：无条件注册；未装时执行端回「去哪里装」。
          ⛔ Sculta 优先走 MCP（eval/inspect/tx/export）；本 CLI 工具用于单次脚本与 spec 查询。 */
       { type: "function", name: "sculta_cli",
-        description: "Sculta 无头 3D 建模引擎 CLI（纯 Rust / WASM，GPL-3.0）：用 Sculta-Pipe 声明式语言生成水密流形网格，导出 GLB / STEP / 3MF / STL / OBJ、PNG 渲染图与 SVG 工程图。装/更新在「设置 → 开发工具 → 3D 建模 → Sculta」。优先用 sculta MCP 的 eval/inspect/export 做多轮迭代；本工具适合单次脚本、`spec` 查语言参考、`version`。⛔ 脚本要先用文件工具写成 .sculta 文件再传路径（本通道不支持 stdin）。",
+        description: "【3D 建模 · 参数化零件首选】Sculta 无头 3D 引擎（纯 Rust/WASM，免 GPU，毫秒出模）：声明式 Sculta-Pipe 生成水密流形网格，导出 GLB / STEP / 3MF / STL / OBJ、PNG 渲染图与 SVG 工程图。什么时候用：有明确尺寸的零件 / 外壳 / 支架 / 法兰 / 齿轮 / 螺纹 / 3D 打印件 / CAD 件 / 批量参数化几何 —— 先选它（⛔ 别默认用 Blender 做零件）。三步上手：① 先 spec 查语法（args:[\"spec\"]）或读技能 sculta；② 用写文件工具把 .sculta 脚本写进工作区（⛔ 不支持 stdin）；③ args:[\"eval\",\"--strict\",\"--out\",\"part.glb\",\"--render\",\"preview.png\",\"part.sculta\"]（多零件加 --scene）。拿到 .glb 同轮调 preview_3d 给用户看。优先用 sculta MCP 的 eval/inspect/export 做多轮迭代；未装时回执指路「设置 → 开发工具 → 3D 建模 → Sculta」。",
         inputSchema: { type: "object", properties: {
           args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"spec\"]、[\"eval\", \"--strict\", \"--out\", \"part.glb\", \"--render\", \"preview.png\", \"part.sculta\"]" },
         }, required: ["args"] } },
       { type: "function", name: "blender_cli",
-        description: "Blender 无头命令行（--background / -b）：跑 bpy 脚本做场景组装、材质、打光、相机、渲染与格式转换。装/更新在「设置 → 开发工具 → 3D 建模 → Blender」。常用：[\"--background\", \"--python\", \"script.py\"]、[\"-b\", \"scene.blend\", \"-o\", \"//out/frame_####\", \"-f\", \"1\"]、[\"--version\"]。⛔ 渲染可能跑几分钟（超时 10 分钟）；bpy 脚本先用文件工具写好再传路径，别把大段 Python 塞进参数。",
+        description: "【3D 建模 · 场景/材质/灯光/渲染】Blender 无头命令行（--background / -b）：跑 bpy 脚本做场景组装、材质、打光、相机、动画、Cycles/EEVEE 渲染与格式转换。什么时候用：把模型摆进场景 / 出产品图 / 渲染 / 相机运镜动画 / 白模预演 / 转格式 / 批量渲染；纯尺寸零件优先 sculta_cli。三步上手：① 先 [\"--version\"] 确认已装（未装回执指路「设置 → 开发工具 → 3D 建模 → Blender」）；② 用写文件工具把 bpy 脚本写成 .py（⛔ 别把大段 Python 塞 args）；③ [\"--background\",\"--python\",\"scene.py\"]，渲染图/模型拿到后同轮 preview_3d 或把图片路径给用户。⛔ 渲染可能跑几分钟（超时 10 分钟）；细节读技能 blender，白模预演读 whitebox-video。",
         inputSchema: { type: "object", properties: {
           args: { type: "array", items: { type: "string" }, description: "命令行参数数组，例如 [\"--background\", \"--python\", \"build_scene.py\"] 或 [\"--version\"]" },
         }, required: ["args"] } },

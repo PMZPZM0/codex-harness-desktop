@@ -55,6 +55,12 @@ Aholo Lux3D（图生 3D，未内置生成通道）。
 参考片必须公网 URL（本地文件传不上去）、1.0 不支持会明确报错。
 什么时候用：构图运镜要精确控制、不想靠抽卡的镜头。`,
 
+  "code-video": `# 代码视频（中文导读）
+用 HTML/CSS/JS 写时间驱动的动画页面，再用 video_render_html 在本地渲成 MP4（Chromium 抓帧 + 自带编码器，零 ffmpeg、离线、不花额度）。
+工具参数：source（工作区内 .html 绝对路径或 URL）、seconds（0.5~120）、fps（5~60）、width/height（默认 1280×720）、outPath。
+⛔ 产物是**无声 MP4**、按实时播放抓帧（时长≈seconds+几秒开销）；要带配音走 voice_generate / OpenFilm。
+技能里有 30 秒上手步骤、3 个可直接改的模板（片头 / 数据卡片 / 分镜讲解）、验收清单与失败修法；渲完用 media_preview 在右栏「媒体」页放给用户看。`,
+
   "self-tools": `# 自造工具（中文导读）
 教模型怎么给自己新增能力：用 expert_save / subagent_save 建专家与子智能体、connector_register
 注册新 MCP 连接器（重启后生效）。什么时候用：用户说「你要是能有 XX 工具就好了」时，按它落地。`,

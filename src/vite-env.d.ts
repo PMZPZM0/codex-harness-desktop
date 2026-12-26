@@ -1812,7 +1812,7 @@ interface Window {
 
     /** 图像工坊浮层推送（image-lab 域，10-09）：手写桥（非 gen 段），单通道三态
      *  open（弹出）/ update（换状态与图）/ close（收起）。引擎 image_generate / image_edit / image_view 触发。 */
-    onImageLabEvent(listener: (event: { phase: "open" | "update" | "close"; taskId: string; mode?: "generate" | "edit"; title?: string; status?: "running" | "done" | "error"; images?: string[]; note?: string }) => void): () => void;
+    onImageLabEvent(listener: (event: { phase: "open" | "update" | "close"; taskId: string; mode?: "generate" | "edit"; title?: string; status?: "running" | "done" | "error"; images?: string[]; note?: string }) => void): () => void; /* CLI 智能体→渲染层工具请求（12-26 手写桥）：主进程发 slide_show / frontend_get_doc / frontend_apply_doc / open_in_codex，渲染层执行后回执。 */ onCliToolCall(listener: (event: { requestId?: string; tool?: string; args?: Record<string, unknown>; caller?: string; cwd?: string }) => void): () => void; respondCliToolCall(payload: { requestId?: string; ok?: boolean; output?: string; error?: string }): void;
 
 
     onTerminalData(listener: (id: string, data: string) => void): () => void;

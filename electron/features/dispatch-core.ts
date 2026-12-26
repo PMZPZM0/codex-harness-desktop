@@ -446,7 +446,7 @@ function dispatchMcpTools(): unknown[] {
        （model-viewer-ipc.ts 的 resolveModelPath，与 model-viewer:read 同一道闸）→ sendToWindow。 */
     {
       name: "preview_3d",
-      description: "在应用内打开 3D 模型预览弹窗（可旋转/缩放/自动旋转）。当你生成、下载或写到工作区的 .glb / .gltf 模型文件后调用它让用户立刻查看 3D 效果；3D 资产工作流（如鲁班专家的 Lux3D → GLB）的最后一步应主动调用。",
+      description: "在右侧边栏「3D」页打开模型预览（可旋转/缩放/自动旋转，自动展开右栏）。拿到 .glb / .gltf 模型后**同轮立刻调用**让用户当场确认 —— Sculta（sculta_cli）/ Blender（blender_cli）/ Aholo Lux3D 产出的模型最后一步都走它；批量产出可逐个调或先挑重点。⛔ 只预览不改文件；路径须在会话工作目录或应用数据目录内（≤256MB）。选型与上手见技能 3d-modeling / sculta / blender。",
       inputSchema: {
         type: "object",
         properties: {
@@ -584,7 +584,7 @@ function dispatchMcpTools(): unknown[] {
        ⛔ 零 ffmpeg 依赖（Chromium 抓帧 + 运行时自带 MP4 编码器）；源与输出都过可信根闸。 */
     {
       name: "video_render_html",
-      description: "把一段 HTML/CSS 动画在**本地**渲成 MP4（不联网、不花厂商额度、不需要 ffmpeg）。传一个 .html 文件的绝对路径（须在工作区或应用数据目录内）或 http(s) URL，指定时长与帧率，产出 mp4 并返回路径。适合把工作区里做好的界面 / 动画 / 分镜 HTML 成品化成视频。",
+      description: "【代码视频】把一段 HTML/CSS/JS 动画在**本地**实时渲成 MP4（不联网、不花额度、不需要 ffmpeg）。什么时候用：片头 / 数据动效 / 产品演示 / 分镜 / 知识讲解动画 —— 用户说「做个视频 / 代码视频 / 把网页动画导出 MP4」时先读技能 code-video（有 30 秒上手 + 3 个可直接改的模板）。三步上手：① 写自包含时间驱动动画 .html 到工作区（绝对路径，须在工作区或应用数据目录内；或 http(s) URL；打开即播、不依赖点击、资源内联）；② 调本工具传 source/seconds(0.5~120,默认3)/fps(5~60,默认30)/width(默认1280)/height(默认720)/outPath（须在可信目录内，不传落 userData/renders）；渲染是实时抓帧，时长≈seconds+几秒开销；③ 立刻调 media_preview({path:outPath,kind:\"video\"}) 在右栏「媒体」页放给用户看。⛔ 产物无声（无音轨，配音另走 voice_generate/OpenFilm）；⛔ 一次别超 30 秒。",
       inputSchema: {
         type: "object",
         properties: {

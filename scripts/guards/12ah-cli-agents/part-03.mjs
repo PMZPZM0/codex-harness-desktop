@@ -428,5 +428,32 @@ export async function run() {
     "CLI 右栏联动：带 caller 的原生 MCP 连接拿到图像四件套（image_generate/edit/info/view），执行端复用 image-lab 同一实现（推 image-lab:event → 右栏「图像工坊」自动展开）；引擎自身工具面不重复");
   ok(/function openPanelTab\([^)]*\) \{\r?\n    \/\* 12-26 修复：切右栏页签必须同时展开右栏[\s\S]{0,900}bag\.setRightOpen\(true\);/.test(panelTabOpenSrc),
     "右栏自动展开：openPanelTab 同时 setRightOpen(true)（preview_3d / image_generate / media_preview / 画布工具触发的页签不再开在收起的侧栏里）");
+
+  /* 12-26 用户令：视频剪辑 / 幻灯片实时预览 / 文件表格 / 前端开发 / 建模 也同步给 CLI；建模+代码视频重点优化。 */
+  const hostToolsSrc = readFileSync(join(ROOT, "electron/cli-host-tools.ts"), "utf8");
+  const rendererBridgeSrc = readFileSync(join(ROOT, "electron/cli-renderer-bridge.ts"), "utf8");
+  const cliHostBridgeSrc = readFileSync(join(ROOT, "src/features/app-view/AppView/CliHostToolBridge.tsx"), "utf8");
+  const builtinSkillsSrc = readFileSync(join(ROOT, "electron/builtin-skills.ts"), "utf8");
+  const zhNotesSrc = readFileSync(join(ROOT, "electron/builtin-skills/00-skill-zh-notes.ts"), "utf8");
+  const modelingSkillSrc = readFileSync(join(ROOT, "electron/builtin-skills/17-skill-3d-modeling.ts"), "utf8");
+  const codeVideoSkillSrc = readFileSync(join(ROOT, "electron/builtin-skills/40-skill-code-video.ts"), "utf8");
+  const devInstrSrc = readFileSync(join(ROOT, "electron/developer-instructions.ts"), "utf8");
+  const coreSrcForVideo = readFileSync(join(ROOT, "electron/features/dispatch-core.ts"), "utf8");
+  ok(/cliHostToolDefs/.test(hostToolsSrc) && /runCliHostTool/.test(hostToolsSrc) && /runOpenfilmToolDirect/.test(hostToolsSrc)
+    && /sculta_cli/.test(hostToolsSrc) && /blender_cli/.test(hostToolsSrc) && /openfilm_make_film|buildOpenfilmTools/.test(hostToolsSrc)
+    && /slide_show/.test(hostToolsSrc) && /frontend_get_doc/.test(hostToolsSrc) && /frontend_apply_doc/.test(hostToolsSrc)
+    && /filee_convert/.test(hostToolsSrc) && /feishu_cli/.test(hostToolsSrc)
+    && /cliHostToolDefs/.test(cliBridgeMapSrc) && /runCliHostTool/.test(cliBridgeMapSrc)
+    && /isRendererCliTool/.test(rendererBridgeSrc) && /callRendererCliTool/.test(rendererBridgeSrc)
+    && /onCliToolCall/.test(readFileSync(join(ROOT, "electron/preload.ts"), "utf8"))
+    && /respondCliToolCall/.test(readFileSync(join(ROOT, "electron/preload.ts"), "utf8"))
+    && /startSlideDeck/.test(cliHostBridgeSrc) && /frontend_apply_doc/.test(cliHostBridgeSrc) && /CliHostToolBridge/.test(readFileSync(join(ROOT, "src/features/app-view/AppView.tsx"), "utf8")),
+    "CLI 工具面同步：建模(sculta_cli/blender_cli) / 视频剪辑(openfilm_* 6 工具) / 幻灯片预览(slide_show) / 前端画布(frontend_get_doc/apply_doc) / 文件表格(filee_convert + feishu_cli) 都进带 caller 的 CLI 工具面；渲染层专用工具走主进程↔渲染层往返桥（CliHostToolBridge）");
+  ok(/\["code-video", CODE_VIDEO_SKILL\]/.test(builtinSkillsSrc) && /"code-video":/.test(zhNotesSrc)
+    && /name: code-video/.test(codeVideoSkillSrc) && /video_render_html/.test(codeVideoSkillSrc) && /media_preview/.test(codeVideoSkillSrc)
+    && /30 秒上手/.test(modelingSkillSrc) && /sculta_cli/.test(modelingSkillSrc) && /blender_cli/.test(modelingSkillSrc) && /preview_3d/.test(modelingSkillSrc)
+    && /MODELING_VIDEO_INSTRUCTIONS/.test(devInstrSrc) && /sculta_cli/.test(devInstrSrc) && /code-video/.test(devInstrSrc)
+    && /code-video/.test(coreSrcForVideo) && /media_preview/.test(coreSrcForVideo),
+    "建模与代码视频上手优化：3d-modeling 技能换成 30 秒速查（Sculta/Blender 三步 + preview_3d）；新增 built-in 技能 code-video（HTML/CSS/JS→MP4 模板与坑）并配中文导读；Codex 系统提示词与 video_render_html 描述都点名技能与「渲完用 media_preview 看」");
 }
 }

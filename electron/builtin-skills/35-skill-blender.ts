@@ -10,9 +10,19 @@
  */
 export const BLENDER_SKILL = `---
 name: blender
-description: 用 Blender 做场景组装、材质灯光、相机动画与最终渲染的操作手册（无头 bpy 脚本为主）。当用户要「把模型摆进场景 / 打光渲染 / 出产品图 / 做白模预演 / 转格式 / 批量渲染 / 用 Python 驱动 Blender」时使用。含无头命令行、bpy 常用片段、渲染参数与失败修复。
+description: Blender 无头 3D：场景组装/材质灯光/相机动画/Cycles渲染/白模预演/转格式，含 bpy 片段与失败修复。
 ---
 # Blender（全流程建模 / 场景 / 渲染）
+
+## 零、30 秒上手
+
+1. 先 \`blender_cli({args:["--version"]})\` 确认已装（未装：让用户去「设置 → 开发工具 → 3D 建模 → Blender」点安装）。
+2. **先把 bpy 脚本写成 \`.py\` 文件**（\`workspace/scene.py\`）—— ⛔ 别把大段 Python 当命令行参数传。
+3. \`blender_cli({args:["--background","--python","scene.py"]})\`（打开已有工程并跑脚本：\`["-b","scene.blend","-P","render.py"]\`；单帧：\`["-b","scene.blend","-o","//out/frame_####","-f","1"]\`）。
+4. 渲染出的图片把绝对路径给用户看（markdown 图片）；导出的 \`.glb/.gltf\` 立刻调 \`preview_3d\`；要动态预演读技能 \`whitebox-video\`。
+5. 渲染可能要几分钟（超时 10 分钟）：一个命令只做一件事（建模 / 渲染 / 转码分开跑），失败才好定位。
+
+⛔ 无头模式没有 GUI 上下文：\`bpy.ops\` 里依赖视图层/鼠标的操作会失败，改用 \`bpy.data.*\` 数据 API。⛔ 有明确尺寸的零件优先 Sculta（见技能 \`sculta\`），别全用 Blender。
 
 ## 一、先判断：什么时候用 Blender
 

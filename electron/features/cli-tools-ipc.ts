@@ -14,7 +14,7 @@ import { bundledNode, npmPackagePath, writeToolsRoot, freefallBinary } from "../
 import { blenderBinary } from "./blender-install";
 
 const MAX_OUTPUT = 20_000;
-type CliId = "crossdesk" | "douyin-cli" | "sculta" | "blender" | "freefall";
+export type CliId = "crossdesk" | "douyin-cli" | "sculta" | "blender" | "freefall";
 
 /** 未装时的指路文案（每条都指向真实卡片位置，模型照读就能让用户找到）。 */
 const NOT_INSTALLED: Record<CliId, string> = {
@@ -96,6 +96,21 @@ async function statusOf(id: CliId) {
   return base;
 }
 
+/** 直接执行一条 CLI 工具命令（参数数组直传 + 输出截断；供 IPC 与 CLI 智能体宿主 MCP 桥共用）。 */
+export async function runCliToolDirect(id: CliId, rawArgs: unknown[]): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }> {
+  const args = Array.isArray(rawArgs) ? rawArgs.map((arg) => String(arg ?? "")) : [];
+  if (!args.length) return { ok: false, error: "args 不能为空", code: -1, stdout: "", stderr: "" };
+  if (args.length > 64 || args.some((arg) => arg.length > 2000)) return { ok: false, error: "参数过多或过长", code: -1, stdout: "", stderr: "" };
+  /* Blender 无头渲染可能跑几分钟（Cycles 采样 + 编码），给 10 分钟；其余 90 秒足够。 */
+  const timeoutMs = id === "blender" ? 600_000 : 90_000;
+  try {
+    const result = await exec(id, args, timeoutMs);
+    return { ok: result.code === 0, code: result.code, stdout: result.stdout, stderr: result.stderr, ...(result.code === 0 ? {} : { error: (result.stderr || result.stdout).trim().slice(0, 800) }) };
+  } catch (error: any) {
+    return { ok: false, error: String(error?.message ?? error), code: -1, stdout: "", stderr: "" };
+  }
+}
+
 export const cliToolsFeature = defineFeature<null>({
   id: "cli-tools",
   inject: ["ipc"],
@@ -109,17 +124,7 @@ export const cliToolsFeature = defineFeature<null>({
       const allowed: CliId[] = ["crossdesk", "douyin-cli", "sculta", "blender", "freefall"];
       const id = allowed.includes(input?.id) ? input.id : null;
       if (!id) return { ok: false, error: "未知 CLI", code: -1, stdout: "", stderr: "" };
-      const args = Array.isArray(input?.args) ? input.args.map((arg) => String(arg ?? "")) : [];
-      if (!args.length) return { ok: false, error: "args 不能为空", code: -1, stdout: "", stderr: "" };
-      if (args.length > 64 || args.some((arg) => arg.length > 2000)) return { ok: false, error: "参数过多或过长", code: -1, stdout: "", stderr: "" };
-      /* Blender 无头渲染可能跑几分钟（Cycles 采样 + 编码），给 10 分钟；其余 90 秒足够。 */
-      const timeoutMs = id === "blender" ? 600_000 : 90_000;
-      try {
-        const result = await exec(id, args, timeoutMs);
-        return { ok: result.code === 0, code: result.code, stdout: result.stdout, stderr: result.stderr, ...(result.code === 0 ? {} : { error: (result.stderr || result.stdout).trim().slice(0, 800) }) };
-      } catch (error: any) {
-        return { ok: false, error: String(error?.message ?? error), code: -1, stdout: "", stderr: "" };
-      }
+      return runCliToolDirect(id, input?.args ?? []);
     });
 
     /* 抖音扫码登录：--begin 拿二维码 PNG 路径，用户扫码后 --complete 落地（官方非阻塞流程）。 */

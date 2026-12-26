@@ -142,6 +142,29 @@ async function statusOf(): Promise<CliResult> {
   return base;
 }
 
+/** 直接执行一条 lark-cli 命令（参数数组直传，⛔ 不过 shell；供 IPC 与 CLI 智能体宿主 MCP 桥共用）。 */
+export async function runFeishuCliDirect(input: { args?: unknown[]; cwd?: string } = {}): Promise<{ ok: boolean; code: number; stdout: string; stderr: string; error?: string }> {
+  const args = Array.isArray(input?.args) ? input.args.map((arg) => String(arg ?? "")) : [];
+  if (!args.length) return { ok: false, error: "args 不能为空", code: -1, stdout: "", stderr: "" };
+  if (args.length > 64 || args.some((arg) => arg.length > 2000)) return { ok: false, error: "参数过多或过长", code: -1, stdout: "", stderr: "" };
+  if (!cliPath()) return { ok: false, error: "飞书 CLI 还没安装：请到「设置 → 开发工具 → 飞书 CLI」点安装", code: -1, stdout: "", stderr: "" };
+  const cwd = typeof input?.cwd === "string" && input.cwd.trim() ? input.cwd : "";
+  try {
+    const result = await execCli(args, { cwd, timeoutMs: 90_000 });
+    const combined = `${result.stderr}\n${result.stdout}`;
+    const hint = result.code === 0 ? "" : runHintOf(combined);
+    return {
+      ok: result.code === 0,
+      code: result.code,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      ...(hint ? { error: `${hint}\n原始输出：${combined.trim().slice(0, 800)}` } : {}),
+    };
+  } catch (error: any) {
+    return { ok: false, code: -1, stdout: "", stderr: "", error: String(error?.message ?? error) };
+  }
+}
+
 export const feishuCliFeature = defineFeature<null>({
   id: "feishu-cli",
   inject: ["ipc"],
@@ -230,27 +253,7 @@ export const feishuCliFeature = defineFeature<null>({
     });
 
     /** Codex 工具入口：参数数组直传 CLI（⛔ 不过 shell） */
-    ipcHost.handle("feishu-cli:run", async (_event, input: any) => {
-      const args = Array.isArray(input?.args) ? input.args.map((arg: any) => String(arg ?? "")) : [];
-      if (!args.length) return { ok: false, error: "args 不能为空", code: -1, stdout: "", stderr: "" };
-      if (args.length > 64 || args.some((arg: string) => arg.length > 2000)) return { ok: false, error: "参数过多或过长", code: -1, stdout: "", stderr: "" };
-      if (!cliPath()) return { ok: false, error: "飞书 CLI 还没安装：请到「设置 → 开发工具 → 飞书 CLI」点安装", code: -1, stdout: "", stderr: "" };
-      const cwd = typeof input?.cwd === "string" && input.cwd.trim() ? input.cwd : "";
-      try {
-        const result = await execCli(args, { cwd, timeoutMs: 90_000 });
-        const combined = `${result.stderr}\n${result.stdout}`;
-        const hint = result.code === 0 ? "" : runHintOf(combined);
-        return {
-          ok: result.code === 0,
-          code: result.code,
-          stdout: result.stdout,
-          stderr: result.stderr,
-          ...(hint ? { error: `${hint}\n原始输出：${combined.trim().slice(0, 800)}` } : {}),
-        };
-      } catch (error: any) {
-        return { ok: false, code: -1, stdout: "", stderr: "", error: String(error?.message ?? error) };
-      }
-    });
+    ipcHost.handle("feishu-cli:run", async (_event, input: any) => runFeishuCliDirect(input ?? {}));
 
     ctx.effect(() => {
       for (const channel of ["feishu-cli:status", "feishu-cli:setup-start", "feishu-cli:login-start", "feishu-cli:logout", "feishu-cli:cancel", "feishu-cli:run"]) {

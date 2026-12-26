@@ -194,6 +194,13 @@ const IMAGE_INSTRUCTIONS = (mediaCommand: string) =>
  *  ⛔ 写成**条件式**（同 BROWSER / REVIEW 的纪律）：工具是全局 MCP 段，没配厂商的机器上
  *     调了也只会拿到"没有配置"的报错 —— 先看工具在不在表里，再决定走工具还是引导用户去配。
  *  ⛔ 关键是"两段式"：提交立刻返回 jobId，**绝不能**自己循环轮询（会把回合卡几分钟）。 */
+const MODELING_VIDEO_INSTRUCTIONS = `
+
+3D 建模与代码视频（工具在表里时直接用；详细手册读对应内置技能，先读技能再动手更稳）：
+· 3D 建模选型：有明确尺寸的零件/外壳/支架/法兰/齿轮/螺纹/3D 打印/CAD → sculta_cli（先 spec 查语法或读技能 sculta；脚本先用写文件工具写成 .sculta 再 eval --strict --out part.glb --render preview.png，多零件加 --scene；也可走 sculta MCP eval/inspect/export）；场景/材质/灯光/相机动画/渲染/白模预演 → blender_cli（先写 bpy .py 再 --background --python，读技能 blender）；只有图/一句话想生成带 PBR 资产 → Aholo Lux3D（无内置生成工具，走官方 API/Web，见技能 3d-modeling）。拿到 .glb/.gltf 同轮立刻调 preview_3d 在右栏「3D」页给用户看；没装工具按回执指路让用户去「设置 → 开发工具 → 3D 建模」装，别假装成功。
+· 代码视频（HTML/CSS/JS 动画 → 本地 MP4，零 ffmpeg、离线）：写自包含时间驱动 .html 到工作区（打开即播、不依赖点击、资源内联）→ video_render_html({source,seconds,fps,width,height,outPath}) → media_preview({path,kind:"video"}) 在右栏「媒体」页播放给用户；30 秒上手、3 个模板与避坑读内置技能 code-video。产物无声（无音轨）、实时抓帧（时长≈seconds+几秒），单条别超 30 秒；配音另走 voice_generate 或 OpenFilm。
+· 视频成片剪辑（带声音/口播/字幕/多段拼接）：走 openfilm_*（技能 openfilm-video-editing）或 video_generate（技能 video-generation）/ video_concat；白模预演读 whitebox-video。`;
+
 const VIDEO_INSTRUCTIONS = `\n\nVIDEO GENERATION (async MCP tools; only if \`video_generate\` is in your tool list): the user's built-in video providers (可灵/智谱/MiniMax/Runway/Veo 等) are exposed as three tools. Flow: (1) \`video_generate\` submits and returns a jobId IMMEDIATELY — it does not wait; (2) tell the user it is rendering and continue with other work; (3) call \`video_status\` with that jobId when you need the result (it auto-downloads into the workspace and returns the local path on success). NEVER sleep/poll in a loop to wait for a video — that blocks the whole turn for minutes; a status of queued/running/pending just means "check again later". For image-to-video pass the local image path in \`image\` with mode="i2v". If the tool is missing or reports "没有配置", tell the user to set it up in Settings → Plugins → 视频生成接口 and stop. (4) FINISHING A FILM: once you have the per-shot clips, call \`video_concat\` with \`files\` listed in the intended viewing order (for a storyboard, its scene→shot order) — it merges them with ffmpeg (lossless when the clips already match, automatic unified re-encode when they do not) and returns the output path. It requires FFmpeg: if it says FFmpeg is missing, tell the user to install it from Settings → 开发工具 → FFmpeg (one-time, then retry) — do NOT try to merge by other means.`;
 /** Laya 判断工具（10-18）：只在装了 Laya 的机器上注册；文案自带「只在工具表里存在时生效」。 */
 const LAYA_INSTRUCTIONS = `\n\nLOCAL LAYA JUDGE (only if \`laya_judge\` is in your tool list): Laya is a tiny local choice classifier (~tens of ms, no text generation) for short-text, low-stakes decisions. Good uses: (1) knowledge_gate — is a note worth saving as project knowledge or just chatter; (2) duplicate — is new content a duplicate of an existing note (pass reference); (3) custom — classify into 2–6 mutually exclusive options you define (e.g. user intent: task/question/chit-chat; routing: self/expert/team; content category). Pass a short state and clear criteria, then use the returned choice + confidence. If it says 弃权 (below threshold), do NOT use its guess — decide yourself or ask the user. NEVER use it for security, legal, medical, financial, irreversible-action decisions, fact-checking, long-document understanding, or open-ended generation; it is a fast classifier, not an oracle. If the tool is absent, Laya is not installed: do not try to call it or install it yourself.`;
@@ -653,6 +660,8 @@ export function buildDevInstructions(input: DevInstructionsInput = {}): string {
   if (input.huskInstalled) text += HUSK_INSTRUCTIONS;
   // 视频生成三件套（无条件下发，内容自带条件式判断：先看 video_generate 在不在工具表里）
   text += VIDEO_INSTRUCTIONS;
+  // 12-26 用户令（重点优化建模 + 代码视频）：建模三件套与 HTML→MP4 代码视频的快查指引（工具名 + 立刻该做什么）
+  text += MODELING_VIDEO_INSTRUCTIONS;
   text += LAYA_INSTRUCTIONS;
   // 复审指引无条件下发（内容自带条件式判断：先看 agent_invoke 在不在工具表里）
   text += REVIEW_INSTRUCTIONS;
