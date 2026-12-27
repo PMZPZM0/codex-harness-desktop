@@ -343,8 +343,8 @@ export async function run() {
     "每行按键按 kind 定制（含 Key 的要二次确认；env 显示自动注入；own 显示需自己登录）");
   /* 11-08 审查：单 try 包全部 CLI ⇒ 一个写挂连累后面的静默跳过；每个 CLI 独立 catch。 */
   ok(/const attempt = async \(name: string, fn: \(\) => Promise<void>\) => \{\s*try \{ await fn\(\); \} catch \{ skipped\.push\(/.test(syncSrc)
-    && (syncSrc.match(/await attempt\("/g) || []).length === 3,
-    "同步模块：每个 CLI 独立 catch（一个写挂不连累其余）");
+    && (syncSrc.match(/await attempt\("/g) || []).length === 4,
+    "同步模块：每个 CLI 独立 catch（codex / kimi / iflow / hermes 四个写盘 CLI 各自隔离，一个写挂不连累其余）");
   /* ⛔⛔ 11-10 审查发现的两个「自洽地错」：写入返回 false 既可能是"内容相同"也可能是"没写"，
      原来一律当失败 ⇒ 用户再点一次同步就看见红色「没写成」（假失败）；全量同步又把 skipped
      一律标 ok ⇒ 真失败也被算成成功。三态口径必须钉住。 */

@@ -8,6 +8,7 @@ export declare function kimiConfigToml(input: { baseUrl?: string; model?: string
 export declare function iflowSettingsJson(raw: unknown, input: { baseUrl?: string; model?: string; apiKey?: string }): string;
 export declare function codexConfigToml(input: { baseUrl?: string; model?: string }): string;
 export declare function mergeGeminiSettings(raw: unknown, input: { model?: string }): Record<string, unknown>;
+export declare function hermesConfigYaml(raw: unknown, input: { baseUrl?: string; model?: string; provider?: string }): string;
 /** CLI 的模型协议族：anthropic（Claude Code）/ gemini（Gemini、Qwen Code、iFlow）/ native（Kimi、Codex）/ openai（其余）。 */
 export declare function cliProtocolOf(bin: unknown): "anthropic" | "gemini" | "native" | "openai";
 /** 写入三态 → 用户可见结果。守卫 12ah 直接 import 真跑（行为断言）。 */

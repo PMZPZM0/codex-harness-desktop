@@ -23,7 +23,7 @@ import { binOnPath, cliCodexHome, normalizeCliBin, readCliAgents } from "./cli-a
 import { currentProviderApiKey } from "./provider-api-key";
 import { applyClaudeProxySettings, clearClaudeProxySettings, isClaudeProxyUrl } from "../src/lib/claude-local-proxy.mjs";
 import { claudeLocalProxyOn, syncClaudeProxyRoute } from "./claude-proxy-route";
-import { CLI_KEY_ENV, cliProtocolOf, codexConfigToml, describeWriteOutcome, iflowSettingsJson, isLocalBaseUrl, kimiConfigToml, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
+import { CLI_KEY_ENV, cliProtocolOf, codexConfigToml, describeWriteOutcome, hermesConfigYaml, iflowSettingsJson, isLocalBaseUrl, kimiConfigToml, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
 import { cliAuthSourceOf } from "../src/lib/cli-command.mjs";
 
 /* 12-26：密钥解密抽到 provider-api-key（本地代理路由也要用）；这里保留同名导出，
@@ -76,6 +76,24 @@ async function writeKimiConfig(baseUrl: string, model: string): Promise<WriteOut
   const next = isLocalBaseUrl(baseUrl)
     ? kimiConfigToml({ baseUrl, model, apiKey: "harness-local" })
     : kimiConfigToml({ baseUrl, model, apiKeyEnv: CLI_KEY_ENV });
+  return writeManaged(file, next, true);
+}
+
+/** Hermes Agent（12-27）：`config.yaml` 的 model.default / provider / base_url（⛔ 不含明文 Key）。
+ *  Hermes 不读 OPENAI_MODEL —— 不写这份配置它会拿默认 anthropic/claude-opus-4.6 请求，被供应商
+ *  的密钥白名单 400 拒绝（用户实测）。Key 仍由派活环境变量 OPENAI_API_KEY 注入。 */
+function hermesConfigFile(): string {
+  const home = process.platform === "win32"
+    ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "hermes")
+    : path.join(os.homedir(), ".hermes");
+  return path.join(home, "config.yaml");
+}
+
+async function writeHermesConfig(baseUrl: string, model: string): Promise<WriteOutcome> {
+  if (!(await binOnPath("hermes"))) return "absent";
+  const file = hermesConfigFile();
+  const raw = await fs.readFile(file, "utf8").catch(() => "");
+  const next = hermesConfigYaml(raw, { baseUrl, model });
   return writeManaged(file, next, true);
 }
 
@@ -204,6 +222,10 @@ export async function syncCliAgentProviderConfig(): Promise<CliProviderSyncResul
     if (skipOfficial("iflow")) { skipped.push("iflow（仅官方登录）"); return; }
     record("iflow", await writeIflowConfig(baseUrl, model));
   });
+  await attempt("hermes", async () => {
+    if (skipOfficial("hermes")) { skipped.push("hermes（仅官方登录）"); return; }
+    record("hermes", await writeHermesConfig(baseUrl, model));
+  });
 
   /* 12-26：Claude Code 本地代理模式 —— 启用时写 ~/.claude/settings.json 指向本机代理（不含明文 Key），
      供应商 / 模型切换后自动重写；关闭时只清理我们写过的代理 env 键（⛔ 不动用户自己配的供应商）。 */
@@ -273,6 +295,10 @@ export async function syncOneCliProvider(targetId: string): Promise<{ ok: boolea
   if (bin === "kimi") {
     const outcome = await writeKimiConfig(baseUrl, model);
     return { id, ...describeWriteOutcome(name, outcome, "已重写 ~/.kimi-code/config.toml（外部供应商用 api_key_env，Key 不落盘）") };
+  }
+  if (bin === "hermes") {
+    const outcome = await writeHermesConfig(baseUrl, model);
+    return { id, ...describeWriteOutcome(name, outcome, "已同步 Hermes 的 config.yaml（model.default / provider=custom / base_url，不含明文 Key）") };
   }
   return {
     ok: true,
@@ -391,6 +417,14 @@ export async function inspectCliSyncTargets(): Promise<{
         id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "keyed",
         action: "写 ~/.iflow/settings.json（selectedAuthType=openai-compatible + Key，仅本机）",
         status: "跟随当前供应商（该 CLI 只支持把自己的配置文件写全，环境变量不够）",
+      });
+      continue;
+    }
+    if (bin === "hermes") {
+      targets.push({
+        id: agent.id, name: agent.name, bin: agent.bin, installed, kind: "config",
+        action: "按当前供应商改写 Hermes 的 config.yaml（model.default / provider / base_url，Key 不落盘）",
+        status: "跟随当前供应商（Hermes 不读 OPENAI_MODEL，模型必须写进它自己的 config.yaml；Key 由派活环境变量注入）",
       });
       continue;
     }

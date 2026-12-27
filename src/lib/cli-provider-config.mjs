@@ -153,6 +153,57 @@ export function mergeGeminiSettings(raw, input) {
 }
 
 /**
+ * Hermes Agent 的 config.yaml（12-27）：把 model.default / provider / base_url 对齐当前供应商。
+ * ⛔ 实测 Hermes 不读 OPENAI_MODEL（会拿它默认的 anthropic/claude-opus-4.6 撞密钥白名单 400），
+ *   「跟随主会话模型」必须落到它自己的配置里。
+ * ⛔ 只定点改 model 段的三行（provider / default / base_url），其它配置与注释原样保留；
+ *   找不到 model: 段（或新文件）就在末尾追加；⛔ 不写 api_key（Key 仍由派活环境变量注入，无明文落盘）。
+ */
+export function hermesConfigYaml(raw, input) {
+  const baseUrl = String(input?.baseUrl ?? "").trim().replace(/\/+$/, "");
+  const model = String(input?.model ?? "").trim();
+  const provider = String(input?.provider ?? "custom").trim() || "custom";
+  if (!model) return "";
+  const q = (value) => JSON.stringify(String(value));
+  const wanted = [
+    ["provider", provider],
+    ["default", model],
+    ...(baseUrl ? [["base_url", baseUrl]] : []),
+  ];
+  const src = String(raw ?? "");
+  const eol = src.includes("\r\n") ? "\r\n" : "\n";
+  const lines = src.trim() ? src.split(/\r?\n/) : [];
+  /* 去掉末尾空行，保证「再写一遍逐字相同」（幂等）——否则每跑一次多一个换行。 */
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const modelIdx = lines.findIndex((line) => /^model:\s*(?:#.*)?$/.test(line));
+  if (modelIdx < 0) {
+    const block = ["model:", ...wanted.map(([key, value]) => `  ${key}: ${q(value)}`)];
+    if (lines.length && lines[lines.length - 1] !== "") lines.push("");
+    lines.push(...block);
+    return `${lines.join(eol)}\n`;
+  }
+  /* model: 段的范围 = 下一条顶格键（或文件尾）；顶格注释不算段结束。 */
+  let end = modelIdx + 1;
+  while (end < lines.length) {
+    const line = lines[end];
+    if (line.trim() && !/^\s/.test(line) && !/^#/.test(line)) break;
+    end += 1;
+  }
+  const blockLines = lines.slice(modelIdx + 1, end);
+  const existingIndent = (blockLines.find((line) => /^\s+(?:provider|default|base_url):/.test(line))?.match(/^(\s+)/) ?? [null, "  "])[1];
+  const pending = [];
+  for (const [key, value] of wanted) {
+    const idx = blockLines.findIndex((line) => new RegExp(`^\\s+${key}:(?:\\s|$)`).test(line));
+    const next = `${existingIndent}${key}: ${q(value)}`;
+    if (idx >= 0) blockLines[idx] = next;
+    else pending.push(next);
+  }
+  blockLines.unshift(...pending);
+  lines.splice(modelIdx + 1, end - (modelIdx + 1), ...blockLines);
+  return `${lines.join(eol)}\n`;
+}
+
+/**
  * 把写入结果翻译成「这算成功吗 + 一句人话」（单点按键与全量汇总共用同一套口径）。
  *
  * ⛔ `same` 必须是成功：内容本来就一致 = 目标状态已达成。11-10 审查发现把它当失败会让

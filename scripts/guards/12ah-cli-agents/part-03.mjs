@@ -455,5 +455,9 @@ export async function run() {
     && /MODELING_VIDEO_INSTRUCTIONS/.test(devInstrSrc) && /sculta_cli/.test(devInstrSrc) && /code-video/.test(devInstrSrc)
     && /code-video/.test(coreSrcForVideo) && /media_preview/.test(coreSrcForVideo),
     "建模与代码视频上手优化：3d-modeling 技能换成 30 秒速查（Sculta/Blender 三步 + preview_3d）；新增 built-in 技能 code-video（HTML/CSS/JS→MP4 模板与坑）并配中文导读；Codex 系统提示词与 video_render_html 描述都点名技能与「渲完用 media_preview 看」");
+  ok(/hermesConfigYaml/.test(syncSrc) && /writeHermesConfig/.test(syncSrc) && /bin === "hermes"/.test(syncSrc)
+    && /record\("hermes", await writeHermesConfig\(baseUrl, model\)\)/.test(syncSrc)
+    && /已同步 Hermes 的 config\.yaml/.test(syncSrc),
+    "Hermes 跟随主会话模型：boot / 切供应商 / 单点同步都把 model.default+provider=custom+base_url 写进它自己的 config.yaml（⛔ Hermes 不读 OPENAI_MODEL，不写明文 Key；仅官方登录跳过）");
 }
 }
