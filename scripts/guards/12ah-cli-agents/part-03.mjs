@@ -281,6 +281,17 @@ export async function run() {
     && /return typeof parsed\.text === "string" \? parsed\.text : ""/.test(toolParseSrcH)
     && /objects\.every\(\(value\) => value !== undefined\)/.test(cliRunSrc),
     "Hermes stream-json 输出：默认模板补 --format stream-json（⛔ 不再把 TUI 转录/Query 回显当回复）；text 增量块直接拼接、tool_use/tool_result（tool_call_id + is_error）进工具卡、result.text 汇总；纯文本里的 followups JSON 围栏不再被 NDJSON 误判吃掉");
+  /* 12-27 实测：Hermes 的终端工具在 Windows 找不到 Git Bash ⇒ 每次工具调用都报
+     「No shell found. Hermes needs bash (Git for Windows on Windows)」。 */
+  const gitBashSrc = readFileSync(join(ROOT, "src/lib/cli-git-bash.mjs"), "utf8");
+  const toolchainSrcG = readFileSync(join(ROOT, "electron/toolchain.ts"), "utf8");
+  const cliAgentsSrcG = readFileSync(join(ROOT, "electron/cli-agents.ts"), "utf8");
+  ok(/export function windowsBashCandidates/.test(gitBashSrc) && /HERMES_GIT_BASH_PATH/.test(gitBashSrc)
+    && /system32/.test(gitBashSrc) && /windowsapps/.test(gitBashSrc)
+    && /export function hermesGitBashPath/.test(toolchainSrcG) && /windowsBashCandidates\(process\.env/.test(toolchainSrcG)
+    && /PortableGit/.test(toolchainSrcG) && /spawnSync\(candidate, \["-c", "exit 0"\]/.test(toolchainSrcG)
+    && /hermesGitBashPath\(\)/.test(cliAgentsSrcG) && /HERMES_GIT_BASH_PATH/.test(cliAgentsSrcG),
+    "Hermes 终端工具（Windows）找不到 Git Bash：windowsBashCandidates 候选顺序（覆盖 → 标准安装位/hermes git/应用工具目录/便携 PortableGit → PATH 去 System32·WindowsApps）+ hermesGitBashPath 逐个校验能启动 + cliProcessEnv 注入 HERMES_GIT_BASH_PATH（直连/群聊/派活/测试/BOSS 同口径）");
   /* 12-26 用户令：技能 / 插件 / 指令共享同一份目录（CLI 是外部进程，以提示词上下文只读共享）。 */
   const sharedCtxSrc = readFileSync(join(ROOT, "electron/cli-shared-context.ts"), "utf8");
   const toolParseSrc = readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8");

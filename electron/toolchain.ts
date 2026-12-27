@@ -8,6 +8,7 @@ import path from "node:path";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { app } from "electron";
 import { normalizeNoProxyList } from "../src/lib/cli-command.mjs";
+import { windowsBashCandidates } from "../src/lib/cli-git-bash.mjs";
 
 /**
  * 解压用 tar 可执行文件（单一真相源：引擎更新 / OpenMAIC 源码 / 通用运行时都走这里）。
@@ -230,6 +231,53 @@ export function augmentedPath(options: { includeShims?: boolean } = {}) {
     seen.add(key);
     return true;
   }).join(";");
+}
+
+let hermesBashCache: string | null | undefined;
+
+/**
+ * 12-27：给 Hermes Agent 找本机可用的 Git Bash（只 Windows 需要）。
+ *
+ * Hermes 的终端工具在 Windows 上必须找到 Git Bash，否则每次工具调用都报
+ * `No shell found. Hermes needs bash (Git for Windows on Windows)`（实测）。
+ * 候选顺序见 src/lib/cli-git-bash.mjs；这里补上「应用工具目录 <tools>\git」与「宿主随带 PortableGit
+ * （~/.workbuddy/binaries/PortableGit/versions/<ver>）」两处动态根目录，并逐个真跑一次 `bash -c "exit 0"`
+ * 验证能启动（排除坏安装 / 伪 bash）。结果模块级缓存（探测只做一次）。找不到返回空串。
+ */
+export function hermesGitBashPath(): string {
+  if (process.platform !== "win32") return "";
+  if (hermesBashCache !== undefined) return hermesBashCache ?? "";
+  hermesBashCache = null;
+  try {
+    const extraRoots: string[] = [];
+    for (const root of toolRootsRead()) extraRoots.push(path.join(root, "git"));
+    const home = process.env.USERPROFILE || os.homedir();
+    const versions = path.join(home, ".workbuddy", "binaries", "PortableGit", "versions");
+    try {
+      /* versions/current 是一个写着版本号的文本文件（如 "1.3.0"），不是目录。 */
+      const current = fs.readFileSync(path.join(versions, "current"), "utf8").trim();
+      if (current) extraRoots.push(path.join(versions, current));
+    } catch { /* 没有 current 标记 */ }
+    try {
+      const dirs = fs.readdirSync(versions, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+        .reverse();
+      for (const name of dirs) extraRoots.push(path.join(versions, name));
+    } catch { /* 没装宿主随带 PortableGit */ }
+    for (const candidate of windowsBashCandidates(process.env, { extraRoots })) {
+      if (!fs.existsSync(candidate)) continue;
+      try {
+        const probe = spawnSync(candidate, ["-c", "exit 0"], { timeout: 4000, windowsHide: true, stdio: "ignore" });
+        if (probe.status === 0) {
+          hermesBashCache = candidate;
+          return candidate;
+        }
+      } catch { /* 这个候选起不来，试下一个 */ }
+    }
+  } catch { /* 探测失败按找不到处理 */ }
+  return "";
 }
 
 // npm 全局包的 node_modules（nuphus-mcp / rea-agents 等）。
