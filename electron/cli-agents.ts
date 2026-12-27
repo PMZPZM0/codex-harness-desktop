@@ -187,6 +187,23 @@ const RAW_BUILTIN_CLI_AGENTS: CliAgentDef[] = [
     createdAt: 0,
   },
   {
+    id: "builtin-hermes-agent",
+    name: "Hermes Agent",
+    category: "agent",
+    bin: "hermes",
+    /* 12-27：官方安装只有脚本形态（POSIX `curl -fsSL https://hermesagent.com/install.sh | bash` /
+       Windows `iex (irm https://hermesagent.com/install.ps1)`）与桌面安装包，没有核实过的 npm/pip 全局包；
+       ⛔ 一键安装只认 npm/pip（脚本命令不代跑）⇒ 照 Trae CLI 口径留空 + 给官方文档链接。 */
+    installCmd: "",
+    installCmdMac: "",
+    docs: "https://hermesagent.com/docs/getting-started/installation",
+    description: "Nous Research 开源自进化智能体 CLI（Python，MIT）：持久记忆 / 技能 / 40+ 工具，可接任意模型供应商，支持网关与多平台消息",
+    promptHint: "非交互单轮：`hermes chat -q \"<任务>\"`（长文本或带引号内容用 `hermes chat --query-file -` 从 stdin 传）；首次配置用 `hermes setup --portal`（Nous Portal 一键）或 `hermes model` / `hermes config set`；环境变量沿用 OPENAI_API_KEY + OPENAI_BASE_URL、ANTHROPIC_API_KEY、OPENROUTER_API_KEY 等。",
+    enabled: true,
+    builtin: true,
+    createdAt: 0,
+  },
+  {
     id: "builtin-harness-cli",
     name: "Harness CLI",
     category: "custom",
@@ -472,6 +489,7 @@ const CLI_LOGIN_ENTRIES: Record<string, { cmd: string; hint: string }> = {
   qoder: { cmd: "qoder", hint: "首次启动按提示完成登录" },
   traecli: { cmd: "traecli", hint: "首次启动按提示完成登录" },
   openclaw: { cmd: "openclaw onboard", hint: "首次配置向导（模型与渠道）" },
+  hermes: { cmd: "hermes setup --portal", hint: "Nous Portal OAuth 登录并一键配好模型与工具网关；用私有 Key 可在终端跑 hermes model" },
 };
 
 /** 内置预置表（把官方登录表按 bin 合并进来；⛔ 没登记登录命令的条目保持空串，面板不显示假登录按钮）。 */

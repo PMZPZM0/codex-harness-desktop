@@ -40,6 +40,9 @@ export async function run() {
   const trae = byName.get("Trae CLI");
   ok(trae && trae.installCmd === "" && Boolean(trae.docs) && trae.bin === "traecli",
     "Trae CLI 官方只有安装脚本 ⇒ 一键安装留空、给文档链接（⛔ 不硬塞脚本命令）");
+  const hermes = byName.get("Hermes Agent");
+  ok(hermes && hermes.bin === "hermes" && hermes.category === "agent" && hermes.installCmd === "" && /hermesagent\.com/.test(hermes.docs || ""),
+    "Hermes Agent（Nous Research）：bin=hermes、分类 agent；官方只有脚本/桌面安装包 ⇒ installCmd 留空 + 给 hermesagent.com 安装文档（⛔ 不代跑 curl/irm 脚本）");
 }
 
 /* ── ② 不编造安装命令（核实不到就留空） ── */

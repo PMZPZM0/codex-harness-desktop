@@ -54,6 +54,9 @@ export const CLI_PROMPT_COMMANDS = {
   "cursor-agent": 'cursor-agent -p "{prompt}"',
   amp: 'amp -x "{prompt}"',
   droid: 'droid exec "{prompt}"',
+  /* Hermes Agent（NousResearch/hermes-agent）：官方 CLI 参考「Single query mode (non-interactive)」
+     = `hermes chat -q "<query>"`（无终端下走一次性执行；`--query-file -` 走 stdin）。 */
+  hermes: 'hermes chat -q "{prompt}"',
   workbuddy: 'workbuddy "{prompt}"',
   deepseek: 'deepseek "{prompt}"',
   doubao: 'doubao "{prompt}"',

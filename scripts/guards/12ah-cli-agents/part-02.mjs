@@ -80,11 +80,12 @@ export async function run() {
     comatecli: /^comatecli run -q "\{prompt\}" --display event-stream$/,
     qoder: /^qoder -p "\{prompt\}"$/,
     traecli: /^traecli --print "\{prompt\}"$/,
+    hermes: /^hermes chat -q "\{prompt\}"$/,
   };
   const mismatched = Object.entries(EXPECTED)
     .filter(([bin, re]) => !re.test(cmd.cliPromptCommand(bin)))
     .map(([bin]) => `${bin}=${cmd.cliPromptCommand(bin) || "缺"}`);
-  ok(mismatched.length === 0, `12 条已核实的 CLI 单轮命令逐字对账（不符：${mismatched.join(" / ") || "无"}）`);
+  ok(mismatched.length === 0, `13 条已核实的 CLI 单轮命令逐字对账（不符：${mismatched.join(" / ") || "无"}）`);
   const allSpecs = Object.values(cmd.CLI_PROMPT_COMMANDS);
   ok(allSpecs.every((spec) => spec.includes("{prompt}")) && allSpecs.every((spec) => !/(^|\s)-F(\s|$)/.test(spec)),
     "所有模板都带 {prompt} 占位符，且没有 `-F` 这种从文件读取的猜法");

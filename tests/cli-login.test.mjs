@@ -35,12 +35,12 @@ test("新 CLI 预置与官方登录入口（12-25 扩充）", () => {
     assert.ok(src.includes(`name: "${name}"`), `预置表缺 ${name}`);
   }
   const loginTable = fs.readFileSync("electron/cli-agents.ts", "utf8");
-  for (const cmd of ["claude auth login", "codex login", "copilot login", "cursor-agent login", "opencode auth login", "cline auth", "amp login", "cn login", "kiro-cli login", "openclaw onboard"]) {
+  for (const cmd of ["claude auth login", "codex login", "copilot login", "cursor-agent login", "opencode auth login", "cline auth", "amp login", "cn login", "kiro-cli login", "openclaw onboard", "hermes setup --portal"]) {
     assert.ok(loginTable.includes(cmd), `官方登录表缺 ${cmd}`);
   }
   // 新 CLI 的非交互模板进 CLI_PROMPT_COMMANDS（核实过官方文档的五个）
   const cmdSrc = fs.readFileSync("src/lib/cli-command.mjs", "utf8");
-  for (const line of ['opencode: \'opencode run "{prompt}"\'', "copilot: 'copilot -p \"{prompt}\" -s'", 'amp: \'amp -x "{prompt}"\'', 'droid: \'droid exec "{prompt}"\'']) {
+  for (const line of ['opencode: \'opencode run "{prompt}"\'', "copilot: 'copilot -p \"{prompt}\" -s'", 'amp: \'amp -x "{prompt}"\'', 'droid: \'droid exec "{prompt}"\'', 'hermes: \'hermes chat -q "{prompt}"\'']) {
     assert.ok(cmdSrc.includes(line), `CLI_PROMPT_COMMANDS 缺 ${line}`);
   }
 });
