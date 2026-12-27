@@ -145,8 +145,11 @@ export function cliPromptCommandFor(bin, tier = "standard") {
 /**
  * 运行时给「有结构化事件流」的 CLI 补机器可读输出参数（12-26 修复：工具卡 / 思考采集对 Claude / Codex 不再沉睡）：
  *   · claude —— `--output-format stream-json --verbose`（--print 下 stream-json 必须配 --verbose）；
- *   · codex  —— `--json`（必须插在 `codex exec` 子命令之后、PROMPT 之前，与权限档同一条实测约束）。
- * ⛔ 只补核实过事件格式的这两家；其它 CLI 原样返回（不猜开关）。幂等。
+ *   · codex  —— `--json`（必须插在 `codex exec` 子命令之后、PROMPT 之前，与权限档同一条实测约束）；
+ *   · hermes —— `--format stream-json`（12-27 实测：默认文本模式是 TUI 转录 —— `Query:` 回显整段
+ *     提示词 + 暗色思考 + 边框 + `Resume this session with:` 页脚，还会输出 followups JSON 围栏；
+ *     `--format stream-json` 输出干净 JSONL：system/init、text(增量块)、tool_use/tool_result、result 汇总）。
+ * ⛔ 只补核实过事件格式的这三家；其它 CLI 原样返回（不猜开关）。幂等。
  */
 export function applyStructuredCliOutput(template, bin) {
   const tpl = String(template ?? "").trim();
@@ -162,6 +165,10 @@ export function applyStructuredCliOutput(template, bin) {
   if (canonical === "codex") {
     if (/--json\b/.test(tpl)) return tpl;
     return /^\S+\s+exec\s+/.test(tpl) ? tpl.replace(/^(\S+\s+exec\s+)/, "$1--json ") : tpl;
+  }
+  if (canonical === "hermes") {
+    if (/--format\s+stream-json\b/.test(tpl)) return tpl;
+    return /^\S+\s+chat\s+/.test(tpl) ? `${tpl} --format stream-json` : tpl;
   }
   return tpl;
 }

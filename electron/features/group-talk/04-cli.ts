@@ -16,7 +16,7 @@ import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
-import { toolSignalsFromJson, structuredAnswerOf } from "../../../src/lib/cli-tool-parse.mjs";
+import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
 import { findTalkAgentPreset, talkAgentPersona } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
@@ -126,9 +126,12 @@ function unwrapCliStdout(raw: string): string {
     if (failure) return failure;
     return pickText(whole).trim() || clean;
   }
-  /* NDJSON / 事件流：逐行解析，汇总文本字段（兼容"累计重复"与"增量 delta"两种事件形态）。 */
-  const objects = clean.split(/\r?\n/).map((line) => tryJson(line)).filter((value) => value !== undefined);
-  if (objects.length) {
+  /* NDJSON / 事件流：逐行解析，汇总文本字段（兼容"累计重复"与"增量 delta"两种事件形态）。
+     ⛔ 12-27 实测：只有**每一行非空文本都是 JSON** 才算事件流 —— 纯文本答复里一行 followups 围栏
+     `["列出当前目录内容", ...]` 也是合法 JSON，旧写法会把整段答复替换成数组第一个元素。 */
+  const lines = clean.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const objects = lines.map((line) => tryJson(line));
+  if (lines.length && objects.every((value) => value !== undefined)) {
     const parts = objects.map((value) => pickText(value).trim()).filter(Boolean);
     if (parts.length) {
       let merged = "";
@@ -274,7 +277,7 @@ export async function runTalkCliDirect(
   },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
-  /* 12-26 修复：Claude / Codex 默认模板切结构化输出（Claude stream-json / Codex --json），工具卡与思考才能真被采集。 */
+  /* 12-26 修复：Claude / Codex / Hermes 默认模板切结构化输出（stream-json / --json），工具卡与思考才能真被采集。 */
   const baseTemplate = applyStructuredCliOutput(cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`, cli.bin);
   /* 12-26：原生 MCP 配置（带 /mcp 的 caller/cwd 身份通道）—— 支持的 CLI 直接原生挂宿主工具网关。 */
   const nativeMcp = await prepareCliNativeMcp(cli.bin, { callerId: options.scopeId, cwd: options.cwd }).catch(() => null);
@@ -402,6 +405,12 @@ export async function runTalkCliDirect(
       /* 12-26 修复：结构化事件只认正文事件（工具结果 / 系统事件不能经 pickText 泛化提取混进助手正文）。 */
       const structured = structuredAnswerOf(parsed);
       if (structured !== null) sawStructured = true;
+      /* 12-27 Hermes `--format stream-json`：`type:"text"` 是**增量块**（逐 token 上屏），直接追加；
+         ⛔ 不能走下面「累计全文」的前缀/补空行逻辑，否则每个块之间都会插一个空行。 */
+      if (structured !== null && isAnswerDeltaEvent(parsed)) {
+        if (structured) { streamedText += structured; emitDelta(structured); }
+        return;
+      }
       const candidate = (structured !== null ? structured : pickText(parsed)).trim();
       if (!candidate) return;
       if (!streamedText) { streamedText = candidate; emitDelta(candidate); return; }

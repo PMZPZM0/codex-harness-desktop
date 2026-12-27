@@ -554,7 +554,7 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
                 <button
                   className="secondary-setting"
                   disabled={busy || !installed || testingId === preview.id}
-                  title={installed ? "发一条 hi 实测它能不能回复（与派活同一套环境/认证；不写会话记录）" : "先安装并检测到之后再测试"}
+                  title={installed ? "发一条 hi 实测它能不能回复（与派活同一套环境/认证；不写会话记录；停用状态也能测）" : "先安装并检测到之后再测试"}
                   onClick={() => void runTest(preview)}
                 >
                   {testingId === preview.id ? <LoaderCircle size={12} className="spin" /> : <FlaskConical size={12} />}
@@ -643,6 +643,9 @@ export function CliAgentsPanel({ setNotice, onOpenModelSettings }: { setNotice?:
                       </span>
                     </div>
                     <pre className="cli-agent-test-reply">{result.text || "（无输出）"}</pre>
+                    {!preview.enabled ? (
+                      <div className="agent-preview-meta"><span>该 CLI 当前处于「已停用」：测试只验证本机能不能回复；要在 @ 候选 / 派活里用，请在下方打开启用开关。</span></div>
+                    ) : null}
                   </div>
                 );
               })() : null}

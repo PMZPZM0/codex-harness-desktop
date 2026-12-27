@@ -8,12 +8,14 @@
  *   · ⛔ 不写任何会话记录、不落 rollout，只是旁路的一次临时进程；超时 90 秒自动杀进程树。
  *   · ⛔ `cwd` 用系统临时目录下一个**临时空目录**（测完即删，12-26 审查 L1）：⛔ 不在 homedir 起进程，也不在项目目录里乱写。
  *   · ⛔ 成功判定 = 进程正常退出（exitCode===0）**且真的返回正文**（失败信封会被转成可读中文并按失败回报）。
- *   · ⛔ 列表走 `readUsableCliAgents`：停用 / 已删除的 CLI 直接报「不可用」，不拿它跑测试。
+ *   · 12-27 用户实测截图：Hermes 已安装但被误关成「已停用」，点「测试」却报「找不到可用 CLI 智能体」
+ *     （卡片明明就在眼前，用户看不懂）。⇒ 测试只是本机旁路发 hi，跟「能否被 @ 派活」无关：
+ *     按**全量**目录 `readCliAgents` 查（停用也能测），只有真的不存在（已删除）才报「找不到」。
  */
 import os from "node:os";
 import path from "node:path";
 import fsp from "node:fs/promises";
-import { binOnPath, readUsableCliAgents } from "./cli-agents";
+import { binOnPath, readCliAgents } from "./cli-agents";
 import { cliDirectShellEnv } from "./cli-direct-env";
 import { runTalkCliDirect } from "./features/group-talk/04-cli";
 
@@ -31,10 +33,10 @@ export type CliTestResult = {
 /** 给一个 CLI 发一条测试消息（默认 `hi`），返回它是否回复与耗时。 */
 export async function testCliAgent(input?: { id?: string; prompt?: string }): Promise<CliTestResult> {
   const id = String(input?.id ?? "");
-  const list = await readUsableCliAgents().catch(() => []);
+  const list = await readCliAgents().catch(() => []);
   const agent = list.find((entry) => String(entry.id) === id);
   if (!agent) {
-    const error = "找不到这个可用的 CLI 智能体（可能已被删除或停用）";
+    const error = "找不到这个 CLI 智能体（可能已被删除）—— 重新打开设置页刷新列表后再试";
     return { ok: false, id, name: id || "CLI 智能体", ms: 0, text: error, error };
   }
   const name = agent.name;

@@ -76,4 +76,8 @@ test("结构化输出参数：Claude 加 stream-json+verbose、Codex --json 插�
   /* 其它 CLI 不改写（不猜开关） */
   assert.equal(applyStructuredCliOutput('kimi -p "{prompt}"', "kimi"), 'kimi -p "{prompt}"');
   assert.equal(applyStructuredCliOutput('qwen --prompt "{prompt}" --approval-mode auto-edit', "qwen"), 'qwen --prompt "{prompt}" --approval-mode auto-edit');
+  /* Hermes：默认文本模式是 TUI 转录（Query 回显 + 边框 + 页脚），必须走 stream-json（12-27 实测）；幂等 */
+  const hermes = applyStructuredCliOutput('hermes chat -q "{prompt}"', "hermes");
+  assert.equal(hermes, 'hermes chat -q "{prompt}" --format stream-json');
+  assert.equal(applyStructuredCliOutput(hermes, "hermes"), hermes);
 });

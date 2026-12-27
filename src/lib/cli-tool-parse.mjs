@@ -103,20 +103,22 @@ export function toolSignalsFromJson(parsed) {
     return out;
   }
 
-  /* ── Gemini CLI / Qwen Code JSON 事件：tool_use / tool_result ── */
+  /* ── Gemini CLI / Qwen Code / Hermes Agent JSON 事件：tool_use / tool_result ──
+     Hermes（`--format stream-json`）的 id 字段叫 `tool_call_id`、失败标记是 `is_error: true`（12-27 实测）。 */
   if (obj.type === "tool_use") {
-    const id = String(obj.tool_id ?? obj.id ?? "");
+    const id = String(obj.tool_call_id ?? obj.tool_id ?? obj.id ?? "");
     const name = String(obj.tool_name ?? obj.name ?? "工具");
     let args = "";
     try { args = JSON.stringify(obj.parameters ?? obj.args ?? obj.input ?? {}); } catch { args = ""; }
     return [{ phase: "start", id, name, arguments: args }];
   }
   if (obj.type === "tool_result") {
-    const id = String(obj.tool_id ?? obj.id ?? "");
+    const id = String(obj.tool_call_id ?? obj.tool_id ?? obj.id ?? "");
     const out = [];
     const text = resultTextOf(obj.output ?? obj.result ?? obj.content ?? "");
     if (text) out.push({ phase: "result", id, delta: text });
-    out.push({ phase: "result-end", id, state: failState(obj.status ?? obj.state ?? "") === "error" ? "error" : "success" });
+    const bad = obj.is_error === true || failState(obj.status ?? obj.state ?? "") === "error";
+    out.push({ phase: "result-end", id, state: bad ? "error" : "success" });
     return out;
   }
   return [];
@@ -146,7 +148,9 @@ export function structuredAnswerOf(parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const type = String(parsed.type ?? "");
   /* Claude Code stream-json（--output-format stream-json --verbose）：
-     system=初始化、user=tool_result、assistant=模型消息、result=最终汇总；只有 assistant 的 text 与 result.result 是正文。 */
+     system=初始化、user=tool_result、assistant=模型消息、result=最终汇总；只有 assistant 的 text 与 result.result 是正文。
+     Hermes --format stream-json（12-27 实测）：system/init、text（**增量块**，见 isAnswerDeltaEvent）、
+     tool_use/tool_result、result（最终汇总在 `text` 里、没有 `result` 字段）。 */
   if (type === "assistant" || type === "user" || type === "system" || type === "result" || type === "stream_event") {
     if (type === "assistant") {
       const content = Array.isArray(parsed.message?.content) ? parsed.message.content : [];
@@ -155,13 +159,32 @@ export function structuredAnswerOf(parsed) {
         .map((part) => String(part.text))
         .join("");
     }
-    if (type === "result") return typeof parsed.result === "string" ? parsed.result : "";
+    if (type === "result") {
+      if (typeof parsed.result === "string") return parsed.result;
+      /* Hermes 的 result 事件把最终汇总放在 `text`（与 Claude 的 `result` 区分）。 */
+      return typeof parsed.text === "string" ? parsed.text : "";
+    }
     return "";
   }
+  /* Hermes Agent：type=text 是正文的**增量块**（不是累计全文，也不是 QwenPaw 那种最终 JSON 信封）。 */
+  if (type === "text" && typeof parsed.text === "string") return parsed.text;
+  /* 工具事件（Hermes / Gemini / Qwen Code 的顶层 tool_use / tool_result）：**已知结构化事件、但没有正文**
+     ⇒ 返回空串（进工具卡），⛔ 不能返回 null 让调用方回落 pickText 把 `output` 里的工具输出混进回复。 */
+  if (type === "tool_use" || type === "tool_result") return "";
   /* Codex CLI --json：thread.* / turn.* / item.*；只有 item.completed 的 agent_message 是正文。 */
   if (/^(thread|turn|item)\./.test(type)) {
     if (type === "item.completed" && String(parsed.item?.type ?? "") === "agent_message") return String(parsed.item?.text ?? "");
     return "";
   }
   return null;
+}
+
+/**
+ * 这一条结构化事件是不是「**增量**正文块」（而不是累计全文）——目前只有 Hermes Agent 的 `type:"text"`：
+ * 调用方要直接拼到已上屏文本后面，⛔ 不能走「以已上屏文本为前缀才算后缀 / 否则补空行追加」的累计口径
+ * （那样每个 token 块之间都会被塞进空行）。
+ */
+export function isAnswerDeltaEvent(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  return parsed.type === "text" && typeof parsed.text === "string";
 }

@@ -198,12 +198,13 @@ export async function run() {
     && !/os\.homedir\(\)/.test(roleCliSrc)
     && /cwd: \{ type: "string"/.test(dispatchCoreSrc),
     "【M4】项目工作区按调用方语义解析（会话 cwd / 中枢群 workspace / 工作伙伴群 workspace；⛔ 不落 boss-home / homedir），角色 CLI 派活、团 CLI 成员、agent_message、agent_invoke 同源");
-  ok(/readUsableCliAgents\(\)/.test(cliTestSrc) && !/readCliAgents\(\)/.test(cliTestSrc)
+  ok(/readCliAgents\(\)/.test(cliTestSrc) && !/readUsableCliAgents/.test(cliTestSrc)
+    && !/找不到这个可用的 CLI 智能体/.test(cliTestSrc)
     && /mkdtemp\(path\.join\(os\.tmpdir\(\), "harness-cli-test-"\)\)/.test(cliTestSrc)
     && /fsp\.rm\(workDir, \{ recursive: true, force: true \}\)/.test(cliTestSrc)
     && !/os\.homedir\(\)/.test(cliTestSrc)
-    && /exitCode===0/.test(cliTestSrc),
-    "【L1】CLI 测试：临时空目录（测完删、不落 homedir）+ 只测可用 CLI + 成功判据 exitCode===0 且真有正文（注释同步）");
+    && /res\?\.exitCode === 0/.test(cliTestSrc),
+    "【L1】CLI 测试：临时空目录（测完删、不落 homedir）+ 停用也能测（全量目录查，只有真删除才报找不到）+ 成功判据 exitCode===0 且真有正文（注释同步）");
   ok(/function wakeMethodText/.test(inboxPanelSrc) && /case "partner": return "已送达工作伙伴群"/.test(inboxPanelSrc)
     && /case "hub": return "已送达中枢会话"/.test(inboxPanelSrc)
     && /wakeMethodText\(w\.method\)/.test(inboxPanelSrc),
@@ -270,6 +271,16 @@ export async function run() {
     && /export function applyStructuredCliOutput/.test(readFileSync(join(ROOT, "src/lib/cli-command.mjs"), "utf8"))
     && /export function structuredAnswerOf/.test(readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8")),
     "CLI 会话共享 Codex 回合状态机：采集工具/思考/耗时 → 转成 reasoning + dynamicToolCall 过程项（origin=cli）→ 同一套工具卡/折叠/耗时线（Claude/Codex 默认模板结构化输出 + 正文事件过滤）");
+  /* 12-27 用户实测：Hermes 默认文本模式把 TUI 转录（Query 回显整段提示词 + 思考 + 边框 + 页脚）当回复，且 followups 围栏
+     一行 JSON 数组被 unwrapCliStdout 误判成 NDJSON 事件流（答复被替换成数组首项）。⇒ 走 --format stream-json + 严格 NDJSON 判据。 */
+  const cliCommandSrcH = readFileSync(join(ROOT, "src/lib/cli-command.mjs"), "utf8");
+  const toolParseSrcH = readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8");
+  ok(/canonical === "hermes"/.test(cliCommandSrcH) && /--format\\s\+stream-json/.test(cliCommandSrcH)
+    && /isAnswerDeltaEvent/.test(toolParseSrcH) && /isAnswerDeltaEvent/.test(cliRunSrc)
+    && /obj\.tool_call_id \?\? obj\.tool_id/.test(toolParseSrcH) && /obj\.is_error === true/.test(toolParseSrcH)
+    && /return typeof parsed\.text === "string" \? parsed\.text : ""/.test(toolParseSrcH)
+    && /objects\.every\(\(value\) => value !== undefined\)/.test(cliRunSrc),
+    "Hermes stream-json 输出：默认模板补 --format stream-json（⛔ 不再把 TUI 转录/Query 回显当回复）；text 增量块直接拼接、tool_use/tool_result（tool_call_id + is_error）进工具卡、result.text 汇总；纯文本里的 followups JSON 围栏不再被 NDJSON 误判吃掉");
   /* 12-26 用户令：技能 / 插件 / 指令共享同一份目录（CLI 是外部进程，以提示词上下文只读共享）。 */
   const sharedCtxSrc = readFileSync(join(ROOT, "electron/cli-shared-context.ts"), "utf8");
   const toolParseSrc = readFileSync(join(ROOT, "src/lib/cli-tool-parse.mjs"), "utf8");

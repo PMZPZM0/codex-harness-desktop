@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseReferencedSkillNames, structuredAnswerOf, toolSignalsFromJson } from "../src/lib/cli-tool-parse.mjs";
+import { parseReferencedSkillNames, structuredAnswerOf, isAnswerDeltaEvent, toolSignalsFromJson } from "../src/lib/cli-tool-parse.mjs";
 
 test("工具事件解析：Claude Code / Codex CLI / Gemini 三种事件流形态", () => {
   const claudeStart = toolSignalsFromJson({ type: "assistant", message: { content: [{ type: "text", text: "我来查" }, { type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls -la" } }] } });
@@ -25,6 +25,14 @@ test("工具事件解析：Claude Code / Codex CLI / Gemini 三种事件流形�
   const geminiResult = toolSignalsFromJson({ type: "tool_result", tool_id: "g1", status: "error", output: "not found" });
   assert.equal(geminiResult[0].delta, "not found");
   assert.equal(geminiResult[1].state, "error");
+  /* Hermes `--format stream-json`（12-27 实测）：顶层 tool_use / tool_result，id 字段叫 tool_call_id、失败标记 is_error */
+  const hermesStart = toolSignalsFromJson({ type: "tool_use", name: "terminal", tool_call_id: "call_00_abc", input: { command: "echo hi" } });
+  assert.deepEqual(hermesStart, [{ phase: "start", id: "call_00_abc", name: "terminal", arguments: "{\"command\":\"echo hi\"}" }]);
+  const hermesDone = toolSignalsFromJson({ type: "tool_result", name: "terminal", tool_call_id: "call_00_abc", output: "{\"output\":\"\"}", is_error: true });
+  assert.equal(hermesDone[0].phase, "result");
+  assert.equal(hermesDone[0].id, "call_00_abc");
+  assert.equal(hermesDone[1].phase, "result-end");
+  assert.equal(hermesDone[1].state, "error", "is_error=true 必须判错误");
   /* 非工具事件 / 脏数据一律不造工具记录 */
   assert.deepEqual(toolSignalsFromJson({ type: "message", content: "hi" }), []);
   assert.deepEqual(toolSignalsFromJson(null), []);
@@ -58,4 +66,19 @@ test("结构化事件正文提取：Claude stream-json / Codex --json 只认正�
   assert.equal(structuredAnswerOf({ status: "success", response: "QwenPaw 回答" }), null);
   assert.equal(structuredAnswerOf(null), null);
   assert.equal(structuredAnswerOf([1, 2]), null);
+});
+
+test("Hermes stream-json 正文提取：text 是增量块、result.text 是最终汇总、工具事件不混进正文", () => {
+  /* 12-27 实测：type:text 是增量块（逐 token），result 的最终汇总在 text 字段（没有 Claude 的 result 字段） */
+  assert.equal(structuredAnswerOf({ type: "text", text: "你好！", timestamp: 1 }), "你好！");
+  assert.equal(isAnswerDeltaEvent({ type: "text", text: "你好！" }), true);
+  assert.equal(isAnswerDeltaEvent({ type: "result", text: "你好！" }), false);
+  assert.equal(isAnswerDeltaEvent({ type: "assistant", message: { content: [] } }), false);
+  assert.equal(structuredAnswerOf({ type: "result", session_id: "s", exit_code: 0, text: "你好！我是 Hermes。", tokens: {} }), "你好！我是 Hermes。");
+  /* Claude 的 result.result 口径不受影响 */
+  assert.equal(structuredAnswerOf({ type: "result", subtype: "success", result: "Claude 答案" }), "Claude 答案");
+  assert.equal(structuredAnswerOf({ type: "system", subtype: "init", model: "", session_id: "" }), "");
+  /* 工具事件是已知结构化事件但没有正文（返回空串，⛔ 不能返回 null 让 pickText 把 output 当正文） */
+  assert.equal(structuredAnswerOf({ type: "tool_use", name: "terminal", tool_call_id: "c1", input: { command: "ls" } }), "");
+  assert.equal(structuredAnswerOf({ type: "tool_result", name: "terminal", tool_call_id: "c1", output: "目录列表秘密内容", is_error: false }), "");
 });

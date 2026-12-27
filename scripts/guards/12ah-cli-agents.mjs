@@ -22,7 +22,7 @@ import { run as part01 } from "./12ah-cli-agents/part-01.mjs";
 import { run as part02 } from "./12ah-cli-agents/part-02.mjs";
 import { run as part03 } from "./12ah-cli-agents/part-03.mjs";
 
-const EXPECTED_CHECKS = 311;
+const EXPECTED_CHECKS = 312;
 
 await part01();
 await part02();
