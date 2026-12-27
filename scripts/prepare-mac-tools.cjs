@@ -20,9 +20,25 @@ async function json(url) {
   // CI runner IP 共享，无认证调 api.github.com 会撞 60/h 限流（403）——带 token 提到 1000/h
   const headers = {};
   if (process.env.GITHUB_TOKEN || process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN || process.env.GH_TOKEN}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers });
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response.json();
+  /* ⛔ 12-26 事故：Intel 作业在这一步偶发 UND_ERR_SOCKET（other side closed）⇒ 单次 fetch 直接打挂整个作业。
+     json() 的调用都是 GitHub latest 元数据，对端瞬断/5xx/429 退避重试；4xx 确定性错误（除 429）立即抛。 */
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers });
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      lastError = error;
+      const status = Number(String(error?.message ?? "").match(/: (\d{3})$/)?.[1] ?? 0);
+      if (status >= 400 && status < 500 && status !== 429) throw error;
+      if (attempt < 4) {
+        console.log(`[json] ${url} 第 ${attempt} 次失败（${error?.message ?? error}），${attempt * 2}s 后重试`);
+        await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+      }
+    }
+  }
+  throw lastError;
 }
 function download(url, name) {
   const file = path.join(downloads, name);
