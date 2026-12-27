@@ -48,3 +48,8 @@ importance: normal
 - Intel mac 作业失败原因未取到（日志需登录，匿名不可读）；prepare-mac-tools.cjs 与相关 workflow 自 v0.0.86 未改，
   v0.0.86 同步骤成功 ⇒ 大概率 runner 网络/下载瞬态。待用户在 Actions 对该 run 点「Re-run failed jobs」重跑，
   重跑成功后 publish 会补传 x64 zip。
+
+## 补记（12-27）
+- 用户提供 GitHub 临时令牌后读取失败作业日志：`prepare-mac-tools.cjs` 的 `json()` 单次 fetch 命中 `UND_ERR_SOCKET`（other side closed，取 python-build-standalone latest 时）；
+- 修复：`json()` 加退避重试（最多 4 次，429/5xx/断连重试，4xx 立即抛）→ 提交 950234094 推 main；
+- API rerun-failed-jobs（attempt 2）：Intel 作业成功，publish 成功；三端资产齐全且 HEAD 200；Release 正文的 Intel 缺失提示已自动移除。
