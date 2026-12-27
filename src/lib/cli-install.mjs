@@ -152,3 +152,23 @@ export function basePackageName(spec) {
   }
   return raw.split(/[<>=!~;\[]/)[0].trim();
 }
+
+/**
+ * 官方「脚本形态」安装命令白名单（12-27：Hermes Agent，官方只有 install.sh / install.ps1）。
+ * ⛔ 只认**核实过的官方域名 + 固定形态**（正则整串匹配）；其它 curl / PowerShell 脚本
+ *   仍走 parseInstallCommand 一律拒绝，⛔ 不要把这里放宽成"任何脚本都放行"。
+ * 返回 `{ id, platform }`（platform: "posix" | "win32"）或 null。
+ */
+const OFFICIAL_SCRIPT_INSTALLERS = [
+  { id: "hermes", platform: "posix", pattern: /^curl\s+-fsSL\s+https:\/\/hermesagent\.com\/install\.sh\s*\|\s*bash$/ },
+  { id: "hermes", platform: "win32", pattern: /^iex\s*\(\s*irm\s+https:\/\/hermesagent\.com\/install\.ps1\s*\)$/ },
+];
+
+export function officialInstallerOf(cmd) {
+  const raw = String(cmd ?? "").trim();
+  if (!raw) return null;
+  for (const item of OFFICIAL_SCRIPT_INSTALLERS) {
+    if (item.pattern.test(raw)) return { id: item.id, platform: item.platform };
+  }
+  return null;
+}

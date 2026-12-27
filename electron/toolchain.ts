@@ -185,7 +185,9 @@ export function augmentedPath(options: { includeShims?: boolean } = {}) {
       "ffmpeg/bin", "yt-dlp", "sevenzip", "cmake/CMake.app/Contents/bin", "miniconda/bin",
       "jq", "ninja",
     ].map((directory) => path.join(tools, directory))).filter(fs.existsSync);
-    return [...new Set([...(egoDir ? [egoDir] : []), ...directories, ...system, "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(path.delimiter);
+    /* 12-27：Hermes Agent 官方脚本把启动器装在 ~/.local/bin/hermes —— 装完立刻要能检测到与派活。 */
+    const hermesLocal = path.join(os.homedir(), ".local", "bin");
+    return [...new Set([...(egoDir ? [egoDir] : []), ...directories, ...(fs.existsSync(hermesLocal) ? [hermesLocal] : []), ...system, "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(path.delimiter);
   }
   for (const tools of toolRoots) {
     /* ⛔ 11-07：垫片目录排在本根的最前面（先于下面的 python\Scripts）。 */
@@ -217,6 +219,10 @@ export function augmentedPath(options: { includeShims?: boolean } = {}) {
     } catch { /* 目录不存在 */ }
   }
   // 内置工具必须排在 WindowsApps 等系统占位符之前；按不区分大小写去重并保留首项。
+  /* 12-27：Hermes Agent Windows 官方脚本装到 %LOCALAPPDATA%\hermes\bin（写进用户 PATH，当前进程读不到）——
+     装完要能立刻检测到与派活，显式补进增强 PATH。 */
+  const hermesBin = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "hermes", "bin");
+  if (fs.existsSync(hermesBin)) discovered.push(hermesBin);
   const seen = new Set<string>();
   return [...bundled, ...discovered, ...system].filter((entry) => {
     const key = entry.toLowerCase();

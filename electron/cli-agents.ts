@@ -191,12 +191,12 @@ const RAW_BUILTIN_CLI_AGENTS: CliAgentDef[] = [
     name: "Hermes Agent",
     category: "agent",
     bin: "hermes",
-    /* 12-27：官方安装只有脚本形态（POSIX `curl -fsSL https://hermesagent.com/install.sh | bash` /
-       Windows `iex (irm https://hermesagent.com/install.ps1)`）与桌面安装包，没有核实过的 npm/pip 全局包；
-       ⛔ 一键安装只认 npm/pip（脚本命令不代跑）⇒ 照 Trae CLI 口径留空 + 给官方文档链接。 */
-    installCmd: "",
-    installCmdMac: "",
-    docs: "https://hermesagent.com/docs/getting-started/installation",
+    /* 12-27：官方安装是脚本形态（Windows `iex (irm https://hermesagent.com/install.ps1)` /
+       mac·Linux `curl -fsSL https://hermesagent.com/install.sh | bash`）——走官方脚本白名单
+       （officialInstallerOf）一键执行，非交互参数由执行端补（-NonInteractive / --non-interactive）。 */
+    installCmd: "iex (irm https://hermesagent.com/install.ps1)",
+    installCmdMac: "curl -fsSL https://hermesagent.com/install.sh | bash",
+    docs: "https://hermesagent.com/docs/zh-Hans/getting-started/installation",
     description: "Nous Research 开源自进化智能体 CLI（Python，MIT）：持久记忆 / 技能 / 40+ 工具，可接任意模型供应商，支持网关与多平台消息",
     promptHint: "非交互单轮：`hermes chat -q \"<任务>\"`（长文本或带引号内容用 `hermes chat --query-file -` 从 stdin 传）；首次配置用 `hermes setup --portal`（Nous Portal 一键）或 `hermes model` / `hermes config set`；环境变量沿用 OPENAI_API_KEY + OPENAI_BASE_URL、ANTHROPIC_API_KEY、OPENROUTER_API_KEY 等。",
     enabled: true,

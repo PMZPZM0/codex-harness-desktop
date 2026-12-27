@@ -19,7 +19,7 @@ import { spawn, execFile } from "node:child_process";
 import path from "node:path";
 import { CHINA_NPM_REGISTRY, bundledNode, bundledNpmCli, bundledPython, pythonPipReady, toolchainEnv, writeToolsRoot } from "./toolchain";
 import { detectCliAgent, invalidateCliInstalledCache, normalizeCliBin, readCliAgents } from "./cli-agents";
-import { parseInstallCommand, hasCliUpdate, withLatestPackage, normalizeVersion, basePackageName } from "../src/lib/cli-install.mjs";
+import { parseInstallCommand, officialInstallerOf, hasCliUpdate, withLatestPackage, normalizeVersion, basePackageName } from "../src/lib/cli-install.mjs";
 import { broadcastHarnessEvent } from "./features/window-bus";
 
 export type CliInstallOutcome = { ok: boolean; error?: string; detail?: string };
@@ -38,7 +38,7 @@ function emit(id: string, stage: "start" | "log" | "done" | "error", line?: stri
   broadcastHarnessEvent({ type: "cli-agent-install", id, stage, line, at: Date.now() } as any);
 }
 
-function runChild(file: string, args: string[], env: NodeJS.ProcessEnv, id: string, label: string): Promise<{ code: number; tail: string }> {
+function runChild(file: string, args: string[], env: NodeJS.ProcessEnv, id: string, label: string, timeoutMs = INSTALL_TIMEOUT_MS): Promise<{ code: number; tail: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { windowsHide: true, env });
     activeChild.set(id, child);
@@ -53,8 +53,8 @@ function runChild(file: string, args: string[], env: NodeJS.ProcessEnv, id: stri
     child.stderr?.on("data", report);
     const timer = setTimeout(() => {
       try { child.kill(); } catch { /* 已退出 */ }
-      reject(new Error(`${label} 超时（10 分钟）——包太大时请复制命令到终端手动安装`));
-    }, INSTALL_TIMEOUT_MS);
+      reject(new Error(`${label} 超时（${Math.round(timeoutMs / 60000)} 分钟）——包太大时请复制命令到终端手动安装`));
+    }, timeoutMs);
     child.on("error", (error) => { clearTimeout(timer); activeChild.delete(id); reject(error); });
     child.on("close", (code) => {
       clearTimeout(timer);
@@ -162,12 +162,39 @@ function humanizeInstallError(raw: string, entry: { name: string }): string {
   return raw;
 }
 
+/** 官方脚本形态安装（12-27 Hermes Agent）：
+ *  只跑 officialInstallerOf 白名单里的官方命令（整串正则匹配官方域名），非交互模式执行
+ *  （安装脚本在无 TTY 下不再卡交互提问），超时放宽到 30 分钟（要下 Python/Node/ffmpeg 等）。 */
+const SCRIPT_INSTALL_TIMEOUT_MS = 30 * 60 * 1000;
+
+async function officialScriptInstall(entry: { id: string; name: string; installCmd: string; installCmdMac?: string }, id: string): Promise<void> {
+  const cmd = process.platform === "win32" ? entry.installCmd : (entry.installCmdMac || entry.installCmd);
+  const official = officialInstallerOf(cmd);
+  const wantPlatform = process.platform === "win32" ? "win32" : "posix";
+  if (!official || official.platform !== wantPlatform) throw new Error("当前平台的官方安装命令不在白名单内 —— 请复制命令到终端手动安装");
+  if (process.platform === "win32") {
+    /* 从官方 URL 拉脚本后在内存里执行并传 -NonInteractive（官方文档：跳过需要输入的阶段）。 */
+    const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const script = "& ([scriptblock]::Create((irm https://hermesagent.com/install.ps1))) -NonInteractive";
+    emit(id, "log", "运行官方安装脚本（irm install.ps1 -NonInteractive）…");
+    const { code, tail } = await runChild(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], toolchainEnv(), id, "安装", SCRIPT_INSTALL_TIMEOUT_MS);
+    if (code !== 0) throw new Error(tail.slice(-1200) || `官方安装脚本失败（退出码 ${code}）`);
+    return;
+  }
+  const script = "curl -fsSL https://hermesagent.com/install.sh | bash -s -- --non-interactive";
+  emit(id, "log", "运行官方安装脚本（install.sh --non-interactive）…");
+  const { code, tail } = await runChild("/bin/bash", ["-c", script], toolchainEnv(), id, "安装", SCRIPT_INSTALL_TIMEOUT_MS);
+  if (code !== 0) throw new Error(tail.slice(-1200) || `官方安装脚本失败（退出码 ${code}）`);
+}
+
 /** 一键安装：解析 installCmd → 真跑 → 复核 PATH 上真的有了。 */
 export async function installCliAgent(id: string): Promise<CliInstallOutcome> {
   const entry = await resolveEntry(id);
   if (!entry) return { ok: false, error: "找不到这个 CLI" };
   const spec = parseInstallCommand(entry.installCmd);
-  if (!spec.manager) return { ok: false, error: spec.error };
+  /* 12-27：官方脚本形态（Hermes Agent）走白名单执行端；其它脚本仍被 parseInstallCommand 拒绝。 */
+  const official = spec.manager ? null : officialInstallerOf(entry.installCmd);
+  if (!spec.manager && !official) return { ok: false, error: spec.error };
   if (busyIds.has(entry.id)) return { ok: false, error: "这个 CLI 正在安装中，请等当前操作结束" };
   if (globalOpId) return { ok: false, error: globalOpId === entry.id ? "这个 CLI 正在操作中，请等当前操作结束" : "另一个 CLI 正在安装 / 更新，请等它结束" };
   busyIds.add(entry.id);
@@ -176,7 +203,8 @@ export async function installCliAgent(id: string): Promise<CliInstallOutcome> {
   emit(entry.id, "start", `正在安装 ${entry.name}…`);
   try {
     if (spec.manager === "npm") await npmGlobal(["install", "--global", ...spec.options, ...spec.packages], entry.id, "安装");
-    else await pipRun(["install", ...spec.options, ...spec.packages], entry.id, "安装");
+    else if (spec.manager === "pip") await pipRun(["install", ...spec.options, ...spec.packages], entry.id, "安装");
+    else await officialScriptInstall(entry, entry.id);
     throwIfCancelled(entry.id);
     const check = await detectCliAgent({ bin: entry.bin });
     invalidateCliInstalledCache();

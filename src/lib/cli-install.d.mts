@@ -6,3 +6,4 @@ export function compareVersions(a: unknown, b: unknown): -1 | 0 | 1;
 export function hasCliUpdate(current: unknown, latest: unknown): boolean;
 export function withLatestPackage(spec: unknown): string;
 export function basePackageName(spec: unknown): string;
+export function officialInstallerOf(cmd: unknown): { id: string; platform: "posix" | "win32" } | null;

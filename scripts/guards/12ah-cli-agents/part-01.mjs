@@ -41,8 +41,10 @@ export async function run() {
   ok(trae && trae.installCmd === "" && Boolean(trae.docs) && trae.bin === "traecli",
     "Trae CLI 官方只有安装脚本 ⇒ 一键安装留空、给文档链接（⛔ 不硬塞脚本命令）");
   const hermes = byName.get("Hermes Agent");
-  ok(hermes && hermes.bin === "hermes" && hermes.category === "agent" && hermes.installCmd === "" && /hermesagent\.com/.test(hermes.docs || ""),
-    "Hermes Agent（Nous Research）：bin=hermes、分类 agent；官方只有脚本/桌面安装包 ⇒ installCmd 留空 + 给 hermesagent.com 安装文档（⛔ 不代跑 curl/irm 脚本）");
+  ok(hermes && hermes.bin === "hermes" && hermes.category === "agent"
+    && /install\.ps1/.test(hermes.installCmd || "") && /install\.sh/.test(hermes.installCmdMac || "")
+    && /hermesagent\.com/.test(hermes.docs || ""),
+    "Hermes Agent（Nous Research）：bin=hermes、分类 agent；安装命令是官方脚本形态（Windows irm install.ps1 / mac·Linux curl install.sh），走官方脚本白名单一键执行");
 }
 
 /* ── ② 不编造安装命令（核实不到就留空） ── */
@@ -131,6 +133,12 @@ export async function run() {
   ok(py.manager === "pip" && py.packages[0] === "aider-chat", "`python3 -m pip install` 形式认得（mac 变体）");
   const bad = parser.parseInstallCommand("curl -fsSL https://example.com/install.sh | sh");
   ok(bad.manager === "" && bad.error.length > 0, "⛔ 脚本安装形态一律拒绝（宁可拒绝，不硬猜）");
+  const herbPosix = parser.officialInstallerOf("curl -fsSL https://hermesagent.com/install.sh | bash");
+  const herbWin = parser.officialInstallerOf("iex (irm https://hermesagent.com/install.ps1)");
+  ok(herbPosix?.platform === "posix" && herbWin?.platform === "win32"
+    && !parser.officialInstallerOf("curl -fsSL https://evil.example/install.sh | bash")
+    && /officialScriptInstall/.test(installSrc) && /--non-interactive/.test(installSrc) && /-NonInteractive/.test(installSrc),
+    "官方脚本白名单（officialInstallerOf）：只放行 Hermes 官方域名的两种固定形态（其它脚本仍拒绝），执行端非交互执行 + 30 分钟超时");
   /* 11-07：原来 `... === "" || true` 是恒真占位（永远绿、什么都没守）。改成真判据。 */
   const unknownFlag = parser.parseInstallCommand("npm install --global-x x");
   ok(unknownFlag.manager === "" && unknownFlag.packages.length === 0 && /全局/.test(unknownFlag.error),
