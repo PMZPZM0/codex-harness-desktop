@@ -377,9 +377,11 @@ export async function run() {
     && /parseGroupMemberAgentId/.test(botMainRouteSrc) && /harness-teams\.json/.test(botMainRouteSrc) && /groupMemberInstruction/.test(botMainRouteSrc)
     && /AgentBotsDialog/.test(groupPartnerButtonSrc) && /groupMemberAgentId\(groupId, member\.id\)/.test(groupPartnerButtonSrc)
     && /initialChannel="feishu"/.test(groupPartnerButtonSrc) && /连接飞书/.test(groupPartnerButtonSrc) && /PartnerFeishuButton/.test(groupPartnerSettingsSrc)
+    && /TeamPartnerMembers/.test(groupPartnerButtonSrc) && /TeamPartnerMembers/.test(groupPartnerSettingsSrc)
+    && /teamBotAgentsOf/.test(groupPartnerButtonSrc) && /专家团成员 · 可单独连接飞书/.test(groupPartnerButtonSrc)
     && /botCtx/.test(groupPartnerIndexSrc) && /reassignGroupMemberBots/.test(groupPartnerIndexSrc)
     && /botCtx\?: AgentBotsContext/.test(groupPartnerViewSrc) && /initialChannel\?: string/.test(botDialogSrcForPresets),
-    "工作伙伴每个智能体可单独连接飞书：归属 id partner:<groupId>:<memberId>；伙伴行「连接飞书」打开机器人弹窗（默认飞书渠道）；入站按该成员绑定目标注入人设（预设 / 专家 / 专家团 / 子智能体）；删群或移成员把机器人转交默认智能体并给失效提示");
+    "工作伙伴每个智能体可单独连接飞书：归属 id partner:<groupId>:<memberId>；伙伴行「连接飞书」打开机器人弹窗（默认飞书渠道）；专家团伙伴下展开主理人 + 成员各自「连接飞书」（team:<teamId>:<memberId>，与智能体管理同源）；入站按该成员绑定目标注入人设；删群或移成员把机器人转交默认智能体并给失效提示");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
     && /followupBlock,/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)

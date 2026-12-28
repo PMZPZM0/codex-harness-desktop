@@ -36,7 +36,7 @@ import { AppSelect } from "../../components/AppSelect";
 import { MemberAvatar } from "./13-team-avatar";
 import { FlowPreview, FormPreview, LayoutPreview, ReplyPreview } from "./26-team-settings-preview";
 import type { AgentBotsContext } from "../agent-bots";
-import { PartnerFeishuButton } from "./31-partner-feishu";
+import { PartnerFeishuButton, TeamPartnerMembers } from "./31-partner-feishu";
 
 type Props = {
   group: TeamGroup;
@@ -540,7 +540,7 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
         </p>
         <ul className="team-settings__list">
           {partners.map((p) => (
-            <li key={p.id} className="team-settings__row">
+            <li key={p.id} className={`team-settings__row${p.targetKind === "team" ? " has-teammates" : ""}`}>
               <span className="team-settings__avatar has-agent" aria-hidden><MemberAvatar member={p} size={22} /></span>
               <span className="team-settings__name">
                 <span className="team-settings__name-text" title={p.name}>{p.name}</span>
@@ -558,6 +558,7 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
               <button type="button" className="team-settings__mini team-settings__mini--danger" onClick={() => void run(() => onRemovePartner(p.id), "已移除")} disabled={busy}>
                 移除
               </button>
+              {p.targetKind === "team" ? <TeamPartnerMembers teamId={p.targetKey} groups={allGroups} fallbackGroup={group} botCtx={botCtx} /> : null}
             </li>
           ))}
           {!partners.length && <li className="team-settings__empty">还没有伙伴 —— 下面从智能体列表里加一个</li>}

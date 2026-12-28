@@ -256,4 +256,7 @@ test("工作伙伴解散/移除成员：成员机器人转交内置默认智能�
   assert.match(button, /groupMemberAgentId\(groupId, member\.id\)/);
   assert.match(button, /initialChannel="feishu"/);
   assert.match(fs.readFileSync("src/features/harness-team/03-team-settings.tsx", "utf8"), /PartnerFeishuButton/);
+  assert.match(button, /TeamPartnerMembers/);
+  assert.match(button, /teamBotAgentsOf/);
+  assert.match(fs.readFileSync("src/features/harness-team/03-team-settings.tsx", "utf8"), /TeamPartnerMembers/);
 });

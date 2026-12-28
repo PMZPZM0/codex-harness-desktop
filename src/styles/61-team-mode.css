@@ -3732,3 +3732,18 @@
   border-color: color-mix(in srgb, var(--ok, #16a34a) 40%, var(--line));
   background: color-mix(in srgb, var(--ok, #16a34a) 8%, transparent);
 }
+/* 12-28：专家团伙伴的成员行（每位成员可单独连接飞书） */
+.team-settings__row.has-teammates { flex-wrap: wrap; }
+.team-settings__teammates {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 4px 30px;
+  padding: 6px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 25%, var(--line-soft));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+.team-settings__teammates-title { font-size: 11px; color: var(--faint); }
+.team-settings__teammate-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.team-settings__teammate-row .team-settings__name { flex: 1 1 auto; }

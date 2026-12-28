@@ -1,65 +1,132 @@
 /**
- * 工作伙伴 · 伙伴行「连接飞书」（12-28）：每个智能体单独管理自己的机器人连接。
+ * 工作伙伴 · 伙伴行的飞书连接（12-28）：每个智能体单独管理自己的机器人连接。
  *
- * 归属 id = partner:<groupId>:<memberId>；弹窗复用 AgentBotsDialog（默认选好飞书渠道）。
- * 删群 / 移成员时的机器人转交在 TeamModePanel 里做（reassignGroupMemberBots）。
+ * 归属 id：
+ *   · 普通伙伴 = partner:<groupId>:<memberId>（本文件 PartnerFeishuButton）；
+ *   · 专家团成员 = team:<teamId>:<memberId>（TeamPartnerMembers，与智能体管理页同一份身份）。
+ * 弹窗复用 AgentBotsDialog（默认选好飞书渠道），删群/移成员的机器人转交在 TeamModePanel 里做。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link2 } from "lucide-react";
 import type { TeamGroup, TeamMember } from "./01-team-types";
 import { AgentBotsDialog, type AgentBotsContext, type AgentBotsTarget } from "../agent-bots";
-import { botConnectionLabel, botConnectionStateOf, botsOfAgent, groupMemberAgentId } from "../../lib/agent-bots.mjs";
+import {
+  botConnectionLabel,
+  botConnectionStateOf,
+  botsOfAgent,
+  groupMemberAgentId,
+  teamBotAgentsOf,
+  type TeamBotAgent,
+} from "../../lib/agent-bots.mjs";
 
-/** 一个伙伴的飞书连接按钮：状态来自全局机器人清单；点开弹窗只为这个成员增删改。 */
+/** 全部工作伙伴群成员的机器人归属 id + 展示名（占用提示写清归属，避免误收容）。 */
+function buildBotIndex(groups: TeamGroup[] | undefined, fallback: TeamGroup, extra: TeamBotAgent[] = []) {
+  const ids: string[] = [];
+  const names: Record<string, string> = {};
+  const add = (id: string, label: string) => {
+    if (!id) return;
+    if (!(id in names)) ids.push(id);
+    names[id] = label;
+  };
+  for (const g of Array.isArray(groups) && groups.length ? groups : [fallback]) {
+    for (const m of g.members) if (m.kind === "bot") add(groupMemberAgentId(g.id, m.id), `${g.name} · ${m.name}`);
+  }
+  for (const entry of extra) add(entry.agentId, `${entry.teamName} · ${entry.name}`);
+  return { ids, names };
+}
+
+/** 单个「连接飞书 / 飞书已连接」按钮（状态来自全局机器人清单）。 */
+function FeishuConnectButton({ agentId, botCtx, knownAgentIds, onOpen }: {
+  agentId: string;
+  botCtx: AgentBotsContext;
+  knownAgentIds: string[];
+  onOpen: () => void;
+}) {
+  const feishuBot = botsOfAgent(botCtx.bots, agentId, knownAgentIds).find((bot) => bot.channel === "feishu") ?? null;
+  const state = feishuBot ? botConnectionStateOf(feishuBot, botCtx.bots, botCtx.channelOnline) : "";
+  return (
+    <button
+      type="button"
+      className={`team-settings__mini team-settings__mini--feishu${state === "connected" ? " is-on" : ""}`}
+      title={feishuBot ? `飞书机器人「${feishuBot.name}」：${botConnectionLabel(state)}；点开管理` : "为这个智能体单独连接飞书（不影响其他智能体）"}
+      onClick={onOpen}
+    >
+      <Link2 size={11} />{state === "connected" ? "飞书已连接" : "连接飞书"}
+    </button>
+  );
+}
+
+/** 普通伙伴行的「连接飞书」按钮。 */
 export function PartnerFeishuButton({ groupId, member, groups, fallbackGroup, kindLabel, botCtx }: {
   groupId: string;
   member: TeamMember;
-  /** 全部工作伙伴群（生成 knownAgentIds / 占用提示里的归属名；缺省只看当前群）。 */
   groups?: TeamGroup[];
   fallbackGroup: TeamGroup;
   kindLabel: string;
   botCtx?: AgentBotsContext;
 }) {
   const [open, setOpen] = useState<AgentBotsTarget | null>(null);
-  /* 所有伙伴成员的机器人归属 id + 展示名：避免把别人的机器人误收容到默认智能体。 */
-  const index = useMemo(() => {
-    const ids: string[] = [];
-    const names: Record<string, string> = {};
-    for (const g of Array.isArray(groups) && groups.length ? groups : [fallbackGroup]) {
-      for (const m of g.members) {
-        if (m.kind !== "bot") continue;
-        const id = groupMemberAgentId(g.id, m.id);
-        if (!id) continue;
-        if (!(id in names)) ids.push(id);
-        names[id] = `${g.name} · ${m.name}`;
-      }
-    }
-    return { ids, names };
-  }, [groups, fallbackGroup]);
-
+  const index = useMemo(() => buildBotIndex(groups, fallbackGroup), [groups, fallbackGroup]);
   if (!botCtx) return null;
   const agentId = groupMemberAgentId(groupId, member.id);
-  const feishuBot = botsOfAgent(botCtx.bots, agentId, index.ids).find((bot) => bot.channel === "feishu") ?? null;
-  const state = feishuBot ? botConnectionStateOf(feishuBot, botCtx.bots, botCtx.channelOnline) : "";
   return (
     <>
-      <button
-        type="button"
-        className={`team-settings__mini team-settings__mini--feishu${state === "connected" ? " is-on" : ""}`}
-        title={feishuBot ? `飞书机器人「${feishuBot.name}」：${botConnectionLabel(state)}；点开管理` : "为这个智能体单独连接飞书（不影响其他智能体）"}
-        onClick={() => setOpen({ id: agentId, name: member.name, engineLabel: `${kindLabel} · 工作伙伴` })}
-      >
-        <Link2 size={11} />{state === "connected" ? "飞书已连接" : "连接飞书"}
-      </button>
+      <FeishuConnectButton
+        agentId={agentId}
+        botCtx={botCtx}
+        knownAgentIds={index.ids}
+        onOpen={() => setOpen({ id: agentId, name: member.name, engineLabel: `${kindLabel} · 工作伙伴` })}
+      />
       {open ? (
-        <AgentBotsDialog
-          agent={open}
-          knownAgentIds={index.ids}
-          ctx={{ ...botCtx, agentNames: index.names }}
-          initialChannel="feishu"
-          onClose={() => setOpen(null)}
-        />
+        <AgentBotsDialog agent={open} knownAgentIds={index.ids} ctx={{ ...botCtx, agentNames: index.names }} initialChannel="feishu" onClose={() => setOpen(null)} />
       ) : null}
     </>
+  );
+}
+
+/** 专家团伙伴下的成员行：团里每位成员（主理人 + 成员）都可单独连接飞书。 */
+export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx }: {
+  teamId: string;
+  groups?: TeamGroup[];
+  fallbackGroup: TeamGroup;
+  botCtx?: AgentBotsContext;
+}) {
+  const [entries, setEntries] = useState<TeamBotAgent[]>([]);
+  const [open, setOpen] = useState<AgentBotsTarget | null>(null);
+  /* 专家团成员清单来自主进程（与智能体管理页的「专家团成员的机器人连接」同一份数据）。 */
+  useEffect(() => {
+    let alive = true;
+    window.codex.listExpertTeams()
+      .then((teams) => { if (alive) setEntries(teamBotAgentsOf(teams).filter((entry) => entry.teamId === teamId)); })
+      .catch(() => { if (alive) setEntries([]); });
+    return () => { alive = false; };
+  }, [teamId]);
+  const index = useMemo(() => buildBotIndex(groups, fallbackGroup, entries), [groups, fallbackGroup, entries]);
+  if (!botCtx || !entries.length) return null;
+  const teamName = entries[0]?.teamName ?? teamId;
+  return (
+    <div className="team-settings__teammates">
+      <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书</span>
+      {entries.map((entry) => {
+        const role = entry.isLead ? "主理人" : entry.profession || "成员";
+        return (
+          <div className="team-settings__teammate-row" key={entry.agentId}>
+            <span className="team-settings__name">
+              <span className="team-settings__name-text" title={entry.name}>{entry.name}</span>
+              <em className="team-settings__tag">{role}</em>
+            </span>
+            <FeishuConnectButton
+              agentId={entry.agentId}
+              botCtx={botCtx}
+              knownAgentIds={index.ids}
+              onOpen={() => setOpen({ id: entry.agentId, name: entry.name, engineLabel: `${teamName} · ${role}` })}
+            />
+          </div>
+        );
+      })}
+      {open ? (
+        <AgentBotsDialog agent={open} knownAgentIds={index.ids} ctx={{ ...botCtx, agentNames: index.names }} initialChannel="feishu" onClose={() => setOpen(null)} />
+      ) : null}
+    </div>
   );
 }
