@@ -3753,3 +3753,34 @@
 .team-settings__teammate-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
 .team-settings__teammate-row .team-settings__name { flex: 1 1 auto; min-width: 0; }
 .team-settings__teammate-row .team-settings__mini { flex: none; }
+
+/* 12-28：工作伙伴伙伴 / 团成员「执行引擎」下拉（紧凑型：与行内按钮同高，窄屏可折行） */
+.partner-engine { flex: none; min-width: 0; display: inline-flex; }
+.partner-engine .app-select-trigger {
+  width: auto;
+  min-width: 92px;
+  max-width: 150px;
+  min-height: 24px;
+  height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.partner-engine .app-select-value { font-size: 11px; }
+.team-settings__teammate-row { flex-wrap: wrap; row-gap: 4px; }
+.team-settings__teammate-row .team-settings__name { flex: 1 1 auto; min-width: 72px; }
+.team-settings__row { flex-wrap: wrap; row-gap: 5px; }
+.team-sheet__picked { display: flex; flex-direction: column; gap: 6px; }
+.team-sheet__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+.team-sheet__pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.team-sheet__pick-members { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 24%, var(--line-soft)); }
+.team-sheet__pick-member { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.team-sheet__pick-member-name { font-size: 11.5px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

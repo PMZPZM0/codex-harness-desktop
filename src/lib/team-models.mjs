@@ -219,6 +219,21 @@ function normalizeMutedKids(raw) {
   return out;
 }
 
+/** 12-28：伙伴 / 团成员的执行引擎覆盖表（`key = 成员 id / 团合成 id team:<teamId>:<memberId>`）。
+ *  值：空=不存（跟随默认，默认 Codex；智能体预设随之预设引擎）；`"codex"`=强制 Codex 引擎；其它=CLI 智能体 id。 */
+function normalizeMemberEngines(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    const id = String(key ?? "").trim();
+    const eng = String(value ?? "").trim();
+    if (!id || id.length > 300 || !eng) continue;
+    out[id] = eng.slice(0, 120);
+    if (Object.keys(out).length >= 200) break;
+  }
+  return out;
+}
+
 export function createGroup(input) {
   const members = (Array.isArray(input?.members) ? input.members : [])
     .map(normalizeMember)
@@ -254,6 +269,8 @@ export function createGroup(input) {
     avatars: normalizeAvatarMap(input?.avatars),
     /* 派生成员（团成员）的静音名单：成员不在 members 里，静音按合成 id 单独记 */
     mutedKids: normalizeMutedKids(input?.mutedKids),
+    /* 12-28：伙伴 / 团成员的执行引擎覆盖（空 = 默认 Codex / 预设引擎；CLI id = 该 CLI；"codex" = 强制 Codex） */
+    memberEngines: normalizeMemberEngines(input?.memberEngines),
     guard: { ...DEFAULT_GROUP_GUARD, ...(input?.guard ?? {}) },
     /* 群简介：这个群的共享背景（注入每次派活）。⛔ 与人/伙伴的私有记忆分开，别混。 */
     memory: String(input?.memory ?? "").slice(0, MAX_GROUP_MEMORY_CHARS),
@@ -322,7 +339,12 @@ export function removePartner(group, partnerId, byId) {
   const actor = String(byId ?? "");
   const allowed = actor === base.leadId || actor === target.addedBy;
   if (!allowed) return { ok: false, reason: "forbidden", group: base };
-  return { ok: true, changed: true, group: { ...base, members: base.members.filter((m) => m.id !== target.id) } };
+  /* 移除伙伴时顺手清掉它的引擎覆盖（团槽同时清掉该团所有派生成员的覆盖）。 */
+  const teamEnginePrefix = target.targetKind === "team" && target.targetKey ? `team:${target.targetKey}:` : "";
+  const memberEngines = Object.fromEntries(
+    Object.entries(base.memberEngines ?? {}).filter(([key]) => key !== target.id && !(teamEnginePrefix && key.startsWith(teamEnginePrefix))),
+  );
+  return { ok: true, changed: true, group: { ...base, members: base.members.filter((m) => m.id !== target.id), memberEngines } };
 }
 
 /**
@@ -468,8 +490,7 @@ export function removeMemoryNote(group, noteId) {
 }
 
 /** 伙伴静音（飞书：每个机器人可单独静音）。 */
-export function setPartnerMuted(group, partnerId, muted) {
-  const base = createGroup(group);
+export function setPartnerMuted(group, partnerId, muted) {  const base = createGroup(group);
   const id = String(partnerId ?? "").trim();
   /* 团成员不在 members 里：静音记在 mutedKids（合成 id = team:<teamId>:<memberId>）。 */
   if (!base.members.some((m) => m.id === id)) {
@@ -481,6 +502,37 @@ export function setPartnerMuted(group, partnerId, muted) {
     ...base,
     members: base.members.map((m) => (m.id === id ? { ...m, muted: Boolean(muted) } : m)),
   };
+}
+
+/** 设置某伙伴 / 团成员在本群的执行引擎覆盖（12-28）：传空串 = 清除覆盖（恢复默认）。
+ *  值可以是 `"codex"`（强制 Codex 引擎）或 CLI 智能体 id；落盘在 `group.memberEngines`。 */
+export function setMemberEngine(group, memberId, engine) {
+  const base = createGroup(group);
+  const id = String(memberId ?? "").trim();
+  const value = String(engine ?? "").trim().slice(0, 120);
+  if (!id || id.length > 300) return { ok: false, reason: "invalid", group: base };
+  const prev = base.memberEngines ?? {};
+  const next = { ...prev };
+  if (value) next[id] = value; else delete next[id];
+  return {
+    ok: true,
+    changed: JSON.stringify(next) !== JSON.stringify(prev),
+    group: { ...base, memberEngines: next },
+  };
+}
+
+/** 取成员在本群的引擎覆盖（按候选键顺序，第一个非空命中即返回；找不到返回空串 = 用默认）。 */
+export function memberEngineOverrideOf(group, keys) {
+  const raw = group?.memberEngines;
+  const map = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const list = Array.isArray(keys) ? keys : [keys];
+  for (const item of list) {
+    const key = String(item ?? "").trim();
+    if (!key) continue;
+    const value = String(map[key] ?? "").trim();
+    if (value) return value;
+  }
+  return "";
 }
 
 /**

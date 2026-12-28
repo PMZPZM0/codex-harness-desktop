@@ -16,7 +16,7 @@
  * ⛔ 权限说明写文案，不用 disabled 表达归属（项目纪律：disabled 是准入，不是说明）。
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GroupSchedule, MemoryNote, MemoryNoteType, TeamFile, TeamGroup } from "./01-team-types";
+import type { GroupSchedule, MemoryNote, MemoryNoteType, TeamFile, TeamGroup, TeamMember } from "./01-team-types";
 import { LOCAL_ACTOR_ID } from "./02-team-store";
 import { AlarmClock, AlignLeft, BookOpen, Columns2, FolderOpen, GitBranch, Inbox, ListChecks, MessagesSquare, Play, RefreshCw, Trash2, Users } from "lucide-react";
 import { addModeStateOf, resolveManagerId, PARTNER_ADD_MODES as ADD_MODES, PARTNER_MODE_KINDS as MODE_KINDS, PARTNER_MODE_LABEL as MODE_LABEL, PARTNER_MODE_HINT as MODE_HINT, PARTNER_KIND_LABEL as KIND_LABEL } from "../../lib/team-models.mjs";
@@ -37,6 +37,7 @@ import { MemberAvatar } from "./13-team-avatar";
 import { FlowPreview, FormPreview, LayoutPreview, ReplyPreview } from "./26-team-settings-preview";
 import type { AgentBotsContext } from "../agent-bots";
 import { PartnerFeishuButton, TeamPartnerMembers } from "./31-partner-feishu";
+import { PartnerEngineSelect, useCliEngineOptions } from "./32-partner-engine";
 
 type Props = {
   group: TeamGroup;
@@ -49,6 +50,8 @@ type Props = {
   onAddPartner: (partner: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onRemovePartner: (partnerId: string) => Promise<{ ok: boolean; error?: string }>;
   onMute: (partnerId: string, muted: boolean) => Promise<{ ok: boolean; error?: string }>;
+  /** 12-28：伙伴 / 团成员切换执行引擎（默认 Codex，可切 CLI 智能体；空串 = 恢复默认）。 */
+  onSetEngine?: (memberId: string, engine: string) => Promise<{ ok: boolean; error?: string }>;
   onSetManager: (memberId: string, managerId: string) => Promise<{ ok: boolean; error?: string }>;
   /** 群管理员（11-09）：空串 = 取消。专家团群由主理人兜底，界面不给入口。 */
   onSetAdmin: (memberId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -257,8 +260,9 @@ export function TeamViewModeSettings({ messageLayout, onMessageLayout, replyMode
 }
 
 /** 群设置页：伙伴、群记忆、文件、定时任务与解散群等分区（视图开关已拆到 TeamViewModeSettings）。 */
-function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartner, onRemovePartner, onMute, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
+function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
   const [targets, setTargets] = useState<Target[]>([]);
+  const cliEngineOptions = useCliEngineOptions();
   const [catalogError, setCatalogError] = useState("");
   const [pick, setPick] = useState("");
   const [addMode, setAddMode] = useState<AddMode>("agent");
@@ -334,6 +338,13 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
   }, []);
   /* ⛔ 后台新建专家/团后这里能手动刷新（原来只挂载拉一次，列表会停在旧快照） */
   useEffect(() => { void reloadCatalog(); }, [reloadCatalog]);
+
+  /** 伙伴 / 团成员自己的默认执行引擎（空 = Codex；智能体预设 / 专家 / 子智能体跟随各自配置）。 */
+  const intrinsicEngineOf = useCallback((p: TeamMember): string => {
+    if (!p.targetKind || p.targetKind === "cli") return "codex";
+    const hit = targets.find((t) => t.kind === p.targetKind && t.key === p.targetKey);
+    return String(hit?.cliAgentId ?? "").trim() || "codex";
+  }, [targets]);
 
   /** 已经在这个群里的目标不重复列（按 目标身份 判，不按显示名） */
   const options = useMemo(() => {
@@ -551,6 +562,18 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
                   ? <em className="team-settings__tag" title={`后台调度目标：${p.targetKind}`}>{KIND_LABEL[p.targetKind] ?? p.targetKind}</em>
                   : <em className="team-settings__tag team-settings__tag--warn" title="手打的名字没有对应的智能体，派不了活">未绑定</em>}
               </span>
+              {/* 12-28：智能体 / 专家 / 子智能体可切换执行引擎（默认 Codex，可选本机 CLI）；CLI 伙伴本身不用切、专家团整槽在成员行各自切。 */}
+              {onSetEngine && p.targetKind && p.targetKind !== "cli" && p.targetKind !== "team" ? (
+                <PartnerEngineSelect
+                  intrinsic={intrinsicEngineOf(p)}
+                  override={group.memberEngines?.[p.id]}
+                  options={cliEngineOptions}
+                  onChange={(next) => void run(() => onSetEngine(p.id, next), "执行引擎已切换")}
+                  disabled={busy}
+                  ariaLabel={`${p.name} 的执行引擎`}
+                  title="切换执行引擎：默认 Codex 引擎，可选本机 CLI 智能体（@ 派活 / 群聊回复按所选引擎执行）"
+                />
+              ) : null}
               {p.targetKind !== "team" ? (
                 <>
                   <PartnerFeishuButton groupId={group.id} member={p} groups={allGroups} fallbackGroup={group} kindLabel={KIND_LABEL[p.targetKind] ?? p.targetKind ?? "智能体"} botCtx={botCtx} />
@@ -569,8 +592,10 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
                   fallbackGroup={group}
                   botCtx={botCtx}
                   mutedIds={group.mutedKids ?? []}
+                  engines={group.memberEngines}
                   busy={busy}
                   onToggleMute={(memberId, next) => void run(() => onMute(memberId, next), next ? "已静音" : "已取消静音")}
+                  onSetEngine={onSetEngine ? (memberId, engine) => void run(() => onSetEngine(memberId, engine), "执行引擎已切换") : undefined}
                 />
               ) : null}
             </li>
@@ -1144,6 +1169,7 @@ export const TeamSettings = memo(TeamSettingsImpl, (a, b) => (
   && a.group.adminId === b.group.adminId
   && a.group.memory === b.group.memory && a.group.rules === b.group.rules && a.group.memoryNotes === b.group.memoryNotes
   && a.group.mutedKids === b.group.mutedKids
+  && a.group.memberEngines === b.group.memberEngines
   && a.group.schedules === b.group.schedules && a.group.workspace === b.group.workspace
   && a.allGroups === b.allGroups
   && a.botCtx?.bots === b.botCtx?.bots && a.botCtx?.channelOnline === b.botCtx?.channelOnline

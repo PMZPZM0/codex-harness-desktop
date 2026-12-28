@@ -686,7 +686,7 @@ export function useTeamGroups() {
     /* ⛔ 建群输入是**整份群结构**（与主进程 createGroup 同字段）：新建群弹窗要一次带
        memory(群简介) / workspace(项目地址) / members(初始伙伴)。只收 name+members 会
        把这三项丢掉 —— 弹窗填了却不生效，正是「选了却不生效」那类装饰。 */
-    async (input: { name: string; members?: unknown[]; leadId?: string; memory?: string; workspace?: string }) => {
+    async (input: { name: string; members?: unknown[]; leadId?: string; memory?: string; workspace?: string; memberEngines?: Record<string, string> }) => {
       const res = (await window.codex.harnessTeamCreate(input)) as MutationResult;
       /* ⛔ 回带 id：建完群要立刻读它的消息（否则用户还得手点一下才看到空态） */
       return { ...apply(res), id: res.group?.id };
@@ -714,6 +714,13 @@ export function useTeamGroups() {
   const mute = useCallback(
     async (groupId: string, partnerId: string, muted: boolean) =>
       apply((await window.codex.harnessTeamMute(groupId, partnerId, muted)) as MutationResult),
+    [apply],
+  );
+
+  /** 12-28：伙伴 / 团成员的执行引擎覆盖（空串 = 恢复默认；"codex" = 强制 Codex；CLI id = 该 CLI）。 */
+  const setMemberEngine = useCallback(
+    async (groupId: string, memberId: string, engine: string) =>
+      apply((await window.codex.harnessTeamSetEngine(groupId, memberId, engine)) as MutationResult),
     [apply],
   );
 
@@ -877,7 +884,7 @@ export function useTeamGroups() {
   return {
     groups, issues, blockers, limit, loading, error,
     rowsByGroup, busyByGroup, liveByGroup, dispatchError, goneThreads,
-    refresh, create, rename, addPartner, removePartner, mute, setAvatar, setGuard, removeGroup,
+    refresh, create, rename, addPartner, removePartner, mute, setMemberEngine, setAvatar, setGuard, removeGroup,
     renameMember,
     setMemory, setRules, setWorkspace, addNote, removeNote, saveFiles, saveMessageLayout, saveReplyMode, saveSchedules, runSchedule,
     setManagerOf, setAdminOf, loadMessages, loadRunning, appendMessage, dispatch, stopPartner, stopAll, clearMessages, threadsOf, saveMessageForm, saveDialogFlow,

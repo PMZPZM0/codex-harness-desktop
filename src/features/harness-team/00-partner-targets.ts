@@ -17,6 +17,8 @@ export type PartnerTarget = {
   profession?: string;
   teamId?: string;
   installed?: boolean;
+  /** 12-28：角色 / 预设自己配置的执行引擎（空 = Codex 引擎；CLI id = 该 CLI）—— 引擎选择器显示默认值用 */
+  cliAgentId?: string;
 };
 
 /** 调度目录目标 + 「我的智能体」预设（合并后可直接喂 `PARTNER_MODE_KINDS` 过滤）。 */
@@ -37,6 +39,7 @@ export async function mergeAgentPresetTargets(targets: PartnerTarget[]): Promise
       name: String(item.name ?? item.id),
       profession: AGENT_PRESET_TYPE_LABELS[item.type] ?? "智能体",
       installed: true,
+      cliAgentId: String(item.engine ?? "").trim() === "codex" ? "" : String(item.engine ?? "").trim(),
     }));
   return [...base, ...extra];
 }

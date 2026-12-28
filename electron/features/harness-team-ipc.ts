@@ -38,6 +38,8 @@ import {
   removePartner,
   setManager,
   setPartnerMuted,
+  setMemberEngine,
+  memberEngineOverrideOf,
   setMemberAvatar,
   setMessageLayout,
   setReplyMode,
@@ -104,7 +106,7 @@ import { buildTeamPhaseTool, buildTeamPlanTool, buildTeamStatusTool, buildTeamTo
 import { buildDelegateHarnessTool } from "../delegate-harness-tool";
 import { withStepParam } from "../../src/lib/step-note.mjs";
 /* ⛔ 11-07：团队成员产出落群的桥（关面板也照写；见 team-group-bridge.ts） */
-import { bindTeamGroup, setTeamGroupAppender, setTeamGroupReader, setTeamGroupRelay } from "../team-group-bridge";
+import { bindTeamGroup, setTeamGroupAppender, setTeamGroupReader, setTeamGroupRelay, setTeamGroupEngineReader } from "../team-group-bridge";
 /* ⛔ 11-11：主理人这一轮到底用没用真调度工具 —— 决定催办说哪种话（见下面的 isLeadSelf）。 */
 import { teamToolUsedSince, teamToolsUsedSince } from "../team-tool-fallback";
 /* ⛔ 误登记成指挥中枢的伙伴会话要能静默摘掉身份（保留记忆目录）——见 talk-threads 通道。 */
@@ -124,6 +126,7 @@ export const HARNESS_TEAM_CHANNELS = [
   "harness-team:add-partner",
   "harness-team:remove-partner",
   "harness-team:mute",
+  "harness-team:set-engine",
   "harness-team:set-avatar",
   "harness-team:set-guard",
   "harness-team:project",
@@ -1434,13 +1437,22 @@ async function runDispatchRounds(
       /* ⛔ `partner` 只是派活目标（GroupTarget），没有 teamRole / teamName / isAdmin ⇒ 原来
          buildTalkInput 里「你在团队里的位置」「你是主持人」两段**永远不生效**（主理人不知道自己是谁）。
          座位信息 roster 里已经算好，这里合并进去；⛔ id / name 仍以 partner 为准（别被 roster 改掉）。 */
-      /* 12-26「智能体组合」：身份构造收进 group-talk/06-agent（补智能体预设人设 rolePrompt）；座位/工具口径不变。 */
+      /* 12-26「智能体组合」：身份构造收进 group-talk/06-agent（补智能体预设人设 rolePrompt）；座位/工具口径不变。
+         12-28：工作伙伴群级引擎覆盖（memberEngines）按成员 id / 团主理人合成 id / 团成员合成 id 解析。 */
+      const engineKeys: string[] = [String(partner.id ?? "")];
+      if (partner.targetKind === "team" && groupTeam?.teamId && groupTeam.lead?.id) {
+        engineKeys.push(teamAuthorIdOf(String(groupTeam.teamId), String(groupTeam.lead.id)));
+      }
+      const partnerTargetKey = String(partner.targetKey ?? "");
+      if (partnerTargetKey.includes(":")) engineKeys.push(`team:${partnerTargetKey}`);
+      const engineCliId = memberEngineOverrideOf(group, engineKeys);
       const me: TalkMember = await buildTalkMemberBase({
         partner: partner as TalkMember,
         seatSelf: seatSelf ?? null,
         isLeadSeat,
         groupTeam,
         toolNames: partnerToolNames,
+        engineCliId,
       });
       /* 真机排障用：主理人这一轮到底挂没挂团队工具（⛔ 不刷屏，只在团群主理人回合打一条）。 */
       if (isLeadSeat) {
@@ -1476,8 +1488,8 @@ async function runDispatchRounds(
       /* ⛔⛔ 11-09 用户令「必须要真的 cli 智能体」：CLI 成员接真链路 ——
          角色提示词（命令引擎去跑本机 bin / 没装就如实报没装）拼在输入最前，
          shell 环境（PATH + 供应商/Key/模型）注入会话，子进程才真的拿得到 CLI 与配置。
-         ⛔ 非 CLI 成员 planTalkCli 返回 null，完全走旧路径。 */
-      const cliPlan = await planTalkCli(partner as TalkMember);
+         12-28：me 带群级 engineCliId 覆盖 → 专家/专家团成员/智能体预设切到 CLI 也走这条直跑。 */
+      const cliPlan = await planTalkCli(me);
       /* ⛔⛔ 11-09 用户令「直接本地 CLI 回复，不要转交/代跑」：CLI 成员**完全绕过引擎会话** ——
          群消息直接喂本机 CLI 的单轮非交互命令，CLI 的 stdout 就是这位成员的群回复；
          没装就如实回「本机没有安装 X + 安装入口」，绝不拿主会话模型顶替。
@@ -2464,6 +2476,17 @@ export const harnessTeamFeature = defineFeature<null>({
       return saveOne(store, setPartnerMuted(g, partnerId, muted) as GroupShape);
     });
 
+    /* 12-28 用户令：工作伙伴里的智能体 / 专家 / 专家团成员可切换执行引擎（默认 Codex，可切 CLI 智能体；
+       团成员用合成 id `team:<teamId>:<memberId>`）。空串 = 恢复默认；"codex" = 强制 Codex 引擎。 */
+    ipcHost.handle("harness-team:set-engine", (_event, groupId: string, memberId: string, engine: string) => {
+      const store = readStore();
+      const g = findGroup(store.groups, groupId);
+      if (!g) return { ok: false, error: "群不存在" };
+      const r = setMemberEngine(g, memberId, engine) as { ok: boolean; reason?: string; group: GroupShape; changed?: boolean };
+      if (!r.ok) return { ok: false, error: r.reason === "invalid" ? "成员无效" : "设置执行引擎失败" };
+      return { ...saveOne(store, r.group), changed: Boolean(r.changed) };
+    });
+
     /* 群内成员头像（11-07 用户令「加一个群内的成员头像自定义修改功能」）。
        ⛔ 只改**这个群**的成员表：同一个专家在 A 群可以一张脸、B 群另一张；
          专家中心 / 用户中心的形象不受影响（那是另一个作用域）。
@@ -3003,6 +3026,11 @@ async function healOrphanTalkThreads(): Promise<void> {
        互相不了解对方的能力和擅长领域」。⇒ 成员开跑时（team-invoke）要能读到群里的**共享上下文**
        （主理人刚发的计划 / 上一环交回了什么）。这里只注入只读口，⛔ 不让 team-invoke import 群存储。 */
     setTeamGroupReader((gid) => (readStore().messages?.[gid] ?? []) as never);
+    /* 12-28：主理人用 team_member_invoke 派成员时，要按群设置里给该成员的引擎覆盖走（CLI / 强制 Codex）。 */
+    setTeamGroupEngineReader((gid, key) => {
+      const g = readStore().groups.find((x) => String(x.id) === String(gid));
+      return g ? memberEngineOverrideOf(g, [key]) : "";
+    });
     /* ⛔ 群聊会话的工具调用由独立板块自己应答（它的事件会被 filterForRenderer 裁掉）。 */
     ctx.effect(attachGroupTalkEvents(server));
     /* 12-26 统一内部沟通：工作伙伴群 ↔ 收件箱桥（按群名/id 查群 + 把外部内部消息落成群系统播报）。
@@ -3034,7 +3062,7 @@ async function healOrphanTalkThreads(): Promise<void> {
     });
     ctx.effect(() => () => {
       setPartnerCommBridge(null);
-      setTeamGroupAppender(null); setTeamGroupRelay(null); setTeamGroupReader(null);
+      setTeamGroupAppender(null); setTeamGroupRelay(null); setTeamGroupReader(null); setTeamGroupEngineReader(null);
     });
     ctx.effect(() => {
       for (const ch of HARNESS_TEAM_CHANNELS) ipcHost.removeHandler(ch);

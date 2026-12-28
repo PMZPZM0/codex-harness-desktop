@@ -381,10 +381,27 @@ export async function run() {
     && /AgentBotsDialog/.test(groupPartnerButtonSrc) && /groupMemberAgentId\(groupId, member\.id\)/.test(groupPartnerButtonSrc)
     && /initialChannel="feishu"/.test(groupPartnerButtonSrc) && /连接飞书/.test(groupPartnerButtonSrc) && /PartnerFeishuButton/.test(groupPartnerSettingsSrc)
     && /TeamPartnerMembers/.test(groupPartnerButtonSrc) && /TeamPartnerMembers/.test(groupPartnerSettingsSrc)
-    && /teamBotAgentsOf/.test(groupPartnerButtonSrc) && /专家团成员 · 可单独连接飞书/.test(groupPartnerButtonSrc)
+    && /teamBotAgentsOf/.test(groupPartnerButtonSrc) && /可单独切换引擎 \/ 连接飞书 \/ 静音/.test(groupPartnerButtonSrc)
     && /botCtx/.test(groupPartnerIndexSrc) && /reassignGroupMemberBots/.test(groupPartnerIndexSrc)
     && /botCtx\?: AgentBotsContext/.test(groupPartnerViewSrc) && /initialChannel\?: string/.test(botDialogSrcForPresets),
     "工作伙伴每个智能体可单独连接飞书：归属 id partner:<groupId>:<memberId>；伙伴行「连接飞书」打开机器人弹窗（默认飞书渠道）；专家团伙伴下展开主理人 + 成员各自「连接飞书」（team:<teamId>:<memberId>，与智能体管理同源）；入站按该成员绑定目标注入人设；删群或移成员把机器人转交默认智能体并给失效提示");
+  /* 12-28 用户令：工作伙伴里的智能体 / 专家 / 专家团成员也都能切换执行引擎（默认 Codex，可切 CLI 智能体；创建与已创建群都有入口）；
+     CLI 智能体伙伴（targetKind=cli）保持原样不改；团成员的覆盖还要贯穿主理人 team_member_invoke 的派活链。 */
+  const partnerEngineSrc = readFileSync(join(ROOT, "src/features/harness-team/32-partner-engine.tsx"), "utf8");
+  ok(/PartnerEngineSelect/.test(partnerEngineSrc) && /DEFAULT_ENGINE_OPTION/.test(partnerEngineSrc)
+    && /Codex 引擎（默认）/.test(partnerEngineSrc) && /engineOverrideAfterPick/.test(partnerEngineSrc)
+    && /useCliEngineOptions/.test(partnerEngineSrc) && /harness-team:set-engine/.test(manifestSrc)
+    && /harness-team:set-engine/.test(registrySrc) && /harnessTeamSetEngine/.test(readFileSync(join(ROOT, "electron/preload.ts"), "utf8"))
+    && /onSetEngine/.test(groupPartnerSettingsSrc) && /PartnerEngineSelect/.test(groupPartnerSettingsSrc)
+    && /PartnerEngineSelect/.test(groupPartnerButtonSrc) && /engines=\{group\.memberEngines\}/.test(groupPartnerSettingsSrc)
+    && /memberEngines/.test(teamModelsSrcForCombo) && /setMemberEngine/.test(teamModelsSrcForCombo)
+    && /memberEngines:\s*normalizeMemberEngines/.test(teamModelsSrcForCombo)
+    && /resolveTalkTargetEngine/.test(cliRunSrc) && /engineCliId/.test(cliRunSrc)
+    && /partner\.targetKey !== undefined \? \{ targetKey: partner\.targetKey \}/.test(talkAgentSrcForCombo)
+    && /memberEngineOverrideOf\(group, engineKeys\)/.test(readFileSync(join(ROOT, "electron/features/harness-team-ipc.ts"), "utf8"))
+    && /groupMemberEngineOverride/.test(readFileSync(join(ROOT, "electron/team-invoke.ts"), "utf8"))
+    && /PartnerEngineSelect/.test(teamCreateSrcForCombo) && /memberEngines/.test(teamCreateSrcForCombo),
+    "工作伙伴引擎切换：智能体/专家/团成员可切 CLI 智能体（默认 Codex），创建与已创建群均支持，CLI 智能体伙伴不变；群级 memberEngines 覆盖贯穿群聊直跑与主理人 team_member_invoke");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
     && /followupBlock,/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)

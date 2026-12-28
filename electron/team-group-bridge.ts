@@ -131,3 +131,21 @@ export function recentGroupMessages(groupId: string): Array<{ authorId?: string;
   if (!gid || !readFn) return [];
   try { return readFn(gid) ?? []; } catch { return []; }
 }
+
+/* 12-28：工作伙伴群成员的引擎覆盖（group.memberEngines）只读口 —— 团队主理人用 team_member_invoke
+   派活时（team-invoke）要按群设置里给该成员的引擎走（CLI / 强制 Codex）。同样不 import 群存储。 */
+type EngineFn = (groupId: string, memberKey: string) => string;
+let engineFn: EngineFn | null = null;
+
+/** 群存储挂载时注入（与 setTeamGroupAppender 同一处 mount）。 */
+export function setTeamGroupEngineReader(fn: EngineFn | null): void {
+  engineFn = fn;
+}
+
+/** 取某成员在群里的引擎覆盖（空 = 默认；"codex" = 强制 Codex；CLI id = 该 CLI）。⛔ 没接线返回空。 */
+export function groupMemberEngineOverride(groupId: string, memberKey: string): string {
+  const gid = String(groupId ?? "");
+  const key = String(memberKey ?? "");
+  if (!gid || !key || !engineFn) return "";
+  try { return String(engineFn(gid, key) ?? "").trim(); } catch { return ""; }
+}

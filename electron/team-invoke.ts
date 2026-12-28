@@ -25,7 +25,7 @@ import { MEMBER_TASK_NOTE, humanizeRefs } from "../src/lib/dispatch-voice.mjs";
 import { parseAgentMentions, teamAuthorIdOf, collaborationProtocolLines } from "../src/lib/team-models.mjs";
 /* ⛔ 11-10：两条产出链（群聊通道 / 专家团成员通道）共用同一份硬约束判据，⛔ 不各写一套。 */
 import { evaluateMemberOutput } from "./features/group-talk";
-import { appendMemberOutputToGroup, groupOfTeam, recentGroupMessages } from "./team-group-bridge";
+import { appendMemberOutputToGroup, groupOfTeam, groupMemberEngineOverride, recentGroupMessages } from "./team-group-bridge";
 /* ⛔ 名册 + 能力清单只有一份口径（主理人系统提示词与成员上下文共用）。 */
 /* ⛔ 直连 06（别走 expert-teams 桶：那会把 02/04/14/15/16/07 全拖进来，依赖面白白变大）。 */
 import { memberRosterLines } from "./expert-teams/06-team-tools";
@@ -63,6 +63,8 @@ export type InvokeMemberInput = {
   /** ⛔ 谁把这位成员叫起来的（写进消息的 via，气泡上显示「回复 画帧：…」而不是「回复 潘总」）。 */
   callerId?: string;
   callerName?: string;
+  /** 12-28：来自工作伙伴群派活时带群 id（引擎覆盖按该群的 memberEngines 解析；缺省回退 groupOfTeam）。 */
+  groupId?: string;
 };
 
 export type InvokeMemberResult = {
@@ -278,8 +280,15 @@ async function invokeTeamMemberCoreUnlocked(input: InvokeMemberInput): Promise<I
     if (dispatchTurns.size > 500) dispatchTurns.clear();
   }
   /* 12-26 用户令：专家团每个成员可各自选执行引擎（CLI 智能体；默认 Codex 引擎）。
-     选了 CLI ⇒ 由它直接跑这一单（不建引擎成员会话、不要求主会话配好模型、流式增量照常推进弹窗）。 */
-  const memberCliId = String(member.cliAgentId ?? "").trim();
+     选了 CLI ⇒ 由它直接跑这一单（不建引擎成员会话、不要求主会话配好模型、流式增量照常推进弹窗）。
+     12-28：工作伙伴群里给该成员单独设的引擎（memberEngines）优先于专家团档案里的 cliAgentId。 */
+  const engineGroupId = String(input.groupId ?? "").trim() || capGroupId;
+  const groupEngineOverride = engineGroupId
+    ? groupMemberEngineOverride(engineGroupId, teamAuthorIdOf(String(team.teamId), String(member.id)))
+    : "";
+  const memberCliId = groupEngineOverride === "codex"
+    ? ""
+    : (groupEngineOverride || String(member.cliAgentId ?? "").trim());
   if (memberCliId) return await invokeMemberViaCli({ team, member, input, cliAgentId: memberCliId });
   const customModel = await readCustomModel();
   const provider = customModel?.provider ?? "openai";

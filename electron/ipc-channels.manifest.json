@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 775,
+  "count": 776,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -2912,6 +2912,16 @@
       "invokeArgs": "groupId, mode",
       "cast": null,
       "note": "团队模式：群对话流（simple 运行中过程折叠 / detail 运行中铺开过程）"
+    },
+    {
+      "name": "harnessTeamSetEngine",
+      "channel": "harness-team:set-engine",
+      "paramsImpl": "groupId: string, memberId: string, engine: string",
+      "paramsDecl": "groupId: string, memberId: string, engine: string",
+      "returns": "Promise<{ ok: boolean; group?: any; changed?: boolean; error?: string }>",
+      "invokeArgs": "groupId, memberId, engine",
+      "cast": null,
+      "note": "团队模式：伙伴 / 团成员执行引擎（空 = 默认，codex = 强制 Codex，CLI id = 该 CLI）"
     },
     {
       "name": "harnessTeamSetFiles",

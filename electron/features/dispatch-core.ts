@@ -991,6 +991,7 @@ async function buildDispatchCatalog(): Promise<DispatchTarget[]> {
         description: team.lead?.description ?? team.description?.zh ?? "",
         teamId: team.teamId,
         memberId: team.lead?.id,
+        cliAgentId: String(team.lead?.cliAgentId ?? "").trim(),
       });
     } else {
       targets.push({
@@ -1017,6 +1018,7 @@ async function buildDispatchCatalog(): Promise<DispatchTarget[]> {
           description: team.lead.description ?? team.description?.zh ?? "",
           teamId: team.teamId,
           memberId: team.lead.id,
+          cliAgentId: String(team.lead.cliAgentId ?? "").trim(),
         });
       }
       for (const member of team.members) {
@@ -1028,13 +1030,14 @@ async function buildDispatchCatalog(): Promise<DispatchTarget[]> {
           description: member.description ?? "",
           teamId: team.teamId,
           memberId: member.id,
+          cliAgentId: String(member.cliAgentId ?? "").trim(),
         });
       }
     }
   }
   for (const sub of subs) {
     if (!sub.enabled) continue;
-    targets.push({ kind: "subagent", key: sub.id, name: sub.name, profession: "", description: sub.description ?? "" });
+    targets.push({ kind: "subagent", key: sub.id, name: sub.name, profession: "", description: sub.description ?? "", cliAgentId: String(sub.cliAgentId ?? "").trim() });
   }
   /* CLI 智能体：key = cliagents 条目的稳定 id（⛔ 不是 bin —— bin 改名/换版本时 id 不变，
      否则点名与派活历史会对不上）。profession 用分类标签，让模型一眼看出这是"编码 CLI"还是"通用智能体 CLI"。

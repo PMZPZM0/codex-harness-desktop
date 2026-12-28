@@ -93,6 +93,8 @@ export type TeamGroup = {
   avatars?: Record<string, string>;
   /** 派生成员（团成员）的静音名单：合成 id = team:<teamId>:<memberId> */
   mutedKids?: string[];
+  /** 12-28：伙伴 / 团成员在本群的执行引擎覆盖（键 = 成员 id / 团合成 id；值 = CLI id 或 "codex"；缺省 = 默认） */
+  memberEngines?: Record<string, string>;
   /** 消息排版：split = 伙伴靠左/用户靠右（默认）；left = 全部靠左 */
   messageLayout?: "split" | "left";
   /** 回复模式：process / placeholder（只决定运行时露什么） */

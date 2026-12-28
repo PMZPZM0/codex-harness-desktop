@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link2 } from "lucide-react";
 import type { TeamGroup, TeamMember } from "./01-team-types";
 import { AgentBotsDialog, type AgentBotsContext, type AgentBotsTarget } from "../agent-bots";
+import { PartnerEngineSelect, useCliEngineOptions } from "./32-partner-engine";
 import {
   botConnectionLabel,
   botConnectionStateOf,
@@ -84,19 +85,23 @@ export function PartnerFeishuButton({ groupId, member, groups, fallbackGroup, ki
   );
 }
 
-/** 专家团伙伴下的成员行：每位成员（主理人 + 成员）各自单独连接飞书、单独静音。 */
-export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mutedIds, busy = false, onToggleMute }: {
+/** 专家团伙伴下的成员行：每位成员（主理人 + 成员）各自单独切引擎、连接飞书、静音。 */
+export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mutedIds, engines, busy = false, onToggleMute, onSetEngine }: {
   teamId: string;
   groups?: TeamGroup[];
   fallbackGroup: TeamGroup;
   botCtx?: AgentBotsContext;
   /** 已静音的派生成员合成 id 列表（group.mutedKids）。 */
   mutedIds?: string[];
+  /** 12-28：群级引擎覆盖表（group.memberEngines，键 = team:<teamId>:<memberId>）。 */
+  engines?: Record<string, string>;
   busy?: boolean;
   onToggleMute?: (memberId: string, next: boolean) => void;
+  onSetEngine?: (memberId: string, engine: string) => void;
 }) {
   const [entries, setEntries] = useState<TeamBotAgent[]>([]);
   const [open, setOpen] = useState<AgentBotsTarget | null>(null);
+  const cliEngineOptions = useCliEngineOptions();
   /* 专家团成员清单来自主进程（与智能体管理页的「专家团成员的机器人连接」同一份数据）。 */
   useEffect(() => {
     let alive = true;
@@ -110,7 +115,7 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mute
   return (
     <div className="team-settings__teammates">
       <div className="team-settings__teammates-head">
-        <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书 / 静音</span>
+        <span className="team-settings__teammates-title" title="每位成员可单独切换执行引擎（默认 Codex，可选本机 CLI）；主理人选 CLI 后由 CLI 直接回复，不会自动调度团成员">专家团成员 · 可单独切换引擎 / 连接飞书 / 静音</span>
       </div>
       {entries.map((entry) => {
         const role = entry.isLead ? "主理人" : entry.profession || "成员";
@@ -122,6 +127,17 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mute
               <em className="team-settings__tag">{role}</em>
               {muted ? <em className="team-settings__tag team-settings__tag--muted">已静音</em> : null}
             </span>
+            {onSetEngine ? (
+              <PartnerEngineSelect
+                intrinsic={entry.cliAgentId || "codex"}
+                override={engines?.[entry.agentId]}
+                options={cliEngineOptions}
+                onChange={(next) => onSetEngine(entry.agentId, next)}
+                disabled={busy}
+                ariaLabel={`${entry.name} 的执行引擎`}
+                title={entry.isLead ? "切换主理人执行引擎（默认 Codex；选 CLI 后该成员由 CLI 直接回复，不自动调度团成员）" : "切换该成员执行引擎（默认 Codex，可选本机 CLI 智能体）"}
+              />
+            ) : null}
             {botCtx ? (
               <FeishuConnectButton
                 agentId={entry.agentId}

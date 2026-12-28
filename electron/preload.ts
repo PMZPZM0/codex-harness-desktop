@@ -569,6 +569,8 @@ contextBridge.exposeInMainWorld("codex", {
   harnessTeamSetAvatar: (groupId: string, memberId: string, avatar: string) => __ipc("harness-team:set-avatar", 3, [groupId, memberId, avatar]),
   /* 团队模式：群对话流（simple 运行中过程折叠 / detail 运行中铺开过程） */
   harnessTeamSetDialogFlow: (groupId: string, mode: string) => __ipc("harness-team:set-dialog-flow", 2, [groupId, mode]),
+  /* 团队模式：伙伴 / 团成员执行引擎（空 = 默认，codex = 强制 Codex，CLI id = 该 CLI） */
+  harnessTeamSetEngine: (groupId: string, memberId: string, engine: string) => __ipc("harness-team:set-engine", 3, [groupId, memberId, engine]),
   /* 团队模式：群记忆 / 群文件 */
   harnessTeamSetFiles: (groupId: string, files: unknown) => __ipc("harness-team:set-files", 2, [groupId, files]),
   /* 团队模式 P0 */

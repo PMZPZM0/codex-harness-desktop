@@ -36,6 +36,8 @@ export type DispatchTarget = {
   /** CLI 智能体：本机是否已安装（主进程 where/which 检测；false ⇒ @ 列表置灰不可选，不隐藏）。
    *  ⛔ 只是 UI 提示，真正的闸在 runDelegatedTask 派活前重检 —— 缓存过期也不能把活派给没装的 CLI。 */
   installed?: boolean;
+  /** 12-28：角色自己配置的执行引擎（空 = Codex 引擎；CLI id = 该 CLI 智能体）—— 工作伙伴群引擎选择器显示的默认值 */
+  cliAgentId?: string;
 };
 
 /* ─────────────── L1：被委派会话的持久指令 ─────────────── */

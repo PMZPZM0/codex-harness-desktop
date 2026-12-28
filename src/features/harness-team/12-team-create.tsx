@@ -20,12 +20,20 @@ import { AppSelect } from "../../components/AppSelect";
 import { LOCAL_ACTOR_ID } from "./02-team-store";
 import { addModeStateOf, PARTNER_ADD_MODES as ADD_MODES, PARTNER_MODE_KINDS as MODE_KINDS, PARTNER_MODE_LABEL as MODE_LABEL, PARTNER_MODE_HINT as MODE_HINT, PARTNER_KIND_LABEL as KIND_LABEL } from "../../lib/team-models.mjs";
 import { mergeAgentPresetTargets } from "./00-partner-targets";
+import { teamMemberAgentId } from "../../lib/agent-bots.mjs";
+import { PartnerEngineSelect, useCliEngineOptions } from "./32-partner-engine";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 /* ⛔ 11-14 Phase 3 群模板：本地 localStorage 存群配置，新建时一键套用（无 IPC 通道）。 */
 import { listTemplates, removeTemplate, templateToCreateInput } from "../../lib/team-templates.mjs";
 import type { TeamTemplate } from "../../lib/team-templates.mjs";
 
-type Target = { kind: string; key: string; name: string; profession?: string; installed?: boolean };
+type Target = { kind: string; key: string; name: string; profession?: string; installed?: boolean; cliAgentId?: string };
+type ExpertTeamBrief = {
+  teamId: string;
+  displayName?: { zh?: string };
+  lead?: { id: string; name: string; cliAgentId?: string };
+  members?: Array<{ id: string; name: string; cliAgentId?: string }>;
+};
 
 /* 添加模式（含「智能体组合」）的单一真相源在 src/lib/team-models.mjs 的 PARTNER_* 常量；这里只取类型别名。 */
 type AddMode = (typeof ADD_MODES)[number];
@@ -41,6 +49,8 @@ export type TeamCreateInput = {
   workspace?: string;
   leadId?: string;
   members?: Array<Record<string, unknown>>;
+  /** 12-28：初始伙伴 / 团成员的执行引擎覆盖（键 = tgt:kind:key 或 team:<teamId>:<memberId>）。 */
+  memberEngines?: Record<string, string>;
 };
 
 type Props = {
@@ -77,6 +87,10 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
   const [adminError, setAdminError] = useState("");
   /* ⛔ 11-14 Phase 3：已存的群模板（localStorage）——打开弹窗时刷新一份。 */
   const [templates, setTemplates] = useState<TeamTemplate[]>([]);
+  /* 12-28：初始伙伴引擎覆盖（键 = 伙伴 id / 团合成成员 id）+ 专家团成员清单（团选进来后按成员切引擎）。 */
+  const [engines, setEngines] = useState<Record<string, string>>({});
+  const [teamDetails, setTeamDetails] = useState<Record<string, ExpertTeamBrief>>({});
+  const cliEngineOptions = useCliEngineOptions();
 
   /* 每次打开都从干净状态开始（⛔ 不要留着上次填了一半的群名） */
   useEffect(() => {
@@ -92,6 +106,24 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
     setAdminPick("");
     setAdminError("");
     setTemplates(listTemplates());
+    setEngines({});
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    window.codex.listExpertTeams()
+      .then((teams) => {
+        if (!alive) return;
+        const map: Record<string, ExpertTeamBrief> = {};
+        for (const team of Array.isArray(teams) ? (teams as ExpertTeamBrief[]) : []) {
+          const id = String(team?.teamId ?? "").trim();
+          if (id) map[id] = team;
+        }
+        setTeamDetails(map);
+      })
+      .catch(() => { /* 读不到成员清单也不影响建群；引擎可在群设置里再切 */ });
+    return () => { alive = false; };
   }, [open]);
 
   const reloadCatalog = useCallback(async () => {
@@ -156,12 +188,39 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
   const togglePick = (t: Target) => {
     if (isPicked(t)) {
       setPicked((prev) => prev.filter((p) => !(p.kind === t.kind && p.key === t.key)));
+      setEngines((prev) => {
+        const next = { ...prev };
+        if (t.kind === "team") {
+          const prefix = `team:${t.key}:`;
+          for (const key of Object.keys(next)) if (key.startsWith(prefix)) delete next[key];
+        } else {
+          delete next[`tgt:${t.kind}:${t.key}`];
+        }
+        return next;
+      });
       return;
     }
     if (activeBlocked.blocked) return;
     /* 专家团是「整团」单位：选第二个就顶掉前一个（多团同群 = 重复派活） */
-    if (t.kind === "team") setPicked([t]);
-    else setPicked((prev) => [...prev.filter((p) => p.kind !== "team"), t]);
+    if (t.kind === "team") {
+      if (picked.some((p) => p.kind === "team" && p.key === t.key)) return;
+      setEngines((prev) => {
+        const next: Record<string, string> = {};
+        const prefix = `team:${t.key}:`;
+        for (const [key, value] of Object.entries(prev)) if (key.startsWith(prefix)) next[key] = value;
+        return next;
+      });
+      setPicked([t]);
+    } else setPicked((prev) => [...prev.filter((p) => p.kind !== "team"), t]);
+  };
+
+  /** 设置某初始伙伴 / 团成员的引擎覆盖（空串 = 恢复默认）。 */
+  const setEngineOverride = (key: string, value: string) => {
+    setEngines((prev) => {
+      const next = { ...prev };
+      if (value) next[key] = value; else delete next[key];
+      return next;
+    });
   };
 
   const pickDirectory = async () => {
@@ -204,12 +263,26 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
         targetProfession: t.profession ?? "",
       })),
     ];
+    /* 12-28：只收集当前已选伙伴 / 已选专家团成员的引擎覆盖（未选对象的残留键不带进群）。 */
+    const memberEngines: Record<string, string> = {};
+    for (const t of picked) {
+      if (t.kind === "team") {
+        const prefix = `team:${t.key}:`;
+        for (const [key, value] of Object.entries(engines)) {
+          if (value && key.startsWith(prefix)) memberEngines[key] = value;
+        }
+      } else if (t.kind !== "cli") {
+        const key = `tgt:${t.kind}:${t.key}`;
+        if (engines[key]) memberEngines[key] = engines[key];
+      }
+    }
     const input: TeamCreateInput = {
       name: name.trim(),
       memory: memory.trim(),
       workspace: workspace.trim(),
       leadId: LOCAL_ACTOR_ID,
       members,
+      ...(Object.keys(memberEngines).length ? { memberEngines } : {}),
     };
     const r = await onCreate(input);
     setBusy(false);
@@ -509,12 +582,54 @@ export function TeamCreateDialog({ open, count, limit, onClose, onCreate, onCrea
 
             {picked.length > 0 && (
               <div className="team-sheet__picked">
-                {picked.map((t) => (
-                  <span key={`${t.kind}:${t.key}`} className="team-sheet__chip">
-                    <Sparkles size={11} /> {t.name}
-                    <button type="button" aria-label={`移除 ${t.name}`} onClick={() => togglePick(t)}><X size={11} /></button>
-                  </span>
-                ))}
+                {picked.map((t) => {
+                  const detail = t.kind === "team" ? teamDetails[t.key] : null;
+                  const teamRoles = detail
+                    ? [detail.lead, ...(Array.isArray(detail.members) ? detail.members : [])]
+                        .filter((role): role is { id: string; name: string; cliAgentId?: string } => Boolean(role && role.id))
+                    : [];
+                  const pickKey = `tgt:${t.kind}:${t.key}`;
+                  return (
+                    <div key={`${t.kind}:${t.key}`} className="team-sheet__pick">
+                      <div className="team-sheet__pick-head">
+                        <span className="team-sheet__chip">
+                          <Sparkles size={11} /> {t.name}
+                          <button type="button" aria-label={`移除 ${t.name}`} onClick={() => togglePick(t)}><X size={11} /></button>
+                        </span>
+                        {t.kind !== "team" && t.kind !== "cli" ? (
+                          <PartnerEngineSelect
+                            intrinsic={String(t.cliAgentId ?? "").trim() || "codex"}
+                            override={engines[pickKey]}
+                            options={cliEngineOptions}
+                            onChange={(next) => setEngineOverride(pickKey, next)}
+                            ariaLabel={`${t.name} 的执行引擎`}
+                            title="切换执行引擎（默认 Codex 引擎，可选本机 CLI 智能体）"
+                          />
+                        ) : null}
+                      </div>
+                      {t.kind === "team" && teamRoles.length > 0 ? (
+                        <div className="team-sheet__pick-members">
+                          {teamRoles.map((role) => {
+                            const agentId = teamMemberAgentId(t.key, role.id);
+                            return (
+                              <div key={agentId} className="team-sheet__pick-member">
+                                <span className="team-sheet__pick-member-name">{role.name}</span>
+                                <PartnerEngineSelect
+                                  intrinsic={String(role.cliAgentId ?? "").trim() || "codex"}
+                                  override={engines[agentId]}
+                                  options={cliEngineOptions}
+                                  onChange={(next) => setEngineOverride(agentId, next)}
+                                  ariaLabel={`${role.name} 的执行引擎`}
+                                  title="切换该成员执行引擎（默认 Codex 引擎，可选本机 CLI 智能体）"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             )}
             {hasTeam && (

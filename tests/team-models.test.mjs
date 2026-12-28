@@ -34,6 +34,8 @@ import {
   removePartner,
   setManager,
   setPartnerMuted,
+  setMemberEngine,
+  memberEngineOverrideOf,
 } from "../src/lib/team-models.mjs";
 
 const bot = (id, extra = {}) => ({ id, kind: "bot", name: `伙伴${id}`, ...extra });
@@ -578,4 +580,40 @@ test("专家团成员逐人静音：mutedKids 落盘、互 @ 与名录过滤、�
   const restored = setPartnerMuted(muted, kidId, false);
   assert.deepEqual(restored.mutedKids, []);
   assert.equal(parseAgentMentions("@问需：出来说句话", restored, { catalog }).length, 1, "取消静音后恢复派活");
+});
+
+test("伙伴执行引擎覆盖：memberEngines 落盘（空值/非法键过滤）、设置/清除/候选键解析、移除伙伴清覆盖", () => {
+  const group = createGroup({
+    id: "g_engine", name: "引擎测试", leadId: "u1",
+    members: [
+      human("u1"),
+      { id: "tgt:agent:preset-a", kind: "bot", name: "我的智能体", targetKind: "agent", targetKey: "preset-a", addedBy: "u1" },
+      { id: "tgt:team:t1", kind: "bot", name: "专家团", targetKind: "team", targetKey: "t1", addedBy: "u1" },
+    ],
+    memberEngines: {
+      "tgt:agent:preset-a": "claude",
+      "team:t1:lead": "codex",
+      "team:t1:dev": "qwen",
+      "": "ignored",
+      "empty-value": "",
+    },
+  });
+  assert.deepEqual(Object.keys(group.memberEngines).sort(), ["team:t1:dev", "team:t1:lead", "tgt:agent:preset-a"]);
+  assert.equal(memberEngineOverrideOf(group, ["missing", "tgt:agent:preset-a"]), "claude");
+  assert.equal(memberEngineOverrideOf(group, ["team:t1:lead", "tgt:agent:preset-a"]), "codex", "显式 codex 也算覆盖值（强制回 Codex）");
+  assert.equal(memberEngineOverrideOf(group, ["missing"]), "", "没有覆盖 = 空串 = 默认");
+  const added = setMemberEngine(group, "team:t1:dev", "gemini");
+  assert.equal(added.ok, true);
+  assert.equal(added.changed, true);
+  assert.equal(added.group.memberEngines["team:t1:dev"], "gemini");
+  const same = setMemberEngine(added.group, "team:t1:dev", "gemini");
+  assert.equal(same.changed, false, "重复设置同值不算改动");
+  const cleared = setMemberEngine(same.group, "team:t1:dev", "");
+  assert.equal(cleared.group.memberEngines["team:t1:dev"], undefined, "空串 = 清除覆盖");
+  assert.equal(setMemberEngine(group, "", "claude").ok, false, "空成员 id 拒绝");
+  const removedTeam = removePartner(cleared.group, "tgt:team:t1", "u1").group;
+  assert.equal(Object.keys(removedTeam.memberEngines).some((k) => k.startsWith("team:t1:")), false, "移除专家团槽同时清掉其成员引擎覆盖");
+  assert.equal(removedTeam.memberEngines["tgt:agent:preset-a"], "claude", "其它伙伴的覆盖不受影响");
+  const removedAgent = removePartner(removedTeam, "tgt:agent:preset-a", "u1").group;
+  assert.equal(removedAgent.memberEngines["tgt:agent:preset-a"], undefined, "移除伙伴清掉它自己的覆盖");
 });

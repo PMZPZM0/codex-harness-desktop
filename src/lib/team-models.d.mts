@@ -89,6 +89,8 @@ export interface TeamGroupLite {
   avatars?: Record<string, string>;
   /** 派生团成员的静音名单（合成 id = team:<teamId>:<memberId>） */
   mutedKids?: string[];
+  /** 伙伴 / 团成员在本群的执行引擎覆盖：键 = 成员 id / 团合成 id；值 = CLI 智能体 id 或 "codex"（强制 Codex）；缺省 = 默认 */
+  memberEngines?: Record<string, string>;
   /** 消息排版：split = 伙伴靠左/用户靠右；left = 全部靠左 */
   messageLayout?: "split" | "left";
   guard: TeamGuard;
@@ -210,6 +212,14 @@ export function removePartner(
 ): { ok: boolean; reason?: string; group: TeamGroupLite; changed?: boolean };
 
 export function setPartnerMuted(group: TeamGroupLite, partnerId: string, muted: boolean): TeamGroupLite;
+/** 伙伴 / 团成员执行引擎覆盖（空串 = 清除覆盖；"codex" = 强制 Codex；CLI id = 该 CLI 智能体） */
+export function setMemberEngine(
+  group: TeamGroupLite,
+  memberId: string,
+  engine: string,
+): { ok: boolean; reason?: string; group: TeamGroupLite; changed?: boolean };
+/** 解析成员在本群的引擎覆盖（按候选键顺序第一个非空命中；找不到返回空串 = 默认） */
+export function memberEngineOverrideOf(group: unknown, keys: string | readonly string[]): string;
 /** 改某个成员在**这个群**里的头像（空串 = 恢复默认）；⛔ 不动专家中心 / 用户中心 */
 export function setMemberAvatar(group: TeamGroupLite, memberId: string, avatar: string): TeamGroupLite;
 export function setMessageLayout(group: TeamGroupLite, layout: string): TeamGroupLite;

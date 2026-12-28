@@ -249,6 +249,7 @@ export function teamBotAgentsOf(teams) {
         profession: String(member?.profession?.zh ?? "").trim(),
         isLead,
         description: String(member?.description ?? "").trim(),
+        cliAgentId: String(member?.cliAgentId ?? "").trim(),
       });
     }
   }

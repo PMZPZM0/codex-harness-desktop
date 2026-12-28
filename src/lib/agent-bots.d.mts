@@ -51,6 +51,8 @@ export type TeamBotAgent = {
   profession: string;
   isLead: boolean;
   description: string;
+  /** 12-28：该成员在专家团配置里的执行引擎（空 = Codex 引擎；CLI id = 该 CLI）—— 工作伙伴引擎选择器显默认值用 */
+  cliAgentId: string;
 };
 export function teamMemberAgentId(teamId: unknown, memberId: unknown): string;
 export function parseTeamMemberAgentId(agentId: unknown): { teamId: string; memberId: string } | null;

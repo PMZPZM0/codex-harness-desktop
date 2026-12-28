@@ -989,6 +989,8 @@ interface Window {
     harnessTeamSetAvatar(groupId: string, memberId: string, avatar: string): Promise<{ ok: boolean; group?: any; error?: string }>;
     /* 团队模式：群对话流（simple 运行中过程折叠 / detail 运行中铺开过程） */
     harnessTeamSetDialogFlow(groupId: string, mode: string): Promise<{ ok: boolean; error?: string }>;
+    /* 团队模式：伙伴 / 团成员执行引擎（空 = 默认，codex = 强制 Codex，CLI id = 该 CLI） */
+    harnessTeamSetEngine(groupId: string, memberId: string, engine: string): Promise<{ ok: boolean; group?: any; changed?: boolean; error?: string }>;
     /* 团队模式：群记忆 / 群文件 */
     harnessTeamSetFiles(groupId: string, files: unknown): Promise<{ ok: boolean; group?: any; issues?: string[]; error?: string }>;
     /* 团队模式 P0 */

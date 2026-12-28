@@ -104,6 +104,8 @@ type Props = {
   onAddPartner: (partner: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onRemovePartner: (partnerId: string) => Promise<{ ok: boolean; error?: string }>;
   onMute: (partnerId: string, muted: boolean) => Promise<{ ok: boolean; error?: string }>;
+  /** 12-28：伙伴 / 团成员切换执行引擎（默认 Codex，可切 CLI 智能体）。 */
+  onSetEngine?: (memberId: string, engine: string) => Promise<{ ok: boolean; error?: string }>;
   onSetManager: (memberId: string, managerId: string) => Promise<{ ok: boolean; error?: string }>;
   /** 群管理员（11-09）：普通群「没 @ 时由谁接话」；空串 = 取消。 */
   onSetAdmin: (memberId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -249,7 +251,7 @@ function TeamQuoteBlock({ quote, nameOf, faceOfId, mentionCandidates, mentionPar
  *  ⛔ 11-09 加部件时把原来的注释挤开了，守卫【295】会盯「导出函数必须有中文文档注释」，别再挪。 */
 export function TeamGroupView({
   app, botCtx, allGroups, group, rows, issues, busy, notice, limit,
-  onAddPartner, onRemovePartner, onMute, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles,
+  onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles,
   onDeleteGroup, onClearMessages, onRename, onSend,
   onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule,
   onStopPartner, onStopAll, threadsOfMember, live, replyMode, messageForm, onOpenModelSettings, onOpenThread, goneThreads, onSetAvatar, onRenameMember, onSetMessageLayout, onSetReplyMode, onSetMessageForm, dialogFlow, onSetDialogFlow,
@@ -1591,6 +1593,7 @@ export function TeamGroupView({
             onAddPartner={onAddPartner}
             onRemovePartner={onRemovePartner}
             onMute={onMute}
+            onSetEngine={onSetEngine}
             onSetManager={onSetManager}
             onSetAdmin={onSetAdmin}
             onSetMemory={onSetMemory}

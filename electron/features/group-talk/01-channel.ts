@@ -69,6 +69,8 @@ export type TalkMember = {
   isAdmin?: boolean;
   /** 12-26「智能体组合」：这位成员是「新建智能体」预设时，本轮注入的人设/角色设定（buildTalkInput 拼在身份后面）。 */
   rolePrompt?: string;
+  /** 12-28：工作伙伴群级引擎覆盖（group.memberEngines 解析结果）：空 = 默认；"codex" = 强制 Codex 引擎；CLI id = 该 CLI。 */
+  engineCliId?: string;
 };
 
 type Entry = { threadId: string; name: string; at: number };

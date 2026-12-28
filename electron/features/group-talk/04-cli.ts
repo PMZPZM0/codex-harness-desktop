@@ -17,7 +17,7 @@ import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
-import { findTalkAgentPreset, talkAgentPersona } from "./06-agent";
+import { resolveTalkTargetEngine } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
 /** 工具/思考事件（CLI 直跑 → 会话层）：与 Codex 引擎回合过程项同口径采集。 */
@@ -27,33 +27,44 @@ export type TalkCliPlan =
   | { installed: true; cli: CliAgentDef; shellEnv: Record<string, string>; rolePrefix?: string }
   | { installed: false; text: string };
 
-/** 非 CLI 成员返回 null（调用方据此完全走旧的引擎会话路径，零影响）。
- *  12-26「智能体组合」：`targetKind === "agent"` 的智能体预设 —— CLI 引擎型（engine 非 codex）按 CLI 直跑
- *  并带预设人设前缀；Codex / 专家引擎型返回 null 走引擎会话（人设由 buildTalkMemberBase → buildTalkInput 注入）。 */
+/** 非 CLI 成员（且没有群级 CLI 引擎覆盖）返回 null（调用方据此走旧的引擎会话路径，零影响）。
+ *  12-26「智能体组合」：`targetKind === "agent"` 的智能体预设 —— CLI 引擎型（engine 非 codex）按 CLI 直跑并带预设人设前缀。
+ *  12-28 工作伙伴引擎切换：
+ *    · `targetKind === "cli"` ⇒ 保持原样直接按 targetKey 找 CLI（CLI 智能体群不改）；
+ *    · 其它成员：群级覆盖 `member.engineCliId` 优先（`"codex"` = 强制 Codex 引擎；CLI id = 强制该 CLI）；
+ *      没覆盖时用角色 / 预设自己的默认引擎（专家/团成员/子智能体默认 Codex；智能体预设跟随 preset.engine）。 */
 export async function planTalkCli(member: TalkMember): Promise<TalkCliPlan | null> {
   const kind = String(member?.targetKind ?? "");
-  if (kind !== "cli" && kind !== "agent") return null;
   const key = String(member?.targetKey ?? "").trim();
-  let cliKey = key;
-  let rolePrefix = "";
-  if (kind === "agent") {
-    const preset = await findTalkAgentPreset(member);
-    if (!preset) {
-      return { installed: false, text: `找不到智能体「${member.name || key}」——它可能已被删除。请到「设置 → 智能体管理」确认后再 @ 我。` };
+  if (kind === "cli") {
+    const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
+    const cli = agents.find((a) => String(a.id) === key) ?? null;
+    if (!cli) {
+      return { installed: false, text: `找不到 CLI 智能体「${key || member.name}」。请到「设置 → 开发工具 → CLI 智能体」确认后再 @ 我。` };
     }
-    const engine = String(preset.engine ?? "").trim() || "codex";
-    if (engine === "codex") return null;
-    cliKey = engine;
-    rolePrefix = await talkAgentPersona(preset);
+    const installed = await binOnPath(cli.bin).catch(() => false);
+    if (!installed) {
+      return { installed: false, text: `本机没有安装 ${cli.name}（命令 \`${cli.bin}\` 不在 PATH）。安装方式：到应用「设置 → 开发工具 → CLI 智能体」点「一键安装」${cli.installCmd ? `（命令：${cli.installCmd}）` : ""}。装好后再 @ 我，回复你的就是真的 ${cli.name} 本地进程。` };
+    }
+    const shellEnv = await cliDirectShellEnv(cli);
+    return { installed: true, cli, shellEnv };
   }
+  if (kind !== "agent" && kind !== "expert" && kind !== "team" && kind !== "member" && kind !== "subagent") return null;
+  const override = String(member?.engineCliId ?? "").trim();
+  const target = await resolveTalkTargetEngine(member);
+  if (kind === "agent" && target.missingPreset) {
+    return { installed: false, text: `找不到智能体「${member.name || key}」——它可能已被删除。请到「设置 → 智能体管理」确认后再 @ 我。` };
+  }
+  if (override === "codex") return null; // 群设置里显式切回 Codex 引擎（预设存在性仍先校验）
+  const cliKey = override || target.cliId;
+  if (!cliKey || cliKey === "codex") return null; // 默认 Codex 引擎会话
+  const rolePrefix = target.rolePrompt || "";
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
   const cli = agents.find((a) => String(a.id) === cliKey) ?? null;
   if (!cli) {
     return {
       installed: false,
-      text: kind === "agent"
-        ? `智能体「${member.name || key}」配置的 CLI 引擎（${cliKey}）不存在或已停用。请到「设置 → 智能体管理」重新选择引擎后再 @ 我。`
-        : `找不到 CLI 智能体「${key || member.name}」。请到「设置 → 开发工具 → CLI 智能体」确认后再 @ 我。`,
+      text: `「${member.name || key}」配置的 CLI 引擎（${cliKey}）不存在或已停用。请到工作伙伴群设置或智能体管理重新选择引擎后再 @ 我。`,
     };
   }
   const installed = await binOnPath(cli.bin).catch(() => false);

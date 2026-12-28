@@ -47,7 +47,7 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
   const {
     groups, issues, blockers, limit, loading, error,
     rowsByGroup, busyByGroup, liveByGroup, dispatchError, goneThreads,
-    create, rename, addPartner, removePartner, mute, setAvatar, renameMember, removeGroup, setMemory, setRules, setWorkspace, saveFiles, setManagerOf, setAdminOf,
+    create, rename, addPartner, removePartner, mute, setMemberEngine, setAvatar, renameMember, removeGroup, setMemory, setRules, setWorkspace, saveFiles, setManagerOf, setAdminOf,
     addNote, removeNote, saveMessageLayout, saveReplyMode, saveSchedules, runSchedule, saveMessageForm, saveDialogFlow,
     stopPartner, stopAll, threadsOf,
     loadMessages, loadRunning, dispatch, clearMessages,
@@ -306,6 +306,8 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
               return r;
             }}
             onMute={(id, m) => mute(active.id, id, m)}
+            /* 12-28：伙伴 / 团成员切换执行引擎（默认 Codex，可切 CLI 智能体）。 */
+            onSetEngine={(id, engine) => setMemberEngine(active.id, id, engine)}
             onSetManager={(memberId, managerId) => setManagerOf(active.id, memberId, managerId)}
             /* ⛔ 11-09：管理员入口必须接到 store 的 setAdminOf（原来只接了 IPC，界面点不到）。 */
             onSetAdmin={(memberId) => setAdminOf(active.id, memberId)}

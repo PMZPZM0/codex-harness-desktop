@@ -10,4 +10,4 @@ export { planTalkCli, runTalkCliDirect, killTalkCliRuns } from "./04-cli";
 export { evaluateMemberOutput } from "./05-guardrails";
 export type { TalkCliPlan } from "./04-cli";
 /* 12-26「智能体组合」：群里的智能体预设成员（人设解析 / 执行身份构建）。 */
-export { findTalkAgentPreset, talkAgentPersona, buildTalkMemberBase } from "./06-agent";
+export { findTalkAgentPreset, talkAgentPersona, buildTalkMemberBase, resolveTalkTargetEngine } from "./06-agent";

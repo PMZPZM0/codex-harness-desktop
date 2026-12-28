@@ -286,7 +286,7 @@ export async function handleTeamToolCall(deps: {
       for (const task of fresh) {
         try {
           settled.push({ status: "fulfilled", value: await invokeTeamMemberCore({
-            ...base, memberId: String(task?.memberId ?? ""), query: String(task?.query ?? ""),
+            ...base, groupId: gid, memberId: String(task?.memberId ?? ""), query: String(task?.query ?? ""),
           }) });
         } catch (error) {
           settled.push({ status: "rejected", reason: error });
