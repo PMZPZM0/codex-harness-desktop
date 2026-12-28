@@ -34,6 +34,7 @@ import { bridgeDial } from "../main";
 import { setActiveUpstreamProtocol } from "../upstream-protocols";
 import { MCP_LAZY } from "../mcp-gateway";
 import { resolveLiveProxy } from "./openai-auth";
+import { networkProxyEnvSync } from "../network-proxy";
 /** 把供应商档案写成引擎配置：算自动压缩阈值、拼 model_provider 段并落 config.toml；`restart:false` 时不打断在跑的回合。 */
 export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?: boolean }) {
   const connectors = await readConnectors();
@@ -77,8 +78,13 @@ export async function applyCustomModel(entry: CustomModelFile, opts?: { restart?
   const mcpToolRules = withNuphusMasksForRules(mcpToolRulesOf(mcpOverrides), { desktop: desktopAuto, browser: browserAuto }, { nuphus: nuphusBackend });
   await writeMcpOverrides(mcpOverrides);
   const connectorEnvValue = connectorEnv(connectors);
-  // 官方订阅走 chatgpt.com 后端（区域受限）：引擎也要走用户配置的代理，否则 Cloudflare 403/直连超时
-  if (entry.provider === "openai-official") {
+  /* 12-28：「使用网络代理」开关打开 ⇒ 引擎 env 带 HTTPS_PROXY / HTTP_PROXY / NO_PROXY（任何供应商；
+     本机 127.0.0.1 协议桥在 NO_PROXY 里直连，不会被绕进代理）。开关关才走旧的官方订阅兜底。 */
+  const networkProxyEnv = networkProxyEnvSync();
+  if (Object.keys(networkProxyEnv).length) {
+    Object.assign(connectorEnvValue, networkProxyEnv);
+  } else if (entry.provider === "openai-official") {
+    // 官方订阅走 chatgpt.com 后端（区域受限）：引擎也要走用户配置的代理，否则 Cloudflare 403/直连超时
     const proxy = await resolveLiveProxy();
     if (proxy) Object.assign(connectorEnvValue, { HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1" });
   }

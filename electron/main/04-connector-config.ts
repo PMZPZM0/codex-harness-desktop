@@ -8,6 +8,7 @@ import { server } from "../runtime-refs";
 import type { McpOverrides } from "./06-mcp-overrides";
 import { decryptSecret, escapeToml, safeConnectorId, type ConnectorConfig } from "./07-connectors-io";
 import { readStoredChannelBot } from "./08-channel-bot-io";
+import { networkProxyEnvSync } from "../network-proxy";
 /** 把覆盖表里的 per-tool 规则整理成 `服务器名 → {deny,ask,allow}`，交给
  *  `injectMcpToolRules` 落到 config.toml 里引擎真正认的键上（见上方 09-16 实证说明）。 */
 export function mcpToolRulesOf(overrides: McpOverrides): Record<string, McpToolRules> {
@@ -35,6 +36,9 @@ export function connectorEnv(list: ConnectorConfig[]) {
       if (value) result[key] = value;
     }
   }
+  /* 12-28：模型配置界面「使用网络代理」开关打开 ⇒ 引擎 env 一并带上 HTTPS_PROXY / HTTP_PROXY / NO_PROXY
+     （开关关返回空对象，零变化）。boot 与 applyCustomModel 都经这里注入，单一入口。 */
+  Object.assign(result, networkProxyEnvSync());
   return result;
 }
 

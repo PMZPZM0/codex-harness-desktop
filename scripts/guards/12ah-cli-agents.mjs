@@ -16,13 +16,13 @@
  * （part-01 466 / part-02 339 / part-03 289 净行；共享上下文在 _shared.mjs），已从 09-structural 的
  * GIANT_CAP 名录移除。断言逐条不变（仍 291 条 —— 下面的 EXPECTED_CHECKS 自检，拆段漏断言直接报红）。
  * 12-26 +1：新建智能体主对话回合头同步（名字 = 预设名、头像 = AgentPresetAvatar）→ 292 条；12-26 +2：工作伙伴智能体组合 + 专家团成员单独连机器人 → 294 条；
- * 12-26 +1：CLI 对话追问建议接线（顶层对话注入 followups 契约）→ 295 条；12-26 +5：Claude Code 本地代理（开关/路由/协议桥入口/全执行入口/同步弹窗）→ 300 条；12-26 +2：CLI 会话停止反馈 + 保留运行记录 → 302 条；12-26 +2：CLI 提示词预算（cmd 8191 上限）+ 输出 GBK 纠错 → 304 条；12-26 +2：CLI 右栏联动（图像四件套进 CLI MCP / openPanelTab 自动展开）→ 306 条；12-26 +2：CLI 工具面同步（建模/剪辑/幻灯片/前端/文件表格）+ 建模代码视频上手优化 → 308 条；12-27 +1：Hermes Agent 预置（官方脚本安装命令 + hermes chat -q 模板 / 登录表）→ 309 条；12-27 +1：官方脚本安装白名单（officialInstallerOf + 执行端非交互）→ 310 条；12-27 +1：Hermes config.yaml 跟随主会话模型（修默认模型撞白名单 400）→ 311 条。 */
+ * 12-26 +1：CLI 对话追问建议接线（顶层对话注入 followups 契约）→ 295 条；12-26 +5：Claude Code 本地代理（开关/路由/协议桥入口/全执行入口/同步弹窗）→ 300 条；12-26 +2：CLI 会话停止反馈 + 保留运行记录 → 302 条；12-26 +2：CLI 提示词预算（cmd 8191 上限）+ 输出 GBK 纠错 → 304 条；12-26 +2：CLI 右栏联动（图像四件套进 CLI MCP / openPanelTab 自动展开）→ 306 条；12-26 +2：CLI 工具面同步（建模/剪辑/幻灯片/前端/文件表格）+ 建模代码视频上手优化 → 308 条；12-27 +1：Hermes Agent 预置（官方脚本安装命令 + hermes chat -q 模板 / 登录表）→ 309 条；12-27 +1：官方脚本安装白名单（officialInstallerOf + 执行端非交互）→ 310 条；12-27 +1：Hermes config.yaml 跟随主会话模型（修默认模型撞白名单 400）→ 311 条；12-27 +1：Hermes stream-json 输出 + 12-27 +1：Hermes 终端 Git Bash → 313 条；12-28 +1：模型配置「使用本地代理」开关 → 314 条；12-28 +1：模型配置「使用网络代理」开关 + 使用说明 → 315 条。 */
 import { cleanup, state } from "./12ah-cli-agents/_shared.mjs";
 import { run as part01 } from "./12ah-cli-agents/part-01.mjs";
 import { run as part02 } from "./12ah-cli-agents/part-02.mjs";
 import { run as part03 } from "./12ah-cli-agents/part-03.mjs";
 
-const EXPECTED_CHECKS = 314;
+const EXPECTED_CHECKS = 315;
 
 await part01();
 await part02();

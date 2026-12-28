@@ -13,6 +13,7 @@
  */
 import { app } from "electron";
 import { readAppSettings } from "../app-settings";
+import { engineUpdateProxyUrlSync } from "../network-proxy";
 import { checkEngineUpdate, performEngineUpdate } from "../engine-updater";
 import { sendToWindow } from "./window-bus";
 import { engineActiveTurnIds, server } from "../runtime-refs";
@@ -36,7 +37,7 @@ export async function performEngineUpdateFlow(
   onSuccess?: (version: string, message: string) => void | Promise<void>,
 ): Promise<{ ok: boolean; version: string; message: string }> {
   const settings = await readAppSettings(app.getPath("userData"));
-  const proxy = settings.engineProxyUrl?.trim() || undefined;
+  const proxy = engineUpdateProxyUrlSync(settings);
   // 有任务在跑就等它结束（最多 10 分钟），避免替换文件时引擎仍在写
   if (engineActiveTurnIds.size) {
     sendToWindow("engine:update:progress", { stage: "wait", detail: "等待当前任务结束后开始替换…" });
@@ -60,7 +61,7 @@ export async function performEngineUpdateFlow(
 /** 引擎「检查更新」的唯一实现（手动与后台共用）：读当前版本 + 查 registry 最新版。 */
 export async function checkEngineUpdateInfo(): Promise<{ current: string; latest: string; hasUpdate: boolean }> {
   const settings = await readAppSettings(app.getPath("userData"));
-  return checkEngineUpdate(settings.engineProxyUrl?.trim() || undefined);
+  return checkEngineUpdate(engineUpdateProxyUrlSync(settings));
 }
 
 export const engineFeature = defineFeature<null>({

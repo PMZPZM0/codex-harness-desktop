@@ -20,6 +20,7 @@
  * ⛔ 应用本身的安装 / 卸载交给 Launcher（它自己处理 UAC 与安装目录）——宿主不代装。
  */
 import { execFileSync, spawn } from "node:child_process";
+import { systemProxyHostPortSync } from "./system-proxy";
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
@@ -585,36 +586,10 @@ export function openCraftApp(appId: string, file?: string): { ok: boolean; error
 /** 读系统代理（host:port；开关关 / 读不到返回空串）。
  *  ⛔ Launcher 用 ureq，只认 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY 环境变量（二进制实测），
  *     **Windows 不读 WinINET、macOS 不读 SystemConfiguration** —— 必须由我们翻译成环境变量传给它，
- *     否则用户开了 Clash 这类系统代理，它仍直连 GitHub（慢到 1MB/s）。 */
+ *     否则用户开了 Clash 这类系统代理，它仍直连 GitHub（慢到 1MB/s）。
+ *  12-28：实现抽到 electron/system-proxy.ts（与模型请求的网络代理共用同一份读取），这里只做转发。 */
 export function systemProxyForLauncher(): string {
-  try {
-    if (process.platform === "darwin") {
-      /* macOS：scutil --proxy 的 HTTPSProxy / HTTPProxy / SOCKSProxy 三段。 */
-      const out = execFileSync("scutil", ["--proxy"], { encoding: "utf8", timeout: 3000 });
-      const num = (key: string) => Number(new RegExp(`${key}\\s*:\\s*(\\d+)`).exec(out)?.[1] ?? 0);
-      const str = (key: string) => (new RegExp(`${key}\\s*:\\s*(\\S+)`).exec(out)?.[1] ?? "").trim();
-      if (num("HTTPSEnable") === 1 && str("HTTPSProxy")) return `${str("HTTPSProxy")}:${num("HTTPSPort") || 443}`;
-      if (num("HTTPEnable") === 1 && str("HTTPProxy")) return `${str("HTTPProxy")}:${num("HTTPPort") || 80}`;
-      if (num("SOCKSEnable") === 1 && str("SOCKSProxy")) return `socks5://${str("SOCKSProxy")}:${num("SOCKSPort") || 1080}`;
-      return "";
-    }
-    if (process.platform !== "win32") {
-      /* Linux：沿用环境里已有的代理（ureq 原生支持）。 */
-      return String(process.env.HTTPS_PROXY || process.env.https_proxy || process.env.ALL_PROXY || "").trim();
-    }
-    const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
-    const read = (name: string) => {
-      const out = execFileSync("reg", ["query", key, "/v", name], { encoding: "utf8", windowsHide: true, timeout: 3000 });
-      return String(out ?? "");
-    };
-    if (!/ProxyEnable\s+REG_DWORD\s+0x1/i.test(read("ProxyEnable"))) return "";
-    const raw = read("ProxyServer");
-    const value = /ProxyServer\s+REG_SZ\s+(\S+)/i.exec(raw)?.[1] ?? "";
-    if (!value) return "";
-    /* ProxyServer 可能是 "127.0.0.1:7890"，也可能按协议分组 "http=...;https=..."。 */
-    const pick = /(?:^|;)\s*(?:https|http)=([^;]+)/i.exec(value)?.[1] ?? value;
-    return pick.replace(/^\w+:\/\//, "").trim();
-  } catch { return ""; }
+  return systemProxyHostPortSync();
 }
 
 /** 打开 ArtCraft Launcher（有系统代理时注入 HTTPS_PROXY/ALL_PROXY，让它下 App 更快）。 */

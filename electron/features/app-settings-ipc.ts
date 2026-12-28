@@ -16,6 +16,7 @@ import type { AppSettings } from "../app-settings";
 import { applyCustomModel } from "./custom-model-apply";
 import { readCustomModel } from "../main/01-model-catalog";
 import { syncEngineWatchdog } from "../runtime-refs";
+import { applyNetworkProxyRuntime } from "../network-proxy";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 
@@ -31,6 +32,9 @@ const CONFIG_KEYS = new Set([
   "desktopBackendNuphus",
   "desktopBackendComputerUse",
   "desktopBackendAgentDesktop",
+  /* 12-28：网络代理开关 / 地址变了要重写 config 的引擎 env 并重启引擎（HTTPS_PROXY 只在 spawn 时生效）。 */
+  "networkProxyEnabled",
+  "engineProxyUrl",
 ]);
 
 export const appSettingsFeature = defineFeature<null>({
@@ -47,6 +51,11 @@ export const appSettingsFeature = defineFeature<null>({
       if (touchesConfig) {
         const model = await readCustomModel();
         if (model) await applyCustomModel(model);
+      }
+      /* 12-28：网络代理开关/地址保存后立即重挂（协议桥上游 + Electron 默认会话）；引擎 env 由上面的
+         applyCustomModel → server.restart 重读。 */
+      if (patch && ("networkProxyEnabled" in patch || "engineProxyUrl" in patch)) {
+        await applyNetworkProxyRuntime().catch(() => undefined);
       }
       // 引擎健康看门狗开关即时生效（不依赖重启后的 ready 事件）
       await syncEngineWatchdog();

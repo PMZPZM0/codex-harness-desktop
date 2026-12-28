@@ -7,7 +7,8 @@
 import { useEffect, useState } from "react";
 import { AppSelect } from "../../components/AppSelect";
 import { PPTokenEndpoints } from "../../lib/pptoken-endpoints";
-import { Check, ChevronRight, ExternalLink, Eye, EyeOff, ListChecks, PenLine, Plus, PowerOff, RefreshCw, Rocket, Store, Terminal, Trash2, Wand2, X, Zap } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, Eye, EyeOff, Globe, ListChecks, PenLine, Plus, PowerOff, RefreshCw, Rocket, Store, Terminal, Trash2, Wand2, X, Zap } from "lucide-react";
+import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { AVATAR_GRADIENTS, avatarToneOf } from "../../lib/entity-avatar";
 import { Spinner } from "../../components/CardShell";
 import { FieldHelp } from "../../features/auth";
@@ -27,6 +28,42 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
   const [setupIntent, setSetupIntent] = useState<ProviderSetupIntent | null>(null);
   /* 11-10：同步给 CLI 智能体弹窗（Claude 单独按键，其它已安装 CLI 自动列）。 */
   const [cliSyncOpen, setCliSyncOpen] = useState(false);
+  /* 12-28 用户令：模型配置界面加「使用网络代理」开关 + 使用说明（哪些情况需要开启）。
+     落盘 app-settings：networkProxyEnabled（开关）+ engineProxyUrl（代理地址，留空 = 自动读系统代理）。
+     ⛔ 保存后主进程会重挂协议桥上游 / Electron 会话并重启引擎（HTTPS_PROXY 只在 spawn 时生效）。 */
+  const [netProxy, setNetProxy] = useState<{ enabled: boolean; url: string } | null>(null);
+  const [netProxyUrlDraft, setNetProxyUrlDraft] = useState("");
+  const [netProxySaving, setNetProxySaving] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    window.codex.readAppSettings().then((settings) => {
+      if (!alive) return;
+      const url = String(settings?.engineProxyUrl ?? "");
+      setNetProxy({ enabled: settings?.networkProxyEnabled === true, url });
+      setNetProxyUrlDraft(url);
+    }).catch(() => {
+      if (alive) { setNetProxy({ enabled: false, url: "" }); setNetProxyUrlDraft(""); }
+    });
+    return () => { alive = false; };
+  }, []);
+  const saveNetProxy = async (nextEnabled: boolean, rawUrl: string) => {
+    if (netProxySaving) return;
+    setNetProxySaving(true);
+    try {
+      const url = rawUrl.trim();
+      const saved = await window.codex.saveAppSettings({ networkProxyEnabled: nextEnabled, engineProxyUrl: url });
+      const appliedUrl = String((saved as { engineProxyUrl?: string } | undefined)?.engineProxyUrl ?? url);
+      setNetProxy({ enabled: nextEnabled, url: appliedUrl });
+      setNetProxyUrlDraft(appliedUrl);
+      showToast?.(nextEnabled ? "网络代理已开启" : "网络代理已关闭", nextEnabled
+        ? `${appliedUrl || "自动读取系统代理"} · 引擎将重启以应用代理（运行中的回合会中断）`
+        : "模型请求与 CLI 子进程恢复直连（引擎将重启）");
+    } catch (error: unknown) {
+      showToast?.("网络代理保存失败", error instanceof Error ? error.message : String(error));
+    } finally {
+      setNetProxySaving(false);
+    }
+  };
   /* 10-24 二轮（用户：「旧的供应商卡片改造成大卡片 + 二级弹窗预览」）：
      页面只保留大卡片；详细配置（原右侧表单）迁进二级弹窗。⛔ 表单里的功能一个不删。 */
   const [editorOpen, setEditorOpen] = useState(false);
@@ -310,6 +347,66 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
                           </div>
                         );
                       })}
+                    </div>
+                    {/* 12-28 用户令：模型配置界面加「使用网络代理」开关 + 使用说明（哪些情况需要开启）。 */}
+                    <div className="net-proxy-card" data-testid="net-proxy-card">
+                      <div className="net-proxy-head">
+                        <span className="net-proxy-title"><Globe size={14} />网络代理</span>
+                        <span className="net-proxy-sub">主对话 · 模型探测 · CLI 智能体 · 引擎更新</span>
+                        <label className="net-proxy-switch">
+                          <span>{netProxy?.enabled ? "使用网络代理（已开启）" : "使用网络代理"}</span>
+                          <ToggleSwitch
+                            checked={netProxy?.enabled === true}
+                            disabled={!netProxy || netProxySaving}
+                            onChange={(value) => void saveNetProxy(value, netProxyUrlDraft)}
+                            title={netProxy?.enabled ? "点击关闭网络代理" : "点击开启网络代理"}
+                          />
+                        </label>
+                      </div>
+                      <div className="net-proxy-addr">
+                        <span>代理地址</span>
+                        <input
+                          value={netProxyUrlDraft}
+                          onChange={(event) => setNetProxyUrlDraft(event.target.value)}
+                          onKeyDown={(event) => { if (event.key === "Enter") void saveNetProxy(netProxy?.enabled === true, netProxyUrlDraft); }}
+                          placeholder="http://127.0.0.1:7890（留空 = 自动读取系统代理）"
+                          spellCheck={false}
+                        />
+                        <button
+                          type="button"
+                          className="secondary-setting"
+                          disabled={!netProxy || netProxySaving || netProxyUrlDraft.trim() === (netProxy.url ?? "")}
+                          onClick={() => void saveNetProxy(netProxy?.enabled === true, netProxyUrlDraft)}
+                        >
+                          {netProxySaving ? <Spinner /> : <Check size={13} />}保存地址
+                        </button>
+                      </div>
+                      <div className={`net-proxy-status${netProxy?.enabled ? " is-on" : ""}`}>
+                        {!netProxy ? "读取设置中…"
+                          : netProxy.enabled
+                            ? `已开启：${netProxy.url || "自动读取系统代理（留空；系统代理未开启时等同直连）"}`
+                            : "未开启：模型请求直连（不经过任何代理）"}
+                      </div>
+                      <div className="net-proxy-guide">
+                        <div>
+                          <b>哪些情况需要开启（满足任一条）</b>
+                          <ul>
+                            <li>直连模型接口<b>超时、连接被重置、403 / Cloudflare 拦截</b>（常见于 OpenAI / Anthropic 等境外接口，或官方订阅连不上 chatgpt.com）。</li>
+                            <li>本机通过 <b>Clash / v2rayN / 公司代理</b>上网：开了它，模型对话、模型探测、CLI 智能体与引擎更新统一走同一个代理。</li>
+                            <li>公司网络只允许经出口代理访问外网。</li>
+                          </ul>
+                        </div>
+                        <div>
+                          <b>不需要开启的情况</b>
+                          <ul>
+                            <li>用<b>国内中转站</b>、或本机 Ollama / LM Studio 等本地模型服务（localhost / 127.0.0.1 / 局域网地址始终直连，自动绕过代理）。</li>
+                            <li>直连一切正常时不必开 —— 多绕一跳可能变慢，或代理本身不通反而报错。</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <p className="net-proxy-note">
+                        留空 = 自动读取系统代理（Windows 系统代理 / macOS 网络设置）；手动填写时以填写为准。仅支持 <code>http://</code> / <code>https://</code> 代理（Clash、v2rayN 请填它们的 HTTP 端口；不支持 SOCKS）。保存后主对话立即生效，引擎会重启以把代理环境变量带进子进程。
+                      </p>
                     </div>
       </div>
       </section>

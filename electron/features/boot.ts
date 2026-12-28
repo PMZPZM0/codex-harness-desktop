@@ -44,6 +44,7 @@ import { ensureBuiltinSkills, ensureEgoBrowserSkill, ensureExpertSkillsMarketpla
 import { syncLocalMemoryConnector } from "../memory-mcp-connector";
 import { developerInstructionsLine } from "../developer-instructions";
 import { readAppSettingsSync, saveAppSettings } from "../app-settings";
+import { applyNetworkProxyRuntime } from "../network-proxy";
 import { backupTurnIfEnabled as backupTurnIfEnabledImpl, normalizeBackupDir } from "./change-backup";
 import { broadcastCodexEvent, broadcastHarnessEvent } from "./window-bus";
 import { handleRoleMemoryToolCall } from "../role-memory-tool";
@@ -515,6 +516,12 @@ export async function bootApp() {
   } catch (error) {
     console.warn("[bridge] 启动失败，本次运行直连上游：", error);
   }
+  /* 12-28：网络代理开关 —— 启动时应用一次（协议桥上游 + Electron 默认会话）；引擎的代理 env 在下面
+     setExternalEnv 里随 connectorEnv 一起注入。失败只记日志，不掐启动链。 */
+  try {
+    const proxyState = await applyNetworkProxyRuntime();
+    if (proxyState.enabled) console.log(`[proxy] 网络代理已启用：${proxyState.url || "未解析到代理地址（留空且系统代理未开启）"}`);
+  } catch (error) { console.warn("[proxy] 应用网络代理失败（不影响启动）：", error); }
   // 专家技能市场（cheat-on-content / ppt-master）原位注册，零拷贝——见 ensureExpertSkillsMarketplace
   await ensureExpertSkillsMarketplace(codexHome);
   await ensureBuiltinSkills(userSkillsDir);
@@ -552,6 +559,7 @@ export async function bootApp() {
      ⇒ 每次重启都 401（知识库累计 396 次、`missing bearer token` 的根因）。
      必须在 server.start() 之前 —— spawn 之后再设对已起的进程无效。 */
   try {
+    /* 12-28：网络代理的 HTTPS_PROXY 等 env 由 connectorEnv 内部并入（开关关时为空，零变化）。 */
     server.setExternalEnv(connectorEnv(await readConnectors()));
   } catch (error) { console.warn("connector env injection failed:", error); }
   /* P1-4（10-19 复检报告）：引擎 SQLite 的 WAL 定期 checkpoint（启动一次 + 每 6 小时）。

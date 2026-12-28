@@ -779,3 +779,111 @@
 .provider-card-action.danger { color: #d64545; border-color: color-mix(in srgb, #d64545 35%, var(--line-soft)); }
 .provider-card-action:disabled { opacity: 0.5; cursor: default; }
 .provider-card-foot { flex-wrap: wrap; row-gap: 4px; }
+
+/* ── 12-28：模型配置界面「网络代理」开关 + 使用说明 ── */
+.net-proxy-card {
+  margin-top: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.net-proxy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.net-proxy-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.net-proxy-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+.net-proxy-switch {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+.net-proxy-addr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.net-proxy-addr > span { flex: 0 0 auto; }
+.net-proxy-addr input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  appearance: none;
+}
+.net-proxy-status {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  word-break: break-all;
+}
+.net-proxy-status.is-on {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.net-proxy-guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.net-proxy-guide b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text);
+  font-weight: 600;
+}
+.net-proxy-guide ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.net-proxy-guide code,
+.net-proxy-note code {
+  font-size: 11px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.net-proxy-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--faint);
+}
+@media (max-width: 720px) {
+  .net-proxy-guide { grid-template-columns: 1fr; }
+}

@@ -26,6 +26,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { augmentedPath, applyNoProxyFix, hermesGitBashPath } from "./toolchain";
+import { networkProxyEnvSync } from "./network-proxy";
 import { cliAuthSourceOf, cliPermissionTierOf, cliPromptCommandFor } from "../src/lib/cli-command.mjs";
 import { CLI_KEY_ENV, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
 
@@ -52,6 +53,13 @@ export function cliProcessEnv(options: { includeShims?: boolean } = {}): NodeJS.
     /* 12-27 实测：Hermes 的终端工具在 Windows 必须找到 Git Bash（HERMES_GIT_BASH_PATH 是它认的覆盖变量），
        否则工具调用报「No shell found. Hermes needs bash (Git for Windows on Windows)」。
        统一在子进程基础环境里注入：直连会话 / 群聊 / 派活 / 测试 / BOSS 群全部同一口径；其它 CLI 不读它。 */
+    /* 12-28：模型配置界面开了「使用网络代理」⇒ CLI 子进程（Claude Code / Hermes / Codex CLI…）也带
+       HTTPS_PROXY / HTTP_PROXY / NO_PROXY（本机直连）。开关关则保留进程继承来的环境，不做覆盖。 */
+    const netProxyEnv = networkProxyEnvSync();
+    if (Object.keys(netProxyEnv).length) {
+      Object.assign(env, netProxyEnv);
+      applyNoProxyFix(env);
+    }
     if (!env.HERMES_GIT_BASH_PATH) {
       const bash = hermesGitBashPath();
       if (bash) env.HERMES_GIT_BASH_PATH = bash;

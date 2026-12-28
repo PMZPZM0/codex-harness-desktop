@@ -102,8 +102,12 @@ const DISPATCH = "src/features/app-state/parts/part05/event-router/02-request.ts
   ok(/systemProxyForLauncher/.test(core) && /HTTPS_PROXY/.test(core) && /ALL_PROXY/.test(core)
     && /openArtCraftLauncher[\s\S]{0,1400}?env/.test(core) && /proxy: systemProxyForLauncher\(\)/.test(domSrc),
     "打开 Launcher 时注入系统代理（HTTPS_PROXY/ALL_PROXY）并在状态里回报（下载慢时可提速）");
-  ok(/scutil/.test(core) && /HTTPSEnable/.test(core) && /SOCKSProxy/.test(core),
-    "macOS 系统代理走 scutil --proxy（HTTP/HTTPS/SOCKS 都认）");
+  /* 12-28：系统代理读取抽到 electron/system-proxy.ts（与模型请求的网络代理共用），artcraft 只转发。 */
+  const sysProxySrc = read("electron/system-proxy.ts");
+  ok(/scutil/.test(sysProxySrc) && /HTTPSEnable/.test(sysProxySrc) && /SOCKSProxy/.test(sysProxySrc)
+    && /systemProxyHostPortSync/.test(core) && /systemProxyForLauncher\(\): string \{\s*return systemProxyHostPortSync\(\);/
+      .test(core.replace(/\r\n/g, "\n")),
+    "macOS 系统代理走 scutil --proxy（HTTP/HTTPS/SOCKS 都认；实现抽到 electron/system-proxy.ts，artcraft 转发）");
   ok(/process\.platform === "darwin"[\s\S]{0,120}?\/Applications/.test(core) && /homedir\(\)[\s\S]{0,60}?Applications/.test(core),
     "mac 扫描 /Applications 与 ~/Applications");
   ok(core.includes(".app$/i") && core.includes("Contents") && core.includes("MacOS")

@@ -493,5 +493,33 @@ export async function run() {
     && /record\("hermes", await writeHermesConfig\(baseUrl, model\)\)/.test(syncSrc)
     && /已同步 Hermes 的 config\.yaml/.test(syncSrc),
     "Hermes 跟随主会话模型：boot / 切供应商 / 单点同步都把 model.default+provider=custom+base_url 写进它自己的 config.yaml（⛔ Hermes 不读 OPENAI_MODEL，不写明文 Key；仅官方登录跳过）");
+  /* 12-28 用户令：模型配置界面加「使用网络代理」开关 + 使用说明（哪些情况需要开启）。 */
+  const modelSectionNetProxy = readFileSync(join(ROOT, "src/features/settings-model/ModelSettingsSection.tsx"), "utf8");
+  const netProxySrc = readFileSync(join(ROOT, "electron/network-proxy.ts"), "utf8");
+  const bridgeProxySrc = readFileSync(join(ROOT, "electron/bridge-proxy.ts"), "utf8");
+  const netProxyLibSrc = readFileSync(join(ROOT, "src/lib/network-proxy.mjs"), "utf8");
+  const appSettingsIpcSrcForNp = readFileSync(join(ROOT, "electron/features/app-settings-ipc.ts"), "utf8");
+  const bootSrcForNp = readFileSync(join(ROOT, "electron/features/boot.ts"), "utf8");
+  const applySrcForNp = readFileSync(join(ROOT, "electron/features/custom-model-apply.ts"), "utf8");
+  const openaiAuthSrcForNp = readFileSync(join(ROOT, "electron/features/openai-auth.ts"), "utf8");
+  const engineIpcSrcForNp = readFileSync(join(ROOT, "electron/features/engine-ipc.ts"), "utf8");
+  const responsesBridgeSrcForNp = readFileSync(join(ROOT, "electron/responses-bridge.ts"), "utf8");
+  const modelCssForNp = readFileSync(join(ROOT, "src/styles/42-provider-setup.css"), "utf8");
+  const appSettingsSrcForNp = readFileSync(join(ROOT, "electron/app-settings.ts"), "utf8");
+  ok(/使用网络代理/.test(modelSectionNetProxy) && /哪些情况需要开启/.test(modelSectionNetProxy) && /不需要开启的情况/.test(modelSectionNetProxy)
+    && /saveAppSettings\(\{ networkProxyEnabled: nextEnabled, engineProxyUrl: url \}\)/.test(modelSectionNetProxy)
+    && /data-testid="net-proxy-card"/.test(modelSectionNetProxy) && /\.net-proxy-card/.test(modelCssForNp)
+    && /networkProxyEnabled\?: boolean/.test(appSettingsSrcForNp) && /networkProxyEnabled\?: boolean/.test(dts)
+    && /export function resolveNetworkProxySync/.test(netProxySrc) && /export async function applyNetworkProxyRuntime/.test(netProxySrc)
+    && /setUpstreamProxyUrl\?/.test(netProxySrc) && /export function networkProxyEnvSync/.test(netProxySrc)
+    && /export function createProxyTunnelAgent/.test(bridgeProxySrc) && /Proxy-Authorization/.test(bridgeProxySrc) && /CONNECT \$\{targetHost\}:\$\{targetPort\}/.test(bridgeProxySrc)
+    && /export function setUpstreamProxyUrl/.test(responsesBridgeSrcForNp) && /createProxyTunnelAgent/.test(responsesBridgeSrcForNp)
+    && /isProxyBypassHost\(url\.hostname\)/.test(responsesBridgeSrcForNp)
+    && /applyNetworkProxyRuntime/.test(bootSrcForNp) && /networkProxyEnvSync/.test(readFileSync(join(ROOT, "electron/main/04-connector-config.ts"), "utf8"))
+    && /networkProxyEnvSync/.test(applySrcForNp) && /resolveNetworkProxySync/.test(openaiAuthSrcForNp)
+    && /engineUpdateProxyUrlSync/.test(engineIpcSrcForNp) && /networkProxyEnvSync/.test(mainSrc)
+    && /applyNetworkProxyRuntime/.test(appSettingsIpcSrcForNp) && /"networkProxyEnabled"/.test(appSettingsIpcSrcForNp)
+    && /export function normalizeNetworkProxyUrl/.test(netProxyLibSrc) && /export function isProxyBypassHost/.test(netProxyLibSrc),
+    "模型配置界面「使用网络代理」开关（12-28）：模型设置页卡片（开关 + 代理地址 + 使用说明「哪些情况需要开启 / 不需要开启」）；落盘 app-settings networkProxyEnabled + engineProxyUrl；主进程 network-proxy 单一解析（手填优先、留空读系统代理）→ 协议桥上游 CONNECT 隧道 / Electron 会话 / 引擎与 CLI 子进程 env / OpenAI 官方订阅 / 引擎更新；本机与局域网始终直连");
 }
 }

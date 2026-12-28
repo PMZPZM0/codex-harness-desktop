@@ -70,8 +70,12 @@ export type AppSettings = {
   /** 精简常驻指令（11-21，默认 true）：首回合前缀只留核心规则，详细条文按需读 harness-dev-guide.md。
    *  false = 旧行为（完整 developer_instructions 直接进 config）。 */
   leanContext?: boolean;
-  /** Codex 引擎更新用的 HTTP 代理（如 http://127.0.0.1:7890）。空 = 国内镜像直连 */
+  /** 网络代理地址（如 http://127.0.0.1:7890）。原只给 Codex 引擎更新用；12-28 起同时是模型配置界面
+   *  「使用网络代理」的地址（留空 = 自动读取系统代理）。 */
   engineProxyUrl?: string;
+  /** 使用网络代理（12-28，默认关）：开启后模型对话（协议桥上游）/ 模型探测 / CLI 子进程 / 引擎更新 /
+   *  OpenAI 官方订阅统一走网络代理（地址见 engineProxyUrl，留空取系统代理）。 */
+  networkProxyEnabled?: boolean;
   /** 硬件加速模式（主进程在 app ready 前同步读取并应用，重启生效）：
    *  - "auto"（默认缺省）：Chromium 自行判断（健康显卡自动硬件加速，弱核显/黑名单显卡回退软件渲染）
    *  - "force"：忽略 GPU 黑名单 + 强制 GPU 光栅化/零拷贝——低配机上软件渲染卡顿时可选

@@ -16,7 +16,17 @@ import {
   chatCompletionsUrl,
   chatJsonToAnthropic,
 } from "../src/lib/claude-local-proxy.mjs";
+import { createProxyTunnelAgent, parseHttpProxy } from "./bridge-proxy";
+import { isProxyBypassHost } from "../src/lib/network-proxy.mjs";
 export { SseParser, toChatRequest, ChatStreamTranslator, chatJsonToResponses, anthropicMessagesUrl, toAnthropicRequest, AnthropicStreamTranslator, anthropicJsonToResponses };
+
+/* 12-28：上游网络代理（模型配置界面「使用网络代理」开关 → electron/network-proxy.ts 写入）。
+   ⛔ 空串 = 直连（默认，行为与旧版完全一致）；本机 / 局域网目标始终直连，不绕代理。 */
+let upstreamProxyUrl = "";
+/** 设置 / 清除协议桥上游代理地址（传空串恢复直连；非法地址按空串处理）。 */
+export function setUpstreamProxyUrl(raw: string): void {
+  upstreamProxyUrl = parseHttpProxy(raw) ? String(raw ?? "").trim() : "";
+}
 
 
 export type BridgeMode = "auto" | "responses" | "chat" | "anthropic";
@@ -864,10 +874,16 @@ export class ResponsesBridge {
       headers["x-conversation-id"] = typeof conv === "string" && conv.length > 0 ? conv : "codex-harness-account";
     }
     const transport = url.protocol === "https:" ? https : http;
-    return transport.request({
+    const requestOptions: https.RequestOptions = {
       protocol: url.protocol, hostname: url.hostname, port: url.port || (url.protocol === "https:" ? 443 : 80),
       path: url.pathname + url.search, method: req.method ?? "POST", headers,
-    });
+    };
+    /* 12-28：开了「使用网络代理」⇒ 上游请求走 HTTP 代理隧道（本机 / 局域网目标不绕）。 */
+    const proxy = parseHttpProxy(upstreamProxyUrl);
+    if (proxy && !isProxyBypassHost(url.hostname)) {
+      requestOptions.agent = createProxyTunnelAgent(proxy, url.protocol === "https:");
+    }
+    return transport.request(requestOptions);
   }
 
   private responseHeaders(headers: http.IncomingHttpHeaders): Record<string, string> {

@@ -17,6 +17,7 @@ import path from "node:path";
 import nodeNet from "node:net";
 import { app, net, session } from "electron";
 import { codexHome } from "../runtime-refs";
+import { resolveNetworkProxySync } from "../network-proxy";
 // ── OpenAI 官方订阅（ChatGPT 登录）：走引擎原生 codex login --device-auth 设备码流程 ──
 // 登录成功后引擎在 CODEX_HOME/auth.json 拿到 ChatGPT tokens，config 由 applyCustomModel
 // 对 provider="openai-official" 特判（不写 model_provider，写 preferred_auth_method="chatgpt"）。
@@ -66,6 +67,11 @@ function proxyAlive(proxy: string): Promise<boolean> {
   });
 }
 async function resolveLiveProxy(): Promise<string> {
+  /* 12-28：模型配置界面开了「使用网络代理」⇒ 官方订阅也用这个地址（手填或系统代理）。 */
+  try {
+    const state = resolveNetworkProxySync();
+    if (state.enabled && state.url) return state.url;
+  } catch { /* 设置读不到：走原有探测 */ }
   if (liveProxyCache && Date.now() - liveProxyCache.at < 60_000) return liveProxyCache.value;
   const configured = await readOpenaiProxy();
   const candidates = [...new Set([configured, "http://127.0.0.1:7897", "http://127.0.0.1:7890", "http://127.0.0.1:7899", "http://127.0.0.1:10808", "http://127.0.0.1:10809", "http://127.0.0.1:2080"])].filter(Boolean);
