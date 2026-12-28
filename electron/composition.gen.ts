@@ -15,6 +15,7 @@ import { appSettingsFeature as feat_appSettings } from "./features/app-settings-
 import { autoUpdateFeature as feat_autoUpdate } from "./features/auto-update-ipc";
 import { awakeFeature as feat_awake } from "./features/awake-ipc";
 import { backupFeature as feat_backup } from "./features/change-backup-ipc";
+import { agentBackupFeature as feat_agentbackup } from "./features/agent-backup-ipc";
 import { bossGroupsFeature as feat_boss_groups } from "./features/boss-groups-ipc";
 import { botFeature as feat_bot } from "./features/bot-ipc";
 import { botBindingFeature as feat_bot_binding } from "./features/bot-binding-ipc";
@@ -155,6 +156,7 @@ export const ENABLED: EnabledDomain[] = [
   { id: "autoUpdate", plugin: feat_autoUpdate as Plugin<unknown>, config: null },
   { id: "awake", plugin: feat_awake as Plugin<unknown>, config: null },
   { id: "backup", plugin: feat_backup as Plugin<unknown>, config: null },
+  { id: "agentbackup", plugin: feat_agentbackup as Plugin<unknown>, config: null },
   { id: "boss-groups", plugin: feat_boss_groups as Plugin<unknown>, config: null },
   { id: "bot", plugin: feat_bot as Plugin<unknown>, config: null },
   { id: "bot-binding", plugin: feat_bot_binding as Plugin<unknown>, config: null },

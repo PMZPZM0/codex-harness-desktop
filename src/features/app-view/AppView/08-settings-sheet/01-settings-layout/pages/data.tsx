@@ -14,6 +14,7 @@ import ArchivePage from "../../../../../../components/ArchivePage";
 import { readUsageStats, resetUsageStats } from "../../../../../../lib/usage-stats";
 import { ArchiveSettingsSection } from "../../../../../settings-archive/ArchiveSettingsSection";
 const BackupSettingsSection = lazy(() => import("../../../../../settings-backup/BackupSettingsSection").then((m) => ({ default: m.BackupSettingsSection })));
+const AgentBackupSettingsSection = lazy(() => import("../../../../../settings-agent-backup/AgentBackupSettingsSection").then((m) => ({ default: m.AgentBackupSettingsSection })));
 const StorageSection = lazy(() => import("../../../../../storage-settings").then((m) => ({ default: m.StorageSection })));
 const WorkLogsSection = lazy(() => import("../../../../../storage-settings").then((m) => ({ default: m.WorkLogsSection })));
 const ChangeBackupSection = lazy(() => import("../../../../../storage-settings").then((m) => ({ default: m.ChangeBackupSection })));
@@ -73,6 +74,7 @@ export function dataPages(app: HarnessAppApi): Partial<Record<SettingsPage, Sett
                   <ChangeBackupSection onNotice={setNotice} openAppConfirm={openAppConfirm} />
                 </> },
     backup: { render: () => <BackupSettingsSection thread={thread} backupBusy={backupBusy} exportThreadsMarkdown={exportThreadsMarkdown} exportThreadsBackup={exportThreadsBackup} threads={threads} importThreadsBackup={importThreadsBackup} importConversationMarkdown={importConversationMarkdown} /> },
+    "agent-backup": { render: () => <AgentBackupSettingsSection onNotice={setNotice} openAppConfirm={openAppConfirm} /> },
     archive: { render: () => <ArchiveSettingsSection ArchivePage={ArchivePage} setNotice={setNotice} setSettingsOpen={setSettingsOpen} openThread={openThread} openAppConfirm={openAppConfirm} refreshThreads={refreshThreads} /> },
     favorites: { render: () => <FavoritesSettingsSection
       favorites={favorites}

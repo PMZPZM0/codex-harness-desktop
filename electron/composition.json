@@ -58,6 +58,13 @@
       "config": null
     },
     {
+      "id": "agentbackup",
+      "enabled": true,
+      "file": "features/agent-backup-ipc.ts",
+      "export": "agentBackupFeature",
+      "config": null
+    },
+    {
       "id": "boss-groups",
       "enabled": true,
       "file": "features/boss-groups-ipc.ts",

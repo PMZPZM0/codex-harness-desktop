@@ -1300,6 +1300,20 @@ contextBridge.exposeInMainWorld("codex", {
   hubSetServer: (input?: { enabled?: boolean; host?: string; port?: number | string }) => __ipc("hub:set-server", 0, [input]),
   /* 12-28：管理员：最近审计流水（登录 / 用户管理 / 模式切换 / 路径越权拒绝） */
   hubAudit: (input?: { limit?: number }) => __ipc("hub:audit", 0, [input]),
+  /* 12-28：列出智能体备份库（按创建时间倒序；损坏文件跳过） */
+  agentBackupList: () => __ipc("agentbackup:list", 0, []),
+  /* 12-28：创建备份对话框可勾选的智能体列表（来自智能体预设） */
+  agentBackupAgents: () => __ipc("agentbackup:agents", 0, []),
+  /* 12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups） */
+  agentBackupCreate: (input?: { mode?: string; modules?: string[]; agents?: string[]; name?: string; description?: string }) => __ipc("agentbackup:create", 0, [input]),
+  /* 12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效） */
+  agentBackupRestore: (input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }) => __ipc("agentbackup:restore", 0, [input]),
+  /* 12-28：把备份导出为本地 zip（系统另存对话框） */
+  agentBackupExport: (input?: { id?: string }) => __ipc("agentbackup:export", 0, [input]),
+  /* 12-28：导入本地 zip 进备份库（校验 meta；同 ID 冲突返回 conflict+token，由界面确认后带 overwrite+token 再调一次覆盖导入） */
+  agentBackupImport: (input?: { overwrite?: boolean; token?: string }) => __ipc("agentbackup:import", 0, [input]),
+  /* 12-28：删除备份（只删备份文件） */
+  agentBackupDelete: (input?: { id?: string }) => __ipc("agentbackup:delete", 0, [input]),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。

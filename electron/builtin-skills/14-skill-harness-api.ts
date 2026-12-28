@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（128 个能力域 / 768 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（129 个能力域 / 775 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -261,6 +261,10 @@ OpenAI 账号鉴权（登录/凭据/额度）
 
 **用户说「之前那次改动找不回来 / 改错了想回退」时用这一套自己查自己办**：\`backupListAll\`（有哪些备份可捞）→ \`backupReadChange\`（那次到底改了哪些文件、增删多少、差异内容）→ \`backupRestoreFile\`（把某个文件回滚到那一版）。⛔ \`backupRestoreFile\` 需要备份里存有**整份正文**才回滚得动，而默认只存 hunks（省空间）⇒ 常会回 \`needs_full_content\`，此时**如实告诉用户**「备份里有这次改动的差异但没有整份正文」并据 hunk 定位手工改，不要反复重试。⛔ 没有「一键整条回滚」：那会连带覆盖用户之后的改动。\`backupPrune\` 可手动触发一次容量清理。⛔ 清空备份不可恢复，动之前先问过用户
 通道：backup:config-get, backup:config-set, backup:list, backup:summary, backup:clear, backup:list-all, backup:read-change, backup:restore-file, backup:prune
+
+### agentbackup（7 通道）
+智能体备份（设置 → 数据 →「智能体备份」）：参考 QwenPaw 的备份与恢复。把智能体相关资产打成 zip（<userData>/agent-backups）。创建支持完整 / 部分模式与逐项勾选：智能体与配置（智能体预设可按项勾选、专家团、子智能体、CLI 智能体、工作伙伴群）、技能、记忆、CLI 会话、机器人连接（含渠道凭据，敏感默认不勾）、模型与密钥（敏感默认不勾）。支持导出 / 导入 / 删除，以及恢复（整体替换或自定义勾模块/智能体，可先自动创建恢复前备份；恢复后重启生效）
+通道：agentbackup:list, agentbackup:agents, agentbackup:create, agentbackup:restore, agentbackup:export, agentbackup:import, agentbackup:delete
 
 ### plugin（1 通道）
 插件卸载入口
