@@ -1304,9 +1304,9 @@ contextBridge.exposeInMainWorld("codex", {
   agentBackupList: () => __ipc("agentbackup:list", 0, []),
   /* 12-28：创建备份对话框可勾选的智能体列表（来自智能体预设） */
   agentBackupAgents: () => __ipc("agentbackup:agents", 0, []),
-  /* 12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups） */
+  /* 12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups；有数量上限与单份体积上限） */
   agentBackupCreate: (input?: { mode?: string; modules?: string[]; agents?: string[]; name?: string; description?: string }) => __ipc("agentbackup:create", 0, [input]),
-  /* 12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效） */
+  /* 12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效；warnings 提示密钥换机不可解密/项目目录缺失） */
   agentBackupRestore: (input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }) => __ipc("agentbackup:restore", 0, [input]),
   /* 12-28：把备份导出为本地 zip（系统另存对话框） */
   agentBackupExport: (input?: { id?: string }) => __ipc("agentbackup:export", 0, [input]),

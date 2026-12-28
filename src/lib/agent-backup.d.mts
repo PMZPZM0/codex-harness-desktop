@@ -1,7 +1,9 @@
 export const AGENT_BACKUP_FORMAT: string;
 export const AGENT_BACKUP_VERSION: number;
+/** 备份上限：单份打包内容总量上限（字节）与备份库最多份数。 */
+export const AGENT_BACKUP_LIMITS: { maxSourceBytes: number; maxCount: number };
 
-export type AgentBackupModuleId = "agents" | "skills" | "memory" | "sessions" | "bots" | "models";
+export type AgentBackupModuleId = "agents" | "skills" | "memory" | "workspaces" | "sessions" | "engineSessions" | "bots" | "models";
 export type AgentBackupMode = "full" | "partial";
 
 export type AgentBackupModuleDef = {

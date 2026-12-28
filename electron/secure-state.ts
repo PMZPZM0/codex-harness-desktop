@@ -66,3 +66,37 @@ export function readSecretJson<T = any>(file: string): T | null {
   }
   try { return JSON.parse(raw) as T; } catch { return null; }
 }
+
+/**
+ * 判断一份含凭据状态文件在本机能否解开（换机/系统密钥库变化后的恢复检测用）：
+ * `missing` 不存在；`plain` 明文（旧文件/无密钥库时写入）；`ok` 密文可解；`undecryptable` 密文解不开。
+ * ⛔ 只读不写、不打日志（状态检测不该改变文件或刷日志）。
+ */
+export function secretFileStatus(file: string): "missing" | "plain" | "ok" | "undecryptable" {
+  let raw = "";
+  try { raw = fs.readFileSync(file, "utf8"); } catch { return "missing"; }
+  if (!raw.startsWith(PREFIX)) return "plain";
+  if (!canEncrypt()) return "undecryptable";
+  try {
+    safeStorage.decryptString(Buffer.from(raw.slice(PREFIX.length), "base64"));
+    return "ok";
+  } catch {
+    return "undecryptable";
+  }
+}
+
+/**
+ * 判断一段 base64 形式的 safeStorage 密文能否在本机解密（模型 encryptedKey / channel-bot 加密字段等）。
+ * 空值返回 `empty`；解不开返回 `undecryptable`（通常=来自其他电脑或密钥库已变化）。
+ */
+export function secretTokenStatus(encoded: unknown): "empty" | "ok" | "undecryptable" {
+  const value = String(encoded ?? "").trim();
+  if (!value) return "empty";
+  if (!canEncrypt()) return "undecryptable";
+  try {
+    safeStorage.decryptString(Buffer.from(value, "base64"));
+    return "ok";
+  } catch {
+    return "undecryptable";
+  }
+}

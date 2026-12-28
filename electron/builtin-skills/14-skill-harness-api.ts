@@ -263,7 +263,7 @@ OpenAI 账号鉴权（登录/凭据/额度）
 通道：backup:config-get, backup:config-set, backup:list, backup:summary, backup:clear, backup:list-all, backup:read-change, backup:restore-file, backup:prune
 
 ### agentbackup（7 通道）
-智能体备份（设置 → 数据 →「智能体备份」）：参考 QwenPaw 的备份与恢复。把智能体相关资产打成 zip（<userData>/agent-backups）。创建支持完整 / 部分模式与逐项勾选：智能体与配置（智能体预设可按项勾选、专家团、子智能体、CLI 智能体、工作伙伴群）、技能、记忆、CLI 会话、机器人连接（含渠道凭据，敏感默认不勾）、模型与密钥（敏感默认不勾）。支持导出 / 导入 / 删除，以及恢复（整体替换或自定义勾模块/智能体，可先自动创建恢复前备份；恢复后重启生效）
+智能体备份（设置 → 数据 →「智能体备份」）：参考 QwenPaw 的备份与恢复。把智能体相关资产打成 zip（<userData>/agent-backups）。创建支持完整 / 部分模式与逐项勾选：智能体与配置（智能体预设可按项勾选、专家团、子智能体、CLI 智能体、工作伙伴群）、技能、记忆、项目工作区数据（已知项目 .codex-harness 的 memory / sessions）、CLI 会话、引擎会话记录（rollout）、机器人连接（含渠道凭据，敏感默认不勾）、模型与密钥（敏感默认不勾）。支持导出 / 导入 / 删除，以及恢复（整体替换或自定义勾模块/智能体，可先自动创建恢复前备份；恢复后重启生效；密钥换机不可解密时返回 warnings 提示，项目工作区只写回本机已知且存在的项目目录）；有数量上限（40 份）与单份体积上限（1 GB）
 通道：agentbackup:list, agentbackup:agents, agentbackup:create, agentbackup:restore, agentbackup:export, agentbackup:import, agentbackup:delete
 
 ### plugin（1 通道）

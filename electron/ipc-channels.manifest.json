@@ -7678,17 +7678,17 @@
       "returns": "Promise<{ ok: boolean; backup?: { id: string; name: string; description: string; createdAt: number; appVersion: string; mode: \"full\" | \"partial\"; modules: string[]; agents: string[]; agentNames: Record<string, string>; sensitive: boolean; size: number; file: string }; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups）"
+      "note": "12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups；有数量上限与单份体积上限）"
     },
     {
       "name": "agentBackupRestore",
       "channel": "agentbackup:restore",
       "paramsImpl": "input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }",
       "paramsDecl": "input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }",
-      "returns": "Promise<{ ok: boolean; restored?: string[]; preBackupId?: string; restartRequired?: boolean; error?: string }>",
+      "returns": "Promise<{ ok: boolean; restored?: string[]; preBackupId?: string; restartRequired?: boolean; warnings?: string[]; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效）"
+      "note": "12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效；warnings 提示密钥换机不可解密/项目目录缺失）"
     },
     {
       "name": "agentBackupExport",

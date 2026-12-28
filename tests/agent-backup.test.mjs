@@ -26,11 +26,11 @@ import { createZip, readZipEntry, readZipEntryFromFile } from "../dist-electron/
 import { extractZip } from "../dist-electron/zip-extract.js";
 
 test("智能体备份纯规则：模块默认勾选、选项归一、id 与 meta 校验", () => {
-  assert.deepEqual(AGENT_BACKUP_MODULES.map((m) => m.id), ["agents", "skills", "memory", "sessions", "bots", "models"]);
+  assert.deepEqual(AGENT_BACKUP_MODULES.map((m) => m.id), ["agents", "skills", "memory", "workspaces", "sessions", "engineSessions", "bots", "models"]);
   assert.equal(AGENT_BACKUP_MODULES.find((m) => m.id === "bots").sensitive, true);
   assert.equal(AGENT_BACKUP_MODULES.find((m) => m.id === "bots").partialDefault, false);
   assert.equal(AGENT_BACKUP_MODULES.find((m) => m.id === "models").partialDefault, false);
-  assert.deepEqual(defaultModulesForMode("full"), ["agents", "skills", "memory", "sessions", "bots", "models"]);
+  assert.deepEqual(defaultModulesForMode("full"), ["agents", "skills", "memory", "workspaces", "sessions", "engineSessions", "bots", "models"]);
   assert.deepEqual(defaultModulesForMode("partial"), ["agents", "skills", "memory"]);
 
   /* 部分备份：必须至少勾一项；未勾 agents 时忽略 agents 列表 */
@@ -80,7 +80,7 @@ test("zip 打包 / 读取 / 解压：UTF-8 名称、压缩与未压缩条目都�
     { name: "data/中文/文件.txt", data: Buffer.from(big, "utf8") },
     { name: "data/empty.bin", data: Buffer.alloc(0) },
   ];
-  const zip = createZip(entries, new Date(2026, 11, 28));
+  const zip = await createZip(entries, new Date(2026, 11, 28));
   assert.equal(readZipEntry(zip, "meta.json").toString("utf8"), '{"ok":true}');
   assert.equal(readZipEntry(zip, "data/中文/文件.txt").toString("utf8"), big);
   assert.equal(readZipEntry(zip, "data/empty.bin").length, 0);
@@ -141,9 +141,15 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     write("bots.json", JSON.stringify([{ id: "b1", name: "飞书机器人", channel: "feishu", enabled: true, agentId: "agent:a" }], null, 2));
     write("custom-model.json", JSON.stringify({ provider: "p", model: "m", baseUrl: "http://x", contextWindow: 1000, encryptedKey: "k" }, null, 2));
     write("custom-models.json", JSON.stringify([], null, 2));
-    write("feishu-account.json", JSON.stringify({ encrypted: "feishu" }));
+    /* feishu-account 写成系统密钥库密文形态：stub 环境解不开 ⇒ 恢复后应给出「无法在本机解密」提醒 */
+    write("feishu-account.json", "enc:v1:AAAA");
     write("relay-store.json", JSON.stringify({ activeId: null, accounts: [] }));
     write(path.join("weixin-accounts", "acc1", "weixin-account.json"), JSON.stringify({ id: "acc1" }));
+    const projectRoot = path.join(sysTemp, "proj-one");
+    fs.mkdirSync(path.join(projectRoot, ".codex-harness", "memory"), { recursive: true });
+    fs.writeFileSync(path.join(projectRoot, ".codex-harness", "memory", "MEMORY.md"), "# proj memory", "utf8");
+    write("session-workspaces.json", JSON.stringify({ version: 1, records: { t1: { threadId: "t1", projectRoot, dir: path.join(projectRoot, ".codex-harness", "sessions", "t1") } } }, null, 2));
+    write(path.join("codex-home", "sessions", "roll", "s1.jsonl"), JSON.stringify({ type: "session_meta" }) + "\n");
     write(path.join("codex-home", "skills", "demo", "SKILL.md"), "# demo skill");
     write(path.join("codex-home", "skill-packs", "pack.json"), '{"id":"p1"}');
     write(path.join("codex-home", "skill-global-disabled.json"), '["demo"]');
@@ -186,7 +192,7 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     assert.equal(full.ok, true);
     assert.equal(full.backup.mode, "full");
     assert.equal(full.backup.sensitive, true);
-    assert.deepEqual(full.backup.modules, ["agents", "skills", "memory", "sessions", "bots", "models"]);
+    assert.deepEqual(full.backup.modules, ["agents", "skills", "memory", "workspaces", "sessions", "engineSessions", "bots", "models"]);
     assert.deepEqual(full.backup.agents, ["agent:a", "agent:b"]);
     zipBuf = await backup.readAgentBackupZip(full.backup.id);
     assert.ok(readZipEntry(zipBuf, "data/bots/bots.json"));
@@ -195,6 +201,17 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     assert.ok(readZipEntry(zipBuf, "data/bots/feishu-account.json"), "机器人连接含渠道凭据");
     assert.ok(readZipEntry(zipBuf, "data/bots/weixin-accounts/acc1/weixin-account.json"));
     assert.ok(readZipEntry(zipBuf, "data/models/relay-store.json"), "模型与密钥含中转站令牌");
+    assert.ok(readZipEntry(zipBuf, "data/engine-sessions/sessions/roll/s1.jsonl"), "引擎会话 rollout");
+    assert.ok(readZipEntry(zipBuf, "data/workspaces/p1/memory/MEMORY.md"), "项目工作区记忆");
+    assert.ok(readZipEntry(zipBuf, "data/workspaces/index.json"), "项目工作区索引");
+
+    /* 上限：数量与单份体积（超限直接拒绝，不删旧备份） */
+    const countLimit = await backup.createAgentBackup({ mode: "full" }, { maxCount: 2 });
+    assert.equal(countLimit.ok, false);
+    assert.match(countLimit.error, /数量已达上限/);
+    const sizeLimit = await backup.createAgentBackup({ mode: "full" }, { maxSourceBytes: 64 });
+    assert.equal(sizeLimit.ok, false);
+    assert.match(sizeLimit.error, /超过上限/);
 
     /* 列表按创建时间倒序 */
     let list = await backup.listAgentBackups();
@@ -221,17 +238,25 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     fs.rmSync(path.join(home, "feishu-account.json"), { force: true });
     fs.rmSync(path.join(home, "weixin-accounts"), { recursive: true, force: true });
     fs.writeFileSync(path.join(home, "relay-store.json"), '{"activeId":"local"}', "utf8");
+    fs.writeFileSync(path.join(projectRoot, ".codex-harness", "memory", "MEMORY.md"), "changed", "utf8");
+    fs.rmSync(path.join(projectRoot, ".codex-harness", "sessions"), { recursive: true, force: true });
+    fs.rmSync(path.join(home, "codex-home", "sessions"), { recursive: true, force: true });
     const restored = await backup.restoreAgentBackup({ id: full.backup.id, mode: "full", preBackup: true });
     assert.equal(restored.ok, true);
     assert.equal(restored.restartRequired, true);
-    assert.deepEqual(restored.restored, ["agents", "skills", "memory", "sessions", "bots", "models"]);
+    assert.deepEqual(restored.restored, ["agents", "skills", "memory", "workspaces", "sessions", "engineSessions", "bots", "models"]);
     assert.ok(restored.preBackupId, "应自动创建恢复前备份");
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "agent-presets.json"), "utf8")).items.length, 2);
     assert.equal(fs.readFileSync(path.join(home, "codex-home", "skills", "demo", "SKILL.md"), "utf8"), "# demo skill");
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "bots.json"), "utf8")).length, 1);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(home, "feishu-account.json"), "utf8")).encrypted, "feishu");
+    assert.equal(fs.readFileSync(path.join(home, "feishu-account.json"), "utf8"), "enc:v1:AAAA");
     assert.ok(fs.existsSync(path.join(home, "weixin-accounts", "acc1", "weixin-account.json")));
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "relay-store.json"), "utf8")).activeId, null);
+    assert.equal(fs.readFileSync(path.join(projectRoot, ".codex-harness", "memory", "MEMORY.md"), "utf8"), "# proj memory");
+    assert.ok(fs.existsSync(path.join(home, "codex-home", "sessions", "roll", "s1.jsonl")));
+    assert.ok(Array.isArray(restored.warnings), "恢复结果带提醒列表");
+    assert.ok(restored.warnings.some((w) => w.includes("机器人渠道凭据") && w.includes("飞书")), "stub 解不开密文 ⇒ 提示重新连接");
+    assert.ok(restored.warnings.some((w) => w.includes("模型凭据")), "加密模型密钥解不开 ⇒ 提示重新填 Key");
     list = await backup.listAgentBackups();
     assert.equal(list.length, 3, "两份手工 + 一份恢复前自动备份");
     const pre = list.find((row) => row.id === restored.preBackupId);

@@ -12,6 +12,9 @@
 export const AGENT_BACKUP_FORMAT = "codex-harness-agent-backup";
 export const AGENT_BACKUP_VERSION = 1;
 
+/** 备份上限（12-28 审查补齐）：单份备份打包内容总量上限 1 GB、备份库最多保留 40 份（超限创建直接报错，不删旧备份）。 */
+export const AGENT_BACKUP_LIMITS = { maxSourceBytes: 1024 * 1024 * 1024, maxCount: 40 };
+
 /**
  * 备份内容模块表（备份选项的唯一真相源）。
  * `sensitive` = 含凭据/密钥（部分备份默认不勾，界面标红提醒）；`partialDefault` = 部分备份里的默认勾选状态。
@@ -20,7 +23,9 @@ export const AGENT_BACKUP_MODULES = [
   { id: "agents", label: "智能体与配置", desc: "智能体预设（可勾选具体智能体）、专家团、子智能体、CLI 智能体与工作伙伴群", sensitive: false, partialDefault: true },
   { id: "skills", label: "技能", desc: "全局技能目录（codex-home/skills）与已安装技能包", sensitive: false, partialDefault: true },
   { id: "memory", label: "记忆", desc: "全局记忆碎片（memory.json）、记忆目录与角色记忆索引", sensitive: false, partialDefault: true },
+  { id: "workspaces", label: "项目工作区数据", desc: "已知项目下 .codex-harness 的 memory（项目记忆 / 日志 / 纠错）与 sessions（会话专属工作区）；恢复时只写回本机已知且存在的项目目录", sensitive: false, partialDefault: false },
   { id: "sessions", label: "CLI 会话记录", desc: "CLI 智能体的历史会话", sensitive: false, partialDefault: false },
+  { id: "engineSessions", label: "引擎会话记录", desc: "codex-home/sessions 与 archived_sessions 的对话记录（rollout，体积较大）", sensitive: false, partialDefault: false },
   { id: "bots", label: "机器人连接（含渠道凭据）", desc: "机器人清单与绑定/流式设置，以及飞书 / QQ / 钉钉 / Telegram / 企微 / 微信的渠道凭据与回调机器人配置", sensitive: true, partialDefault: false },
   { id: "models", label: "模型与密钥", desc: "模型供应商配置与加密密钥、中转站账号令牌、OpenAI 订阅账号（换机后可能需要重新登录/填写 Key）", sensitive: true, partialDefault: false },
 ];

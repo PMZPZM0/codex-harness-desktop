@@ -1724,10 +1724,10 @@ interface Window {
     agentBackupList(): Promise<{ ok: boolean; backups: Array<{ id: string; name: string; description: string; createdAt: number; appVersion: string; mode: "full" | "partial"; modules: string[]; agents: string[]; agentNames: Record<string, string>; sensitive: boolean; size: number; file: string }>; error?: string }>;
     /* 12-28：创建备份对话框可勾选的智能体列表（来自智能体预设） */
     agentBackupAgents(): Promise<{ ok: boolean; agents: Array<{ id: string; name: string; type: string; description: string }>; error?: string }>;
-    /* 12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups） */
+    /* 12-28：创建智能体备份（完整/部分 + 逐项勾选；zip 落盘到 <userData>/agent-backups；有数量上限与单份体积上限） */
     agentBackupCreate(input?: { mode?: string; modules?: string[]; agents?: string[]; name?: string; description?: string }): Promise<{ ok: boolean; backup?: { id: string; name: string; description: string; createdAt: number; appVersion: string; mode: "full" | "partial"; modules: string[]; agents: string[]; agentNames: Record<string, string>; sensitive: boolean; size: number; file: string }; error?: string }>;
-    /* 12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效） */
-    agentBackupRestore(input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }): Promise<{ ok: boolean; restored?: string[]; preBackupId?: string; restartRequired?: boolean; error?: string }>;
+    /* 12-28：恢复备份（整体替换 / 自定义勾模块与智能体；preBackup 先自动建恢复前备份；恢复后需重启生效；warnings 提示密钥换机不可解密/项目目录缺失） */
+    agentBackupRestore(input?: { id?: string; mode?: string; modules?: string[]; agents?: string[]; preBackup?: boolean }): Promise<{ ok: boolean; restored?: string[]; preBackupId?: string; restartRequired?: boolean; warnings?: string[]; error?: string }>;
     /* 12-28：把备份导出为本地 zip（系统另存对话框） */
     agentBackupExport(input?: { id?: string }): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
     /* 12-28：导入本地 zip 进备份库（校验 meta；同 ID 冲突返回 conflict+token，由界面确认后带 overwrite+token 再调一次覆盖导入） */

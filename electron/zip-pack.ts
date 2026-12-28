@@ -7,11 +7,13 @@
  */
 import fs from "node:fs/promises";
 import zlib from "node:zlib";
+import { promisify } from "node:util";
 
 const LOC_SIG = 0x04034b50;
 const CEN_SIG = 0x02014b50;
 const EOCD_SIG = 0x06054b50;
 const UTF8_FLAG = 0x0800;
+const deflateRawAsync = promisify(zlib.deflateRaw);
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -39,19 +41,25 @@ function dosDateTime(date: Date): { time: number; date: number } {
   };
 }
 
-/** 打包为 zip（返回 Buffer）。entries 的 name 用 `/` 分隔且不要以 `/` 开头。 */
-export function createZip(entries: Array<{ name: string; data: Buffer }>, when: Date = new Date()): Buffer {
+/**
+ * 打包为 zip（异步，返回 Buffer）。entries 的 name 用 `/` 分隔且不要以 `/` 开头。
+ * ⛔ 12-28 审查补齐：压缩改用异步 deflateRaw + 每 32 条让出一次事件循环 ——
+ *    技能目录 ~55MB / 引擎会话数百 MB 时不再同步卡死主进程（IPC / 回合事件照常处理）。
+ */
+export async function createZip(entries: Array<{ name: string; data: Buffer }>, when: Date = new Date()): Promise<Buffer> {
   const { time, date } = dosDateTime(when);
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
 
-  for (const entry of entries) {
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
     const name = String(entry.name ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
     if (!name) continue;
     const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data ?? "");
     const nameBuf = Buffer.from(name, "utf8");
-    const deflated = zlib.deflateRawSync(raw);
+    let deflated: Buffer = raw;
+    try { deflated = await deflateRawAsync(raw); } catch { deflated = raw; }
     const useDeflate = deflated.length < raw.length;
     const body = useDeflate ? deflated : raw;
     const method = useDeflate ? 8 : 0;
@@ -94,6 +102,7 @@ export function createZip(entries: Array<{ name: string; data: Buffer }>, when: 
     locals.push(local, body);
     centrals.push(central);
     offset += local.length + body.length;
+    if (index % 32 === 31) await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   const centralBuf = Buffer.concat(centrals);

@@ -24,6 +24,7 @@ import {
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 import {
+  AGENT_BACKUP_LIMITS,
   AGENT_BACKUP_MODULES,
   agentBackupModule,
   defaultModulesForMode,
@@ -54,7 +55,7 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [lastRestore, setLastRestore] = useState<{ restored: string[]; preBackupId?: string | undefined } | null>(null);
+  const [lastRestore, setLastRestore] = useState<{ restored: string[]; preBackupId?: string | undefined; warnings: string[] } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -182,7 +183,7 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
       });
       if (!res.ok) { setRError(res.error ?? "恢复失败"); return; }
       setRestoreOf(null);
-      setLastRestore({ restored: res.restored ?? [], preBackupId: res.preBackupId });
+      setLastRestore({ restored: res.restored ?? [], preBackupId: res.preBackupId, warnings: Array.isArray(res.warnings) ? res.warnings : [] });
       onNotice?.(`已恢复「${restoreOf.name}」，重启应用后生效`);
       await refresh();
     } catch (err) {
@@ -260,6 +261,8 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
     if (!restoreOf) return [];
     return restoreOf.agents.map((id) => ({ id, name: restoreOf.agentNames?.[id] || id }));
   }, [restoreOf]);
+  /* 恢复选择里是否含敏感模块（密钥 / 渠道凭据）—— 换机可能解不开，恢复后会给逐项提示。 */
+  const restoreHasSensitive = Boolean(restoreOf && (rMode === "full" ? restoreOf.sensitive : rModules.some((id) => Boolean(agentBackupModule(id)?.sensitive))));
 
   const createAgentAll = agents.length > 0 && cAgents.length === agents.length;
 
@@ -279,6 +282,13 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
             <span className="ab-done-text">
               <b>恢复完成</b>
               <small>已恢复：{moduleLabels(lastRestore.restored).join("、") || "无"}{lastRestore.preBackupId ? " · 已自动创建恢复前备份" : ""}。重启应用后生效。</small>
+              {lastRestore.warnings.length > 0 && (
+                <span className="ab-done-warnings" role="note">
+                  {lastRestore.warnings.map((warn, index) => (
+                    <span className="ab-done-warn" key={index}><ShieldAlert size={11} />{warn}</span>
+                  ))}
+                </span>
+              )}
             </span>
             <button type="button" className="primary-setting" onClick={() => { void window.codex.relaunchApp(); }}>
               <RotateCcw size={13} />立即重启
@@ -359,7 +369,8 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
         <Info size={14} />
         <span>
           备份包是 zip 文件，存放在本机数据目录的 <code>agent-backups/</code> 下；完整备份或勾选敏感项时会包含
-<strong>机器人渠道账号凭据（飞书 / QQ / 钉钉 / Telegram / 企微 / 微信）与模型密钥、中转站 / OpenAI 订阅令牌</strong>，请勿分享给他人。模型密钥在本机加密存储，换机导入后可能需要重新填写。
+<strong>机器人渠道账号凭据（飞书 / QQ / 钉钉 / Telegram / 企微 / 微信）与模型密钥、中转站 / OpenAI 订阅令牌</strong>，请勿分享给他人。密钥由本机系统密钥库加密，换机恢复后会在结果里提示哪些需要重新填写或重新登录。
+          单份备份打包内容上限 <strong>{formatBackupSize(AGENT_BACKUP_LIMITS.maxSourceBytes)}</strong>，备份库最多 <strong>{AGENT_BACKUP_LIMITS.maxCount} 份</strong>；项目工作区数据只写回本机已知且仍存在的项目目录。
           恢复会修改当前配置，恢复完成后<strong>重启应用</strong>生效。
         </span>
       </div>
@@ -541,6 +552,12 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
                 <span>恢复前先自动创建一份当前状态的完整备份（出现问题可回退）</span>
               </label>
 
+              {restoreHasSensitive && (
+                <div className="ab-warning">
+                  <ShieldAlert size={14} />
+                  <span>包含敏感凭据：密钥由本机系统密钥库加密，换到另一台电脑恢复后可能无法解密（恢复完成时会逐项提示哪些需要重新填写 / 重新登录）。</span>
+                </div>
+              )}
               <div className="ab-warning">
                 <ShieldAlert size={14} />
                 <span>恢复会修改当前配置，此操作不可撤销{rPreBackup ? "（可用恢复前备份回退）" : ""}。恢复完成后需要重启应用生效。</span>
