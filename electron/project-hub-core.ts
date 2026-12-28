@@ -1,0 +1,355 @@
+/**
+ * 项目协同主进程存储与操作（project-hub，12-29）。
+ *
+ * 数据位置：
+ *   · 个人模式：<userData>/project-hub/store.json
+ *   · 团队模式（shared / isolated 都一样）：<hubRoot>/project-hub/store.json
+ *     ⇒ 项目主档与提交/会议/知识在团队内共享（甲方主档），每个用户自己的会话/私有记忆仍在各自运行时根。
+ *
+ * 权限：actor 只从主进程 hubBootState 取（⛔ 不信渲染层传参）；RBAC / 状态机 / 记忆可见性规则在
+ * `src/lib/project-hub.mjs`（两侧共用，主进程每次再校验一次）。
+ * 写入：store.lock 原子锁 + 临时文件 rename；每次返回按当前 actor 过滤后的快照（厂家看不到别家私有记忆/提交）。
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { app } from "electron";
+import { hubBootState } from "./hub/runtime-state";
+import { hubControlRoot } from "./hub/paths";
+import { publicUsers } from "./hub/store";
+import type {
+  ActionItem,
+  ActivityEntry,
+  AgendaItem,
+  Company,
+  Decision,
+  Deliverable,
+  HubActor,
+  HubUserOption,
+  KnowledgeEntry,
+  KnowledgeScope,
+  Meeting,
+  MeetingParticipant,
+  Milestone,
+  Project,
+  ProjectHubSnapshot,
+  ProjectHubStore,
+  ProjectMember,
+  Risk,
+  Submission,
+  SubmissionAttachment,
+  Subsystem,
+  SyncLog,
+} from "../src/lib/project-hub.mjs";
+import {
+  ACTION_STATUS_LABELS,
+  KNOWLEDGE_AUTHORITY_LABELS,
+  KNOWLEDGE_SCOPE_LABELS,
+  KNOWLEDGE_SCOPES,
+  PROJECT_ROLE_LABELS,
+  SUBMISSION_ACTION_LABELS,
+  decisionAllowedActions,
+  knowledgeTitleKey,
+  knowledgeVisibleTo,
+  knowledgeWriteAllowed,
+  meetingAllowedActions,
+  meetingPublishPlan,
+  meetingTransitionOf,
+  nextCode,
+  projectAccessOf,
+  projectRoleMeta,
+  submissionAllowedActions,
+  submissionTransitionOf,
+  validateProjectInput,
+  validateSubmissionInput,
+  visibleProjects,
+} from "../src/lib/project-hub.mjs";
+
+/* ── 基础工具 ───────────────────────────────────────────────────────────── */
+
+export type Actor = HubActor & { isHubAdmin: boolean; mode: string };
+export type Access = NonNullable<ReturnType<typeof projectAccessOf>>;
+export type Input = Record<string, unknown>;
+
+/** 入参取字符串并去首尾空白（null/undefined 变空串）。 */
+export const str = (value: unknown): string => String(value ?? "").trim();
+/** 入参转布尔（认 true / "true" / 1）。 */
+export const bool = (value: unknown): boolean => value === true || value === "true" || value === 1;
+/** 入参不是数组时返回空数组（安全遍历外部 JSON）。 */
+export const arr = <T = unknown>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+/** 生成带前缀的短唯一 id（8 位随机十六进制，够项目内展示/关联用）。 */
+export const uid = (prefix: string): string => `${prefix}_${randomUUID().slice(0, 8)}`;
+/** 异常转可读中文文本（Error.message 或 String）。 */
+export const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** 当前登录者（个人模式 = 本机管理员；团队模式 = 主进程记录的登录用户，⛔ 不信渲染层）。 */
+function currentActor(): Actor {
+  const state = hubBootState();
+  if (state.mode === "team") {
+    if (!state.authenticated || !state.user) throw new Error("请先登录（团队模式下需要登录后使用项目协同）");
+    const user = state.user;
+    return {
+      id: String(user.id),
+      name: String((user as { displayName?: string }).displayName ?? "") || String(user.username),
+      username: String(user.username),
+      isHubAdmin: user.role === "admin",
+      mode: "team",
+    };
+  }
+  return { id: "local", name: "本机管理员", username: "local", isHubAdmin: true, mode: "personal" };
+}
+
+/** Hub 可分配成员列表（团队模式只返回公开字段；个人模式只有本机管理员）。 */
+export function hubUserOptions(actor: Actor): HubUserOption[] {
+  if (actor.mode !== "team") return [{ id: "local", username: "local", name: "本机管理员", role: "admin" }];
+  return publicUsers()
+    .filter((user) => user.enabled !== false)
+    .map((user) => ({
+      id: String(user.id),
+      username: String(user.username),
+      name: String((user as { displayName?: string }).displayName ?? "") || String(user.username),
+      role: String(user.role ?? "user"),
+    }));
+}
+
+/* ── 存储路径与读写 ─────────────────────────────────────────────────────── */
+
+function storeRoot(): string {
+  const state = hubBootState();
+  return state.mode === "team" ? path.join(hubControlRoot(), "project-hub") : path.join(app.getPath("userData"), "project-hub");
+}
+
+/** 项目协同数据文件路径（设置页会展示给用户，便于备份/排障）。 */
+export function projectHubStorePath(): string {
+  return path.join(storeRoot(), "store.json");
+}
+
+function emptyStore(): ProjectHubStore {
+  return {
+    version: 1, updatedAt: Date.now(),
+    companies: [], projects: [], submissions: [], meetings: [], decisions: [],
+    actions: [], risks: [], knowledge: [], syncLogs: [], activity: [],
+  };
+}
+
+function normalizeStore(raw: unknown): ProjectHubStore {
+  const base = emptyStore();
+  if (!raw || typeof raw !== "object") return base;
+  const doc = raw as Partial<ProjectHubStore>;
+  base.updatedAt = Number(doc.updatedAt) || Date.now();
+  base.companies = arr<Company>(doc.companies);
+  base.projects = arr<Project>(doc.projects).map((p) => ({
+    ...p,
+    members: arr<ProjectMember>(p.members),
+    subsystems: arr<Subsystem>(p.subsystems),
+    milestones: arr<Milestone>(p.milestones),
+    deliverables: arr<Deliverable>(p.deliverables),
+  }));
+  base.submissions = arr<Submission>(doc.submissions).map((s) => ({ ...s, attachments: arr<SubmissionAttachment>(s.attachments), history: arr(s.history) as Submission["history"] }));
+  base.meetings = arr<Meeting>(doc.meetings).map((m) => ({ ...m, participants: arr<MeetingParticipant>(m.participants), agenda: arr<AgendaItem>(m.agenda) }));
+  base.decisions = arr<Decision>(doc.decisions);
+  base.actions = arr<ActionItem>(doc.actions);
+  base.risks = arr<Risk>(doc.risks);
+  base.knowledge = arr<KnowledgeEntry>(doc.knowledge).map((k) => ({ ...k, tags: arr<string>(k.tags) }));
+  base.syncLogs = arr<SyncLog>(doc.syncLogs);
+  base.activity = arr<ActivityEntry>(doc.activity);
+  return base;
+}
+
+async function loadStore(): Promise<ProjectHubStore> {
+  try {
+    const raw = JSON.parse(await fs.readFile(projectHubStorePath(), "utf8"));
+    return normalizeStore(raw);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === "ENOENT") return emptyStore();
+    throw new Error(`项目协同数据文件读取失败：${errText(error)}`);
+  }
+}
+
+async function saveStore(store: ProjectHubStore): Promise<void> {
+  store.updatedAt = Date.now();
+  const file = projectHubStorePath();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmp, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await fs.rename(tmp, file);
+}
+
+/** 跨进程写锁：同目录 lock 文件（团队模式下多个运行时进程共享同一 store）。 */
+async function acquireLock(): Promise<() => Promise<void>> {
+  const lock = path.join(path.dirname(projectHubStorePath()), "store.lock");
+  await fs.mkdir(path.dirname(lock), { recursive: true });
+  for (let i = 0; i < 80; i += 1) {
+    try {
+      const handle = await fs.open(lock, "wx");
+      await handle.writeFile(String(Date.now()));
+      await handle.close();
+      return async () => { try { await fs.unlink(lock); } catch { /* 已被清掉 */ } };
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "EEXIST") throw error;
+      try {
+        const stat = await fs.stat(lock);
+        if (Date.now() - stat.mtimeMs > 8000) { await fs.unlink(lock).catch(() => undefined); continue; }
+      } catch { /* 锁刚被释放 */ }
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+  }
+  throw new Error("项目协同数据正被其他窗口写入，请稍后重试");
+}
+
+async function withStore<T>(fn: (store: ProjectHubStore) => Promise<T> | T): Promise<T> {
+  const release = await acquireLock();
+  try {
+    const store = await loadStore();
+    const result = await fn(store);
+    await saveStore(store);
+    return result;
+  } finally {
+    await release();
+  }
+}
+
+/* ── 可见性过滤与快照 ───────────────────────────────────────────────────── */
+
+function canSeeSubmission(project: Project, access: Access, actor: Actor, sub: Submission): boolean {
+  if (access.visibleAllVendorKnowledge || access.isObserver) return true;
+  if (String(sub.authorId ?? "") === actor.id) return true;
+  const sys = project.subsystems.find((s) => s.id === sub.subsystemId);
+  const company = str(sub.companyId) || str(sys?.vendorCompanyId);
+  return Boolean(access.companyId) && company === access.companyId;
+}
+
+/** 按当前 actor 裁剪后的完整快照（厂家只看到自己公司的提交与 vendor 记忆）。 */
+function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot {
+  const projects = visibleProjects(store.projects, actor);
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const pids = new Set(projects.map((p) => p.id));
+  const accessOf = (projectId: string): Access | null => {
+    const project = byId.get(projectId);
+    return project ? projectAccessOf(actor, project) : null;
+  };
+  const submissions = store.submissions.filter((s) => pids.has(s.projectId) && (() => {
+    const project = byId.get(s.projectId);
+    const access = project ? projectAccessOf(actor, project) : null;
+    return Boolean(project && access && canSeeSubmission(project, access, actor, s));
+  })());
+  const syncLogs = store.syncLogs.filter((log) => {
+    if (!pids.has(log.projectId)) return false;
+    const access = accessOf(log.projectId);
+    if (!access || access.visibleAllVendorKnowledge || access.isObserver) return true;
+    if (!log.subsystemId) return true;
+    const sys = byId.get(log.projectId)?.subsystems.find((s) => s.id === log.subsystemId);
+    return !sys || !access.companyId || sys.vendorCompanyId === access.companyId;
+  });
+  const state = hubBootState();
+  return {
+    ok: true,
+    actor,
+    hubMode: state.mode,
+    teamMode: state.teamMode,
+    hubUsers: hubUserOptions(actor),
+    storePath: projectHubStorePath(),
+    companies: store.companies,
+    projects,
+    submissions,
+    meetings: store.meetings.filter((m) => pids.has(m.projectId)),
+    decisions: store.decisions.filter((d) => pids.has(d.projectId)),
+    actions: store.actions.filter((a) => pids.has(a.projectId)),
+    risks: store.risks.filter((r) => pids.has(r.projectId)),
+    knowledge: store.knowledge.filter((k) => knowledgeVisibleTo(actor, byId.get(k.projectId) ?? null, k)),
+    syncLogs,
+    activity: store.activity.filter((a) => pids.has(a.projectId)).slice(-300),
+  };
+}
+
+/** 追加项目动态（上限 2000 条；actorCompanyId 取自成员表，缺失按甲方单位兜底）。 */
+export function logActivity(store: ProjectHubStore, projectId: string, actor: Actor, type: string, summary: string, entity?: { type: string; id: string }): void {
+  if (!projectId) return;
+  const project = store.projects.find((p) => p.id === projectId);
+  const membership = project?.members.find((m) => m.userId && m.userId === actor.id);
+  store.activity.push({
+    id: uid("act"), projectId, at: Date.now(), actorId: actor.id, actorName: actor.name,
+    actorCompanyId: membership?.companyId ?? (actor.isHubAdmin && project ? project.clientCompanyId : ""),
+    type, entityType: entity?.type, entityId: entity?.id, summary,
+  });
+  if (store.activity.length > 2000) store.activity.splice(0, store.activity.length - 2000);
+}
+
+/** 取项目并校验当前 actor 是成员（否则抛可读错误）。 */
+export function requireProject(store: ProjectHubStore, actor: Actor, projectId: string): { project: Project; access: Access } {
+  const project = store.projects.find((p) => p.id === str(projectId));
+  if (!project) throw new Error("项目不存在（可能已被删除）");
+  const access = projectAccessOf(actor, project);
+  if (!access) throw new Error("你不是这个项目的成员，无法访问");
+  return { project, access };
+}
+
+/** 追加提交流转历史（谁/何时/动作/状态前后/意见）。 */
+export function recordSubmissionHistory(sub: Submission, actor: Actor, role: string, action: string, from: string, to: string, comment?: string): void {
+  sub.history.push({
+    id: uid("h"), at: Date.now(), actorId: actor.id, actorName: actor.name, actorRole: role,
+    action, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(comment ? { comment } : {}),
+  });
+}
+
+/** 归一外部传入附件（最多 30 个；kind 只认 file/link；空值过滤）。 */
+export function safeAttachments(raw: unknown): SubmissionAttachment[] {
+  return arr<Record<string, unknown>>(raw).slice(0, 30).map((item) => ({
+    id: str(item?.id) || uid("att"),
+    name: str(item?.name).slice(0, 120) || "附件",
+    kind: item?.kind === "link" ? "link" as const : "file" as const,
+    value: str(item?.value).slice(0, 1000),
+  })).filter((item) => item.value || item.name);
+}
+
+/** 归一会议议程项（最多 60 项；outcomeType 白名单）。 */
+export function safeAgenda(raw: unknown): AgendaItem[] {
+  return arr<Record<string, unknown>>(raw).slice(0, 60).map((item) => ({
+    id: str(item?.id) || uid("ag"),
+    title: str(item?.title).slice(0, 160) || "议题",
+    presenter: str(item?.presenter).slice(0, 60),
+    notes: str(item?.notes).slice(0, 2000),
+    outcomeType: ["decision", "action", "question", "note"].includes(str(item?.outcomeType)) ? (str(item?.outcomeType) as AgendaItem["outcomeType"]) : "note",
+    outcomeText: str(item?.outcomeText).slice(0, 3000),
+  }));
+}
+
+/** 归一会议参会人（最多 80 人；只保留展示字段）。 */
+export function safeParticipants(raw: unknown): MeetingParticipant[] {
+  return arr<Record<string, unknown>>(raw).slice(0, 80).map((item) => ({
+    id: str(item?.id) || uid("pt"),
+    name: str(item?.name).slice(0, 60) || "参会人",
+    companyId: str(item?.companyId),
+    role: str(item?.role).slice(0, 40),
+    attended: bool(item?.attended),
+  }));
+}
+
+/* ── 操作包装 ───────────────────────────────────────────────────────────── */
+
+export type OpResult = { ok: true; state: ProjectHubSnapshot; result?: unknown } | { ok: false; error: string };
+
+/** 写操作包装：锁内读→改→落盘，并返回按 actor 裁剪的新快照；异常收敛成 { ok:false, error }。 */
+export async function op<T = unknown>(fn: (ctx: { store: ProjectHubStore; actor: Actor }) => Promise<T> | T): Promise<OpResult> {
+  try {
+    const actor = currentActor();
+    return await withStore(async (store) => {
+      const result = await fn({ store, actor });
+      return { ok: true as const, state: buildSnapshot(store, actor), ...(result === undefined ? {} : { result }) };
+    });
+  } catch (error) {
+    return { ok: false, error: errText(error) };
+  }
+}
+
+/** 读取当前用户可见的项目协同快照（列表/详情/权限全在里面）。 */
+export async function projectHubGetState(): Promise<ProjectHubSnapshot | { ok: false; error: string }> {
+  try {
+    const actor = currentActor();
+    return buildSnapshot(await loadStore(), actor);
+  } catch (error) {
+    return { ok: false, error: errText(error) };
+  }
+}
+

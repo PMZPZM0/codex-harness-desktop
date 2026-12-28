@@ -1,0 +1,107 @@
+/**
+ * projecthub（域，12-29）—— 项目协同（甲方多厂家项目总控 / 提交审核 / 会议决议 / 记忆治理）。
+ *
+ * 通道（22 条）：
+ *   state / save-company / save-project / delete-project / save-member / remove-member
+ *   save-subsystem / save-milestone / save-deliverable / save-submission / submission-action
+ *   save-meeting / meeting-action / save-decision / decision-action / save-action / save-risk
+ *   save-knowledge / knowledge-action / save-sync / remove-entity / create-demo
+ *
+ * ⛔ 权限、状态机、记忆可见性全在主进程（src/lib/project-hub.mjs + electron/project-hub.ts）；
+ *   渲染层传参只当输入，actor 一律从 hubBootState 取；返回的快照已按 actor 裁剪（看不到别家私有内容）。
+ */
+import { defineFeature } from "../context";
+import type { IpcHost } from "../ipc-host";
+import {
+  projectHubCreateDemo,
+  projectHubDecisionAction,
+  projectHubDeleteProject,
+  projectHubGetState,
+  projectHubKnowledgeAction,
+  projectHubMeetingAction,
+  projectHubRemoveEntity,
+  projectHubRemoveMember,
+  projectHubSaveAction,
+  projectHubSaveCompany,
+  projectHubSaveDecision,
+  projectHubSaveDeliverable,
+  projectHubSaveKnowledge,
+  projectHubSaveMeeting,
+  projectHubSaveMember,
+  projectHubSaveMilestone,
+  projectHubSaveProject,
+  projectHubSaveRisk,
+  projectHubSaveSubmission,
+  projectHubSaveSubsystem,
+  projectHubSaveSync,
+  projectHubSubmissionAction,
+} from "../project-hub";
+
+const PROJECT_HUB_CHANNELS = [
+  "projecthub:state",
+  "projecthub:save-company",
+  "projecthub:save-project",
+  "projecthub:delete-project",
+  "projecthub:save-member",
+  "projecthub:remove-member",
+  "projecthub:save-subsystem",
+  "projecthub:save-milestone",
+  "projecthub:save-deliverable",
+  "projecthub:save-submission",
+  "projecthub:submission-action",
+  "projecthub:save-meeting",
+  "projecthub:meeting-action",
+  "projecthub:save-decision",
+  "projecthub:decision-action",
+  "projecthub:save-action",
+  "projecthub:save-risk",
+  "projecthub:save-knowledge",
+  "projecthub:knowledge-action",
+  "projecthub:save-sync",
+  "projecthub:remove-entity",
+  "projecthub:create-demo",
+];
+
+type Bag = Record<string, unknown>;
+const asInput = (value: unknown): Bag => (value && typeof value === "object" && !Array.isArray(value) ? value as Bag : {});
+
+export const projectHubFeature = defineFeature<null>({
+  id: "projecthub",
+  inject: ["ipc"],
+  setup: (ctx) => {
+    const ipcHost = ctx.get<IpcHost>("ipc");
+    if (!ipcHost) throw new Error("projecthub: 缺少 ipc 服务（宿主未提供）");
+
+    ipcHost.handle("projecthub:state", () => projectHubGetState());
+    ipcHost.handle("projecthub:save-company", (_event, input: unknown) => projectHubSaveCompany(asInput(input)));
+    ipcHost.handle("projecthub:save-project", (_event, input: unknown) => projectHubSaveProject(asInput(input)));
+    ipcHost.handle("projecthub:delete-project", (_event, projectId: unknown) => projectHubDeleteProject(String(projectId ?? "")));
+    ipcHost.handle("projecthub:save-member", (_event, input: unknown) => projectHubSaveMember(asInput(input)));
+    ipcHost.handle("projecthub:remove-member", (_event, input: unknown) => {
+      const bag = asInput(input);
+      return projectHubRemoveMember(String(bag.projectId ?? ""), String(bag.memberId ?? ""));
+    });
+    ipcHost.handle("projecthub:save-subsystem", (_event, input: unknown) => projectHubSaveSubsystem(asInput(input)));
+    ipcHost.handle("projecthub:save-milestone", (_event, input: unknown) => projectHubSaveMilestone(asInput(input)));
+    ipcHost.handle("projecthub:save-deliverable", (_event, input: unknown) => projectHubSaveDeliverable(asInput(input)));
+    ipcHost.handle("projecthub:save-submission", (_event, input: unknown) => projectHubSaveSubmission(asInput(input)));
+    ipcHost.handle("projecthub:submission-action", (_event, input: unknown) => projectHubSubmissionAction(asInput(input)));
+    ipcHost.handle("projecthub:save-meeting", (_event, input: unknown) => projectHubSaveMeeting(asInput(input)));
+    ipcHost.handle("projecthub:meeting-action", (_event, input: unknown) => projectHubMeetingAction(asInput(input)));
+    ipcHost.handle("projecthub:save-decision", (_event, input: unknown) => projectHubSaveDecision(asInput(input)));
+    ipcHost.handle("projecthub:decision-action", (_event, input: unknown) => projectHubDecisionAction(asInput(input)));
+    ipcHost.handle("projecthub:save-action", (_event, input: unknown) => projectHubSaveAction(asInput(input)));
+    ipcHost.handle("projecthub:save-risk", (_event, input: unknown) => projectHubSaveRisk(asInput(input)));
+    ipcHost.handle("projecthub:save-knowledge", (_event, input: unknown) => projectHubSaveKnowledge(asInput(input)));
+    ipcHost.handle("projecthub:knowledge-action", (_event, input: unknown) => projectHubKnowledgeAction(asInput(input)));
+    ipcHost.handle("projecthub:save-sync", (_event, input: unknown) => projectHubSaveSync(asInput(input)));
+    ipcHost.handle("projecthub:remove-entity", (_event, input: unknown) => {
+      const bag = asInput(input);
+      return projectHubRemoveEntity(String(bag.entityType ?? ""), String(bag.entityId ?? ""));
+    });
+    ipcHost.handle("projecthub:create-demo", () => projectHubCreateDemo());
+  },
+  // 通道清单只用于静态检查（守卫核对 manifest / registry 覆盖；未在此处注册任何额外副作用）。
+});
+
+export { PROJECT_HUB_CHANNELS };

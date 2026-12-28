@@ -1,0 +1,11 @@
+/** 项目协同页签定义（唯一真相源：总览跳转与页签条共用）。 */
+export type TabsId = "overview" | "submissions" | "plan" | "meetings" | "knowledge" | "settings";
+
+export const PROJECT_TABS: Array<{ id: TabsId; label: string; hint: string }> = [
+  { id: "overview", label: "总览", hint: "进度、待审、待办、风险与动态" },
+  { id: "submissions", label: "提交审核", hint: "草稿→待审核→审核中→通过/退回→入基线/变更" },
+  { id: "plan", label: "计划与交付", hint: "里程碑、交付物与风险台账" },
+  { id: "meetings", label: "会议与决议", hint: "议程/纪要/决议/待办闭环" },
+  { id: "knowledge", label: "记忆治理", hint: "主档 / 厂家私有 / 接口共享区" },
+  { id: "settings", label: "项目设置", hint: "成员权限、子厂家、外部系统映射" },
+];

@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+/**
+ * 12cl-project-hub —— 项目协同（12-29 用户令：甲方多厂家项目管理 + 可视化 + 提交审核闭环 + 记忆治理）结构守卫。
+ *
+ * 钉死的失效形态：
+ *   ① 角色权限只在渲染层做（主进程不校验）、项目成员角色与 Hub admin/user 混用；
+ *   ② 厂家能看到别家提交或 vendor 私有记忆（快照没按 actor 裁剪）；
+ *   ③ 提交审核绕过状态机 / 评审人可纳入基线 / 已入基线可直接改（必须发起变更）；
+ *   ④ 会议发布不确认决议、或不同步写入甲方主档记忆；
+ *   ⑤ 记忆治理缺权威等级 / 同名冲突标记 / 取代链 / 作用域写入闸；
+ *   ⑥ 存储位置不对（团队模式应落 <hubRoot>/project-hub 共享主档，而不是各用户运行时根）；
+ *   ⑦ 设置页 / 侧栏入口 / 帮助总览 / 扩展白名单 / 样式 / IPC 域少一处。
+ *
+ * ⛔ 独立守卫（不进 _ctx.mjs 的 MODULES）⇒ 不计入 EXPECTED_CHECKS。
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
+
+let checks = 0;
+let fails = 0;
+const ok = (condition, message) => {
+  checks += 1;
+  if (condition) console.log(`✓ ${message}`);
+  else { fails += 1; console.log(`✗ ${message}`); }
+};
+
+const lib = read("src/lib/project-hub.mjs");
+const libTypes = read("src/lib/project-hub.d.mts");
+const backend = [read("electron/project-hub.ts"), read("electron/project-hub-core.ts"), read("electron/project-hub-ops.ts"), read("electron/project-hub-demo.ts")].join("\n");
+const ipc = read("electron/features/projecthub-ipc.ts");
+const manifest = read("electron/ipc-channels.manifest.json");
+const registry = read("electron/ipc-registry.ts");
+const composition = read("electron/composition.json");
+const genSkill = read("scripts/gen-capability-skill.mjs");
+const page = read("src/features/settings-project-hub/ProjectHubSettingsSection.tsx");
+const dashboard = read("src/features/settings-project-hub/Dashboard.tsx");
+const submissions = read("src/features/settings-project-hub/SubmissionsPanel.tsx");
+const meetings = read("src/features/settings-project-hub/MeetingsPanel.tsx");
+const knowledge = read("src/features/settings-project-hub/KnowledgePanel.tsx");
+const plan = read("src/features/settings-project-hub/PlanPanel.tsx");
+const settingsPanel = read("src/features/settings-project-hub/ProjectSettingsPanel.tsx");
+const css = read("src/styles/74-project-hub.css");
+const stylesEntry = read("src/styles.css");
+const catalogs = read("src/features/app-view/helpers/catalogs.ts");
+const types = read("src/features/app-view/types.ts");
+const teamPage = read("src/features/app-view/AppView/08-settings-sheet/01-settings-layout/pages/team.tsx");
+const extensions = read("electron/features/extensions-ipc.ts");
+const help = read("src/components/HelpDialog.tsx");
+const sidebarShell = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
+
+const CHANNELS = [
+  "state", "save-company", "save-project", "delete-project", "save-member", "remove-member", "save-subsystem",
+  "save-milestone", "save-deliverable", "save-submission", "submission-action", "save-meeting", "meeting-action",
+  "save-decision", "decision-action", "save-action", "save-risk", "save-knowledge", "knowledge-action",
+  "save-sync", "remove-entity", "create-demo",
+];
+
+ok(
+  /export function projectAccessOf/.test(lib) && /export function visibleProjects/.test(lib)
+    && /canManageProject/.test(lib) && /canReview/.test(lib) && /canBaseline/.test(lib)
+    && /canManageKnowledgeMaster/.test(lib) && /canWriteVendorKnowledge/.test(lib)
+    && /export function submissionTransitionOf/.test(lib) && /export function submissionAllowedActions/.test(lib)
+    && /export function meetingTransitionOf/.test(lib) && /export function meetingAllowedActions/.test(lib)
+    && /export function decisionAllowedActions/.test(lib) && /export function meetingPublishPlan/.test(lib)
+    && /export function knowledgeVisibleTo/.test(lib) && /export function knowledgeWriteAllowed/.test(lib)
+    && /export function knowledgeTitleKey/.test(lib) && /export function projectMetrics/.test(lib) && /export function subsystemMatrix/.test(lib)
+    && /export function nextCode/.test(lib) && /export function filterSubmissions/.test(lib),
+  "纯规则层：项目级 RBAC（甲方负责人/评审人/厂家PM/厂家成员/观察员，与 Hub admin 分离）、提交/会议/决议状态机与权限、记忆三作用域可见性与写入闸、编号/指标/子系统矩阵/筛选",
+);
+
+ok(
+  /KnowledgeScope/.test(libTypes) && /KnowledgeEntry/.test(libTypes) && /export type KnowledgeAuthority = "proposed" \| "confirmed" \| "authoritative" \| "superseded"/.test(libTypes)
+    && /conflictOf\?/.test(libTypes) && /supersedesId\?/.test(libTypes) && /supersededById\?/.test(libTypes)
+    && /export type SubmissionStatus = "draft" \| "submitted" \| "reviewing" \| "approved" \| "returned" \| "baselined"/.test(libTypes)
+    && /ProjectHubSnapshot/.test(libTypes),
+  "共享类型：提交状态机六态、记忆权威等级/冲突/取代字段、项目/成员/子系统/会议/决议/待办/风险/同步日志完整声明",
+);
+
+ok(
+  /hubBootState\(\)/.test(backend) && /currentActor\(\): Actor/.test(backend) && /hubControlRoot\(\)/.test(backend)
+    && /state\.mode === "team" \? path\.join\(hubControlRoot\(\), "project-hub"\) : path\.join\(app\.getPath\("userData"\), "project-hub"\)/.test(backend)
+    && /acquireLock/.test(backend) && /"wx"/.test(backend) && /store\.lock/.test(backend) && /fs\.rename/.test(backend)
+    && /canSeeSubmission/.test(backend) && /knowledgeVisibleTo\(actor, byId\.get\(k\.projectId\)/.test(backend),
+  "主进程存储：团队模式共享 <hubRoot>/project-hub（个人模式 <userData>/project-hub）；actor 只读 hubBootState（不信渲染层）；文件锁 + 原子 rename；快照按角色裁剪提交与 vendor 私有记忆",
+);
+
+ok(
+  /export async function projectHubSaveSubmission/.test(backend) && /export async function projectHubSubmissionAction/.test(backend)
+    && /submissionTransitionOf\(action, sub\)/.test(backend) && /submissionAllowedActions\(actor, project, sub\)/.test(backend)
+    && /action === "change"/.test(backend) && /changeOfId: sub\.id, supersedesId: sub\.id/.test(backend)
+    && /退回必须填写退回原因/.test(backend) && /recordSubmissionHistory/.test(backend) && /baselinedByName/.test(backend),
+  "提交审核闭环：草稿→待审核→审核中→通过/退回→重提→入基线（权限 + 状态机双检）；退回必须填原因；入基线后改口径走变更单（新版本关联旧条目）；历史记录谁在何时做了什么",
+);
+
+ok(
+  /export async function projectHubSaveMeeting/.test(backend) && /export async function projectHubMeetingAction/.test(backend)
+    && /export async function projectHubSaveDecision/.test(backend) && /export async function projectHubDecisionAction/.test(backend)
+    && /meetingPublishPlan\(meeting, store\.decisions, store\.actions\)/.test(backend) && /confirmedDecisions/.test(backend)
+    && /promotedKnowledge/.test(backend) && /createMasterKnowledge/.test(backend)
+    && /scope: "master", companyId: project\.clientCompanyId/.test(backend) && /authority: "authoritative"/.test(backend),
+  "会议→决议→记忆闭环：发布纪要需甲方负责人；待确认决议自动确认并写入甲方主档（authoritative + evidence）；决议支持确认/替代/废止并同步主档条目取代链",
+);
+
+ok(
+  /export async function projectHubSaveKnowledge/.test(backend) && /export async function projectHubKnowledgeAction/.test(backend)
+    && /findKnowledgeConflict/.test(backend) && /conflictOf: conflict\.id/.test(backend)
+    && /knowledgeWriteAllowed\(actor, project/.test(backend)
+    && /已确认\/权威条目不可直接覆盖/.test(backend) && /action === "supersede"/.test(backend)
+    && /entry\.authority = "superseded"; entry\.supersededById = next\.id/.test(backend),
+  "记忆治理：主档/厂家私有/接口共享三作用域写入鉴权；同域同名不同内容自动标记 conflictOf；已确认/权威不可覆盖（走取代）；旧条目标记已被替代并保留证据链",
+);
+
+ok(
+  /export async function projectHubCreateDemo/.test(backend) && /智慧园区一体化平台建设（示例）/.test(backend)
+    && /星辰软件有限公司/.test(backend) && /云图数据科技有限公司/.test(backend) && /安盾智联科技有限公司/.test(backend)
+    && /SUBMISSION|subSeed/.test(backend) && /meeting1/.test(backend) && /conflictOf: kMaster\.id/.test(backend)
+    && /syncLogs\.push/.test(backend),
+  "示例项目：三家厂家 + 三子系统、六种提交状态、会议/决议/待办/风险、三作用域记忆（含同名冲突示例）、外部 PM 映射与拉取/人工对账记录",
+);
+
+ok(
+  /export async function projectHubRemoveEntity/.test(backend) && /export function projectHubStorePath/.test(backend)
+    && /该子系统下还有提交或交付物/.test(backend)
+    && /权威口径不能直接删除/.test(backend) && /该交付物已有提交记录/.test(backend),
+  "删除边界：逐类鉴权；有引用的子系统/交付物拒绝删除；权威记忆不可直接删；删除项目级联清理",
+);
+
+ok(
+  CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
+    && /prefix: "projecthub", count: 22/.test(registry)
+    && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
+    && /projectHubFeature/.test(read("electron/composition.gen.ts"))
+    && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
+    && /"projecthub"/.test(genSkill),
+  "IPC 域 projecthub：22 条通道登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+);
+
+ok(
+  /ProjectHubSettingsSection/.test(page) && /projectHubState\(\)/.test(page) && /projectHubSaveProject/.test(page)
+    && /projectHubCreateDemo/.test(page) && /项目协同/.test(page) && /我的角色：/.test(page)
+    && /DashboardPanel/.test(page) && /SubmissionsPanel/.test(page) && /MeetingsPanel/.test(page) && /KnowledgePanel/.test(page)
+    && /PlanPanel/.test(page) && /ProjectSettingsPanel/.test(page),
+  "设置页主壳：项目切换/角色标识/新建项目/载入示例/六页签（总览、提交审核、计划与交付、会议与决议、记忆治理、项目设置）",
+);
+
+ok(
+  /phub-kpi-grid/.test(dashboard) && /里程碑时间线/.test(dashboard) && /子系统交付矩阵/.test(dashboard)
+    && /待审核提交/.test(dashboard) && /待确认决议/.test(dashboard) && /风险与冲突/.test(dashboard) && /最近动态/.test(dashboard)
+    && /phub-gantt/.test(dashboard) && /projectMetrics\(/.test(dashboard) && /subsystemMatrix\(/.test(dashboard),
+  "总览可视化：6 项 KPI（整体进度/待审核/待确认决议/待办逾期/风险/项目记忆）、里程碑时间线、子系统交付矩阵、近期待办、风险与冲突、最近动态",
+);
+
+ok(
+  /phub-board/.test(submissions) && /SUBMISSION_STATUS_ORDER/.test(submissions) && /submissionAllowedActions\(/.test(submissions)
+    && /submissionAllowedActions\(snapshot\.actor, project, detail\)\.filter/.test(submissions) && /流转历史/.test(submissions)
+    && /reviewerName/.test(submissions) && /退回必须填写退回原因/.test(submissions) && /发起变更/.test(submissions)
+    && /提交人 <b>\{detail\.authorName\}/.test(submissions) && /SUBMISSION_ACTION_LABELS\[action\]/.test(submissions),
+  "提交审核界面：六列看板 + 筛选搜索 + 草稿编辑 + 详情（提交人/子系统/版本/附件/评审人/时间/流转历史/评审意见）与按权限显隐的动作按钮",
+);
+
+ok(
+  /创建会议/.test(meetings) && /议程与结果/.test(meetings) && /逐字稿/.test(meetings) && /会议纪要/.test(meetings)
+    && /发布纪要（确认决议→主档）/.test(meetings) && /决议登记册/.test(meetings) && /确认并写入主档/.test(meetings)
+    && /替代…/.test(meetings) && /废止/.test(meetings) && /待办跟踪/.test(meetings) && /标记完成/.test(meetings)
+    && /meetingAllowedActions\(snapshot\.actor, project, detail\)/.test(meetings) && /decisionAllowedActions\(snapshot\.actor, project, d\)/.test(meetings),
+  "会议与决议界面：会议创建/议程/逐字稿/纪要、状态推进与发布；决议确认/替代/废止；待办完成/编辑/逾期标识",
+);
+
+ok(
+  /KNOWLEDGE_SCOPE_HINTS\[scope\]/.test(knowledge) && /KNOWLEDGE_SCOPE_LABELS\[entry\.scope\]/.test(knowledge)
+    && /检测到同作用域同名但内容不同/.test(knowledge) && /设为权威/.test(knowledge) && /取代/.test(knowledge)
+    && /supersede/.test(knowledge) && /projectHubKnowledgeAction/.test(knowledge) && /conflictOf/.test(knowledge),
+  "记忆治理界面：三作用域卡片与提示、冲突高亮、确认/设权威、取代弹窗、删除（权威不可删）；显示来源/证据/确认人",
+);
+
+ok(
+  /里程碑/.test(plan) && /交付物清单/.test(plan) && /风险与问题/.test(plan) && /projectHubSaveMilestone/.test(plan)
+    && /projectHubSaveDeliverable/.test(plan) && /projectHubSaveRisk/.test(plan)
+    && /成员与项目权限/.test(settingsPanel) && /PROJECT_ROLES\.map/.test(settingsPanel)
+    && /子系统与外部 PM 系统/.test(settingsPanel) && /projectHubSaveSubsystem/.test(settingsPanel)
+    && /外部系统同步 \/ 对账记录/.test(settingsPanel) && /projectHubSaveSync/.test(settingsPanel)
+    && /projectHubDeleteProject/.test(settingsPanel) && /projectHubRemoveMember/.test(settingsPanel),
+  "计划/设置界面：里程碑/交付物/风险台账；成员与项目角色管理（绑定 Hub 账号/角色说明）；子系统与外部 PM 映射；同步对账记录；编辑/删除项目",
+);
+
+ok(
+  /\.phub-page\s*\{/.test(css) && /\.phub-board\s*\{/.test(css) && /\.phub-kpi-grid\s*\{/.test(css) && /\.phub-modal\s*\{/.test(css)
+    && /@import "\.\/styles\/74-project-hub" layer\(components\);/.test(stylesEntry)
+    && /\["project-hub", "项目协同", Briefcase, "cyan"\]/.test(catalogs)
+    && /"project-hub"/.test(types) && /ProjectHubSettingsSection/.test(teamPage) && /"project-hub":\s*\{\s*render:/.test(teamPage)
+    && /"project-hub"/.test(extensions) && /page: "项目协同"/.test(help) && /group: "团队与项目"/.test(help)
+    && /page: "登录与团队"/.test(help) && /setSettingsPage\("project-hub"\)/.test(sidebarShell) && /项目协同/.test(sidebarShell),
+  "入口接线：独立样式 74-project-hub 引入 components 层；设置导航「团队与项目」组（登录与团队 + 项目协同）；帮助总览逐组一致；类型/扩展白名单/侧栏快捷入口",
+);
+
+ok(
+  !/\bany\b/.test(submissions.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, ""))
+    && !/\bany\b/.test(page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, ""))
+    && !/\bany\b/.test(dashboard)
+    && !/\bany\b/.test(meetings.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, ""))
+    && !/\bany\b/.test(knowledge.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")),
+  "渲染层新文件不含 any（沿用 12af 渲染层 any 棘轮纪律）",
+);
+
+ok(
+  existsSync(join(ROOT, "tests/project-hub.test.mjs")) && read("tests/project-hub.test.mjs").includes("projectAccessOf")
+    && read("tests/project-hub.test.mjs").includes("submissionAllowedActions") && read("tests/project-hub.test.mjs").includes("knowledgeVisibleTo")
+    && read("tests/project-hub.test.mjs").includes("meetingPublishPlan"),
+  "纯规则测试：角色权限、提交状态机与动作权限、记忆隔离、会议发布计划、指标/矩阵/筛选",
+);
+
+if (fails > 0) {
+  console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
+  process.exit(1);
+}
+console.log(`\n【project-hub】${checks}/${checks} 通过`);

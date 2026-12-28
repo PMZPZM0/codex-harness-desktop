@@ -1316,6 +1316,50 @@ contextBridge.exposeInMainWorld("codex", {
   agentBackupImport: (input?: { overwrite?: boolean; token?: string }) => __ipc("agentbackup:import", 0, [input]),
   /* 12-28：删除备份（只删备份文件） */
   agentBackupDelete: (input?: { id?: string }) => __ipc("agentbackup:delete", 0, [input]),
+  /* 12-29：项目协同——读取当前用户可见的项目快照（已按角色/厂家裁剪；团队模式共享项目主档） */
+  projectHubState: () => __ipc("projecthub:state", 0, []),
+  /* 12-29：项目协同——新建/修改参与单位（甲方/厂家/监理） */
+  projectHubSaveCompany: (input?: Record<string, unknown>) => __ipc("projecthub:save-company", 0, [input]),
+  /* 12-29：项目协同——新建/修改项目主档（创建人自动成为甲方项目负责人） */
+  projectHubSaveProject: (input?: Record<string, unknown>) => __ipc("projecthub:save-project", 0, [input]),
+  /* 12-29：项目协同——删除项目（甲方负责人/管理员；级联清理本项目数据） */
+  projectHubDeleteProject: (projectId: string) => __ipc("projecthub:delete-project", 1, [projectId]),
+  /* 12-29：项目协同——新增/修改项目成员（绑定 Hub 账号与项目角色） */
+  projectHubSaveMember: (input?: Record<string, unknown>) => __ipc("projecthub:save-member", 0, [input]),
+  /* 12-29：项目协同——移除项目成员（保留至少一名甲方项目负责人） */
+  projectHubRemoveMember: (input: { projectId?: string; memberId?: string }) => __ipc("projecthub:remove-member", 1, [input]),
+  /* 12-29：项目协同——新建/修改子系统（承接厂家、外部 PM 系统映射） */
+  projectHubSaveSubsystem: (input?: Record<string, unknown>) => __ipc("projecthub:save-subsystem", 0, [input]),
+  /* 12-29：项目协同——新建/修改里程碑 */
+  projectHubSaveMilestone: (input?: Record<string, unknown>) => __ipc("projecthub:save-milestone", 0, [input]),
+  /* 12-29：项目协同——新建/修改交付物（关联子系统/里程碑） */
+  projectHubSaveDeliverable: (input?: Record<string, unknown>) => __ipc("projecthub:save-deliverable", 0, [input]),
+  /* 12-29：项目协同——新建/修改提交草稿（草稿或已退回；保留历史） */
+  projectHubSaveSubmission: (input?: Record<string, unknown>) => __ipc("projecthub:save-submission", 0, [input]),
+  /* 12-29：项目协同——提交工作流：提交审核/开始审核/通过/退回/重提/纳入基线/变更/删除 */
+  projectHubSubmissionAction: (input?: Record<string, unknown>) => __ipc("projecthub:submission-action", 0, [input]),
+  /* 12-29：项目协同——新建/修改会议（议程/参会人/纪要草稿/逐字稿） */
+  projectHubSaveMeeting: (input?: Record<string, unknown>) => __ipc("projecthub:save-meeting", 0, [input]),
+  /* 12-29：项目协同——会议状态推进：开始/结束/发布纪要（确认决议并写入主档记忆）/归档/重开 */
+  projectHubMeetingAction: (input?: Record<string, unknown>) => __ipc("projecthub:meeting-action", 0, [input]),
+  /* 12-29：项目协同——起草/修改决议（待确认） */
+  projectHubSaveDecision: (input?: Record<string, unknown>) => __ipc("projecthub:save-decision", 0, [input]),
+  /* 12-29：项目协同——决议确认（写主档）/替代（旧作废+新确认）/废止 */
+  projectHubDecisionAction: (input?: Record<string, unknown>) => __ipc("projecthub:decision-action", 0, [input]),
+  /* 12-29：项目协同——新增/修改待办行动项（负责人/截止/状态/优先级） */
+  projectHubSaveAction: (input?: Record<string, unknown>) => __ipc("projecthub:save-action", 0, [input]),
+  /* 12-29：项目协同——登记/修改风险与问题项 */
+  projectHubSaveRisk: (input?: Record<string, unknown>) => __ipc("projecthub:save-risk", 0, [input]),
+  /* 12-29：项目协同——写入项目记忆（甲方主档/厂家私有/接口共享区；自动同名冲突标记） */
+  projectHubSaveKnowledge: (input?: Record<string, unknown>) => __ipc("projecthub:save-knowledge", 0, [input]),
+  /* 12-29：项目协同——记忆确认（权威口径）/取代（生成新版本并把旧条目标为已替代） */
+  projectHubKnowledgeAction: (input?: Record<string, unknown>) => __ipc("projecthub:knowledge-action", 0, [input]),
+  /* 12-29：项目协同——登记外部 PM 系统拉取/推送/人工对账结果 */
+  projectHubSaveSync: (input?: Record<string, unknown>) => __ipc("projecthub:save-sync", 0, [input]),
+  /* 12-29：项目协同——按类型删除条目（逐类鉴权；有引用的子系统/交付物拒绝删除） */
+  projectHubRemoveEntity: (input: { entityType?: string; entityId?: string }) => __ipc("projecthub:remove-entity", 1, [input]),
+  /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */
+  projectHubCreateDemo: () => __ipc("projecthub:create-demo", 0, []),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。

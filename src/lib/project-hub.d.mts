@@ -1,0 +1,388 @@
+/** 项目协同（project-hub）共享类型与纯规则声明（两侧共用；实现见同目录 project-hub.mjs）。 */
+
+export type ProjectRoleId = "client_pm" | "client_reviewer" | "vendor_pm" | "vendor_member" | "observer";
+export type ProjectRoleMeta = { id: ProjectRoleId; label: string; group: "client" | "vendor" | "observer"; hint: string };
+
+export type HubActor = { id: string; name: string; username?: string; isHubAdmin?: boolean; mode?: string };
+
+export type CompanyKind = "client" | "vendor" | "supervisor" | "other";
+export type Company = { id: string; name: string; shortName?: string; kind: CompanyKind; contact?: string; createdAt: number; updatedAt?: number };
+
+export type ProjectMember = {
+  id: string;
+  userId?: string;
+  name: string;
+  companyId: string;
+  role: ProjectRoleId;
+  title?: string;
+  email?: string;
+};
+
+export type ExternalPmMapping = {
+  systemName?: string;
+  url?: string;
+  externalProjectId?: string;
+  syncMode?: "manual" | "api" | "import";
+  note?: string;
+  lastSyncAt?: number;
+};
+
+export type Subsystem = {
+  id: string;
+  name: string;
+  code?: string;
+  vendorCompanyId: string;
+  description?: string;
+  ownerName?: string;
+  dueDate?: string;
+  status: "planned" | "in_progress" | "delivered" | "accepted" | "blocked";
+  externalPm?: ExternalPmMapping;
+  createdAt?: number;
+  updatedAt?: number;
+};
+
+export type Milestone = {
+  id: string;
+  name: string;
+  subsystemId?: string;
+  dueDate?: string;
+  status: "planned" | "in_progress" | "done" | "blocked";
+  note?: string;
+};
+
+export type Deliverable = {
+  id: string;
+  name: string;
+  subsystemId: string;
+  milestoneId?: string;
+  dueDate?: string;
+  ownerName?: string;
+  status: "planned" | "in_progress" | "submitted" | "accepted" | "rejected";
+  acceptanceCriteria?: string;
+  note?: string;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  code: string;
+  clientCompanyId: string;
+  description?: string;
+  status: "active" | "on_hold" | "closed";
+  startDate?: string;
+  targetDate?: string;
+  createdAt: number;
+  updatedAt?: number;
+  createdBy?: string;
+  members: ProjectMember[];
+  subsystems: Subsystem[];
+  milestones: Milestone[];
+  deliverables: Deliverable[];
+};
+
+export type SubmissionStatus = "draft" | "submitted" | "reviewing" | "approved" | "returned" | "baselined";
+export type SubmissionType = "requirement" | "design" | "deliverable" | "report" | "issue" | "change";
+export type SubmissionAttachment = { id: string; name: string; kind: "file" | "link"; value: string };
+
+export type SubmissionHistory = {
+  id: string;
+  at: number;
+  actorId: string;
+  actorName: string;
+  actorRole?: string;
+  action: string;
+  from?: string;
+  to?: string;
+  comment?: string;
+};
+
+export type Submission = {
+  id: string;
+  code: string;
+  projectId: string;
+  subsystemId: string;
+  deliverableId?: string;
+  companyId?: string;
+  title: string;
+  type: SubmissionType;
+  description?: string;
+  content?: string;
+  attachments: SubmissionAttachment[];
+  version: number;
+  status: SubmissionStatus;
+  authorId: string;
+  authorName: string;
+  authorRole?: string;
+  createdAt: number;
+  updatedAt?: number;
+  submittedAt?: number;
+  submittedBy?: string;
+  submittedByName?: string;
+  reviewerId?: string;
+  reviewerName?: string;
+  reviewedAt?: number;
+  baselinedAt?: number;
+  baselinedBy?: string;
+  baselinedByName?: string;
+  dueDate?: string;
+  changeOfId?: string;
+  supersedesId?: string;
+  supersededById?: string;
+  history: SubmissionHistory[];
+};
+
+export type MeetingParticipant = { id: string; name: string; companyId?: string; role?: string; attended?: boolean };
+export type AgendaItem = {
+  id: string;
+  title: string;
+  presenter?: string;
+  notes?: string;
+  outcomeType?: "decision" | "action" | "question" | "note";
+  outcomeText?: string;
+};
+
+export type Meeting = {
+  id: string;
+  code: string;
+  projectId: string;
+  title: string;
+  type: "regular" | "review" | "kickoff" | "interface" | "other";
+  startsAt: string;
+  durationMin?: number;
+  location?: string;
+  status: "planned" | "in_progress" | "minutes_pending" | "published" | "closed";
+  organizerId: string;
+  organizerName: string;
+  participants: MeetingParticipant[];
+  agenda: AgendaItem[];
+  transcript?: string;
+  minutes?: string;
+  publishedAt?: number;
+  publishedBy?: string;
+  createdAt: number;
+  updatedAt?: number;
+};
+
+export type Decision = {
+  id: string;
+  code: string;
+  projectId: string;
+  meetingId?: string;
+  title: string;
+  text: string;
+  rationale?: string;
+  impact?: string;
+  status: "proposed" | "confirmed" | "superseded" | "deprecated";
+  authorId?: string;
+  authorName?: string;
+  confirmedBy?: string;
+  confirmedByName?: string;
+  confirmedAt?: number;
+  knowledgeId?: string;
+  supersedesId?: string;
+  supersededById?: string;
+  createdAt: number;
+  updatedAt?: number;
+};
+
+export type ActionItem = {
+  id: string;
+  code: string;
+  projectId: string;
+  subsystemId?: string;
+  meetingId?: string;
+  decisionId?: string;
+  submissionId?: string;
+  title: string;
+  ownerName?: string;
+  ownerCompanyId?: string;
+  dueDate?: string;
+  status: "open" | "in_progress" | "done" | "cancelled";
+  priority?: "low" | "normal" | "high";
+  note?: string;
+  createdBy?: string;
+  createdByName?: string;
+  createdAt: number;
+  updatedAt?: number;
+  completedAt?: number;
+};
+
+export type Risk = {
+  id: string;
+  code: string;
+  projectId: string;
+  subsystemId?: string;
+  title: string;
+  description?: string;
+  severity: "low" | "medium" | "high" | "critical";
+  status: "open" | "mitigating" | "closed";
+  ownerName?: string;
+  dueDate?: string;
+  mitigation?: string;
+  createdAt: number;
+  updatedAt?: number;
+};
+
+export type KnowledgeScope = "master" | "vendor" | "interface";
+export type KnowledgeAuthority = "proposed" | "confirmed" | "authoritative" | "superseded";
+
+export type KnowledgeEntry = {
+  id: string;
+  code: string;
+  projectId: string;
+  scope: KnowledgeScope;
+  companyId?: string;
+  subsystemId?: string;
+  title: string;
+  body: string;
+  authority: KnowledgeAuthority;
+  source?: "manual" | "meeting" | "submission" | "requirement" | "import";
+  evidence?: string;
+  tags?: string[];
+  supersedesId?: string;
+  supersededById?: string;
+  conflictOf?: string;
+  createdBy?: string;
+  createdByName?: string;
+  createdAt: number;
+  updatedAt?: number;
+  confirmedBy?: string;
+  confirmedByName?: string;
+  confirmedAt?: number;
+};
+
+export type SyncLog = {
+  id: string;
+  projectId: string;
+  subsystemId?: string;
+  at: number;
+  actorName?: string;
+  direction: "pull" | "push" | "manual";
+  summary: string;
+  status: "ok" | "warning" | "error";
+  detail?: string;
+};
+
+export type ActivityEntry = {
+  id: string;
+  projectId: string;
+  at: number;
+  actorId?: string;
+  actorName?: string;
+  actorCompanyId?: string;
+  type: string;
+  entityType?: string;
+  entityId?: string;
+  summary: string;
+};
+
+export type ProjectHubActivity = ActivityEntry;
+
+export type ProjectHubStore = {
+  version: number;
+  updatedAt: number;
+  companies: Company[];
+  projects: Project[];
+  submissions: Submission[];
+  meetings: Meeting[];
+  decisions: Decision[];
+  actions: ActionItem[];
+  risks: Risk[];
+  knowledge: KnowledgeEntry[];
+  syncLogs: SyncLog[];
+  activity: ActivityEntry[];
+};
+
+export type HubUserOption = { id: string; username: string; name: string; role?: string };
+
+export type ProjectHubSnapshot = {
+  ok: true;
+  actor: HubActor & { isHubAdmin: boolean; mode: string };
+  hubMode: "personal" | "team";
+  teamMode?: string;
+  hubUsers: HubUserOption[];
+  storePath: string;
+  companies: Company[];
+  projects: Project[];
+  submissions: Submission[];
+  meetings: Meeting[];
+  decisions: Decision[];
+  actions: ActionItem[];
+  risks: Risk[];
+  knowledge: KnowledgeEntry[];
+  syncLogs: SyncLog[];
+  activity: ActivityEntry[];
+};
+
+export type ProjectAccess = {
+  role: ProjectRoleId;
+  roleLabel: string;
+  group: "client" | "vendor" | "observer";
+  membership: ProjectMember | null;
+  companyId: string;
+  isAdmin: boolean;
+  isClient: boolean;
+  isVendor: boolean;
+  isObserver: boolean;
+  canManageProject: boolean;
+  canManageMembers: boolean;
+  canReview: boolean;
+  canBaseline: boolean;
+  canManageSchedule: boolean;
+  canCreateSubmission: boolean;
+  canManageKnowledgeMaster: boolean;
+  visibleAllVendorKnowledge: boolean;
+  canWriteVendorKnowledge: (companyId: string) => boolean;
+};
+
+export const PROJECT_ROLES: readonly ProjectRoleMeta[];
+export const PROJECT_ROLE_LABELS: Record<string, string>;
+export const PROJECT_STATUS_LABELS: Record<string, string>;
+export const SUBSYSTEM_STATUS_LABELS: Record<string, string>;
+export const MILESTONE_STATUS_LABELS: Record<string, string>;
+export const DELIVERABLE_STATUS_LABELS: Record<string, string>;
+export const SUBMISSION_STATUS_LABELS: Record<string, string>;
+export const SUBMISSION_STATUS_ORDER: readonly string[];
+export const SUBMISSION_TYPE_LABELS: Record<string, string>;
+export const SUBMISSION_ACTION_LABELS: Record<string, string>;
+export const MEETING_STATUS_LABELS: Record<string, string>;
+export const MEETING_TYPE_LABELS: Record<string, string>;
+export const DECISION_STATUS_LABELS: Record<string, string>;
+export const ACTION_STATUS_LABELS: Record<string, string>;
+export const RISK_SEVERITY_LABELS: Record<string, string>;
+export const RISK_STATUS_LABELS: Record<string, string>;
+export const KNOWLEDGE_SCOPES: readonly KnowledgeScope[];
+export const KNOWLEDGE_SCOPE_LABELS: Record<string, string>;
+export const KNOWLEDGE_SCOPE_HINTS: Record<string, string>;
+export const KNOWLEDGE_AUTHORITY_LABELS: Record<string, string>;
+export const SYNC_DIRECTIONS: Record<string, string>;
+export const SYNC_STATUS_LABELS: Record<string, string>;
+export const SYNC_MODE_LABELS: Record<string, string>;
+
+export function projectRoleMeta(roleId: unknown): ProjectRoleMeta | null;
+export function projectMembershipOf(project: Project, actor: HubActor): ProjectMember | null;
+export function projectAccessOf(actor: HubActor | null | undefined, project: Project | null | undefined): ProjectAccess | null;
+export function visibleProjects(projects: Project[], actor: HubActor): Project[];
+export function nextCode(items: Array<{ code?: string }>, prefix: string, width?: number): string;
+export function submissionTransitionOf(action: string, submission: Pick<Submission, "status">): { ok: boolean; from: string; to: string; reason?: string };
+export function submissionAllowedActions(actor: HubActor, project: Project, submission: Pick<Submission, "status" | "authorId">): string[];
+export function meetingTransitionOf(action: string, meeting: Pick<Meeting, "status">): { ok: boolean; from: string; to: string; reason?: string };
+export function meetingAllowedActions(actor: HubActor, project: Project, meeting: Pick<Meeting, "status">): string[];
+export function decisionAllowedActions(actor: HubActor, project: Project, decision: Pick<Decision, "status">): string[];
+export function knowledgeTitleKey(title: unknown): string;
+export function knowledgeVisibleTo(actor: HubActor, project: Project | null, entry: KnowledgeEntry): boolean;
+export function knowledgeWriteAllowed(actor: HubActor, project: Project, input: { scope?: string; companyId?: string }): { ok: boolean; reason?: string };
+export function meetingPublishPlan(meeting: Meeting | null | undefined, decisions: Decision[], actions: ActionItem[]): { confirmDecisionIds: string[]; openActionIds: string[] };
+export function projectMetrics(project: Project, submissions: Submission[], actions: ActionItem[], decisions: Decision[], risks: Risk[], meetings: Meeting[], deliverables: Deliverable[]): {
+  progressPct: number; deliverableProgress: number; submissionProgress: number; submissionCount: number;
+  statusCounts: Record<string, number>; pendingReview: number; baselined: number; returned: number;
+  openActions: number; overdueActions: number; doneActions: number; pendingDecisions: number; confirmedDecisions: number;
+  openRisks: number; criticalRisks: number; upcomingMeetings: number; minutesPending: number;
+};
+export function subsystemMatrix(project: Project, submissions: Submission[], actions: ActionItem[], risks: Risk[], deliverables: Deliverable[]): Array<Subsystem & {
+  submissionsTotal: number; pendingReview: number; baselined: number; deliverablesTotal: number; acceptedDeliverables: number;
+  progressPct: number; openActions: number; openRisks: number; needsAttention: boolean;
+}>;
+export function filterSubmissions(submissions: Submission[], filters: { status?: string; subsystemId?: string; query?: string }): Submission[];
+export function validateProjectInput(input: { name?: unknown; code?: unknown; clientCompanyId?: unknown } | null | undefined): string;
+export function validateSubmissionInput(input: { title?: unknown; subsystemId?: unknown } | null | undefined): string;

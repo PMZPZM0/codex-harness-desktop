@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（129 个能力域 / 776 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（130 个能力域 / 798 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -265,6 +265,10 @@ OpenAI 账号鉴权（登录/凭据/额度）
 ### agentbackup（7 通道）
 智能体备份（设置 → 数据 →「智能体备份」）：参考 QwenPaw 的备份与恢复。把智能体相关资产打成 zip（<userData>/agent-backups）。创建支持完整 / 部分模式与逐项勾选：智能体与配置（智能体预设可按项勾选、专家团、子智能体、CLI 智能体、工作伙伴群）、技能、记忆、项目工作区数据（已知项目 .codex-harness 的 memory / sessions）、CLI 会话、引擎会话记录（rollout）、机器人连接（含渠道凭据，敏感默认不勾）、模型与密钥（敏感默认不勾）。支持导出 / 导入 / 删除，以及恢复（整体替换或自定义勾模块/智能体，可先自动创建恢复前备份；恢复后重启生效；密钥换机不可解密时返回 warnings 提示，项目工作区只写回本机已知且存在的项目目录）；有数量上限（40 份）与单份体积上限（1 GB）
 通道：agentbackup:list, agentbackup:agents, agentbackup:create, agentbackup:restore, agentbackup:export, agentbackup:import, agentbackup:delete
+
+### projecthub（22 通道）
+项目协同（设置 →「团队与项目」→「项目协同」）：面向甲方多厂家项目总控。参与单位 + 项目/子系统（承接厂家、外部 PM 系统映射）+ 成员与项目级 RBAC（甲方负责人/评审人、厂家项目经理/成员、观察员）；里程碑/交付物/风险台账；提交审核状态机（草稿 → 待审核 → 审核中 → 已通过/已退回 → 已入基线，入基线后修改走变更单，全程记录谁提交/谁评审/历史）；会议（议程/参会人/纪要/逐字稿 → 发布纪要确认决议并写入主档记忆）与决议/待办跟踪；三作用域记忆治理（甲方主档/厂家私有/接口共享区，权威等级、证据、同名冲突标记、取代链、厂家私有可见性隔离）；外部 PM 系统同步/对账记录。团队模式下数据落 <hubRoot>/project-hub 全员共享项目主档，个人模式落 <userData>/project-hub
+通道：projecthub:state, projecthub:save-company, projecthub:save-project, projecthub:delete-project, projecthub:save-member, projecthub:remove-member, projecthub:save-subsystem, projecthub:save-milestone, projecthub:save-deliverable, projecthub:save-submission, projecthub:submission-action, projecthub:save-meeting, projecthub:meeting-action, projecthub:save-decision, projecthub:decision-action, projecthub:save-action, projecthub:save-risk, projecthub:save-knowledge, projecthub:knowledge-action, projecthub:save-sync, projecthub:remove-entity, projecthub:create-demo
 
 ### plugin（1 通道）
 插件卸载入口

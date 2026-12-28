@@ -65,6 +65,13 @@
       "config": null
     },
     {
+      "id": "projecthub",
+      "enabled": true,
+      "file": "features/projecthub-ipc.ts",
+      "export": "projectHubFeature",
+      "config": null
+    },
+    {
       "id": "boss-groups",
       "enabled": true,
       "file": "features/boss-groups-ipc.ts",

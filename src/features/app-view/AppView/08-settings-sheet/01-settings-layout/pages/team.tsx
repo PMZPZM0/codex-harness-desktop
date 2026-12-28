@@ -9,10 +9,14 @@ import type { SettingsPage, SettingsPageEntry } from "../types";
 import { lazy } from "react";
 
 const TeamModePanel = lazy(() => import("../../../../../harness-team").then((m) => ({ default: m.TeamModePanel })));
+const ProjectHubSettingsSection = lazy(() => import("../../../../../settings-project-hub/ProjectHubSettingsSection").then((m) => ({ default: m.ProjectHubSettingsSection })));
 
-/** 设置页分组：团队。⛔ 群消息的「来源」要能开会话：宿主把 openThread 传进来，且**先关设置页再开**（否则会话被盖住像没反应）。 */
+/** 设置页分组：团队与项目（工作伙伴群 + 项目协同）。 */
 export function teamPages(app: HarnessAppApi): Partial<Record<SettingsPage, SettingsPageEntry>> {
   return {
+    "project-hub": {
+      render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} />,
+    },
     team: {
       /* ⛔ 11-07 用户令「正反向联动做好一点」：群消息里的「来源」要能打开那条会话。
          群面板挂在设置页里，自己拿不到 openThread ⇒ 宿主把动作传下去，

@@ -954,6 +954,13 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 >
                   <MessagesSquare size={15} /><span>工作伙伴</span>
                 </button>
+                <button
+                  className="sidebar-tab sidebar-quick-btn"
+                  title="项目协同：甲方多厂家项目总控——提交审核、会议决议、里程碑/交付物、记忆治理与外部系统对账"
+                  onClick={() => { setSettingsPage("project-hub"); setSettingsOpen(true); }}
+                >
+                  <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
+                </button>
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
                 {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」

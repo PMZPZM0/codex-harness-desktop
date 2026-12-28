@@ -112,4 +112,6 @@
 @import "./styles/72-agent-switcher-inbox" layer(components);
 /* 12-28 设置 → 智能体备份（独立板块） */
 @import "./styles/73-agent-backup" layer(components);
+/* 12-29 设置 → 团队与项目 → 项目协同（独立板块） */
+@import "./styles/74-project-hub" layer(components);
 @import "./styles/59-motion" layer(components);

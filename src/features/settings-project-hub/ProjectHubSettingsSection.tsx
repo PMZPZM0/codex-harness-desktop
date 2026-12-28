@@ -1,0 +1,240 @@
+/** 设置页 ·「项目协同」（12-29）：甲方多厂家项目总控可视化工作台。
+ *
+ * 数据面：主进程 projecthub 域（团队模式共享 <hubRoot>/project-hub；按项目角色/厂家裁剪快照）。
+ * 界面：项目切换 + 总览仪表盘 + 提交审核看板 + 计划与交付 + 会议/决议/待办 + 记忆治理 + 项目设置。
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Briefcase, CheckCircle2, FolderPlus, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
+import { PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
+import { SettingsPageHero } from "../../components/SettingsPageHero";
+import { AppSelect } from "../../components/AppSelect";
+import { DashboardPanel } from "./Dashboard";
+import { KnowledgePanel } from "./KnowledgePanel";
+import { MeetingsPanel } from "./MeetingsPanel";
+import { PlanPanel } from "./PlanPanel";
+import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
+import { SubmissionsPanel } from "./SubmissionsPanel";
+import { Field, PhubBadge, PhubModal } from "./PhubUi";
+import { PROJECT_TABS, type TabsId } from "./tabs";
+import type { OpResult, RunAction } from "./types";
+
+export type ProjectHubSettingsSectionProps = {
+  onNotice?: (message: string) => void;
+  openAppConfirm?: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;
+};
+
+/** 项目协同设置页主壳：加载快照、切换项目/页签、新建项目与载入示例。 */
+export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectHubSettingsSectionProps) {
+  const [snap, setSnap] = useState<ProjectHubSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [flash, setFlash] = useState("");
+  const [busy, setBusy] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [tab, setTab] = useState<TabsId>("overview");
+  const [projectForm, setProjectForm] = useState<{ name: string; code: string; clientCompanyId: string; startDate: string; targetDate: string; description: string } | null>(null);
+  const [newClientName, setNewClientName] = useState("");
+  const [formError, setFormError] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = (await window.codex.projectHubState()) as ProjectHubSnapshot | { ok: false; error?: string };
+      if ("ok" in data && data.ok && Array.isArray(data.projects)) {
+        setSnap(data);
+        setError("");
+        setProjectId((cur) => (cur && data.projects.some((p) => p.id === cur) ? cur : data.projects[0]?.id ?? ""));
+      } else {
+        setError(String((data as { error?: string }).error ?? "读取项目协同数据失败"));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(""), 2600);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
+
+  const run: RunAction = useCallback(async (promise, okMessage) => {
+    setError("");
+    if (okMessage) setBusy(okMessage);
+    try {
+      const res = (await promise) as OpResult;
+      if (res && res.ok) {
+        if (res.state) {
+          setSnap(res.state);
+          setProjectId((cur) => (cur && res.state!.projects.some((p) => p.id === cur) ? cur : res.state!.projects[0]?.id ?? ""));
+        }
+        if (okMessage) { setFlash(okMessage); onNotice?.(okMessage); }
+      } else {
+        setError(String(res?.error ?? "操作失败"));
+      }
+      return res && typeof res === "object" ? res : { ok: false, error: "操作失败" };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      return { ok: false, error: message };
+    } finally {
+      setBusy("");
+    }
+  }, [onNotice]);
+
+  const project = useMemo(() => snap?.projects.find((p) => p.id === projectId) ?? null, [snap, projectId]);
+  const access = project && snap ? projectAccessOf(snap.actor, project) : null;
+  const companies = snap?.companies ?? [];
+  const clientCompanies = companies.filter((c) => c.kind === "client");
+  const otherCompanies = companies.filter((c) => c.kind !== "client");
+
+  const openNewProject = () => {
+    setFormError("");
+    setNewClientName("");
+    const nextNo = String((snap?.projects.length ?? 0) + 1).padStart(2, "0");
+    setProjectForm({
+      name: "", code: `PRJ-${nextNo}`, clientCompanyId: clientCompanies[0]?.id ?? "",
+      startDate: new Date().toISOString().slice(0, 10),
+      targetDate: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10), description: "",
+    });
+  };
+  const createClientCompany = async () => {
+    const name = newClientName.trim();
+    if (!name || busy) return;
+    const res = await run(window.codex.projectHubSaveCompany({ name, kind: "client" }), `已创建甲方单位「${name}」`);
+    if (!res.ok) return;
+    const id = String(res.result?.id ?? "");
+    if (id) setProjectForm((cur) => (cur ? { ...cur, clientCompanyId: id } : cur));
+  };
+  const saveNewProject = async () => {
+    if (!projectForm || busy) return;
+    setFormError("");
+    if (!projectForm.name.trim()) { setFormError("请填写项目名称"); return; }
+    if (!projectForm.clientCompanyId) { setFormError("请选择甲方单位（可先在下方新建）"); return; }
+    const res = await run(window.codex.projectHubSaveProject(projectForm), "项目已创建");
+    if (!res.ok) { setFormError(res.error || "创建失败"); return; }
+    const id = String(res.result?.id ?? "");
+    if (id) { setProjectId(id); setTab("overview"); }
+    setProjectForm(null);
+  };
+  const createDemo = async () => {
+    const res = await run(window.codex.projectHubCreateDemo(), "已载入示例项目（三家厂家 / 各状态提交 / 会议决议 / 风险 / 记忆冲突）");
+    if (res.ok) {
+      const id = String(res.result?.id ?? "");
+      if (id) { setProjectId(id); setTab("overview"); }
+    }
+  };
+
+  return (
+    <section className="settings-section stack settings-exp-page phub-page" data-testid="project-hub-settings">
+      <SettingsPageHero
+        icon={<Briefcase size={20} />}
+        title="项目协同"
+        subtitle="甲方多厂家项目总控：参与单位/子系统、提交审核与变更、会议决议与待办、三作用域记忆治理、外部 PM 系统对账，一页可视化管理。"
+        hint={snap ? `${snap.projects.length} 个项目 · ${snap.actor.mode === "team" ? `团队 · ${access?.roleLabel ?? snap.actor.name}` : "个人模式"}` : undefined}
+      />
+
+      {flash ? <div className="phub-flash" role="status"><CheckCircle2 size={13} /><span>{flash}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setFlash("")}><X size={12} /></button></div> : null}
+      {error ? <div className="phub-error is-standalone" role="alert"><span>{error}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setError("")}><X size={12} /></button></div> : null}
+
+      <div className="phub-topbar">
+        <div className="phub-topbar-left">
+          {snap && snap.projects.length > 0 ? (
+            <>
+              <AppSelect
+                value={projectId}
+                onChange={(value) => { setProjectId(value); setTab("overview"); }}
+                ariaLabel="切换项目"
+                options={snap.projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
+              />
+              {project ? <PhubBadge tone={project.status === "active" ? "green" : "amber"}>{PROJECT_STATUS_LABELS[project.status] ?? project.status}</PhubBadge> : null}
+              {access ? <span className="phub-role-chip" title={access.roleLabel}>我的角色：{access.roleLabel}{access.isAdmin ? " · 系统管理员" : ""}</span> : null}
+            </>
+          ) : <span className="phub-muted">还没有项目</span>}
+        </div>
+        <div className="phub-topbar-right">
+          <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button>
+          <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button>
+          <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
+        </div>
+      </div>
+
+      {snap && snap.hubMode === "team" ? (
+        <p className="phub-mode-note">
+          团队模式：项目主档、提交、会议与知识按当前登录身份判定权限（{snap.actor.name}{snap.actor.isHubAdmin ? " · 管理员" : ""}）；厂家成员只看到本厂家提交与厂家私有记忆，看不到别家私有内容。数据文件：<code>{snap.storePath}</code>
+        </p>
+      ) : null}
+
+      {loading && !snap ? (
+        <div className="phub-loading"><LoaderCircle size={15} className="spin" />正在读取项目协同数据…</div>
+      ) : !snap ? null : snap.projects.length === 0 ? (
+        <div className="phub-empty-hero">
+          <div className="phub-empty-icon"><Briefcase size={24} /></div>
+          <h3>还没有项目</h3>
+          <p>先新增甲方/厂家单位，再建一个甲方项目，把厂家系统与成员拉进来。<br />想先看效果，可以直接载入示例项目：智慧园区一体化平台（甲方的城投集团 + 三家厂家、各状态提交、会议决议、风险、记忆冲突与外部系统同步记录）。</p>
+          <div className="phub-empty-actions">
+            <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><FolderPlus size={14} />新建项目</button>
+            <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={14} />载入示例项目</button>
+          </div>
+          <div className="phub-empty-tips">
+            <span><b>谁提交了什么</b>：提交带编号/版本/作者/历史</span>
+            <span><b>待审核 → 审核中 → 通过/退回 → 入基线</b>：状态机与评审意见留痕</span>
+            <span><b>会议 → 决议 → 待办</b>：发布纪要自动确认决议并写主档</span>
+            <span><b>记忆隔离</b>：甲方主档 / 厂家私有 / 接口共享区</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="phub-tabs" role="tablist" aria-label="项目协同页签">
+            {PROJECT_TABS.map((item) => (
+              <button type="button" key={item.id} role="tab" aria-selected={tab === item.id} className={`phub-tab${tab === item.id ? " active" : ""}`} title={item.hint} onClick={() => setTab(item.id)}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {tab === "overview" ? <DashboardPanel snapshot={snap} projectId={projectId} onNavigate={setTab} /> : null}
+          {tab === "submissions" ? <SubmissionsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
+          {tab === "plan" ? <PlanPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+          {tab === "meetings" ? <MeetingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+          {tab === "knowledge" ? <KnowledgePanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+          {tab === "settings" ? <ProjectSettingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+        </>
+      )}
+
+      {projectForm ? (
+        <PhubModal
+          title="新建项目"
+          busy={Boolean(busy)}
+          onClose={() => setProjectForm(null)}
+          footer={(
+            <>
+              <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => setProjectForm(null)}>取消</button>
+              <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={() => void saveNewProject()}><FolderPlus size={13} />创建项目</button>
+            </>
+          )}
+        >
+          {formError ? <div className="phub-error">{formError}</div> : null}
+          <div className="phub-form-grid">
+            <Field label="项目名称（必填）" wide><input className="phub-input" value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} placeholder="例如：智慧园区一体化平台建设" /></Field>
+            <Field label="项目编号（必填）"><input className="phub-input" value={projectForm.code} onChange={(e) => setProjectForm({ ...projectForm, code: e.target.value })} /></Field>
+            <Field label="甲方单位（必填）">
+              <AppSelect value={projectForm.clientCompanyId} onChange={(v) => setProjectForm({ ...projectForm, clientCompanyId: v })} ariaLabel="甲方单位" options={clientCompanies.length ? clientCompanies.map((c) => ({ value: c.id, label: c.name })) : [{ value: "", label: "还没有甲方单位，请先在下方新建" }]} />
+            </Field>
+            <Field label="开始日期"><input type="date" className="phub-input" value={projectForm.startDate} onChange={(e) => setProjectForm({ ...projectForm, startDate: e.target.value })} /></Field>
+            <Field label="目标完成日期"><input type="date" className="phub-input" value={projectForm.targetDate} onChange={(e) => setProjectForm({ ...projectForm, targetDate: e.target.value })} /></Field>
+            <Field label="项目说明" wide><textarea className="phub-input phub-textarea" rows={3} value={projectForm.description} onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} placeholder="项目范围、交付边界与参与厂家说明" /></Field>
+          </div>
+          <div className="phub-inline-create">
+            <span>还没有甲方单位？</span>
+            <input className="phub-input" value={newClientName} onChange={(e) => setNewClientName(e.target.value)} placeholder="输入甲方单位名称" />
+            <button type="button" className="secondary-setting" disabled={Boolean(busy) || !newClientName.trim()} onClick={() => void createClientCompany()}><Plus size={12} />新建甲方单位</button>
+          </div>
+          <p className="phub-form-note">创建人会自动登记为甲方项目负责人；创建后在「项目设置」里添加成员（绑定 Hub 账号决定权限）、厂家单位、子系统与外部 PM 系统映射。{otherCompanies.length ? ` 目前已有 ${otherCompanies.length} 个厂家/其他单位可复用。` : ""}</p>
+        </PhubModal>
+      ) : null}
+    </section>
+  );
+}
