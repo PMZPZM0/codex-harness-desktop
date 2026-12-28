@@ -551,14 +551,28 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
                   ? <em className="team-settings__tag" title={`后台调度目标：${p.targetKind}`}>{KIND_LABEL[p.targetKind] ?? p.targetKind}</em>
                   : <em className="team-settings__tag team-settings__tag--warn" title="手打的名字没有对应的智能体，派不了活">未绑定</em>}
               </span>
-              <PartnerFeishuButton groupId={group.id} member={p} groups={allGroups} fallbackGroup={group} kindLabel={KIND_LABEL[p.targetKind] ?? p.targetKind ?? "智能体"} botCtx={botCtx} />
-              <button type="button" className="team-settings__mini" onClick={() => void run(() => onMute(p.id, !p.muted))} disabled={busy}>
-                {p.muted ? "取消静音" : "静音"}
-              </button>
+              {p.targetKind !== "team" ? (
+                <>
+                  <PartnerFeishuButton groupId={group.id} member={p} groups={allGroups} fallbackGroup={group} kindLabel={KIND_LABEL[p.targetKind] ?? p.targetKind ?? "智能体"} botCtx={botCtx} />
+                  <button type="button" className="team-settings__mini" onClick={() => void run(() => onMute(p.id, !p.muted))} disabled={busy}>
+                    {p.muted ? "取消静音" : "静音"}
+                  </button>
+                </>
+              ) : null}
               <button type="button" className="team-settings__mini team-settings__mini--danger" onClick={() => void run(() => onRemovePartner(p.id), "已移除")} disabled={busy}>
                 移除
               </button>
-              {p.targetKind === "team" ? <TeamPartnerMembers teamId={p.targetKey} groups={allGroups} fallbackGroup={group} botCtx={botCtx} /> : null}
+              {p.targetKind === "team" ? (
+                <TeamPartnerMembers
+                  teamId={p.targetKey}
+                  groups={allGroups}
+                  fallbackGroup={group}
+                  botCtx={botCtx}
+                  muted={p.muted}
+                  busy={busy}
+                  onToggleMute={() => void run(() => onMute(p.id, !p.muted))}
+                />
+              ) : null}
             </li>
           ))}
           {!partners.length && <li className="team-settings__empty">还没有伙伴 —— 下面从智能体列表里加一个</li>}

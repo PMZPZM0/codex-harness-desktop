@@ -84,12 +84,15 @@ export function PartnerFeishuButton({ groupId, member, groups, fallbackGroup, ki
   );
 }
 
-/** 专家团伙伴下的成员行：团里每位成员（主理人 + 成员）都可单独连接飞书。 */
-export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx }: {
+/** 专家团伙伴下的成员行：团里每位成员（主理人 + 成员）都可单独连接飞书；整团静音也收在这一栏。 */
+export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, muted = false, busy = false, onToggleMute }: {
   teamId: string;
   groups?: TeamGroup[];
   fallbackGroup: TeamGroup;
   botCtx?: AgentBotsContext;
+  muted?: boolean;
+  busy?: boolean;
+  onToggleMute?: () => void;
 }) {
   const [entries, setEntries] = useState<TeamBotAgent[]>([]);
   const [open, setOpen] = useState<AgentBotsTarget | null>(null);
@@ -102,12 +105,24 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx }: {
     return () => { alive = false; };
   }, [teamId]);
   const index = useMemo(() => buildBotIndex(groups, fallbackGroup, entries), [groups, fallbackGroup, entries]);
-  if (!botCtx || !entries.length) return null;
   const teamName = entries[0]?.teamName ?? teamId;
   return (
     <div className="team-settings__teammates">
-      <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书</span>
-      {entries.map((entry) => {
+      <div className="team-settings__teammates-head">
+        <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书</span>
+        {onToggleMute ? (
+          <button
+            type="button"
+            className="team-settings__mini"
+            disabled={busy}
+            title={muted ? "取消静音：恢复 @ 派活" : "静音：群里 @ 它也不派活"}
+            onClick={onToggleMute}
+          >
+            {muted ? "取消静音" : "静音"}
+          </button>
+        ) : null}
+      </div>
+      {botCtx ? entries.map((entry) => {
         const role = entry.isLead ? "主理人" : entry.profession || "成员";
         return (
           <div className="team-settings__teammate-row" key={entry.agentId}>
@@ -123,8 +138,8 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx }: {
             />
           </div>
         );
-      })}
-      {open ? (
+      }) : null}
+      {open && botCtx ? (
         <AgentBotsDialog agent={open} knownAgentIds={index.ids} ctx={{ ...botCtx, agentNames: index.names }} initialChannel="feishu" onClose={() => setOpen(null)} />
       ) : null}
     </div>
