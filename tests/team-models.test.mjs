@@ -550,3 +550,32 @@ test("withMentionPrefix：把本轮 @ 的人补进正文开头，且正文已写
   assert.equal(withMentionPrefix("@承枢 让 @洞见 也来", ["承枢", "洞见"]), "@承枢 让 @洞见 也来");
   assert.equal(withMentionPrefix("  ", ["呈象"]), "@呈象");
 });
+
+test("专家团成员逐人静音：mutedKids 落盘、互 @ 与名录过滤、取消静音恢复", () => {
+  const group = createGroup({
+    id: "g_team_mute", name: "测试", leadId: "u1",
+    members: [
+      human("u1"),
+      { id: "tgt:team:software-dev-team", kind: "bot", name: "软件开发专家团", targetKind: "team", targetKey: "software-dev-team" },
+    ],
+  });
+  const catalog = [
+    { kind: "team", key: "software-dev-team", name: "软件开发专家团", teamId: "software-dev-team" },
+    { kind: "member", key: "software-dev-team:product-manager", name: "问需", teamId: "software-dev-team", memberId: "product-manager" },
+    { kind: "member", key: "software-dev-team:architect", name: "构梁", teamId: "software-dev-team", memberId: "architect" },
+  ];
+  const kidId = "team:software-dev-team:product-manager";
+  const muted = setPartnerMuted(group, kidId, true);
+  assert.deepEqual(muted.mutedKids, [kidId], "团成员不在 members 里，静音记在 mutedKids");
+  assert.equal(muted.members.length, group.members.length, "不改 members 表");
+  const kids = teamKidsOf(muted, catalog);
+  assert.equal(kids.find((k) => k.id === kidId)?.muted, true);
+  assert.equal(kids.find((k) => k.id === "team:software-dev-team:architect")?.muted, false, "只静音这一个成员");
+  assert.deepEqual(parseAgentMentions("@问需：出来说句话", muted, { catalog }), [], "已静音的团成员不触发互 @ 派活");
+  assert.equal(parseAgentMentions("@构梁：看看架构", muted, { catalog }).length, 1, "其它成员不受影响");
+  const ctx = groupContextBlock(muted, { forMemberId: "tgt:team:software-dev-team", catalog });
+  assert.ok(!ctx.includes("问需") && ctx.includes("构梁"), "群上下文名录里不列出已静音的成员");
+  const restored = setPartnerMuted(muted, kidId, false);
+  assert.deepEqual(restored.mutedKids, []);
+  assert.equal(parseAgentMentions("@问需：出来说句话", restored, { catalog }).length, 1, "取消静音后恢复派活");
+});

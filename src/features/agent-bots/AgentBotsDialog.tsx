@@ -24,6 +24,7 @@ import {
   botAgentIdOf,
   botChannelLabel,
   botChannelOnlineOf,
+  botChannelStatusKeyOf,
   botConnectionIsOnline,
   botConnectionLabel,
   botConnectionStateOf,
@@ -108,15 +109,24 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
 
   /* 打开弹窗时刷新配对状态（6 位码 + 待审批）；审批完成后同样重拉。 */
   useEffect(() => { void ctx.loadPairStates(); }, [ctx.loadPairStates]);
+  /* 打开弹窗时也同步一次渠道登录态（别拿上一次打开时的旧状态）。 */
+  useEffect(() => { void refreshChannels(); }, []);
 
   /** 统一更新本智能体名下某个机器人（只按 id 改这一条，其它机器人原样保留）。 */
   const updateBot = (id: string, patch: Partial<AgentBotEntry>) => {
     ctx.setBotsPersist((cur) => cur.map((bot) => (bot.id === id ? { ...bot, ...patch } : bot)));
   };
 
-  /** 重新拉取各渠道登录态（连接/断开后同步界面状态点）。 */
-  const refreshChannels = async () => {
-    try { ctx.setChannelOnline?.(await window.codex.channelsStatus()); } catch { /* 渠道状态查询失败保持现状 */ }
+  /** 重新拉取各渠道登录态（连接/断开后同步界面状态点）；waitKey = 连上后要等它亮起来的渠道键。 */
+  const refreshChannels = async (waitKey?: string, attempts = 1) => {
+    for (let i = 0; i < attempts; i += 1) {
+      try {
+        const next = await window.codex.channelsStatus();
+        ctx.setChannelOnline?.(next);
+        if (!waitKey || Boolean((next as Record<string, boolean | undefined>)[waitKey])) return;
+      } catch { /* 渠道状态查询失败保持现状 */ }
+      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 350));
+    }
   };
 
   /** 占用者所在智能体的展示名（提示里写清「谁的机器人」）。 */
@@ -465,7 +475,8 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
                     bot={{ id: selectedBot.id, name: selectedBot.name, channel }}
                     onBound={(deviceName) => {
                       updateBot(selectedBot.id, { enabled: true });
-                      void refreshChannels();
+                      /* 等网关真报 connected（最多 ~2s），否则「已连接」反馈会短暂显示成「已启用 · 未连接」。 */
+                      void refreshChannels(botChannelStatusKeyOf(channel), 6);
                       ctx.showToast("机器人已连接", `「${selectedBot.name}」已通过 ${deviceName} 连接`);
                     }}
                   />
@@ -483,17 +494,17 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
                   />
                 </div>
                 <div className="bot-detail-row">
-                  <div><strong>流式回复</strong><small>开启后仅 Telegram 边生成边改写同一条气泡；微信 / 飞书 / 钉钉 / QQ 固定一轮一条干净汇总，不受此开关影响。</small></div>
+                  <div><strong>流式回复</strong><small>开启后 Telegram 改写同一条气泡、飞书发送流式卡片（正文打字机 + 思考/工具过程收进可展开的折叠面板）；微信 / 钉钉 / QQ 固定一轮一条干净汇总，不受此开关影响。</small></div>
                   <ToggleSwitch checked={botStream.enabled} onChange={(next) => ctx.updateBotStream({ ...botStream, enabled: next })} />
                 </div>
                 {botStream.enabled ? (
                   <>
                     <div className="bot-detail-row">
-                      <div><strong>同步思考内容</strong><small>仅 Telegram 生效：开启时模型的思考摘要实时改写进气泡；关闭则不推思考过程。</small></div>
+                      <div><strong>同步思考内容</strong><small>Telegram / 飞书生效：开启时模型的思考摘要实时呈现（飞书收进卡片折叠面板）；关闭则不推思考过程。</small></div>
                       <ToggleSwitch checked={botStream.thinking} onChange={(next) => ctx.updateBotStream({ ...botStream, thinking: next })} />
                     </div>
                     <div className="bot-detail-row">
-                      <div><strong>同步工具内容</strong><small>仅 Telegram 生效：开启时命令执行 / 工具调用过程实时改写进气泡；关闭则只推正文。</small></div>
+                      <div><strong>同步工具内容</strong><small>Telegram / 飞书生效：开启时命令执行 / 工具调用过程实时呈现（飞书收进卡片折叠面板）；关闭则只推正文。</small></div>
                       <ToggleSwitch checked={botStream.tools} onChange={(next) => ctx.updateBotStream({ ...botStream, tools: next })} />
                     </div>
                   </>

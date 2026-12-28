@@ -9,6 +9,7 @@ import { app } from "electron";
 // 凭据持久化 userData/feishu-account.json，重启自动恢复长连接。
 import lark from "@larksuiteoapi/node-sdk";
 import { guardedFetch } from "./net-guard";
+import { FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
 
 /** 凭据落点：**惰性**取 userData ——
  *  ⛔ 模块顶层求值会早于 main.ts 的 `app.setPath("userData")` ⇒ 拿到默认目录（路径静默漂移）。
@@ -138,6 +139,9 @@ export class FeishuGateway {
     });
     this.ws = new lark.WSClient({ appId: id, appSecret: secret, domain: lark.Domain.Feishu, loggerLevel: lark.LoggerLevel.warn });
     await this.ws.start({ eventDispatcher: dispatcher });
+    /* 12-28：等 SDK 长连接状态真的变成 connected 再返回（最多 ~2s）——否则刚连完立刻查 channels:status
+       仍是 connecting ⇒ 机器人和工作伙伴里的「飞书已连接」反馈要拖到下一轮轮询才亮。 */
+    for (let i = 0; i < 20 && !this.hasSession(); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
     // 拿机器人名字做展示（失败不阻塞连接）
     try {
       const me = await this.client.bot.info.get();
@@ -215,6 +219,49 @@ export class FeishuGateway {
       throw new Error(`飞书发送失败（code ${code}）：${sent?.msg ?? JSON.stringify(sent).slice(0, 120)}（无权限请在 open.feishu.cn 申请 im:message 并发布可用版本）`);
     }
   }
+
+  /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id（业务错误显式抛出）。 */
+  async createStreamingCard(chatId: string, title?: string): Promise<string> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const cardJson = buildFeishuStreamingCard({ title: title || this.botName || "Codex Harness" });
+    const created: any = await this.client.cardkit.v1.card.create({ data: { type: "card_json", data: JSON.stringify(cardJson) } });
+    if (Number(created?.code ?? 0) !== 0) {
+      throw new Error(`创建飞书卡片失败（code ${created?.code}）：${created?.msg ?? "请确认应用已开通 cardkit:card:write 权限并发布版本"}`);
+    }
+    const cardId = String(created?.data?.card_id ?? "");
+    if (!cardId) throw new Error("创建飞书卡片失败：未返回 card_id");
+    const sent: any = await this.client.im.message.create({
+      data: { receive_id: chatId, content: JSON.stringify({ type: "card", data: { card_id: cardId } }), msg_type: "interactive" },
+      params: { receive_id_type: "chat_id" },
+    });
+    if (Number(sent?.code ?? 0) !== 0) {
+      throw new Error(`发送飞书卡片失败（code ${sent?.code}）：${sent?.msg ?? "请检查 im:message 权限"}`);
+    }
+    return cardId;
+  }
+
+  /** CardKit：更新卡片内 markdown 元素（全量文本，客户端自动打字机渲染；sequence 严格递增）。 */
+  async updateCardText(cardId: string, elementId: string, content: string, sequence: number): Promise<void> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.cardkit.v1.cardElement.content({
+      path: { card_id: cardId, element_id: elementId },
+      data: { content, sequence },
+    });
+    if (Number(res?.code ?? 0) !== 0) throw new Error(`更新飞书卡片文本失败（code ${res?.code}）：${res?.msg ?? ""}`);
+  }
+
+  /** CardKit：开关卡片流式模式（收尾/降级必须关掉，否则客户端聊天列表一直显示「生成中...」）。 */
+  async setCardStreaming(cardId: string, enabled: boolean, sequence: number): Promise<void> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.cardkit.v1.card.settings({
+      path: { card_id: cardId },
+      data: { settings: JSON.stringify({ config: { streaming_mode: enabled } }), sequence },
+    });
+    if (Number(res?.code ?? 0) !== 0) throw new Error(`切换飞书卡片流式状态失败（code ${res?.code}）：${res?.msg ?? ""}`);
+  }
+
+  /** 对外暴露卡片元素 id（sink 更新过程 / 正文用，单源在 feishu-stream-card）。 */
+  cardElementIds() { return { process: FEISHU_CARD_ELEMENT_PROCESS, answer: FEISHU_CARD_ELEMENT_ANSWER }; }
 
   async resume(): Promise<boolean> {
     try {

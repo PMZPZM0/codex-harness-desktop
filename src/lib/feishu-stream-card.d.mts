@@ -1,0 +1,9 @@
+/** feishu-stream-card.mjs 类型声明（飞书流式回复卡片 JSON 2.0）。 */
+export const FEISHU_CARD_ELEMENT_PROCESS: string;
+export const FEISHU_CARD_ELEMENT_ANSWER: string;
+export const FEISHU_CARD_PROCESS_CAP: number;
+export const FEISHU_CARD_ANSWER_CAP: number;
+export function clipFeishuCardText(text: unknown, cap?: number): string;
+export function feishuCardProcessText(process: unknown): string;
+export function feishuCardAnswerText(answer: unknown, options?: { running?: boolean }): string;
+export function buildFeishuStreamingCard(options?: { title?: string }): Record<string, unknown>;

@@ -568,9 +568,9 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
                   groups={allGroups}
                   fallbackGroup={group}
                   botCtx={botCtx}
-                  muted={p.muted}
+                  mutedIds={group.mutedKids ?? []}
                   busy={busy}
-                  onToggleMute={() => void run(() => onMute(p.id, !p.muted))}
+                  onToggleMute={(memberId, next) => void run(() => onMute(memberId, next), next ? "已静音" : "已取消静音")}
                 />
               ) : null}
             </li>
@@ -1143,6 +1143,7 @@ export const TeamSettings = memo(TeamSettingsImpl, (a, b) => (
   /* ⛔ 11-09：管理员只改这一个字段，漏比会让设置完界面纹丝不动（用户判「选不了」）。 */
   && a.group.adminId === b.group.adminId
   && a.group.memory === b.group.memory && a.group.rules === b.group.rules && a.group.memoryNotes === b.group.memoryNotes
+  && a.group.mutedKids === b.group.mutedKids
   && a.group.schedules === b.group.schedules && a.group.workspace === b.group.workspace
   && a.allGroups === b.allGroups
   && a.botCtx?.bots === b.botCtx?.bots && a.botCtx?.channelOnline === b.botCtx?.channelOnline

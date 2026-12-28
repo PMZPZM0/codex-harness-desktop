@@ -26,6 +26,7 @@ import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
 import { type BotStreamBudget, BotStreamSession, type BotStreamSink } from "../bot-stream";
+import { feishuCardAnswerText, feishuCardProcessText } from "../../src/lib/feishu-stream-card.mjs";
 import { handleChannelMessage, handleTelegramMessage } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
 import { channelLogs } from "../runtime-refs";
@@ -51,7 +52,7 @@ const TELEGRAM_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 40, flushIntervalM
 //    ② 钉钉群 webhook 只能发新消息且限 20 条/分钟、QQ 被动回复每条消息上限 4 次 ⇒ 进度一开就吃掉
 //    正文的配额；③ 用户 11-04 对照截图点名「桌面整齐、QQ 好乱」——纯文本渠道堆进度气泡本身就是乱源。
 //    过程可见性留在桌面端（那边有完整实时视图）。
-const FEISHU_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 4000, minChars: 60 };
+const FEISHU_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 700, minChars: 60 };
 const DINGTALK_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 5000, minChars: 60 };
 // 官方硬限制：被动消息**每条用户消息最多回复 4 次**（且 msg_seq 必须递增）。
 // ⇒ QQ 关掉中间进度（maxFlushes 0，sink 也不提供 append），一条正文到位；微信/Telegram 没这个配额，不用照抄。
@@ -92,7 +93,80 @@ function stopWeixinTyping(threadId: string) {
  *  `send(最终正文)`，一条干净答复到位（理由与判据见守卫【38】与 12av）。
  *  转换与微信一致：发送前统一过 plainTextForChannel（这三家也是纯文本消息类型）。 */
 function feishuStreamSink(chatId: string): BotStreamSink {
-  return { send: (full) => feishuGateway.sendMessage(chatId, plainTextForChannel(full)) };
+  /* 12-28 飞书新版流式回复（卡片 JSON 2.0 + CardKit）：
+     · 过程（思考/工具）进卡片折叠面板 `process_panel`（默认收起）；
+     · 正文进 `answer_md`，由飞书客户端打字机渲染；
+     · 卡片创建/更新失败（如应用没开 cardkit:card:write 权限）→ 自动降级为原来的一条纯文本正文。
+     ⛔ sequence 必须严格递增；收尾必须把 streaming_mode 关掉（否则聊天列表一直显示「生成中...」）。 */
+  let cardId = "";
+  let seq = 0;
+  let failed = false;
+  let lastProcess = "";
+  let lastAnswer = "";
+  let sink: BotStreamSink;
+  const elements = feishuGateway.cardElementIds();
+  const sendPlain = (full: string) => feishuGateway.sendMessage(chatId, plainTextForChannel(full));
+  const ensureCard = async (): Promise<boolean> => {
+    if (cardId) return true;
+    if (failed) return false;
+    try {
+      cardId = await feishuGateway.createStreamingCard(chatId);
+      return true;
+    } catch (error) {
+      failed = true;
+      sink.onError?.("流式卡片创建（已改用纯文本）", error);
+      return false;
+    }
+  };
+  const sync = async (process: string, answer: string, running: boolean): Promise<boolean> => {
+    if (!(await ensureCard())) return false;
+    try {
+      const nextProcess = feishuCardProcessText(process);
+      const nextAnswer = feishuCardAnswerText(answer, { running });
+      if (nextProcess !== lastProcess) {
+        seq += 1;
+        await feishuGateway.updateCardText(cardId, elements.process, nextProcess, seq);
+        lastProcess = nextProcess;
+      }
+      if (nextAnswer !== lastAnswer) {
+        seq += 1;
+        await feishuGateway.updateCardText(cardId, elements.answer, nextAnswer, seq);
+        lastAnswer = nextAnswer;
+      }
+      return true;
+    } catch (error) {
+      failed = true;
+      sink.onError?.("流式卡片更新（收尾改用纯文本）", error);
+      return false;
+    }
+  };
+  const closeStreaming = async () => {
+    if (!cardId) return;
+    try { seq += 1; await feishuGateway.setCardStreaming(cardId, false, seq); } catch { /* 关闭失败只影响「生成中」标记 */ }
+  };
+  sink = {
+    replaceParts: (parts) => sync(parts.process, parts.answer, true),
+    finalizeParts: async (parts) => {
+      if (failed || !cardId) {
+        /* 卡片中途更新失败：先关掉流式模式（否则客户端聊天列表一直显示「生成中...」），再补发纯文本。 */
+        if (cardId) await closeStreaming();
+        const fallback = String(parts.answer || parts.process || "").trim();
+        if (fallback) await sendPlain(fallback);
+        return;
+      }
+      const ok = await sync(parts.process, parts.answer, false);
+      if (!ok) {
+        await closeStreaming();
+        const fallback = String(parts.answer || parts.process || "").trim();
+        if (fallback) await sendPlain(fallback);
+        return;
+      }
+      await closeStreaming();
+      channelLog("info", `feishu 流式卡片已收尾（${String(parts.answer || "").length} 字）`);
+    },
+    send: (full) => sendPlain(full),
+  };
+  return sink;
 }
 function dingtalkStreamSink(chatId: string): BotStreamSink {
   return { send: (full) => dingtalkGateway.sendMessage(chatId, plainTextForChannel(full)) };

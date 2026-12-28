@@ -87,6 +87,8 @@ export interface TeamGroupLite {
   members: TeamMemberLite[];
   /** 派生成员（团成员，合成 id）的头像覆盖表 */
   avatars?: Record<string, string>;
+  /** 派生团成员的静音名单（合成 id = team:<teamId>:<memberId>） */
+  mutedKids?: string[];
   /** 消息排版：split = 伙伴靠左/用户靠右；left = 全部靠左 */
   messageLayout?: "split" | "left";
   guard: TeamGuard;

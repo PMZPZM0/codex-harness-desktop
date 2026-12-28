@@ -84,15 +84,16 @@ export function PartnerFeishuButton({ groupId, member, groups, fallbackGroup, ki
   );
 }
 
-/** 专家团伙伴下的成员行：团里每位成员（主理人 + 成员）都可单独连接飞书；整团静音也收在这一栏。 */
-export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, muted = false, busy = false, onToggleMute }: {
+/** 专家团伙伴下的成员行：每位成员（主理人 + 成员）各自单独连接飞书、单独静音。 */
+export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mutedIds, busy = false, onToggleMute }: {
   teamId: string;
   groups?: TeamGroup[];
   fallbackGroup: TeamGroup;
   botCtx?: AgentBotsContext;
-  muted?: boolean;
+  /** 已静音的派生成员合成 id 列表（group.mutedKids）。 */
+  mutedIds?: string[];
   busy?: boolean;
-  onToggleMute?: () => void;
+  onToggleMute?: (memberId: string, next: boolean) => void;
 }) {
   const [entries, setEntries] = useState<TeamBotAgent[]>([]);
   const [open, setOpen] = useState<AgentBotsTarget | null>(null);
@@ -109,36 +110,38 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mute
   return (
     <div className="team-settings__teammates">
       <div className="team-settings__teammates-head">
-        <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书</span>
-        {onToggleMute ? (
-          <button
-            type="button"
-            className="team-settings__mini"
-            disabled={busy}
-            title={muted ? "取消静音：恢复 @ 派活" : "静音：群里 @ 它也不派活"}
-            onClick={onToggleMute}
-          >
-            {muted ? "取消静音" : "静音"}
-          </button>
-        ) : null}
+        <span className="team-settings__teammates-title">专家团成员 · 可单独连接飞书 / 静音</span>
       </div>
-      {botCtx ? entries.map((entry) => {
+      {entries.map((entry) => {
         const role = entry.isLead ? "主理人" : entry.profession || "成员";
+        const muted = Boolean(mutedIds?.includes(entry.agentId));
         return (
           <div className="team-settings__teammate-row" key={entry.agentId}>
             <span className="team-settings__name">
               <span className="team-settings__name-text" title={entry.name}>{entry.name}</span>
               <em className="team-settings__tag">{role}</em>
+              {muted ? <em className="team-settings__tag team-settings__tag--muted">已静音</em> : null}
             </span>
-            <FeishuConnectButton
-              agentId={entry.agentId}
-              botCtx={botCtx}
-              knownAgentIds={index.ids}
-              onOpen={() => setOpen({ id: entry.agentId, name: entry.name, engineLabel: `${teamName} · ${role}` })}
-            />
+            {botCtx ? (
+              <FeishuConnectButton
+                agentId={entry.agentId}
+                botCtx={botCtx}
+                knownAgentIds={index.ids}
+                onOpen={() => setOpen({ id: entry.agentId, name: entry.name, engineLabel: `${teamName} · ${role}` })}
+              />
+            ) : null}
+            <button
+              type="button"
+              className="team-settings__mini"
+              disabled={busy}
+              title={muted ? "取消静音：恢复 @ 派活" : "静音：群里 @ 它也不派活"}
+              onClick={() => onToggleMute?.(entry.agentId, !muted)}
+            >
+              {muted ? "取消静音" : "静音"}
+            </button>
           </div>
         );
-      }) : null}
+      })}
       {open && botCtx ? (
         <AgentBotsDialog agent={open} knownAgentIds={index.ids} ctx={{ ...botCtx, agentNames: index.names }} initialChannel="feishu" onClose={() => setOpen(null)} />
       ) : null}

@@ -207,6 +207,18 @@ export function normalizeMemoryNote(entry) {
 }
 
 /** 建群：成员表去重、护栏补默认值。`leadId` 必须在成员里（否则群主凭空存在）。 */
+/** 派生团成员（不在 members 里）的静音名单：只存合成 id（`team:<teamId>:<memberId>`），最多 200 条。 */
+function normalizeMutedKids(raw) {
+  const out = [];
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const id = String(entry ?? "").trim();
+    if (!id || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
 export function createGroup(input) {
   const members = (Array.isArray(input?.members) ? input.members : [])
     .map(normalizeMember)
@@ -240,6 +252,8 @@ export function createGroup(input) {
     members: deduped,
     /* 派生成员（团成员，不在 members 里）的头像覆盖表 —— 见 normalizeAvatarMap */
     avatars: normalizeAvatarMap(input?.avatars),
+    /* 派生成员（团成员）的静音名单：成员不在 members 里，静音按合成 id 单独记 */
+    mutedKids: normalizeMutedKids(input?.mutedKids),
     guard: { ...DEFAULT_GROUP_GUARD, ...(input?.guard ?? {}) },
     /* 群简介：这个群的共享背景（注入每次派活）。⛔ 与人/伙伴的私有记忆分开，别混。 */
     memory: String(input?.memory ?? "").slice(0, MAX_GROUP_MEMORY_CHARS),
@@ -456,9 +470,16 @@ export function removeMemoryNote(group, noteId) {
 /** 伙伴静音（飞书：每个机器人可单独静音）。 */
 export function setPartnerMuted(group, partnerId, muted) {
   const base = createGroup(group);
+  const id = String(partnerId ?? "").trim();
+  /* 团成员不在 members 里：静音记在 mutedKids（合成 id = team:<teamId>:<memberId>）。 */
+  if (!base.members.some((m) => m.id === id)) {
+    const next = new Set(base.mutedKids);
+    if (muted) next.add(id); else next.delete(id);
+    return { ...base, mutedKids: [...next] };
+  }
   return {
     ...base,
-    members: base.members.map((m) => (m.id === String(partnerId) ? { ...m, muted: Boolean(muted) } : m)),
+    members: base.members.map((m) => (m.id === id ? { ...m, muted: Boolean(muted) } : m)),
   };
 }
 
@@ -530,7 +551,7 @@ export function parseAgentMentions(text, group, options = {}) {
   /* ⛔ 团成员也要能被 @：它们不在 group.members 里，但宿主能按合成 id 派给本人
      （kind:member + key <teamId>:<memberId>）。返回的 target 就是派活要用的虚拟伙伴。 */
   const kids = teamKidsOf(g, options.catalog).filter(
-    (m) => m.id !== excludeId && !already.has(m.id),
+    (m) => m.id !== excludeId && !already.has(m.id) && !m.muted,
   );
   const bots = [
     ...g.members.filter(
@@ -656,7 +677,7 @@ export function teamKidsOf(group, catalog) {
       targetKind: "member",
       targetKey: `${teamId}:${memberId}`,
       targetProfession: String(entry.profession ?? "团成员"),
-      muted: false,
+      muted: g.mutedKids.includes(id),
     });
   }
   return out;
@@ -742,7 +763,8 @@ export function groupContextBlock(group, options = {}) {
   /* 群成员名录：伙伴要能 **@ 到具体的人**（互相 @ 对话的前提）。
      ⛔ 名字与 id 一起给：只有名字时模型会自己编一个 id 去调 agent_invoke（然后失败）。
      ⛔ 团成员是虚拟条目：群账本里没有它们，但它们在群里发言、也必须能被 @（见 teamKidsOf）。 */
-  const kids = teamKidsOf(g, options.catalog);
+  const allKids = teamKidsOf(g, options.catalog);
+  const kids = allKids.filter((k) => !k.muted);
   const roster = [...g.members, ...kids];
   if (!memory && !notes.length && !files.length && !hasOrg && roster.length < 2) return "";
   const lines = [`【群聊上下文 · ${g.name}】`];
@@ -774,7 +796,7 @@ export function groupContextBlock(group, options = {}) {
          ⛔ 11-07：团成员也在名录里，写清「真派活」而不是文本装饰，否则模型只敢自己代答。 */
       /* ⛔ 11-07：「团成员也能这样叫」只对**有团的群**成立 —— 自定义群里没有团成员，
          写了就是误导（模型会以为群里还有别人，或对用户说"我去叫团成员"）。 */
-      const hasTeam = kids.length > 0 || g.members.some((m) => m.kind === "bot" && m.targetKind === "team");
+      const hasTeam = allKids.length > 0 || g.members.some((m) => m.kind === "bot" && m.targetKind === "team");
       lines.push(hasTeam
         ? "要叫某个伙伴接手，另起一行写 `@名字：要他做什么`（这一行只放这句）。团成员也能这样叫，宿主会真的派给他，他的回复自己发进群。句子中间的 @ 不触发，只是给人看的。"
         : "要叫某个伙伴接手，另起一行写 `@名字：要他做什么`（这一行只放这句）；句子中间的 @ 不触发，只是给人看的。");
@@ -790,7 +812,7 @@ export function groupContextBlock(group, options = {}) {
     }
     /* ⛔⛔ 11-07 用户令：把"怎么配合"写清楚 —— 有专家团的群要明显强于自定义群。
        判据：名册里出现了团成员（kids）或群里有 team 伙伴 ⇒ 团版协议；否则给单人精简版。 */
-    const teamLike = kids.length > 0 || g.members.some((m) => m.kind === "bot" && m.targetKind === "team");
+    const teamLike = allKids.length > 0 || g.members.some((m) => m.kind === "bot" && m.targetKind === "team");
     const role = teamLike ? ((self?.targetKind === "team" || options?.forTeam) ? "lead" : "member") : "single";
     lines.push("");
     lines.push(...collaborationProtocolLines(role));

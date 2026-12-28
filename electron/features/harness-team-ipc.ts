@@ -471,7 +471,9 @@ function resolveGroupTargets(
   const list = Array.isArray(catalog) ? (catalog as Array<Record<string, unknown>>) : [];
   const bots = group.members.filter((m) => m.kind === "bot");
   const picked = bots.filter((m) => memberIds.includes(m.id));
+  const mutedKids = new Set(Array.isArray(group.mutedKids) ? group.mutedKids : []);
   const virtuals: GroupTarget[] = [];
+  const mutedVirtuals: GroupTarget[] = [];
   for (const raw of memberIds) {
     const id = String(raw ?? "");
     const parsed = /^team:([^:]+):(.+)$/.exec(id);
@@ -492,22 +494,25 @@ function resolveGroupTargets(
       && t.kind === "expert"
       && String(t.teamId ?? "") === teamId
       && (String(t.memberId ?? "") === memberId || String(t.key ?? "") === `${teamId}:${memberId}`));
-    virtuals.push({
+    const target: GroupTarget = {
       id,
       kind: "bot",
       name: String(hit?.name ?? "") || memberId,
       targetKind: "member",
       targetKey: `${teamId}:${memberId}`,
-    });
+    };
+    if (mutedKids.has(id)) mutedVirtuals.push(target);
+    else virtuals.push(target);
   }
-  if (!picked.length && !virtuals.length) {
+  if (!picked.length && !virtuals.length && !mutedVirtuals.length) {
     /* ⛔ 11-09：没 @ 时**不再一律报错** —— 默认路由的候选在 `prepareGroupDispatch` 里已经试过了
        （上下文 / 团主理人 / 管理员），走到这里说明一个都没成。文案要把两条出路都说清。 */
     return { targets: [], error: "先 @ 一个伙伴；或者在群设置里设个管理员（没 @ 时由它接话）" };
   }
   const targets = [...picked.filter((m) => !m.muted), ...virtuals];
   if (!targets.length) {
-    return { targets, error: `「${picked.map((m) => m.name).join("、")}」已静音，先在群设置里取消静音` };
+    const mutedNames = [...picked.filter((m) => m.muted).map((m) => m.name), ...mutedVirtuals.map((v) => v.name)];
+    return { targets, error: `「${mutedNames.join("、")}」已静音，先在群设置里取消静音` };
   }
   const unbound = targets.filter((t) => !t.targetKind || !t.targetKey);
   if (unbound.length) {

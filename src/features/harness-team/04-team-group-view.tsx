@@ -2259,7 +2259,7 @@ export function TeamGroupView({
                           const on = atTargets.includes(kidId);
                           const kidRunning = Boolean(busy?.includes(kidId));
                           return (
-                            <li key={kid.key} className={`team-group__member is-kid${kidRunning ? " is-running" : ""}`} title={`${kid.name}${kid.profession ? ` · ${kid.profession}` : ""}`}>
+                            <li key={kid.key} className={`team-group__member is-kid${kidRunning ? " is-running" : ""}${Boolean((kid as { muted?: boolean }).muted) ? " is-muted" : ""}`} title={`${kid.name}${kid.profession ? ` · ${kid.profession}` : ""}${(kid as { muted?: boolean }).muted ? " · 已静音" : ""}`}>
                               {/* 11-07 用户：「专家团下面的成员改不了头像」—— 与伙伴行同一入口：
                                   团成员不在 group.members 里，头像存在群级覆盖表 `group.avatars[kidId]`。 */}
                               <button

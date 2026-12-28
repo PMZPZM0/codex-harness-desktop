@@ -947,15 +947,29 @@ export async function run() {
         && /FEISHU_STREAM_BUDGET: BotStreamBudget = \{ maxFlushes: 0/.test(mainSrc)
         && /DINGTALK_STREAM_BUDGET: BotStreamBudget = \{ maxFlushes: 0/.test(mainSrc)
         && /QQ_STREAM_BUDGET: BotStreamBudget = \{ maxFlushes: 0/.test(mainSrc))
-        ? ok("【38】飞书/钉钉/QQ 都关掉中间进度（一条正文到位；钉钉 webhook 20 条/分、QQ 每条消息上限回复 4 次）")
+        ? ok("【38】飞书/钉钉/QQ 都关掉中间 append 进度（钉钉 webhook 20 条/分、QQ 每条消息上限回复 4 次；飞书改走卡片 replaceParts）")
         : fail("【38】三渠道流式预算没按官方频控收敛 —— 进度气泡仍会把排版切坏、把配额吃光");
-      for (const sinkFn of ["feishuStreamSink", "dingtalkStreamSink", "qqStreamSink"]) {
+      for (const sinkFn of ["dingtalkStreamSink", "qqStreamSink"]) {
         const at = mainSrc.indexOf(`function ${sinkFn}(`);
         const body = mainSrc.slice(at, at + 1400);
         const end = body.indexOf("\n}");
         const scoped = end > 0 ? body.slice(0, end) : body;
         (!/append:/.test(scoped) && !/finalizeAppend:/.test(scoped) && /send: \(full\) =>/.test(scoped)
           ? ok : fail)(`【38】${sinkFn} 只暴露 send（长出 append 就会被 bot-stream 当流式渠道切多条，半截 Markdown 直接上手机）`);
+      }
+      /* 12-28 飞书新版流式：卡片 JSON 2.0（CardKit）—— 过程进折叠面板、正文打字机，失败降级为一条纯文本正文。 */
+      {
+        const at = mainSrc.indexOf("function feishuStreamSink(");
+        const body = mainSrc.slice(at, at + 4200);
+        const end = body.indexOf("\n}\nfunction dingtalkStreamSink");
+        const scoped = end > 0 ? body.slice(0, end) : body;
+        const cardLib = readFileSync(join(ROOT, "src/lib/feishu-stream-card.mjs"), "utf8");
+        const gw = readFileSync(join(ROOT, "electron/feishu-gateway.ts"), "utf8");
+        (!/append:/.test(scoped) && !/finalizeAppend:/.test(scoped) && /replaceParts:/.test(scoped) && /finalizeParts:/.test(scoped)
+          && /send: \(full\) => sendPlain\(full\)/.test(scoped) && /createStreamingCard/.test(scoped) && /setCardStreaming\(cardId, false/.test(scoped)
+          && /collapsible_panel/.test(cardLib) && /streaming_mode: true/.test(cardLib)
+          && /cardkit\.v1\.card\.create/.test(gw) && /cardkit\.v1\.cardElement\.content/.test(gw) && /cardkit\.v1\.card\.settings/.test(gw)
+          ? ok : fail)("【38】飞书流式卡片：过程进 collapsible_panel、正文 markdown 流式（CardKit create/content/settings，收尾关流式）；创建/更新失败自动降级纯文本正文");
       }
       (/channelBotBindings\[channel\]\?\.threadId !== threadId/.test(mainSrc)
         && /const chatId = channelThreadChat\.get\(threadId\)/.test(mainSrc)

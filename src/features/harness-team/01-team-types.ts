@@ -91,6 +91,8 @@ export type TeamGroup = {
   members: TeamMember[];
   /** 派生成员（团成员，合成 id）的头像覆盖表：他们不在 members 里，脸单独记一份 */
   avatars?: Record<string, string>;
+  /** 派生成员（团成员）的静音名单：合成 id = team:<teamId>:<memberId> */
+  mutedKids?: string[];
   /** 消息排版：split = 伙伴靠左/用户靠右（默认）；left = 全部靠左 */
   messageLayout?: "split" | "left";
   /** 回复模式：process / placeholder（只决定运行时露什么） */

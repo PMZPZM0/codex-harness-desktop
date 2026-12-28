@@ -332,7 +332,7 @@ const catalog = [
     "侧栏入口叫「工作伙伴」（⛔ 会话上的「群调度」标签不动）");
   ok(/export function collaborationProtocolLines/.test(models)
     && /collaborationProtocolLines\(role\)/.test(models)
-    && /const teamLike = kids\.length > 0/.test(models),
+    && /const teamLike = allKids\.length > 0/.test(models),
     "群上下文按「有没有团」分档注入协作协议（团版两大档 / 单人精简版）");
   ok(/你是主理人/.test(models) && /你在团里只管自己这一环/.test(models) && /一次只推进一件事/.test(models),
     "三档口径都在：主理人（分工/并发/验收/汇报/冲突）、成员（对齐/越界/交付格式）、单人（一件事/缺就问）");

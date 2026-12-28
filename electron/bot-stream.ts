@@ -43,6 +43,9 @@ export function writeBotStreamSettings(file: string, settings: BotStreamSettings
   }, null, 2), "utf8");
 }
 
+/** 结构化内容：process = 思考 / 工具过程，answer = 正式正文（飞书卡片分别放进折叠面板与正文区）。 */
+export type BotStreamParts = { process: string; answer: string };
+
 export type BotStreamSink = {
   /** append 语义：向当前气泡增量发送新文本（state=1）；连续失败会被置空停用 */
   append?: (delta: string, clientId: string) => Promise<void>;
@@ -52,6 +55,10 @@ export type BotStreamSink = {
   replace?: (fullText: string) => Promise<boolean>;
   /** replace 语义：最终整段落定（超长分片） */
   finalizeReplace?: (fullText: string) => Promise<void>;
+  /** 结构化 replace（飞书卡片：过程进折叠面板、正文单独流式）；优先于 replace */
+  replaceParts?: (parts: BotStreamParts) => Promise<boolean>;
+  /** 结构化收尾（关闭卡片流式模式并落定正文）；返回后不再调用 send */
+  finalizeParts?: (parts: BotStreamParts) => Promise<void>;
   /** 非流式：整段一次性发送 */
   send: (fullText: string) => Promise<void>;
   /** ⛔ 发送失败必须能上报（11-04 实测：QQ 正文被官方当「重复 msg_id+msg_seq」丢弃，
@@ -81,6 +88,8 @@ export const DEFAULT_BOT_STREAM_BUDGET: BotStreamBudget = { maxFlushes: APPEND_M
 
 export class BotStreamSession {
   private composed = "";        // 按时间顺序累积的完整文本（思考/工具/正文）
+  private processText = "";     // 仅过程段（思考 / 工具），供结构化渠道（飞书卡片折叠面板）
+  private answerText = "";      // 仅正文段（agentMessage），供结构化渠道流式输出
   private flushedLen = 0;       // append 语义：已推送的字符数
   private lastFlushAt = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -134,7 +143,7 @@ export class BotStreamSession {
         const id = String(p.itemId ?? "");
         this.bodyByItem.set(id, (this.bodyByItem.get(id) ?? 0) + delta.length);
         this.bodyLen += delta.length;
-        this.compose(delta);
+        this.compose(delta, "answer");
         break;
       }
       case "item/started": {
@@ -184,7 +193,7 @@ export class BotStreamSession {
             const missing = item.text.slice(sent);
             this.bodyByItem.set(id, item.text.length);
             this.bodyLen += missing.length;
-            this.compose(missing);
+            this.compose(missing, "answer");
           }
         }
         break;
@@ -198,7 +207,7 @@ export class BotStreamSession {
            —— 微信用户看到的就是回复到一半再无下文（用户反馈截图正是它）。 */
         if (method !== "turn/completed") {
           const reason = String(p?.turn?.error?.message ?? "").trim();
-          this.compose(`\n\n⚠️（这个回合没有正常跑完${reason ? `：${reason}` : `，结束于 ${method}`} —— 以上是已产生的部分内容。）`);
+          this.compose(`\n\n⚠️（这个回合没有正常跑完${reason ? `：${reason}` : `，结束于 ${method}`} —— 以上是已产生的部分内容。）`, "answer");
         }
         this.finished = true;
         void this.finish(p).catch(() => undefined);
@@ -214,9 +223,11 @@ export class BotStreamSession {
     if (this.inThinking) { this.inThinking = false; this.compose("\n"); }
   }
 
-  private compose(text: string) {
+  private compose(text: string, part: "process" | "answer" = "process") {
     if (!text) return;
     this.composed += text;
+    if (part === "answer") this.answerText += text;
+    else this.processText += text;
     this.scheduleFlush();
   }
 
@@ -226,9 +237,11 @@ export class BotStreamSession {
       if (this.flushTimer) return;
       const wait = Math.max(0, this.budget.flushIntervalMs - (Date.now() - this.lastFlushAt));
       this.flushTimer = setTimeout(() => { this.flushTimer = null; void this.flushAppend(); }, wait);
-    } else if (this.sink.replace) {
+    } else if (this.sink.replace || this.sink.replaceParts) {
       if (this.replaceTimer) return;
-      const wait = Math.max(0, REPLACE_EDIT_INTERVAL_MS - (Date.now() - this.lastReplaceAt));
+      /* 结构化卡片（飞书）用预算里的间隔（700ms）上屏更顺；Telegram 沿用 1600ms 防编辑频控。 */
+      const interval = Math.max(400, Math.min(REPLACE_EDIT_INTERVAL_MS, this.budget.flushIntervalMs || REPLACE_EDIT_INTERVAL_MS));
+      const wait = Math.max(0, interval - (Date.now() - this.lastReplaceAt));
       this.replaceTimer = setTimeout(() => { this.replaceTimer = null; void this.doReplace(); }, wait);
     }
   }
@@ -264,15 +277,19 @@ export class BotStreamSession {
   }
 
   private async doReplace() {
-    if (this.finished || !this.sink.replace) return;
+    if (this.finished || (!this.sink.replace && !this.sink.replaceParts)) return;
     const full = this.composed;
-    if (!full.trim() || full === this.lastReplaceText) return;
+    const parts: BotStreamParts = { process: this.processText.trim(), answer: this.answerText };
+    const key = this.sink.replaceParts ? `${parts.process}\u0000${parts.answer}` : full;
+    if (!key.trim() || key === this.lastReplaceText) return;
     this.lastReplaceAt = Date.now();
     const sink = this.sink;
     this.pendingReplace = this.pendingReplace
       .then(async () => {
-        const ok = await sink.replace!(full).catch(() => false);
-        if (ok) { this.lastReplaceText = full; this.replaceStarted = true; }
+        const ok = sink.replaceParts
+          ? await sink.replaceParts(parts).catch(() => false)
+          : await sink.replace!(full).catch(() => false);
+        if (ok) { this.lastReplaceText = key; this.replaceStarted = true; }
       })
       .catch(() => undefined);
   }
@@ -295,18 +312,24 @@ export class BotStreamSession {
       }
       if (this.sink.finalizeAppend && (this.flushedLen > 0 || this.composed.trim())) {
         // 补齐权威正文与已流入文本的差额（item/completed 已兜底，这里再保险）
-        if (finalText && finalText.length > this.bodyLen) this.compose(finalText.slice(this.bodyLen));
+        if (finalText && finalText.length > this.bodyLen) this.compose(finalText.slice(this.bodyLen), "answer");
         await this.flushAppend();
         const tail = this.composed.slice(this.flushedLen);
         await this.sink.finalizeAppend(tail.trim() ? tail : "（已完成）", this.newMessageId());
         return;
       }
-      if (this.sink.replace) {
+      if (this.sink.replaceParts || this.sink.replace) {
         const full = (finalText || this.composed || errorText).trim();
-        if (!full) return;
+        const parts: BotStreamParts = {
+          process: this.processText.trim(),
+          answer: String(finalText || this.answerText || errorText).trim(),
+        };
+        if (!full && !parts.answer && !parts.process) return;
         await this.pendingReplace;
-        if (this.replaceStarted) await this.sink.finalizeReplace?.(full);
-        else await this.sink.send(full);
+        if (this.replaceStarted) {
+          if (this.sink.finalizeParts) await this.sink.finalizeParts(parts);
+          else await this.sink.finalizeReplace?.(full);
+        } else await this.sink.send(full || parts.answer);
         return;
       }
       if (text) await this.sink.send(text);
