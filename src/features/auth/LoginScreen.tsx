@@ -92,9 +92,22 @@ export function FieldHelp({ text }: { text: string }) {
   );
 }
 
+/** 云账号登录入口是否显示（12-28 用户令：默认隐藏）。
+ *  云账号依赖独立的云端账号服务（需要部署在服务器上的那一套），本地个人使用不依赖它；
+ *  该服务已下线、设置页也置灰停用。自建 / 恢复云端服务时，用 localStorage 的
+ *  `harness-cloud-login=1` 临时显示（或把这里改成 true 永久打开）。 */
+function cloudLoginVisible(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("harness-cloud-login") === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** 登录页：默认只列几种登录方式（小卡），点一张才展开表单。 */
 export function LoginScreen({ onSkip, onLogin }: { onSkip: () => void; onLogin: (info: { provider: string; name: string; baseUrl: string; apiKey: string; model: string; username?: string; saved?: any; models?: string[] }) => Promise<boolean> }) {
   const [mode, setMode] = useState<"custom" | "pptoken" | "relay" | "openai" | "cloud">("pptoken");
+  const CLOUD_LOGIN_ENABLED = cloudLoginVisible();
   /* 10-31 用户：「默认小选项，点击后放大登录界面」—— 默认只列选项（小卡），
      点一张才展开表单（卡片变宽 + 高度用 grid-rows 0fr→1fr 动画撑开）。 */
   const [expanded, setExpanded] = useState(false);
@@ -358,9 +371,11 @@ export function LoginScreen({ onSkip, onLogin }: { onSkip: () => void; onLogin: 
           <button type="button" className={`login-option ${expanded && mode === "custom" ? "active" : ""}`} onClick={() => { setMode("custom"); setExpanded((open) => (mode === "custom" ? !open : true)); setEndpointOpen(false); queueMicrotask(() => { apiBaseRef.current?.focus(); apiBaseRef.current?.select(); }); }}>
             <Settings2 size={16} /><span className="login-option-text"><span className="login-option-title">自定义 API</span><small>任意 OpenAI 兼容端点</small></span>
           </button>
-          <button type="button" className={`login-option ${expanded && mode === "cloud" ? "active" : ""}`} onClick={() => { setMode("cloud"); setExpanded((open) => (mode === "cloud" ? !open : true)); setEndpointOpen(false); }}>
-            <Cloud size={16} /><span className="login-option-text"><span className="login-option-title">云账号</span><small>登录即用，自动配好模型/知识库/记忆</small></span>
-          </button>
+          {CLOUD_LOGIN_ENABLED && (
+            <button type="button" className={`login-option ${expanded && mode === "cloud" ? "active" : ""}`} onClick={() => { setMode("cloud"); setExpanded((open) => (mode === "cloud" ? !open : true)); setEndpointOpen(false); }}>
+              <Cloud size={16} /><span className="login-option-text"><span className="login-option-title">云账号</span><small>登录即用，自动配好模型/知识库/记忆</small></span>
+            </button>
+          )}
         </div>
 
         {/* 10-31：表单整体包在 grid-rows 容器里 —— 收起时 0fr（高度为 0），展开时 1fr，

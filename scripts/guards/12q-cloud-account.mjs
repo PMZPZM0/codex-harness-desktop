@@ -214,8 +214,10 @@ ok(
   '首启登录页有 cloud 模式（mode 联合类型含 "cloud"）',
 );
 ok(
-  /login-option-title">云账号</.test(loginSrc),
-  "首启登录页有「云账号」选项卡（缺了 ⇒ 新用户看不到这套能力）",
+  /login-option-title">云账号</.test(loginSrc)
+  && /\{CLOUD_LOGIN_ENABLED && \(\s*<button type="button" className={`login-option \$\{expanded && mode === "cloud" \? "active" : ""\}`/.test(loginSrc)
+  && /localStorage\.getItem\("harness-cloud-login"\) === "1"/.test(loginSrc),
+  "首启登录页「云账号」选项卡默认隐藏（12-28：云账号服务已下线、本地个人使用不依赖；仅在显式开启 harness-cloud-login=1 时显示）",
 );
 /* ⛔⛔ 10-31 用户截图（PPcode 登录页）：「没有选中的时候不要亮着」——
    登录方式卡片的选中态原来只看 `mode`（默认 pptoken），所以**收起态第一张永远是亮的**，
