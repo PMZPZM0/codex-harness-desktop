@@ -22,7 +22,7 @@ import {
   normalizeBackupOptions,
   validateBackupMeta,
 } from "../src/lib/agent-backup.mjs";
-import { createZip, readZipEntry } from "../dist-electron/zip-pack.js";
+import { createZip, readZipEntry, readZipEntryFromFile } from "../dist-electron/zip-pack.js";
 import { extractZip } from "../dist-electron/zip-extract.js";
 
 test("智能体备份纯规则：模块默认勾选、选项归一、id 与 meta 校验", () => {
@@ -73,7 +73,7 @@ test("智能体备份纯规则：模块默认勾选、选项归一、id 与 meta
   assert.equal(formatBackupSize(2048), "2.0 KB");
 });
 
-test("zip 打包 / 读取 / 解压：UTF-8 名称、压缩与未压缩条目都能还原", () => {
+test("zip 打包 / 读取 / 解压：UTF-8 名称、压缩与未压缩条目都能还原", async () => {
   const big = "智能体备份内容，".repeat(400);
   const entries = [
     { name: "meta.json", data: Buffer.from(JSON.stringify({ ok: true }), "utf8") },
@@ -89,6 +89,13 @@ test("zip 打包 / 读取 / 解压：UTF-8 名称、压缩与未压缩条目都�
   try {
     assert.equal(extractZip(zip, dir), 3);
     assert.equal(fs.readFileSync(path.join(dir, "data", "中文", "文件.txt"), "utf8"), big);
+    /* 只从磁盘读单条目（备份列表读 meta 用） */
+    const zipFile = path.join(dir, "sample.zip");
+    fs.writeFileSync(zipFile, zip);
+    const metaBuf = await readZipEntryFromFile(zipFile, "meta.json");
+    assert.equal(metaBuf.toString("utf8"), '{"ok":true}');
+    assert.equal((await readZipEntryFromFile(zipFile, "data/中文/文件.txt")).toString("utf8"), big);
+    assert.equal(await readZipEntryFromFile(zipFile, "不存在.txt"), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -134,6 +141,9 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     write("bots.json", JSON.stringify([{ id: "b1", name: "飞书机器人", channel: "feishu", enabled: true, agentId: "agent:a" }], null, 2));
     write("custom-model.json", JSON.stringify({ provider: "p", model: "m", baseUrl: "http://x", contextWindow: 1000, encryptedKey: "k" }, null, 2));
     write("custom-models.json", JSON.stringify([], null, 2));
+    write("feishu-account.json", JSON.stringify({ encrypted: "feishu" }));
+    write("relay-store.json", JSON.stringify({ activeId: null, accounts: [] }));
+    write(path.join("weixin-accounts", "acc1", "weixin-account.json"), JSON.stringify({ id: "acc1" }));
     write(path.join("codex-home", "skills", "demo", "SKILL.md"), "# demo skill");
     write(path.join("codex-home", "skill-packs", "pack.json"), '{"id":"p1"}');
     write(path.join("codex-home", "skill-global-disabled.json"), '["demo"]');
@@ -162,6 +172,14 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     assert.deepEqual(presetEntry.items.map((item) => item.id), ["agent:a"], "只打包勾选的智能体");
     assert.equal(readZipEntry(zipBuf, "data/bots/bots.json"), null, "没勾的模块不进包");
     assert.equal(readZipEntry(zipBuf, "data/models/custom-model.json"), null);
+    assert.equal(readZipEntry(zipBuf, "data/bots/feishu-account.json"), null, "未勾机器人连接 ⇒ 渠道凭据不进包");
+
+    /* 部分备份未勾「智能体与配置」⇒ meta.agents 为空（列表不显示「N 个智能体」），也不打预设文件 */
+    const noAgents = await backup.createAgentBackup({ mode: "partial", modules: ["skills"] });
+    assert.equal(noAgents.ok, true);
+    assert.deepEqual(noAgents.backup.agents, []);
+    assert.equal(readZipEntry(await backup.readAgentBackupZip(noAgents.backup.id), "data/agents/agent-presets.json"), null);
+    await backup.deleteAgentBackup(noAgents.backup.id);
 
     /* 完整备份：全模块 + 敏感标记 */
     const full = await backup.createAgentBackup({ mode: "full", name: "完整备份" });
@@ -174,6 +192,9 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     assert.ok(readZipEntry(zipBuf, "data/bots/bots.json"));
     assert.ok(readZipEntry(zipBuf, "data/sessions/cli-sessions/s1.json"));
     assert.ok(readZipEntry(zipBuf, "data/skills/skills/demo/SKILL.md"));
+    assert.ok(readZipEntry(zipBuf, "data/bots/feishu-account.json"), "机器人连接含渠道凭据");
+    assert.ok(readZipEntry(zipBuf, "data/bots/weixin-accounts/acc1/weixin-account.json"));
+    assert.ok(readZipEntry(zipBuf, "data/models/relay-store.json"), "模型与密钥含中转站令牌");
 
     /* 列表按创建时间倒序 */
     let list = await backup.listAgentBackups();
@@ -197,6 +218,9 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     write("agent-presets.json", JSON.stringify({ version: 1, items: [] }, null, 2));
     write(path.join("codex-home", "skills", "demo", "SKILL.md"), "changed");
     write("bots.json", JSON.stringify([], null, 2));
+    fs.rmSync(path.join(home, "feishu-account.json"), { force: true });
+    fs.rmSync(path.join(home, "weixin-accounts"), { recursive: true, force: true });
+    fs.writeFileSync(path.join(home, "relay-store.json"), '{"activeId":"local"}', "utf8");
     const restored = await backup.restoreAgentBackup({ id: full.backup.id, mode: "full", preBackup: true });
     assert.equal(restored.ok, true);
     assert.equal(restored.restartRequired, true);
@@ -205,6 +229,9 @@ test("主进程智能体备份：创建 / 列表 / 导入导出 / 整体与自�
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "agent-presets.json"), "utf8")).items.length, 2);
     assert.equal(fs.readFileSync(path.join(home, "codex-home", "skills", "demo", "SKILL.md"), "utf8"), "# demo skill");
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "bots.json"), "utf8")).length, 1);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, "feishu-account.json"), "utf8")).encrypted, "feishu");
+    assert.ok(fs.existsSync(path.join(home, "weixin-accounts", "acc1", "weixin-account.json")));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, "relay-store.json"), "utf8")).activeId, null);
     list = await backup.listAgentBackups();
     assert.equal(list.length, 3, "两份手工 + 一份恢复前自动备份");
     const pre = list.find((row) => row.id === restored.preBackupId);

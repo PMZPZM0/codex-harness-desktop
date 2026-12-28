@@ -90,6 +90,12 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
     setCError("");
     setCreateOpen(true);
     void refresh();
+    /* 刚打开设置页、智能体列表还没拉完时点创建：再补拉一次并回填选中（避免一直 0 选中被拦）。 */
+    void window.codex.agentBackupAgents().then((res) => {
+      if (!res.ok || !Array.isArray(res.agents)) return;
+      setAgents(res.agents);
+      setCAgents((cur) => (cur.length ? cur : res.agents.map((item) => item.id)));
+    }).catch(() => undefined);
   };
   const closeCreate = () => { if (!cBusy) setCreateOpen(false); };
   useEscapeLayer(createOpen, closeCreate);
@@ -353,7 +359,7 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
         <Info size={14} />
         <span>
           备份包是 zip 文件，存放在本机数据目录的 <code>agent-backups/</code> 下；完整备份或勾选敏感项时会包含
-          <strong>渠道凭据（bot_token / app_secret）与模型密钥</strong>，请勿分享给他人。模型密钥在本机加密存储，换机导入后可能需要重新填写。
+<strong>机器人渠道账号凭据（飞书 / QQ / 钉钉 / Telegram / 企微 / 微信）与模型密钥、中转站 / OpenAI 订阅令牌</strong>，请勿分享给他人。模型密钥在本机加密存储，换机导入后可能需要重新填写。
           恢复会修改当前配置，恢复完成后<strong>重启应用</strong>生效。
         </span>
       </div>

@@ -5,6 +5,7 @@
  * 支持：UTF-8 文件名（flags bit 11）、store(0) / deflate(8)；压缩后不变小则自动退回 store。
  * ⛔ 不写 zip64 / 加密 / 分卷 —— 备份包远小于 4GB。
  */
+import fs from "node:fs/promises";
 import zlib from "node:zlib";
 
 const LOC_SIG = 0x04034b50;
@@ -147,4 +148,64 @@ export function readZipEntry(buffer: Buffer, wantedName: string): Buffer | null 
     }
   }
   return null;
+}
+
+/**
+ * 从磁盘上的 zip 文件里只读回单个条目（不整包读入）。
+ * 用于备份列表读 `meta.json`：整包可能几十 MB，列表刷新若逐个整包读入会白占大量内存。
+ * 找不到 / 损坏 / 不支持的压缩方式返回 null。
+ */
+export async function readZipEntryFromFile(filePath: string, wantedName: string): Promise<Buffer | null> {
+  const handle = await fs.open(filePath, "r");
+  try {
+    const stat = await handle.stat();
+    if (stat.size < 22) return null;
+    const tailLen = Math.min(stat.size, 65557);
+    const tail = Buffer.alloc(tailLen);
+    await handle.read(tail, 0, tailLen, stat.size - tailLen);
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i -= 1) {
+      if (tail.readUInt32LE(i) === EOCD_SIG) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    const total = tail.readUInt16LE(eocd + 10);
+    const cdSize = tail.readUInt32LE(eocd + 12);
+    const cdOffset = tail.readUInt32LE(eocd + 16);
+    if (cdOffset + cdSize > stat.size || cdSize > 64 * 1024 * 1024) return null;
+    const cd = Buffer.alloc(cdSize);
+    await handle.read(cd, 0, cdSize, cdOffset);
+    let cursor = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (cursor + 46 > cd.length || cd.readUInt32LE(cursor) !== CEN_SIG) break;
+      const method = cd.readUInt16LE(cursor + 10);
+      const compSize = cd.readUInt32LE(cursor + 20);
+      const nameLen = cd.readUInt16LE(cursor + 28);
+      const extraLen = cd.readUInt16LE(cursor + 30);
+      const commentLen = cd.readUInt16LE(cursor + 32);
+      const localOffset = cd.readUInt32LE(cursor + 42);
+      const name = cd.toString("utf8", cursor + 46, cursor + 46 + nameLen);
+      cursor += 46 + nameLen + extraLen + commentLen;
+      if (name !== wantedName) continue;
+      if (localOffset + 30 > stat.size) return null;
+      const localHead = Buffer.alloc(30);
+      await handle.read(localHead, 0, 30, localOffset);
+      if (localHead.readUInt32LE(0) !== LOC_SIG) return null;
+      const locNameLen = localHead.readUInt16LE(26);
+      const locExtraLen = localHead.readUInt16LE(28);
+      const dataStart = localOffset + 30 + locNameLen + locExtraLen;
+      if (dataStart + compSize > stat.size) return null;
+      const raw = Buffer.alloc(compSize);
+      await handle.read(raw, 0, compSize, dataStart);
+      try {
+        if (method === 0) return raw;
+        if (method === 8) return zlib.inflateRawSync(raw);
+        return null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }

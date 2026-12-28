@@ -21,8 +21,8 @@ export const AGENT_BACKUP_MODULES = [
   { id: "skills", label: "技能", desc: "全局技能目录（codex-home/skills）与已安装技能包", sensitive: false, partialDefault: true },
   { id: "memory", label: "记忆", desc: "全局记忆碎片（memory.json）、记忆目录与角色记忆索引", sensitive: false, partialDefault: true },
   { id: "sessions", label: "CLI 会话记录", desc: "CLI 智能体的历史会话", sensitive: false, partialDefault: false },
-  { id: "bots", label: "机器人连接（含渠道凭据）", desc: "机器人清单与渠道凭据（bot_token / app_secret 等）", sensitive: true, partialDefault: false },
-  { id: "models", label: "模型与密钥", desc: "模型供应商配置与加密存储的密钥（换机后可能需要重新填写 Key）", sensitive: true, partialDefault: false },
+  { id: "bots", label: "机器人连接（含渠道凭据）", desc: "机器人清单与绑定/流式设置，以及飞书 / QQ / 钉钉 / Telegram / 企微 / 微信的渠道凭据与回调机器人配置", sensitive: true, partialDefault: false },
+  { id: "models", label: "模型与密钥", desc: "模型供应商配置与加密密钥、中转站账号令牌、OpenAI 订阅账号（换机后可能需要重新登录/填写 Key）", sensitive: true, partialDefault: false },
 ];
 
 const MODULE_IDS = AGENT_BACKUP_MODULES.map((entry) => entry.id);

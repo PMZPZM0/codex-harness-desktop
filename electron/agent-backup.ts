@@ -13,7 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { extractZip } from "./zip-extract";
-import { createZip, readZipEntry } from "./zip-pack";
+import { createZip, readZipEntry, readZipEntryFromFile } from "./zip-pack";
 import { readAgentPresets } from "./agent-presets";
 import { broadcastHarnessEvent } from "./features/window-bus";
 import {
@@ -160,12 +160,24 @@ async function collectModuleEntries(moduleId: AgentBackupModuleId, entries: ZipE
     return;
   }
   if (moduleId === "bots") {
+    /* 机器人清单 + 各渠道账号凭据（飞书 / QQ / 钉钉 / Telegram / 企微推送 / 回调机器人 / 微信账号目录）+ 绑定与流式设置。 */
     await pushFile(entries, path.join(U, "bots.json"), "data/bots/bots.json");
+    await pushFile(entries, path.join(U, "bot-bindings.json"), "data/bots/bot-bindings.json");
+    await pushFile(entries, path.join(U, "bot-stream.json"), "data/bots/bot-stream.json");
+    await pushFile(entries, path.join(U, "channel-bot.json"), "data/bots/channel-bot.json");
+    for (const accountFile of ["feishu-account.json", "qq-account.json", "dingtalk-account.json", "telegram-account.json", "wecom-webhook.json"]) {
+      await pushFile(entries, path.join(U, accountFile), `data/bots/${accountFile}`);
+    }
+    await pushDir(entries, path.join(U, "weixin-accounts"), "data/bots/weixin-accounts");
     return;
   }
   if (moduleId === "models") {
+    /* 模型供应商配置 + 加密密钥 + 中转站账号令牌 + OpenAI 订阅账号令牌。 */
     await pushFile(entries, path.join(U, "custom-model.json"), "data/models/custom-model.json");
     await pushFile(entries, path.join(U, "custom-models.json"), "data/models/custom-models.json");
+    await pushFile(entries, path.join(U, "relay-store.json"), "data/models/relay-store.json");
+    await pushFile(entries, path.join(U, "relay-device.json"), "data/models/relay-device.json");
+    await pushFile(entries, path.join(U, "openai-accounts.json"), "data/models/openai-accounts.json");
     return;
   }
   if (moduleId === "sessions") {
@@ -197,9 +209,9 @@ export async function createAgentBackup(input: CreateAgentBackupInput): Promise<
   const presetOptions = await listAgentBackupAgents();
   const presetIds = presetOptions.map((item) => item.id);
   const partialAgents = options.mode === "partial" && options.agents.length ? options.agents : null;
-  const selectedIds = options.mode === "partial"
-    ? (partialAgents ?? presetIds)
-    : presetIds;
+  /* 只有勾了「智能体与配置」模块，备份里才真有智能体数据；否则 meta.agents 必须为空（列表也不该显示「N 个智能体」）。 */
+  const includesAgents = options.modules.includes("agents");
+  const selectedIds = !includesAgents ? [] : (partialAgents ?? presetIds);
   const agentNames: Record<string, string> = {};
   for (const item of presetOptions) {
     if (selectedIds.includes(item.id)) agentNames[item.id] = item.name;
@@ -221,7 +233,7 @@ export async function createAgentBackup(input: CreateAgentBackupInput): Promise<
     appVersion: app.getVersion(),
     mode: options.mode,
     modules: options.modules,
-    agents: options.mode === "partial" && options.agents.length ? options.agents : presetIds,
+    agents: selectedIds,
     agentNames,
     sensitive: options.modules.some((moduleId) => Boolean(agentBackupModule(moduleId)?.sensitive)),
   };
@@ -233,11 +245,24 @@ export async function createAgentBackup(input: CreateAgentBackupInput): Promise<
 
 /* ── 列表 / 读取 / 导入 / 删除 ────────────────────────────────────────── */
 
-async function readZipMeta(buffer: Buffer): Promise<AgentBackupMeta | null> {
-  const raw = readZipEntry(buffer, "meta.json");
-  if (!raw) return null;
+function parseZipMeta(raw: Buffer): AgentBackupMeta | null {
   try {
     return validateBackupMeta(JSON.parse(raw.toString("utf8")));
+  } catch {
+    return null;
+  }
+}
+
+async function readZipMeta(buffer: Buffer): Promise<AgentBackupMeta | null> {
+  const raw = readZipEntry(buffer, "meta.json");
+  return raw ? parseZipMeta(raw) : null;
+}
+
+/** 只读 zip 里的 meta.json（列表用，避免整包读入内存）。 */
+async function readZipMetaFromFile(filePath: string): Promise<AgentBackupMeta | null> {
+  try {
+    const raw = await readZipEntryFromFile(filePath, "meta.json");
+    return raw ? parseZipMeta(raw) : null;
   } catch {
     return null;
   }
@@ -254,8 +279,8 @@ export async function listAgentBackups(): Promise<AgentBackupSummary[]> {
     try {
       const stat = await fs.stat(file);
       if (!stat.isFile()) continue;
-      const buffer = await fs.readFile(file);
-      const meta = await readZipMeta(buffer);
+      /* 只读回 meta.json（不整包读入：单个备份几十 MB，列表刷新逐个读会白占大量内存）。 */
+      const meta = await readZipMetaFromFile(file);
       if (!meta) continue;
       out.push({ ...meta, size: stat.size, file: name });
     } catch { /* 单个坏文件不影响列表 */ }
@@ -407,9 +432,19 @@ export async function restoreAgentBackup(input: RestoreAgentBackupInput): Promis
         await copyFileFrom(path.join(tmp, "data", "memory", "role-memory-index.json"), path.join(U, "role-memory-index.json"));
       } else if (moduleId === "bots") {
         await copyFileFrom(path.join(tmp, "data", "bots", "bots.json"), path.join(U, "bots.json"));
+        await copyFileFrom(path.join(tmp, "data", "bots", "bot-bindings.json"), path.join(U, "bot-bindings.json"));
+        await copyFileFrom(path.join(tmp, "data", "bots", "bot-stream.json"), path.join(U, "bot-stream.json"));
+        await copyFileFrom(path.join(tmp, "data", "bots", "channel-bot.json"), path.join(U, "channel-bot.json"));
+        for (const accountFile of ["feishu-account.json", "qq-account.json", "dingtalk-account.json", "telegram-account.json", "wecom-webhook.json"]) {
+          await copyFileFrom(path.join(tmp, "data", "bots", accountFile), path.join(U, accountFile));
+        }
+        await copyDirFrom(path.join(tmp, "data", "bots", "weixin-accounts"), path.join(U, "weixin-accounts"), full);
       } else if (moduleId === "models") {
         await copyFileFrom(path.join(tmp, "data", "models", "custom-model.json"), path.join(U, "custom-model.json"));
         await copyFileFrom(path.join(tmp, "data", "models", "custom-models.json"), path.join(U, "custom-models.json"));
+        await copyFileFrom(path.join(tmp, "data", "models", "relay-store.json"), path.join(U, "relay-store.json"));
+        await copyFileFrom(path.join(tmp, "data", "models", "relay-device.json"), path.join(U, "relay-device.json"));
+        await copyFileFrom(path.join(tmp, "data", "models", "openai-accounts.json"), path.join(U, "openai-accounts.json"));
       } else if (moduleId === "sessions") {
         await copyDirFrom(path.join(tmp, "data", "sessions", "cli-sessions"), path.join(U, "cli-sessions"), full);
       }

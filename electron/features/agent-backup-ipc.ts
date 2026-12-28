@@ -106,6 +106,7 @@ export const agentBackupFeature = defineFeature<null>({
           }
           return await importAgentBackupBuffer(pending.buffer, { overwrite: true });
         }
+        pendingImport = null;
         const result = await dialog.showOpenDialog(mainWindow!, {
           title: "导入智能体备份",
           properties: ["openFile"],

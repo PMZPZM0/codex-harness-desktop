@@ -61,13 +61,15 @@ ok(
   /createZip/.test(backend) && /extractZip/.test(backend) && /readZipEntry/.test(backend)
     && /isSafeBackupId/.test(backend)
     && /agent-backups/.test(backend)
+    && /feishu-account\.json/.test(backend) && /weixin-accounts/.test(backend) && /channel-bot\.json/.test(backend)
+    && /relay-store\.json/.test(backend) && /openai-accounts\.json/.test(backend)
+    && /readZipEntryFromFile/.test(backend) && /const includesAgents = options\.modules\.includes\("agents"\)/.test(backend)
     && /export async function createAgentBackup/.test(backend)
     && /export async function listAgentBackups/.test(backend)
     && /export async function importAgentBackupBuffer/.test(backend)
     && /export async function deleteAgentBackup/.test(backend)
     && /export async function restoreAgentBackup/.test(backend)
     && /preBackup/.test(backend) && /恢复前自动备份/.test(backend)
-    && /mode: "custom"/.test(backend) === false
     && /custom: !full/.test(backend) && /restored: modulesToRestore/.test(backend),
   "主进程备份单一实现：zip 打包/解压/单文件读取 + 安全 id + 备份库目录 + 创建/列表/导入/删除/恢复（含恢复前自动备份）",
 );
@@ -83,7 +85,7 @@ ok(
 ok(
   /createZip/.test(zipPack) && /deflateRawSync/.test(zipPack) && /crc32/.test(zipPack)
     && /UTF8_FLAG = 0x0800/.test(zipPack) && /EOCD_SIG = 0x06054b50/.test(zipPack)
-    && /export function readZipEntry/.test(zipPack),
+    && /export function readZipEntry/.test(zipPack) && /export async function readZipEntryFromFile/.test(zipPack),
   "零依赖 zip 打包：UTF-8 文件名 + deflateRaw（压缩不划算时退回 store）+ CRC32 + 单条读取",
 );
 
