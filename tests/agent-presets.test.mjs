@@ -165,19 +165,23 @@ test("接线：新建智能体（IPC 域 / 切换器入口 / 弹窗 / 设置页�
   assert.match(store, /activeAgent\.kind === "agent"/);
 });
 
-test("专家团成员的机器人连接：只保留已创建智能体的专家 / 团队（没创建的不展示）", () => {
+test("专家团成员的机器人连接：已创建的智能体不重复展示，只留团内未单独建智能体的成员", () => {
   const teams = [
     { teamId: "t1", displayName: { zh: "研发交付" }, lead: { id: "lead-1", name: "承枢" }, members: [{ id: "m-1", name: "问需" }, { id: "m-2", name: "画帧" }] },
     { teamId: "t2", displayName: { zh: "未创建团" }, lead: { id: "lead-2", name: "甲" }, members: [{ id: "m-3", name: "乙" }] },
+    { teamId: "t3", displayName: { zh: "全员已创建团" }, lead: { id: "zhiwei", name: "知微" }, members: [] },
   ];
-  /* 只从 t1 的成员 m-1 创建了专家智能体：只剩 t1，且只留 m-1 一行（主理人/未创建成员都没有） */
+  /* t1 只把成员 m-1 创建成专家智能体：整团保留（有创建记录），但 m-1 已在上方卡片里 ⇒ 下方不重复，只留 lead-1 与 m-2 */
   const one = filterExpertTeamsByPresets(teams, [{ id: "agent:1", type: "expert", expertSource: { teamId: "t1", memberId: "m-1" } }]);
   assert.equal(one.length, 1);
   assert.equal(one[0].teamId, "t1");
-  assert.equal(one[0].lead, null);
-  assert.deepEqual(one[0].members.map((m) => m.id), ["m-1"]);
+  assert.equal(one[0].lead.id, "lead-1");
+  assert.deepEqual(one[0].members.map((m) => m.id), ["m-2"]);
+  /* t3 只有主理人且已创建智能体 ⇒ 空了，整团不显示（不再与上方「知微」卡片重复） */
+  const full = filterExpertTeamsByPresets(teams, [{ id: "agent:2", type: "expert", expertSource: { teamId: "t3", memberId: "zhiwei" } }]);
+  assert.deepEqual(full, []);
   /* 一个都没创建 → 空数组（整块不展示）；非专家类型预设不算 */
-  assert.deepEqual(filterExpertTeamsByPresets(teams, [{ id: "agent:2", type: "codex", expertSource: null }]), []);
+  assert.deepEqual(filterExpertTeamsByPresets(teams, [{ id: "agent:3", type: "codex", expertSource: null }]), []);
   /* 不改原数组 */
   assert.equal(teams[0].lead.id, "lead-1");
   assert.equal(teams[0].members.length, 2);

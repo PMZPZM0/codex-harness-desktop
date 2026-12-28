@@ -85,8 +85,11 @@ export function findExpertSource(teams, source) {
 }
 
 /**
- * 只保留「已创建为智能体」的专家源：专家中心里没人创建过智能体的专家 / 专家团整份剔除，
- * 一个团里只保留已被创建为智能体的成员（原团对象不修改）。用于「专家团成员的机器人连接」区块。
+ * 供「专家团成员的机器人连接」区块过滤专家团（原团对象不修改）：
+ *   · 整个团没有任何成员被创建为智能体（含整团创建）⇒ 整团剔除（没创建过的专家/团不展示）；
+ *   · 团有创建记录 ⇒ 只保留**尚未单独创建为智能体**的成员（已创建的那些在上方智能体卡片里，
+ *     点卡片上的「机器人连接」即可，⛔ 不在下方重复展示）；
+ *   · 过滤后一个成员都不剩 ⇒ 整团剔除（避免空分组）。
  */
 export function filterExpertTeamsByPresets(teams, presets) {
   const created = new Set();
@@ -100,7 +103,10 @@ export function filterExpertTeamsByPresets(teams, presets) {
   for (const team of Array.isArray(teams) ? teams : []) {
     const teamId = String(team?.teamId ?? "").trim();
     if (!teamId) continue;
-    const keep = (member) => Boolean(member && member.id && created.has(`${teamId}:${String(member.id)}`));
+    const all = [team?.lead, ...(Array.isArray(team?.members) ? team.members : [])].filter((m) => m && m.id);
+    const anyCreated = all.some((m) => created.has(`${teamId}:${String(m.id)}`));
+    if (!anyCreated) continue;
+    const keep = (member) => Boolean(member && member.id && !created.has(`${teamId}:${String(member.id)}`));
     const lead = keep(team.lead) ? team.lead : null;
     const members = (Array.isArray(team.members) ? team.members : []).filter(keep);
     if (!lead && !members.length) continue;

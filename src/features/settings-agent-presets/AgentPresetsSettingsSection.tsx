@@ -67,7 +67,7 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
      成员 id 与预设一起进 knownAgentIds，避免成员机器人被误收容到内置默认卡片。 */
   const teamMembers = useMemo(() => teamBotAgentsOf(snapshot.experts), [snapshot.experts]);
   const knownIds = useMemo(() => [...presetAgentIds, ...teamMembers.map((entry) => entry.agentId)], [presetAgentIds, teamMembers]);
-  /* 12-28 用户令：这里的机器人连接只给「已创建智能体」的专家 / 专家团成员显示，没创建的不展示。 */
+  /* 12-28：机器人连接区只显示「已创建智能体」的专家团里尚未单独建智能体的成员（已建智能体的在上方卡片里，不重复）。 */
   const botTeams = useMemo(() => filterExpertTeamsByPresets(snapshot.experts, items), [snapshot.experts, items]);
   const allBots = botCtx?.bots ?? [];
   const channelOnline = botCtx?.channelOnline ?? {};
