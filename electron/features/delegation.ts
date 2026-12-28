@@ -8,7 +8,7 @@
  * 会被重新赋值的符号经 `mutableState` 访问器读写（ESM 里 import 的绑定不可赋值）。
  */
 import { canDispatchFrom, clipDispatchOutput, delegateScopeBlock, dispatchKindAllowed, kindLabel, resolveDispatchTarget } from "../dispatch";
-import { buildTeamPhaseTool, buildTeamSystemPrompt, buildTeamTools, readUsableExpertTeams } from "../expert-teams";
+import { buildTeamPhaseTool, buildTeamSystemPrompt, buildTeamTools, memberRosterLines, readUsableExpertTeams } from "../expert-teams";
 import { app, safeStorage } from "electron";
 import { HARNESS_PROVIDER_ID } from "../provider-id";
 import { shouldBindHarness } from "../thread-provider";
@@ -176,11 +176,18 @@ export async function runDelegatedTask(input: {
       || (target.kind === "expert" && team.members.length > 0
         && String(target.memberId ?? "") === String(team.lead?.id ?? ""));
     if (leadOfTeam) {
-      rolePrompt = buildTeamSystemPrompt(team);
+      /* 12-28：主理人也可切 CLI 引擎（与成员同口径）；选 CLI 时只给角色提示 + 名册/SOP，不给团队工具指令
+         （CLI 进程没有 team_member_invoke，写了也调不到）。不选则原 Codex 编排路径不变。 */
+      roleCliId = String(team.lead?.cliAgentId ?? "").trim();
+      rolePrompt = roleCliId
+        ? [
+            String(team.lead?.systemPrompt ?? ""),
+            `## 团队成员\n${memberRosterLines(team, { withLead: true })}`,
+            team.sop ? `## 标准工作流程（SOP）\n${team.sop}` : "",
+          ].filter(Boolean).join("\n\n")
+        : buildTeamSystemPrompt(team);
       // 主理人靠这两个工具管**本团成员**（团队内部机制，不是对外委派，故不受 L3 限制）
       teamTools = [buildTeamTools(team), buildTeamPhaseTool(team)];
-      /* 12-26：单专家（没有成员）的主理人可切 CLI 引擎；多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员）。 */
-      roleCliId = team.members.length === 0 ? String(team.lead?.cliAgentId ?? "").trim() : "";
       roleRef = { kind: "team-lead", id: team.teamId, label: team.displayName?.zh || target.name };
     } else {
       const member = [team.lead, ...team.members].find((m) => m.id === target.memberId);

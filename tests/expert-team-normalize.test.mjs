@@ -43,7 +43,7 @@ test("专家团归一：更新时入参缺能力字段则从旧档案回填（�
     members: [{ id: "dev", name: "筑基", systemPrompt: "你是筑基", cliAgentId: "claude" }],
   }, previous);
   assert.equal(next.members.find((m) => m.id === "dev")?.cliAgentId, "claude");
-  assert.equal(next.lead.cliAgentId, undefined, "多成员团队主理人固定 Codex");
+  assert.equal(next.lead.cliAgentId, undefined, "主理人未选 CLI 时保持空");
   assert.equal(next.requiresTool, "rea");
   assert.equal(next.skillBundle, "dongming-pack");
   assert.deepEqual(next.tools, ["engine", "bundled-tool"]);
@@ -61,14 +61,14 @@ test("专家团归一：入参显式给出能力字段时按新值（不被旧�
   assert.equal(next.skillBundle, "new-pack");
 });
 
-test("专家团归一：多成员团队主理人固定 Codex（cliAgentId 强制清空），单专家保留", () => {
+test("专家团归一：主理人与成员都可保留 CLI 引擎（多成员 / 单专家同口径）", () => {
   const multi = normalizeTeamConfig({ ...baseInput, lead: { ...baseInput.lead, cliAgentId: "claude" } });
   assert.equal(multi.members.length, 1);
-  assert.equal(multi.lead.cliAgentId, undefined, "多成员团队主理人不得保留 CLI 引擎");
+  assert.equal(multi.lead.cliAgentId, "claude", "多成员团队主理人也可选 CLI 引擎");
   const solo = normalizeTeamConfig({ ...baseInput, members: [], lead: { ...baseInput.lead, cliAgentId: "claude" } });
   assert.equal(solo.members.length, 0);
   assert.equal(solo.lead.cliAgentId, "claude", "单专家应保留所选 CLI 引擎");
-  /* 旧档案残留：单专家态带 cliAgentId 的 lead，后来加成员保存 ⇒ 归一后清空。 */
+  /* 旧档案残留：主理人带 cliAgentId 的团队再保存 ⇒ 保留不清空。 */
   const stale = normalizeTeamConfig({ ...baseInput, lead: { ...baseInput.lead, cliAgentId: "claude" } }, { ...baseInput, lead: { ...baseInput.lead, cliAgentId: "claude" } });
-  assert.equal(stale.lead.cliAgentId, undefined);
+  assert.equal(stale.lead.cliAgentId, "claude");
 });

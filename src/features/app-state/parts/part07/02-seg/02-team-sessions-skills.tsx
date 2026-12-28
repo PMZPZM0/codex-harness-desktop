@@ -9,7 +9,7 @@ import { enginePersonality } from "../../../../../lib/reply-style.mjs";
 import { pickEnhanceHint, shouldShowHintAfterSends, isLongPrompt, HINT_COOLDOWN_MS, HINT_AUTO_HIDE_MS } from "../../../../../lib/enhance-hints.mjs";
 import { dedupeTeamPhaseTasks } from "../../../../../lib/team-phase.mjs";
 import { expertRoleLabel } from "../../../../../lib/expert-role-label";
-import { bindThreadAgent, setActiveTaskAgent } from "../../../../../lib/task-agent-store.mjs";
+import { bindThreadAgent, DEFAULT_TASK_AGENT, setActiveTaskAgent } from "../../../../../lib/task-agent-store.mjs";
 import { admitThreadRuntimeRef, applyThreadEvent, armSendAnimationClaim, builtinCommandCatalog, collectKnownPaths, collectMessageTexts, createInlineAttachmentChip, groupThreadsByTime, hydrateTurnUserMessage, isDeltaMethod, jumpToTurn, loadThreadEffort, loadThreadModel, loadThreadPermissions, loadThreadRuntime, loadThreadRuntimeRaw, locateMatchEl, matchSkillCatalog, mergeLongerStreams, mergeTurn, modelName, normSkillName, ownRuntimeWrites, parseTeamMemberTitle, pickRunPhrase, pickRunPhraseExact, pluginDisplayName, prettifyHookLabel, reasoningStart, resolveThreadModel, resumeThreadWithTurns, sandboxMode, sandboxPolicy, saveThreadEffort, saveThreadModel, saveThreadPermissions, saveThreadRuntime, shortSkillName, skillZhNote, slashCommands, threadApprovalOf, threadContentChanged, threadSandboxOf, threadStreamMethods, timeAgo, usageCounterSnapshot, writeThreadRuntimeMirror } from "../../../../app-view/helpers";
 import type { Bag } from "../../bag-types";
 
@@ -30,10 +30,8 @@ bag.clearTeamCwd = clearTeamCwd as typeof bag.clearTeamCwd;
   async function startMemberDirectSession(team: ExpertTeamConfig, member: ExpertTeamMember, prefill?: string) {
     /* 12-26：这个角色的执行引擎选了 CLI 智能体 ⇒ 不走 Codex 引擎，直接开一条该 CLI 的会话
        （角色提示词写进记录，每轮拼进 prompt；切到该 CLI 智能体的会话列表，侧栏能正常显示它）。 */
-    /* 12-26 修复：多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员）—— 不只靠 UI 禁用；
-       这里与 delegation / normalizeTeamConfig 同口径兜底，旧档案残留的 lead.cliAgentId 不得生效。 */
-    const leadLockedToCodex = String(member.id ?? "") === String(team.lead?.id ?? "") && (team.members?.length ?? 0) > 0;
-    const roleCliId = leadLockedToCodex ? "" : String(member.cliAgentId ?? "").trim();
+    /* 12-28：主理人与成员同一条规则 —— 选了 CLI 引擎就开 CLI 角色会话（直接对话，不自动调度团成员）。 */
+    const roleCliId = String(member.cliAgentId ?? "").trim();
     if (roleCliId) {
       const cliCwd = String(bag.teamCwdMap[team.teamId] ?? bag.workspace ?? "").trim();
       const directKeyCli = `${team.teamId}:${member.id}`;
@@ -104,6 +102,9 @@ bag.clearTeamCwd = clearTeamCwd as typeof bag.clearTeamCwd;
       if (memberSessionName && result.thread?.name !== memberSessionName) void bag.renameThread(result.thread.id, memberSessionName);
       bag.setSettingsOpen(false);
       await bag.openThread(result.thread.id, result.thread);
+      /* 12-28 用户反馈：Codex 引擎会话要从顶栏「Codex（默认）」名下进入；否则顶栏还停在之前选的
+         CLI 智能体上，看起来像 CLI 会话、实际是默认 Codex 会话（打开后同步切换，侧栏列表才对得上）。 */
+      setActiveTaskAgent(DEFAULT_TASK_AGENT);
       if (prefill && bag.threadRef.current?.id === result.thread.id) bag.setPrompt(prefill);
       // 空线程是主进程 thread/start 直接建的，openThread 只切视图不更新左侧列表，
       // 必须显式刷新一次列表，让新会话立即出现在左侧
@@ -118,8 +119,8 @@ bag.startMemberDirectSession = startMemberDirectSession as typeof bag.startMembe
   /** 发起专家团会话：点击「发起会话」→ 立刻新建以团队名命名的空会话并跳转（不弹任务弹窗、不自动跑）；
    *  task 非空（推荐提示词按钮）时预填进输入框，用户可改可发。首条消息由发送管线包装成 SYSTEM TASK。 */
   async function startTeamSession(team: ExpertTeamConfig, task: string) {
-    /* 12-26：单专家（没有成员）的执行引擎选了 CLI 智能体 ⇒ 等同于与该专家一对一 CLI 会话。 */
-    if (team.members.length === 0 && String(team.lead?.cliAgentId ?? "").trim()) {
+    /* 12-28：主理人执行引擎选了 CLI 智能体 ⇒ 发起会话就是与该主理人的一对一 CLI 会话（直接对话，不自动调度成员）。 */
+    if (String(team.lead?.cliAgentId ?? "").trim()) {
       return await startMemberDirectSession(team, team.lead, task);
     }
     if (!bag.customModel || !bag.selectedModel) { bag.setNotice("请先配置并启用自定义模型"); bag.setSettingsOpen(true); return; }
@@ -154,6 +155,9 @@ bag.startMemberDirectSession = startMemberDirectSession as typeof bag.startMembe
       if (result.thread?.name !== team.displayName.zh) void bag.renameThread(result.thread.id, team.displayName.zh);
       bag.setSettingsOpen(false);
       await bag.openThread(result.thread.id, result.thread);
+      /* 12-28：团队会话（Codex 引擎主理人）同理 —— 顶栏「智能体选项」同步回「Codex（默认）」，
+         不再沿用之前选的 CLI 智能体（否则显示 QwenPaw CLI、实际是 Codex 会话）。 */
+      setActiveTaskAgent(DEFAULT_TASK_AGENT);
       // 新线程是主进程 thread/start 直接建的，openThread 只切视图不更新左侧列表，
       // 必须显式刷新一次列表，让新会话立即出现在左侧
       void bag.refreshThreads();

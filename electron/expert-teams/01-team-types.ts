@@ -31,7 +31,7 @@ export type ExpertTeamMember = {
   /** 这个角色配套的**技能**（技能目录里的名字，如 frontend-ui-design）。 */
   skills?: string[];
   /** 12-26：执行引擎 = CLI 智能体 id（空/缺省 = Codex 引擎，默认）。专家团里每个成员各存一份 ⇒ 可各选不同 CLI。
-   *  ⛔ 多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员），该字段只在单专家（members 为空）上生效。 */
+   *  12-28：主理人同样可选 CLI（选后由它直接对话，不自动调度团成员）。 */
   cliAgentId?: string;
 };
 

@@ -158,11 +158,10 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
   const preview = expertCards.find((c: any) => `${c.team.teamId}:${c.member.id}` === previewKey) ?? null;
   /* 12-26 用户反馈：专家中心点开专家（工作证预览）没有「执行引擎（CLI 智能体）」选项，只有专家团编辑弹窗里有
      ⇒ 预览里也放同一个 RoleEngineSelect，直接写回所属团的主理人 / 成员 `cliAgentId`（与专家团编辑器同一落盘口径）。
-     ⛔ 多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员），与专家团编辑器同一条禁用规则。 */
+     12-28：主理人也可切 CLI 智能体（选后由它直接对话，不自动调度团成员）。 */
   const [engineBusy, setEngineBusy] = useState(false);
   const [engineNotice, setEngineNotice] = useState("");
   useEffect(() => { setEngineNotice(""); }, [previewKey]);
-  const roleEngineDisabled = Boolean(preview?.isLead && (preview?.team?.members?.length ?? 0) > 0);
   const changeRoleEngine = async (nextId: string) => {
     if (!preview || engineBusy) return;
     const team = preview.team;
@@ -351,12 +350,11 @@ export function ExpertCenterSection(props: ExpertCenterSectionProps) {
           </div>
           <div className="agent-preview-section">
             <RoleEngineSelect
-              value={roleEngineDisabled ? "" : preview.member.cliAgentId}
+              value={preview.member.cliAgentId}
               onChange={(next) => void changeRoleEngine(next)}
               label="执行引擎（CLI 智能体）"
-              hint={preview.isLead ? "单个专家可切 CLI 智能体；不选则 Codex 引擎" : "该成员执行任务时由所选 CLI 智能体直接执行；不选则 Codex 引擎"}
-              disabled={roleEngineDisabled || engineBusy}
-              disabledText={roleEngineDisabled ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : ""}
+              hint={preview.isLead ? "默认 Codex 引擎；选 CLI 智能体后主理人由它直接对话（不自动调度团成员）" : "该成员执行任务时由所选 CLI 智能体直接执行；不选则 Codex 引擎"}
+              disabled={engineBusy}
             />
             {engineNotice ? <p className="expert-engine-notice" role="status">{engineNotice}</p> : null}
           </div>

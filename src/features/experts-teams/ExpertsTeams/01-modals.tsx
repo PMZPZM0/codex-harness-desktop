@@ -142,14 +142,12 @@ export function ExpertTeamEditorModal({ draft, onChange, onClose, onSave }: { dr
             </div>
             <label><span>一句话职责</span><input value={draft.lead.description} onChange={(event) => setLead({ description: event.target.value })} placeholder="例如：编排调度整个团队，把控交付节奏与质量" /></label>
             <label><span>主理人系统提示词 <em>必填</em></span><textarea rows={5} value={draft.lead.systemPrompt} onChange={(event) => setLead({ systemPrompt: event.target.value })} placeholder={"例如：你是团队主理人，负责编排调度成员…\n协作铁律：由你亲自编排、成员独立产出、信息经你中转、采信成员结论。"} /></label>
-            {/* 12-26：执行引擎 —— 单专家（无成员）的主理人可切 CLI 智能体；多成员团队主理人固定 Codex 引擎（要编排成员）。 */}
+            {/* 12-28：执行引擎 —— 主理人也可切 CLI 智能体（与成员同一条规则）；选 CLI 后由它直接对话。 */}
             <RoleEngineSelect
               value={draft.lead.cliAgentId}
               onChange={(next) => setLead({ cliAgentId: next || undefined })}
               label="执行引擎（主理人）"
-              disabled={draft.members.length > 0}
-              disabledText="多成员团队的主理人负责编排成员，固定 Codex 引擎"
-              hint="单个专家可切 CLI 智能体；多成员团队的主理人固定 Codex 引擎"
+              hint="默认 Codex 引擎；选 CLI 智能体后主理人由它直接对话（不自动调度团成员）"
             />
           </div>
           <div className="expert-team-section">

@@ -94,9 +94,8 @@ export function normalizeTeamConfig(input: any, previous?: any): ExpertTeamConfi
       model: lead.model || undefined,
       sandbox: lead.sandbox || undefined,
       approvalPolicy: lead.approvalPolicy || undefined,
-      /* 12-26 修复：多成员团队的主理人固定 Codex 引擎（要靠团队工具编排成员）—— 不只靠 UI 禁用：
-         保存路径同样强制清空，防止「单专家时选过 CLI、后来加了成员」把旧 cliAgentId 留在档案里。 */
-      cliAgentId: cleanMembers.length > 0 ? undefined : (lead.cliAgentId ? String(lead.cliAgentId).trim() || undefined : undefined),
+      /* 12-28：主理人与成员同一条规则 —— 选了 CLI 智能体就保留（发起会话由它直接对话，不自动调度团成员）。 */
+      cliAgentId: lead.cliAgentId ? String(lead.cliAgentId).trim() || undefined : undefined,
       ...capabilityLists(lead),
     },
     members: cleanMembers,

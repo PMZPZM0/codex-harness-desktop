@@ -27,8 +27,8 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
   const [engineNotice, setEngineNotice] = useState("");
   const preview = expertTeams.find((team: any) => team.teamId === previewId) ?? null;
   useEffect(() => { setEngineNotice(""); setEngineBusyKey(""); }, [previewId]);
-  /* 12-26：专家团预览弹窗也能逐个角色切换执行引擎（CLI 智能体）—— 与编辑弹窗共用 RoleEngineSelect / cliAgentId；
-     多成员团队主理人固定 Codex 引擎（要编排成员），与编辑弹窗同一条规则。 */
+  /* 12-28：专家团预览弹窗也能逐个角色切换执行引擎（CLI 智能体）—— 与编辑弹窗共用 RoleEngineSelect / cliAgentId；
+     主理人与成员同一条规则（选 CLI 后由它直接对话）。 */
   const changeTeamEngine = async (memberId: string, isLead: boolean, nextId: string) => {
     if (!preview || engineBusyKey) return;
     const busyKey = `${isLead ? "lead" : "member"}:${memberId}`;
@@ -123,15 +123,13 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
                               {[preview.lead, ...(Array.isArray(preview.members) ? preview.members : [])].map((member) => {
                                 const isLead = member.id === preview.lead?.id;
                                 const busyKey = `${isLead ? "lead" : "member"}:${String(member.id ?? "")}`;
-                                const leadLocked = Boolean(isLead && (preview.members?.length ?? 0) > 0);
                                 return (
                                   <RoleEngineSelect
                                     key={busyKey}
-                                    value={leadLocked ? "" : member.cliAgentId}
+                                    value={member.cliAgentId}
                                     label={expertRoleLabel(member, isLead)}
-                                    hint={leadLocked ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : "不选则 Codex 引擎"}
-                                    disabled={leadLocked || engineBusyKey === busyKey}
-                                    disabledText={leadLocked ? "多成员团队的主理人负责编排成员，固定 Codex 引擎" : ""}
+                                    hint={isLead ? "默认 Codex 引擎；选 CLI 智能体后主理人由它直接对话（不自动调度团成员）" : "不选则 Codex 引擎"}
+                                    disabled={engineBusyKey === busyKey}
                                     onChange={(next) => void changeTeamEngine(String(member.id ?? ""), isLead, next)}
                                   />
                                 );
