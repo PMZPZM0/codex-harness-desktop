@@ -10,6 +10,8 @@ import type { HarnessAppApi } from "../app-state";
 import { teamChatOpen } from "./00-open-store";
 import { TeamChatOverlay } from "./index";
 import { MediaPreviewBridge } from "../media";
+import { AppAskHost } from "../shared/AppAskHost";
+import { NoticeStack } from "../shared/NoticeStack";
 import { ImageLightbox } from "../preview";
 import { ModelViewerBridge } from "../model-viewer";
 
@@ -39,6 +41,10 @@ export function TeamPopoutRoot({ app }: { app: HarnessAppApi }) {
       {/* 11-11 群聊也要能开 3D 预览（否则工作伙伴窗里点「打开 3D 预览」没反应）。 */}
       <ModelViewerBridge />
       {app.lightbox && <ImageLightbox path={app.lightbox.path} alt={app.lightbox.alt} onClose={() => app.setLightbox(null)} />}
+      {/* 12-28：本窗不渲染 AppView ⇒ 全局「确认 / 输入」弹层与 toast 通知栈必须自己挂（否则删除机器人等二次确认点了没反应、
+          连接/静音提示静默丢失）。⛔ 与主界面共用同一组件，别再各写一份。 */}
+      <AppAskHost appConfirm={app.appConfirm} setAppConfirm={app.setAppConfirm} appPrompt={app.appPrompt} setAppPrompt={app.setAppPrompt} appPromptInputRef={app.appPromptInputRef} />
+      <NoticeStack notices={app.notices} dismissNotice={app.dismissNotice} openThread={app.openThread} runEnvironmentCheck={app.runEnvironmentCheck} />
     </div>
   );
 }

@@ -150,8 +150,7 @@ import {
   Bell,
   CheckCheck,
 } from "lucide-react";
-import { takeDialogAnchor, activeDialogAnchor } from "../../lib/dialog-anchor";
-import { AnchoredDialogCard, type DialogAnchor } from "../shared/AnchoredDialog";
+import { AppAskHost } from "../shared/AppAskHost";
 import VoiceCallFloat from "../../components/VoiceCallFloat";
 import { PageInfo, HelpOpenContext } from "../../components/SettingsHead";
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../lib/user-refs";
@@ -567,17 +566,6 @@ export function AppView({ app }: { app: HarnessAppApi }) {
     (threadId: string, silent?: boolean) => cancelRateLimitRetry(threadId, silent),
   ), [cancelRateLimitRetry]);
 
-  /* 11-11 用户令：「所有的小窗口就近弹、哪里点击就在哪里、带归属箭头」。
-     打开那一刻取走锚点并冻结形态（有锚点 → 气泡，否则居中模态）；⛔ 不逐次渲染重新取。 */
-  const promptHostRef = useRef<{ for: unknown; anchor: DialogAnchor | null }>({ for: null, anchor: null });
-  const confirmHostRef = useRef<{ for: unknown; anchor: DialogAnchor | null }>({ for: null, anchor: null });
-  if (appPrompt && promptHostRef.current.for !== appPrompt) promptHostRef.current = { for: appPrompt, anchor: takeDialogAnchor() ?? activeDialogAnchor() };
-  if (!appPrompt && promptHostRef.current.for) promptHostRef.current = { for: null, anchor: null };
-  if (appConfirm && confirmHostRef.current.for !== appConfirm) confirmHostRef.current = { for: appConfirm, anchor: takeDialogAnchor() ?? activeDialogAnchor() };
-  if (!appConfirm && confirmHostRef.current.for) confirmHostRef.current = { for: null, anchor: null };
-  const promptAnchor = promptHostRef.current.anchor;
-  const confirmAnchor = confirmHostRef.current.anchor;
-
   /* 可交互卡片（OpenUI Lang）的动作桥：@ToAssistant 点击后要把文案（+表单值）发回当前会话。
      卡片渲染在 Markdown 深处、拿不到 bag ⇒ 从这里注入 sendPrefilled；用 ref 接最新函数，
      context 值只建一次，避免 AppView 每次渲染都让卡片白重渲。 */
@@ -754,35 +742,6 @@ export function AppView({ app }: { app: HarnessAppApi }) {
     这里**无条件挂载**、组件自己决定画不画。⛔ 别在 AppView 里再判一次版本（判定只能一处）。 */}
       <WhatsNewDialog />
 <AppViewTaskComposer app={app} />
-      {appPrompt && (promptAnchor ? (
-        <AnchoredDialogCard anchor={promptAnchor} ariaLabel={appPrompt.title} onClose={() => { appPrompt.resolve(null); setAppPrompt(null); }}>
-          <div className="dialog-anchor-head"><PenLine size={15} /><strong>{appPrompt.title}</strong></div>
-          <form className="agent-ask-free app-prompt-form" onSubmit={(e) => { e.preventDefault(); const input = e.currentTarget.elements.namedItem("promptText") as HTMLInputElement | HTMLTextAreaElement; appPrompt.resolve(input.value); setAppPrompt(null); }}>
-            {appPrompt.multiline
-              ? <textarea ref={(node) => { appPromptInputRef.current = node; }} name="promptText" rows={5} defaultValue={appPrompt.value} />
-              : <input ref={(node) => { appPromptInputRef.current = node; }} name="promptText" defaultValue={appPrompt.value} />}
-            <div className="app-prompt-actions">
-              <button type="button" className="secondary-setting" onClick={() => { appPrompt.resolve(null); setAppPrompt(null); }}>取消</button>
-              <button type="submit" className="primary-setting"><Check size={14} />确定</button>
-            </div>
-          </form>
-        </AnchoredDialogCard>
-      ) : (
-        <div className="modal-backdrop agent-ask-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) { appPrompt.resolve(null); setAppPrompt(null); } }}>
-          <div className="agent-ask-card" role="dialog" aria-modal="true" aria-label={appPrompt.title}>
-            <header><PenLine size={16} /><strong>{appPrompt.title}</strong></header>
-            <form className="agent-ask-free app-prompt-form" onSubmit={(e) => { e.preventDefault(); const input = e.currentTarget.elements.namedItem("promptText") as HTMLInputElement | HTMLTextAreaElement; appPrompt.resolve(input.value); setAppPrompt(null); }}>
-              {appPrompt.multiline
-                ? <textarea ref={(node) => { appPromptInputRef.current = node; }} name="promptText" rows={6} defaultValue={appPrompt.value} />
-                : <input ref={(node) => { appPromptInputRef.current = node; }} name="promptText" defaultValue={appPrompt.value} />}
-              <div className="app-prompt-actions">
-                <button type="button" className="secondary-setting" onClick={() => { appPrompt.resolve(null); setAppPrompt(null); }}>取消</button>
-                <button type="submit" className="primary-setting"><Check size={14} />确定</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ))}
       {incoming && incoming.threadId === thread?.id && <SettingsDialog title="工作台内容已送达" hint="当前输入框已有草稿" size="sm" onClose={() => setIncoming(null)}>
         <div className="settings-heading-actions">
           <button className="secondary-setting" onClick={() => setIncoming(null)}>保留原稿</button>
@@ -790,27 +749,8 @@ export function AppView({ app }: { app: HarnessAppApi }) {
           <button className="primary-setting" onClick={() => { setPrompt((draft) => draft ? `${draft}\n\n${incoming.text}` : incoming.text); setIncoming(null); }}>追加到草稿</button>
         </div>
       </SettingsDialog>}
-      {appConfirm && (confirmAnchor ? (
-        <AnchoredDialogCard anchor={confirmAnchor} ariaLabel={appConfirm.title} onClose={() => { appConfirm.resolve(false); setAppConfirm(null); }}>
-          <div className="dialog-anchor-head"><Trash2 size={15} /><strong>{appConfirm.title}</strong></div>
-          <p className="dialog-anchor-text">{appConfirm.text}</p>
-          <div className="app-prompt-actions">
-            <button type="button" className="secondary-setting" onClick={() => { appConfirm.resolve(false); setAppConfirm(null); }}>取消</button>
-            <button type="button" className="danger primary-setting" onClick={() => { appConfirm.resolve(true); setAppConfirm(null); }}>{appConfirm.confirmLabel}</button>
-          </div>
-        </AnchoredDialogCard>
-      ) : (
-        <div className="modal-backdrop agent-ask-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) { appConfirm.resolve(false); setAppConfirm(null); } }}>
-          <div className="agent-ask-card app-confirm-card" role="dialog" aria-modal="true" aria-label={appConfirm.title}>
-            <header><Trash2 size={16} /><strong>{appConfirm.title}</strong></header>
-            <p>{appConfirm.text}</p>
-            <div className="app-prompt-actions">
-              <button type="button" className="secondary-setting" onClick={() => { appConfirm.resolve(false); setAppConfirm(null); }}>取消</button>
-              <button type="button" className="danger primary-setting" onClick={() => { appConfirm.resolve(true); setAppConfirm(null); }}>{appConfirm.confirmLabel}</button>
-            </div>
-          </div>
-        </div>
-      ))}
+      {/* 12-28：确认 / 输入弹层宿主抽成共享组件 —— 主界面与工作伙伴独立窗都要挂（独立窗原来没挂 ⇒ 删除机器人点不动）。 */}
+      <AppAskHost appConfirm={appConfirm} setAppConfirm={setAppConfirm} appPrompt={appPrompt} setAppPrompt={setAppPrompt} appPromptInputRef={appPromptInputRef} />
       {memoryPreview && <div className="modal-backdrop agent-ask-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setMemoryPreview(null); }}>
         <div className="agent-ask-card memory-preview-card" role="dialog" aria-modal="true" aria-label="记忆全文">
           <header>

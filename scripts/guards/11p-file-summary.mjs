@@ -506,13 +506,17 @@ ok(watch.includes("export function dropStoredReports") && boot.includes("dropSto
 /* 11-11 用户令：「所有的小窗口就近弹、带归属箭头；菜单开着时时间不要和三个点叠住」。 */
 {
   const appView = readFileSync(join(ROOT, "src", "features", "app-view", "AppView.tsx"), "utf8");
+  /* 12-28：确认/输入弹层抽成共享宿主（独立窗也要挂）—— 锚点与气泡壳的断言改看 AppAskHost。 */
+  const askHost = readFileSync(join(ROOT, "src", "features", "shared", "AppAskHost.tsx"), "utf8");
+  const popoutRoot = readFileSync(join(ROOT, "src", "features", "harness-team", "21-team-popout-root.tsx"), "utf8");
   const bubble = readFileSync(join(ROOT, "src", "features", "shared", "AnchoredDialog.tsx"), "utf8");
   const rowsSrc = readFileSync(join(ROOT, "src", "features", "app-state", "parts", "part02", "02-goal-browser-notice", "01-goal-review-file-browser", "02-thread-attention-rows.tsx"), "utf8");
   const shellSrc = readFileSync(join(ROOT, "src", "features", "app-view", "AppView", "01-sidebar-shell.tsx"), "utf8");
   const cardsCss = readFileSync(join(ROOT, "src", "styles", "04-cards-tools.css"), "utf8");
   const threadsCss = readFileSync(join(ROOT, "src", "styles", "02-sidebar-threads.css"), "utf8");
-  ok(/takeDialogAnchor\(\) \?\? activeDialogAnchor\(\)/.test(appView) && /<AnchoredDialogCard anchor=\{/.test(appView),
-    "改名/删除/确认：有锚点走气泡，无锚点回落居中模态");
+  ok(/takeDialogAnchor\(\) \?\? activeDialogAnchor\(\)/.test(askHost) && /<AnchoredDialogCard anchor=\{/.test(askHost)
+    && /<AppAskHost /.test(appView) && /<AppAskHost /.test(popoutRoot) && /<NoticeStack /.test(popoutRoot),
+    "改名/删除/确认：有锚点走气泡，无锚点回落居中模态；宿主主界面与工作伙伴独立窗都挂（独立窗缺宿主=点了没反应）");
   ok(/side === "top"/.test(bubble) && /anchor\.bottom \+ gap/.test(bubble) && /const inSidebar = anchor\.right <= 360/.test(bubble)
     && /rightBase = sidebar \? Math\.max\(anchor\.right, sidebar\.right\)/.test(bubble),
     "气泡定位：侧栏锚点贴侧栏右缘（与会话行同行对齐），主内容区上方优先、不够翻下方/左右，并夹进视口");
