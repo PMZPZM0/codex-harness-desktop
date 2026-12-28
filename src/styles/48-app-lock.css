@@ -349,8 +349,8 @@
 .hub-auth-link:hover { text-decoration: underline; }
 
 /* 设置页「登录与团队」 */
-.hub-settings { display: grid; gap: 12px; }
-.hub-card {
+.hubsec-settings { display: grid; gap: 12px; }
+.hubsec-card {
   border: 1px solid var(--line-soft);
   border-radius: 12px;
   background: var(--panel);
@@ -358,23 +358,23 @@
   display: grid;
   gap: 9px;
 }
-.hub-card-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
-.hub-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
-.hub-mode-badge {
+.hubsec-card-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.hubsec-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.hubsec-mode-badge {
   font-size: 11px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--line-soft); color: var(--muted);
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
-.hub-mode-badge[data-mode="shared"],
-.hub-mode-badge[data-mode="isolated"] { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
-.hub-desc { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
-.hub-desc code, .hub-audit-detail { font-size: 11px; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); }
-.hub-error { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--danger, #dc2626); }
-.hub-loading { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.hub-current-user { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text); }
-.hub-runtime-note { font-size: 11px; color: var(--muted); }
-.hub-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.hub-mode-option {
+.hubsec-mode-badge[data-mode="shared"],
+.hubsec-mode-badge[data-mode="isolated"] { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
+.hubsec-desc { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.hubsec-desc code, .hubsec-audit-detail { font-size: 11px; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.hubsec-error { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--danger, #dc2626); }
+.hubsec-loading { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.hubsec-current-user { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text); }
+.hubsec-runtime-note { font-size: 11px; color: var(--muted); }
+.hubsec-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hubsec-mode-option {
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   padding: 8px 10px;
@@ -383,13 +383,13 @@
   font-size: 11.5px;
   color: var(--muted);
 }
-.hub-mode-option b { color: var(--text); font-size: 12px; }
-.hub-mode-option.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-soft)); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.hub-mode-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-.hub-mode-select { min-width: 200px; }
-.hub-add-user, .hub-server-row, .hub-reset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hub-add-user { padding-bottom: 8px; border-bottom: 1px dashed var(--line-soft); }
-.hub-input {
+.hubsec-mode-option b { color: var(--text); font-size: 12px; }
+.hubsec-mode-option.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-soft)); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.hubsec-mode-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.hubsec-mode-select { min-width: 200px; }
+.hubsec-add-user, .hubsec-server-row, .hubsec-reset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hubsec-add-user { padding-bottom: 8px; border-bottom: 1px dashed var(--line-soft); }
+.hubsec-input {
   height: 32px;
   padding: 0 9px;
   border: 1px solid var(--line-soft);
@@ -401,9 +401,9 @@
   flex: 1 1 130px;
   appearance: none;
 }
-.hub-role-select { min-width: 100px; }
-.hub-user-list { display: grid; gap: 6px; }
-.hub-user-row {
+.hubsec-role-select { min-width: 100px; }
+.hubsec-user-list { display: grid; gap: 6px; }
+.hubsec-user-row {
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   padding: 7px 9px;
@@ -412,16 +412,16 @@
   align-items: center;
   gap: 6px 10px;
 }
-.hub-user-row[data-disabled="true"] { opacity: .62; }
-.hub-user-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text); flex: 1 1 240px; }
-.hub-user-main code { font-size: 11px; color: var(--muted); }
-.hub-role-badge { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted); }
-.hub-role-badge.admin { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft)); }
-.hub-online { font-size: 10.5px; color: #16a34a; }
-.hub-offline { font-size: 10.5px; color: var(--danger, #dc2626); }
-.hub-self { font-size: 10.5px; color: var(--muted); }
-.hub-user-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.hub-link-btn {
+.hubsec-user-row[data-disabled="true"] { opacity: .62; }
+.hubsec-user-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text); flex: 1 1 240px; }
+.hubsec-user-main code { font-size: 11px; color: var(--muted); }
+.hubsec-role-badge { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted); }
+.hubsec-role-badge.admin { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft)); }
+.hubsec-online { font-size: 10.5px; color: #16a34a; }
+.hubsec-offline { font-size: 10.5px; color: var(--danger, #dc2626); }
+.hubsec-self { font-size: 10.5px; color: var(--muted); }
+.hubsec-user-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.hubsec-link-btn {
   border: 1px solid var(--line-soft);
   border-radius: 7px;
   background: transparent;
@@ -430,20 +430,20 @@
   padding: 3px 7px;
   cursor: pointer;
 }
-.hub-link-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
-.hub-link-btn.danger:hover:not(:disabled) { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626); }
-.hub-link-btn:disabled { opacity: .45; cursor: not-allowed; }
-.hub-server-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: 1 1 180px; }
-.hub-server-row .hub-input { flex: 1 1 90px; }
-.hub-server-status { font-size: 11.5px; color: var(--muted); padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); word-break: break-all; }
-.hub-server-status.is-on { color: color-mix(in srgb, var(--accent) 70%, var(--text)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.hub-audit-list { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
-.hub-audit-row { display: grid; grid-template-columns: 148px 96px 84px minmax(0, 1fr); gap: 8px; font-size: 11px; color: var(--muted); align-items: baseline; }
-.hub-audit-row time { color: var(--faint); font-variant-numeric: tabular-nums; }
-.hub-audit-row b { color: var(--text); font-weight: 600; }
-.hub-audit-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hub-empty { font-size: 11.5px; color: var(--faint); padding: 4px 0; }
+.hubsec-link-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.hubsec-link-btn.danger:hover:not(:disabled) { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626); }
+.hubsec-link-btn:disabled { opacity: .45; cursor: not-allowed; }
+.hubsec-server-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: 1 1 180px; }
+.hubsec-server-row .hubsec-input { flex: 1 1 90px; }
+.hubsec-server-status { font-size: 11.5px; color: var(--muted); padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); word-break: break-all; }
+.hubsec-server-status.is-on { color: color-mix(in srgb, var(--accent) 70%, var(--text)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.hubsec-audit-list { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.hubsec-audit-row { display: grid; grid-template-columns: 148px 96px 84px minmax(0, 1fr); gap: 8px; font-size: 11px; color: var(--muted); align-items: baseline; }
+.hubsec-audit-row time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.hubsec-audit-row b { color: var(--text); font-weight: 600; }
+.hubsec-audit-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hubsec-empty { font-size: 11.5px; color: var(--faint); padding: 4px 0; }
 @media (max-width: 720px) {
-  .hub-mode-grid { grid-template-columns: 1fr; }
-  .hub-audit-row { grid-template-columns: 1fr 1fr; }
+  .hubsec-mode-grid { grid-template-columns: 1fr; }
+  .hubsec-audit-row { grid-template-columns: 1fr 1fr; }
 }

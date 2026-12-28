@@ -124,5 +124,10 @@ ok(/HUB-AUTH\.md|Hub 鉴权与团队模式/.test(read("docs/HUB-AUTH.md"))
   && /测试|tests\/hub-auth/.test(read("docs/HUB-AUTH.md")) && /QwenPaw Hub/.test(read("docs/HUB-AUTH.md")),
   "文档 docs/HUB-AUTH.md：模式定义 / QwenPaw Hub 架构参考 / 部署与 API / 已知边界");
 
+ok(!/className="[^"]*\bhub-card\b/.test(settingsSection) && /hubsec-card/.test(settingsSection)
+  && /\n\.hubsec-card\s*\{/.test(read("src/styles/48-app-lock.css"))
+  && /\.settings-exp-shell \.hub-card\s*\{/.test(read("src/styles/45-settings-experience.css")),
+  "设置页类名不与插件中心 .hub-card 冲突（12-28：45-settings-experience 的 .settings-exp-shell .hub-card 是两列网格，串用会把整页挤成竖排字；本页用 hubsec- 前缀）");
+
 console.log(`\n【hub-auth】${checks - fails}/${checks} 通过${fails ? ` —— ${fails} 条红` : ""}`);
 if (fails) process.exitCode = 1;

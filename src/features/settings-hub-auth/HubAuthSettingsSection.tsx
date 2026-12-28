@@ -189,48 +189,48 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
     : status?.teamMode === "isolated" ? "团队模式 · 用户名独立文件" : "团队模式 · 共享智能体";
 
   return (
-    <section className="settings-section stack hub-settings" data-testid="hub-auth-settings">
-      <div className="hub-card">
-        <div className="hub-card-head">
-          <span className="hub-card-title"><ShieldCheck size={15} />登录与团队模式</span>
-          <span className="hub-mode-badge" data-mode={isTeam ? status?.teamMode : "personal"}>{modeLabel}</span>
+    <section className="settings-section stack hubsec-settings" data-testid="hub-auth-settings">
+      <div className="hubsec-card">
+        <div className="hubsec-card-head">
+          <span className="hubsec-card-title"><ShieldCheck size={15} />登录与团队模式</span>
+          <span className="hubsec-mode-badge" data-mode={isTeam ? status?.teamMode : "personal"}>{modeLabel}</span>
         </div>
-        {error && <div className="hub-error"><CircleAlert size={13} />{error}</div>}
+        {error && <div className="hubsec-error"><CircleAlert size={13} />{error}</div>}
         {!status ? (
-          <div className="hub-loading"><LoaderCircle size={14} className="spin" />读取中…</div>
+          <div className="hubsec-loading"><LoaderCircle size={14} className="spin" />读取中…</div>
         ) : (
           <>
-            <p className="hub-desc">
+            <p className="hubsec-desc">
               {!isTeam
                 ? "个人模式：单用户本地使用，不需要登录，沿用现有个人数据目录（轻量配置，行为不变）。需要多人使用时再启用团队模式。"
                 : "团队模式：成员用各自账户登录（密码 scrypt 哈希、登录限流、操作审计）。可选两种工作方式，随时可由管理员切换。"}
             </p>
             {isTeam && (
-              <div className="hub-current-user">
+              <div className="hubsec-current-user">
                 <span>当前登录：<b>{status.user?.displayName || status.user?.username}</b>（{status.user?.role === "admin" ? "管理员" : "成员"} · @{status.user?.username}）</span>
-                <span className="hub-runtime-note">{status.runtimeLabel}</span>
+                <span className="hubsec-runtime-note">{status.runtimeLabel}</span>
                 <button type="button" className="secondary-setting" disabled={busy !== ""} onClick={() => void logout()}>
                   {busy === "logout" ? <LoaderCircle size={13} className="spin" /> : <LogOut size={13} />}退出登录 / 切换用户
                 </button>
               </div>
             )}
-            <div className="hub-mode-grid">
-              <div className={`hub-mode-option${status.teamMode === "shared" && isTeam ? " active" : ""}`}>
+            <div className="hubsec-mode-grid">
+              <div className={`hubsec-mode-option${status.teamMode === "shared" && isTeam ? " active" : ""}`}>
                 <b>共享智能体</b>
                 <small>所有成员共享同一套智能体能力与配置（模型、技能、插件、工作区数据）。账户各自独立、操作有审计。</small>
               </div>
-              <div className={`hub-mode-option${status.teamMode === "isolated" && isTeam ? " active" : ""}`}>
+              <div className={`hubsec-mode-option${status.teamMode === "isolated" && isTeam ? " active" : ""}`}>
                 <b>用户名独立文件</b>
                 <small>每个用户名一个独立运行时目录，文件 / 配置 / 工作数据互不可见；跨用户访问在文件通道处被拒绝并记入审计。</small>
               </div>
             </div>
             {(canManage || !isTeam) && (
-              <div className="hub-mode-actions">
+              <div className="hubsec-mode-actions">
                 {!isTeam ? (
                   <>
                     <span>启用团队模式并选择工作方式：</span>
                     <AppSelect
-                      className="hub-mode-select"
+                      className="hubsec-mode-select"
                       value={teamModeDraft}
                       ariaLabel="团队工作方式"
                       options={[{ value: "shared", label: "共享智能体（共享同一套能力/配置）" }, { value: "isolated", label: "用户名独立文件（按用户名隔离）" }]}
@@ -244,7 +244,7 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                   <>
                     <span>切换工作方式：</span>
                     <AppSelect
-                      className="hub-mode-select"
+                      className="hubsec-mode-select"
                       value={teamModeDraft}
                       ariaLabel="团队工作方式"
                       options={[{ value: "shared", label: "共享智能体" }, { value: "isolated", label: "用户名独立文件" }]}
@@ -261,24 +261,24 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
               </div>
             )}
             {isTeam && !canManage && (
-              <p className="hub-desc">当前账户是普通成员：仅管理员可以管理账户、切换工作方式与控制面服务。</p>
+              <p className="hubsec-desc">当前账户是普通成员：仅管理员可以管理账户、切换工作方式与控制面服务。</p>
             )}
           </>
         )}
       </div>
 
       {isTeam && canManage && (
-        <div className="hub-card">
-          <div className="hub-card-head">
-            <span className="hub-card-title"><Users size={15} />团队成员</span>
+        <div className="hubsec-card">
+          <div className="hubsec-card-head">
+            <span className="hubsec-card-title"><Users size={15} />团队成员</span>
             <button type="button" className="secondary-setting" disabled={busy !== ""} onClick={() => void refresh()}><RefreshCw size={13} />刷新</button>
           </div>
-          <form className="hub-add-user" onSubmit={createMember}>
-            <input className="hub-input" value={newUsername} onChange={(ev) => setNewUsername(ev.target.value)} placeholder="用户名（小写字母/数字开头）" spellCheck={false} />
-            <input className="hub-input" value={newDisplayName} onChange={(ev) => setNewDisplayName(ev.target.value)} placeholder="显示名称（可选）" maxLength={40} />
-            <input className="hub-input" type="password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} placeholder="初始密码（至少 6 位）" autoComplete="new-password" />
+          <form className="hubsec-add-user" onSubmit={createMember}>
+            <input className="hubsec-input" value={newUsername} onChange={(ev) => setNewUsername(ev.target.value)} placeholder="用户名（小写字母/数字开头）" spellCheck={false} />
+            <input className="hubsec-input" value={newDisplayName} onChange={(ev) => setNewDisplayName(ev.target.value)} placeholder="显示名称（可选）" maxLength={40} />
+            <input className="hubsec-input" type="password" value={newPassword} onChange={(ev) => setNewPassword(ev.target.value)} placeholder="初始密码（至少 6 位）" autoComplete="new-password" />
             <AppSelect
-              className="hub-role-select"
+              className="hubsec-role-select"
               value={newRole}
               ariaLabel="新成员角色"
               options={[{ value: "user", label: "成员" }, { value: "admin", label: "管理员" }]}
@@ -288,37 +288,37 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
               {busy === "create" ? <LoaderCircle size={13} className="spin" /> : <UserPlus size={13} />}添加成员
             </button>
           </form>
-          <div className="hub-user-list">
-            {users.length === 0 && <div className="hub-empty">还没有成员</div>}
+          <div className="hubsec-user-list">
+            {users.length === 0 && <div className="hubsec-empty">还没有成员</div>}
             {users.map((user) => {
               const self = status?.user?.id === user.id;
               return (
-                <div className="hub-user-row" key={user.id} data-disabled={!user.enabled}>
-                  <div className="hub-user-main">
+                <div className="hubsec-user-row" key={user.id} data-disabled={!user.enabled}>
+                  <div className="hubsec-user-main">
                     <b>{user.displayName || user.username}</b>
                     <code>@{user.username}</code>
-                    <span className={`hub-role-badge${user.role === "admin" ? " admin" : ""}`}>{user.role === "admin" ? "管理员" : "成员"}</span>
-                    {user.online && <span className="hub-online">在线</span>}
-                    {!user.enabled && <span className="hub-offline">已停用</span>}
-                    {self && <span className="hub-self">当前账户</span>}
+                    <span className={`hubsec-role-badge${user.role === "admin" ? " admin" : ""}`}>{user.role === "admin" ? "管理员" : "成员"}</span>
+                    {user.online && <span className="hubsec-online">在线</span>}
+                    {!user.enabled && <span className="hubsec-offline">已停用</span>}
+                    {self && <span className="hubsec-self">当前账户</span>}
                   </div>
-                  <div className="hub-user-actions">
-                    <button type="button" className="hub-link-btn" disabled={busy !== "" || self} title={self ? "不能给自己降级" : "切换角色"} onClick={() => void updateMember(user.id, { role: user.role === "admin" ? "user" : "admin" })}>
+                  <div className="hubsec-user-actions">
+                    <button type="button" className="hubsec-link-btn" disabled={busy !== "" || self} title={self ? "不能给自己降级" : "切换角色"} onClick={() => void updateMember(user.id, { role: user.role === "admin" ? "user" : "admin" })}>
                       {user.role === "admin" ? "设为成员" : "设为管理员"}
                     </button>
-                    <button type="button" className="hub-link-btn" disabled={busy !== "" || self} title={self ? "不能停用自己的账户" : "启用 / 停用"} onClick={() => void updateMember(user.id, { enabled: !user.enabled })}>
+                    <button type="button" className="hubsec-link-btn" disabled={busy !== "" || self} title={self ? "不能停用自己的账户" : "启用 / 停用"} onClick={() => void updateMember(user.id, { enabled: !user.enabled })}>
                       {user.enabled ? "停用" : "启用"}
                     </button>
-                    <button type="button" className="hub-link-btn" disabled={busy !== ""} onClick={() => { setResetId(resetId === user.id ? "" : user.id); setResetPassword(""); }}>
+                    <button type="button" className="hubsec-link-btn" disabled={busy !== ""} onClick={() => { setResetId(resetId === user.id ? "" : user.id); setResetPassword(""); }}>
                       重置密码
                     </button>
-                    <button type="button" className="hub-link-btn danger" disabled={busy !== "" || self} title={self ? "不能删除自己" : "删除账户"} onClick={() => void deleteMember(user)}>
+                    <button type="button" className="hubsec-link-btn danger" disabled={busy !== "" || self} title={self ? "不能删除自己" : "删除账户"} onClick={() => void deleteMember(user)}>
                       删除
                     </button>
                   </div>
                   {resetId === user.id && (
-                    <div className="hub-reset-row">
-                      <input className="hub-input" type="password" value={resetPassword} onChange={(ev) => setResetPassword(ev.target.value)} placeholder="新密码（至少 6 位）" autoComplete="new-password" />
+                    <div className="hubsec-reset-row">
+                      <input className="hubsec-input" type="password" value={resetPassword} onChange={(ev) => setResetPassword(ev.target.value)} placeholder="新密码（至少 6 位）" autoComplete="new-password" />
                       <button type="button" className="primary-setting" disabled={busy !== "" || resetPassword.length < 6} onClick={() => void updateMember(user.id, { password: resetPassword })}>
                         <Check size={13} />确认重置
                       </button>
@@ -332,23 +332,23 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
       )}
 
       {isTeam && canManage && status && (
-        <div className="hub-card">
-          <div className="hub-card-head">
-            <span className="hub-card-title"><Server size={15} />控制面 HTTP 服务（服务器部署）</span>
+        <div className="hubsec-card">
+          <div className="hubsec-card-head">
+            <span className="hubsec-card-title"><Server size={15} />控制面 HTTP 服务（服务器部署）</span>
             <ToggleSwitch checked={serverEnabled} disabled={busy !== ""} onChange={(next) => setServerEnabled(next)} title={serverEnabled ? "点击关闭" : "点击启用"} />
           </div>
-          <p className="hub-desc">
+          <p className="hubsec-desc">
             启用后本应用在本机提供 <code>/api/hub/*</code> 身份鉴权与用户管理 API（登录 / 成员管理 / 审计）。
             <b>默认只允许监听回环地址</b>；要给局域网或公网使用，需设置环境变量 <code>CODEX_HARNESS_HUB_ALLOW_PUBLIC=1</code> 并置于 HTTPS 反向代理之后。
           </p>
-          <div className="hub-server-row">
-            <label>监听地址<input className="hub-input" value={serverHost} onChange={(ev) => setServerHost(ev.target.value)} placeholder="127.0.0.1" spellCheck={false} /></label>
-            <label>端口<input className="hub-input" value={serverPort} onChange={(ev) => setServerPort(ev.target.value.replace(/[^0-9]/g, ""))} placeholder="17900" /></label>
+          <div className="hubsec-server-row">
+            <label>监听地址<input className="hubsec-input" value={serverHost} onChange={(ev) => setServerHost(ev.target.value)} placeholder="127.0.0.1" spellCheck={false} /></label>
+            <label>端口<input className="hubsec-input" value={serverPort} onChange={(ev) => setServerPort(ev.target.value.replace(/[^0-9]/g, ""))} placeholder="17900" /></label>
             <button type="button" className="primary-setting" disabled={busy !== ""} onClick={() => void saveServer()}>
               {busy === "server" ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}保存并应用
             </button>
           </div>
-          <div className={`hub-server-status${status.server.running ? " is-on" : ""}`}>
+          <div className={`hubsec-server-status${status.server.running ? " is-on" : ""}`}>
             {status.server.running
               ? `运行中：http://${status.server.host}:${status.server.boundPort}`
               : status.server.enabled
@@ -359,20 +359,20 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
       )}
 
       {isTeam && canManage && (
-        <div className="hub-card">
-          <div className="hub-card-head">
-            <span className="hub-card-title">审计日志（最近 20 条）</span>
+        <div className="hubsec-card">
+          <div className="hubsec-card-head">
+            <span className="hubsec-card-title">审计日志（最近 20 条）</span>
           </div>
           {audit.length === 0 ? (
-            <div className="hub-empty">暂无记录</div>
+            <div className="hubsec-empty">暂无记录</div>
           ) : (
-            <div className="hub-audit-list">
+            <div className="hubsec-audit-list">
               {audit.map((entry, index) => (
-                <div className="hub-audit-row" key={`${entry.at}-${index}`}>
+                <div className="hubsec-audit-row" key={`${entry.at}-${index}`}>
                   <time>{new Date(entry.at).toLocaleString()}</time>
                   <b>{entry.action}</b>
                   <span>{entry.actor}</span>
-                  <span className="hub-audit-detail">{entry.detail}</span>
+                  <span className="hubsec-audit-detail">{entry.detail}</span>
                 </div>
               ))}
             </div>
