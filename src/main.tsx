@@ -7,6 +7,7 @@ import { WindowControls } from "./components/WindowControls";
 import { startAnnounceEngineProbe } from "./voice/engine-ready";
 import { PetFloat, PetActivity } from "./features/pet";
 import { AppLockGate } from "./features/app-lock";
+import { HubAuthGate } from "./features/hub-auth";
 import "./styles.css";
 
 /* 桌面宠物浮窗：`?pet=1` 渲染宠物本体，`?pet=activity` 渲染活动气泡（两个独立透明窗）。
@@ -45,7 +46,7 @@ createRoot(document.getElementById("root")!).render(
         「界面发生错误」卡片；钮若在树里就跟着消失，用户连关窗口都点不到（10-31 #310 实测）。
         原生窗框时代系统钮是独立的合成层，没有这个问题 —— 自绘就得自己把它放到同一层级。 */}
     <ErrorBoundary>
-      {isPetActivityWindow ? <PetActivity /> : isPetWindow ? <PetFloat /> : <AppLockGate><App /></AppLockGate>}
+      {isPetActivityWindow ? <PetActivity /> : isPetWindow ? <PetFloat /> : <AppLockGate><HubAuthGate><App /></HubAuthGate></AppLockGate>}
     </ErrorBoundary>
     {/* 透明宠物浮窗不挂窗口钮（它本来就不该有窗框感） */}
     {!(isPetWindow || isPetActivityWindow) && <WindowControls />}

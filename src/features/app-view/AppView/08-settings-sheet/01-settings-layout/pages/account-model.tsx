@@ -16,6 +16,7 @@ const UserCenterSection = lazy(() => import("../../../../../../components/UserCe
 const RelayCenterPage = lazy(() => import("../../../../../relay").then((m) => ({ default: m.RelayCenterPage })));
 const CloudAccountSection = lazy(() => import("../../../../../settings-cloud/CloudAccountSection").then((m) => ({ default: m.CloudAccountSection })));
 const OpenaiSubscriptionPage = lazy(() => import("../../../../../openai").then((m) => ({ default: m.OpenaiSubscriptionPage })));
+const HubAuthSettingsSection = lazy(() => import("../../../../../settings-hub-auth/HubAuthSettingsSection").then((m) => ({ default: m.HubAuthSettingsSection })));
 
 /** 设置页分组：账号与模型（供应商、官方登录、个性化）。 */
 export function accountModelPages(app: HarnessAppApi): Partial<Record<SettingsPage, SettingsPageEntry>> {
@@ -93,5 +94,6 @@ export function accountModelPages(app: HarnessAppApi): Partial<Record<SettingsPa
     /* 10-27：群编排现在能删群 ⇒ 需要**全局确认弹窗**与**统一 toast**（板块自己造弹窗会跟层级/样式脱节，
        用户截图里那条挤在标题行里的确认行已被否掉）。 */
     openai: { render: () => <OpenaiSubscriptionPage activeProvider={customModel?.provider} onActivate={(models) => activateOfficialProvider(models)} onNotice={setNotice} onActiveChange={setOpenaiActiveAcct} onRefreshActive={app.refreshActive} openAppConfirm={openAppConfirm} /> },
+    "hub-auth": { render: () => <HubAuthSettingsSection onNotice={setNotice} openAppConfirm={openAppConfirm} /> },
   };
 }

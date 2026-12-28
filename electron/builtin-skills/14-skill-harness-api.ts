@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（127 个能力域 / 757 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（128 个能力域 / 768 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -565,4 +565,8 @@ OrenCut 动效组件库（右侧栏「动效」页，按需下载）：OrenFang/
 ### team（5 通道）
 **团队工作模式**（10-24）：list 我加入的团队 / enter 进入（把对话上游切到**团队记忆**端点 + 团队知识库接成 cloud-kb-team 连接器）/ exit 退出（记忆回落纯模型、个人知识库按原状态恢复）/ status 生效状态。⛔ 记忆通道是独占的：进入团队 = 个人记忆暂停；团队库与个人库不能同时接（两个 WeKnora 工具名相同）。用户说「切到团队 / 团队记忆不生效 / 团队知识库连不上」时用它
 通道：team:list, team:enter, team:exit, team:status, team:upload
+
+### hub（11 通道）
+鉴权登录与团队模式（设置 → 账户与模型 →「登录与团队」）：个人模式（默认，单用户免登录、沿用原有数据目录）与团队模式（多用户登录、角色 admin/user、登录限流与审计）。团队模式含两种工作方式：共享智能体（全员共用同一套智能体能力与配置）与用户名独立文件（每个用户名独立运行时目录 <hub>/runtimes/<username>，文件/配置/工作数据按用户隔离，跨用户访问被拒绝）。参考 QwenPaw Hub 的控制面 + 每用户独立运行时架构；可选控制面 HTTP API（/api/hub/*，默认只监听回环）
+通道：hub:status, hub:setup-admin, hub:login, hub:logout, hub:list-users, hub:create-user, hub:update-user, hub:delete-user, hub:set-mode, hub:set-server, hub:audit
 `;

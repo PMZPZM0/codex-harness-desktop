@@ -45,6 +45,7 @@ import { syncLocalMemoryConnector } from "../memory-mcp-connector";
 import { developerInstructionsLine } from "../developer-instructions";
 import { readAppSettingsSync, saveAppSettings } from "../app-settings";
 import { applyNetworkProxyRuntime } from "../network-proxy";
+import { startHubHttpServer, stopHubHttpServer } from "../hub/http-server";
 import { backupTurnIfEnabled as backupTurnIfEnabledImpl, normalizeBackupDir } from "./change-backup";
 import { broadcastCodexEvent, broadcastHarnessEvent } from "./window-bus";
 import { handleRoleMemoryToolCall } from "../role-memory-tool";
@@ -522,6 +523,13 @@ export async function bootApp() {
     const proxyState = await applyNetworkProxyRuntime();
     if (proxyState.enabled) console.log(`[proxy] 网络代理已启用：${proxyState.url || "未解析到代理地址（留空且系统代理未开启）"}`);
   } catch (error) { console.warn("[proxy] 应用网络代理失败（不影响启动）：", error); }
+  /* 12-28：Hub 团队模式 + 控制面 HTTP 服务已启用 ⇒ 启动身份鉴权 / 用户管理 API（非团队模式或未启用则保持停止）。 */
+  try {
+    const hubHttp = await startHubHttpServer();
+    if (hubHttp.running) console.log(`[hub] 控制面 HTTP 服务已启动 http://${hubHttp.host}:${hubHttp.port}`);
+    else if (hubHttp.error) console.warn(`[hub] ${hubHttp.error}`);
+    app.once("will-quit", () => { void stopHubHttpServer().catch(() => undefined); });
+  } catch (error) { console.warn("[hub] 控制面服务启动失败（不影响启动）：", error); }
   // 专家技能市场（cheat-on-content / ppt-master）原位注册，零拷贝——见 ensureExpertSkillsMarketplace
   await ensureExpertSkillsMarketplace(codexHome);
   await ensureBuiltinSkills(userSkillsDir);

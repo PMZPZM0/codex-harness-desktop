@@ -130,6 +130,7 @@ import { artcraftFeature as feat_artcraft } from "./features/artcraft-ipc";
 import { taskMonitorFeature as feat_monitor } from "./features/task-monitor";
 import { sessionAliasFeature as feat_session_alias } from "./features/session-alias-ipc";
 import { harnessTeamFeature as feat_harness_team } from "./features/harness-team-ipc";
+import { hubFeature as feat_hub } from "./features/hub-ipc";
 import { artifactArchiveFeature as feat_artifact } from "./features/artifact-archive-ipc";
 import { orencutFeature as feat_orencut } from "./features/orencut/ipc";
 import { inboxFeature as feat_inbox } from "./features/inbox-ipc";
@@ -269,6 +270,7 @@ export const ENABLED: EnabledDomain[] = [
   { id: "monitor", plugin: feat_monitor as Plugin<unknown>, config: null },
   { id: "session-alias", plugin: feat_session_alias as Plugin<unknown>, config: null },
   { id: "harness-team", plugin: feat_harness_team as Plugin<unknown>, config: null },
+  { id: "hub", plugin: feat_hub as Plugin<unknown>, config: null },
   { id: "artifact", plugin: feat_artifact as Plugin<unknown>, config: null },
   { id: "orencut", plugin: feat_orencut as Plugin<unknown>, config: null },
   { id: "inbox", plugin: feat_inbox as Plugin<unknown>, config: null },

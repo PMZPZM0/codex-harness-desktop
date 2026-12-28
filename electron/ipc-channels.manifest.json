@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 757,
+  "count": 768,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -7539,6 +7539,116 @@
       "invokeArgs": "id",
       "cast": null,
       "note": "12-25：手动唤醒某条消息关联的会话（重试）；无 threadId 时按 worktree 匹配"
+    },
+    {
+      "name": "hubStatus",
+      "channel": "hub:status",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ mode: \"personal\" | \"team\"; teamMode: \"shared\" | \"isolated\"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-28：Hub 鉴权状态（个人/团队模式、当前用户、登录门禁、控制面 HTTP 服务状态；⛔ 不含哈希/令牌）"
+    },
+    {
+      "name": "hubSetupAdmin",
+      "channel": "hub:setup-admin",
+      "paramsImpl": "input?: { username?: string; password?: string; displayName?: string }",
+      "paramsDecl": "input?: { username?: string; password?: string; displayName?: string }",
+      "returns": "Promise<{ ok: boolean; relaunching?: boolean; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：团队模式首次初始化管理员（仅无账户时可用）→ 建会话 + 一次性票据并重启进入运行时"
+    },
+    {
+      "name": "hubLogin",
+      "channel": "hub:login",
+      "paramsImpl": "input?: { username?: string; password?: string }",
+      "paramsDecl": "input?: { username?: string; password?: string }",
+      "returns": "Promise<{ ok: boolean; relaunching?: boolean; error?: string; retryAfterMs?: number }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：团队模式密码登录（限流 + 审计）→ 一次性票据并重启进入共享 / 独立运行时"
+    },
+    {
+      "name": "hubLogout",
+      "channel": "hub:logout",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ ok: boolean; relaunching?: boolean; error?: string }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-28：退出登录（吊销当前会话并重启回登录页）"
+    },
+    {
+      "name": "hubListUsers",
+      "channel": "hub:list-users",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ ok: boolean; users: Array<{ id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; online: boolean }> }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-28：管理员：团队账户列表（含在线标记）"
+    },
+    {
+      "name": "hubCreateUser",
+      "channel": "hub:create-user",
+      "paramsImpl": "input?: { username?: string; password?: string; displayName?: string; role?: string }",
+      "paramsDecl": "input?: { username?: string; password?: string; displayName?: string; role?: string }",
+      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：管理员：创建团队账户"
+    },
+    {
+      "name": "hubUpdateUser",
+      "channel": "hub:update-user",
+      "paramsImpl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }",
+      "paramsDecl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }",
+      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：管理员：改角色 / 启停 / 显示名 / 重置密码（不能给自己降级或停用，保护最后一名管理员）"
+    },
+    {
+      "name": "hubDeleteUser",
+      "channel": "hub:delete-user",
+      "paramsImpl": "input?: { id?: string }",
+      "paramsDecl": "input?: { id?: string }",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：管理员：删除团队账户（不能删自己；运行时目录保留）"
+    },
+    {
+      "name": "hubSetMode",
+      "channel": "hub:set-mode",
+      "paramsImpl": "input?: { mode?: string; teamMode?: string }",
+      "paramsDecl": "input?: { mode?: string; teamMode?: string }",
+      "returns": "Promise<{ ok: boolean; relaunching?: boolean; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：切换个人模式 / 团队模式（团队内切换工作方式需管理员）→ 重启应用"
+    },
+    {
+      "name": "hubSetServer",
+      "channel": "hub:set-server",
+      "paramsImpl": "input?: { enabled?: boolean; host?: string; port?: number | string }",
+      "paramsDecl": "input?: { enabled?: boolean; host?: string; port?: number | string }",
+      "returns": "Promise<{ ok: boolean; server?: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string }; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：管理员：配置并启停控制面 HTTP 服务（默认回环；非回环需 CODEX_HARNESS_HUB_ALLOW_PUBLIC=1）"
+    },
+    {
+      "name": "hubAudit",
+      "channel": "hub:audit",
+      "paramsImpl": "input?: { limit?: number }",
+      "paramsDecl": "input?: { limit?: number }",
+      "returns": "Promise<{ ok: boolean; entries: Array<{ at: number; action: string; actor: string; detail: string }> }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-28：管理员：最近审计流水（登录 / 用户管理 / 模式切换 / 路径越权拒绝）"
     }
   ]
 }

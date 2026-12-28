@@ -25,6 +25,8 @@ export const ESSENTIAL_DOMAINS: readonly string[] = [
   "user", "capabilities",
   // 宿主基础能力（对话框、可信根校验、诊断与存储）与应用锁（停用即绕过锁屏）
   "app", "app-lock", "dialog", "fs",
+  // 12-28 Hub 鉴权 / 团队模式：停用即绕过登录门禁与账户管理
+  "hub",
   // 引擎与会话主链路
   "engine", "codex", "thread-runtime", "threads",
   // 其他功能的前置

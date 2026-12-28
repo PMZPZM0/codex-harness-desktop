@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileStat, sizeLabel } from "./app-diagnostics";
 import { locateFile } from "../file-locate";
 import { threadCwd } from "../runtime-refs";
+import { assertHubPathAccess } from "../hub/runtime-state";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import type { HostCaps } from "../runtime/seams";
@@ -59,6 +60,7 @@ export const fsFeature = defineFeature<null>({
       /* ⛔ 10-29 用户令：编辑器保存不再判可信根（工作区外的文件也要能改）。
          ⚠️ 仍然**忽略**渲染层传入的 `root` —— 它从来不是校验依据，只是历史参数。 */
       const resolved = path.resolve(input.path);
+      assertHubPathAccess(resolved);
       await fs.writeFile(resolved, input.content, "utf8");
       return { ok: true };
     });
@@ -66,6 +68,7 @@ export const fsFeature = defineFeature<null>({
     // 引擎的 fs/readFile 是给 AI 用的工具，非任务上下文会失败或返回结构不一致。
     ipcHost.handle("fs:read", async (_event, input: { path: string; threadId?: string }) => {
       const { abs: target } = resolvePreviewPath(input.path, input.threadId);
+      assertHubPathAccess(target);
       // ⛔ 隐私加固（09-19 审计高危）：预览通道原来是"任意路径读"——渲染层被注入（XSS）即可
       // 读全盘文件（含系统敏感目录）。收敛到可信根：会话工作目录、userData、用户选过的路径。
       // 口径与 harness-image 协议（09-13 审计 S5）完全一致，合法预览不受影响。
@@ -83,6 +86,7 @@ export const fsFeature = defineFeature<null>({
     ipcHost.handle("fs:exists", async (_event, input: { path: string }) => {
       try {
         const target = path.resolve(input.path);
+        assertHubPathAccess(target);
         const stat = fileStat(target);
         return { exists: Boolean(stat && stat.isFile()) };
       } catch {
@@ -94,6 +98,7 @@ export const fsFeature = defineFeature<null>({
     ipcHost.handle("fs:reveal", async (_event, input: { path: string }) => {
       /* ⛔ 10-29 用户令：定位也不再判可信根（预览已放开，定位跟着放开）。 */
       const target = path.resolve(input.path);
+      assertHubPathAccess(target);
       const stat = await fs.stat(target).catch(() => null);
       if (!stat || !stat.isFile()) throw new Error(`文件不存在：${input.path}`);
       host.shell.showItemInFolder(target);
@@ -106,6 +111,7 @@ export const fsFeature = defineFeature<null>({
        同名 + 尾段打分 + 有界预算）。⛔ 它不读内容、不写、不返回目录，只回一条路径。 */
     ipcHost.handle("fs:locate", async (_event, input: { path: string; threadId?: string }) => {
       const { abs } = resolvePreviewPath(String(input?.path ?? ""), input?.threadId);
+      assertHubPathAccess(abs);
       const direct = fileStat(abs);
       if (direct && direct.isFile()) return { path: abs };
       return { path: await locateFile(abs) };

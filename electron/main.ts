@@ -12,6 +12,7 @@ import http from "node:http";
 import { ChannelBotService, type ChannelBotConfig } from "./channel-bot";
 import { defaultUserDataDir, ensureTrustedProject, resolveStartupUserData } from "./data-dir";
 import { consumeResetRequest } from "./app-lock";
+import { initHubRuntime } from "./hub/runtime-state";
 import { CodexServer, codexBinaryPath } from "./codex-server";
 import { reasoningItemText } from "./reasoning-text";
 import { remoteStepOf } from "./remote-step";
@@ -196,6 +197,9 @@ app.setName("Codex Harness Desktop");
    data-dir.json 明确指过才一起删 —— 不会误删用户随手选的普通文件夹。 */
 let startupUserData = resolveStartupUserData();
 if (consumeResetRequest(defaultUserDataDir(), startupUserData)) startupUserData = defaultUserDataDir();
+/* 12-28 Hub 鉴权：团队模式下按登录态决定本次进程的运行时根（未登录 → 隔离的 prelogin 空目录；
+   已登录 → 共享智能体根 或 该用户名的独立目录）。⛔ 必须在 app.setPath("userData") 之前。 */
+startupUserData = initHubRuntime(startupUserData, process.argv);
 app.setPath("userData", startupUserData);
 
 /* ⛔ 域挂载点 = **此处**（userData 已定之后），不是 composition.gen 被 import 时 ——

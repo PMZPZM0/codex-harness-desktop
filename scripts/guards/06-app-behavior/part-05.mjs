@@ -137,8 +137,8 @@ export async function run() {
     /* ⛔ 10-26：应用锁给主界面包了一层 AppLockGate（未开启锁时直接透传）⇒ 断言跟着改；
        意图不变：**宠物窗/活动窗不经过 App()**（在入口分流，不在 App 里条件调用 hook）。 */
     (mainEntrySrc.includes('petSurface === "activity"') && mainEntrySrc.includes("isPetActivityWindow ? <PetActivity />")
-      && mainEntrySrc.includes("isPetWindow ? <PetFloat /> : <AppLockGate><App /></AppLockGate>") ? ok : fail)(
-      "【232】渲染入口按 ?pet=1 / ?pet=activity 分流（不在 App() 里条件调用 hook）"
+      && mainEntrySrc.includes("isPetWindow ? <PetFloat /> : <AppLockGate><HubAuthGate><App /></HubAuthGate></AppLockGate>") ? ok : fail)(
+      "【232】渲染入口按 ?pet=1 / ?pet=activity 分流（不在 App() 里条件调用 hook；主界面经 AppLockGate → HubAuthGate 包裹）"
     );
     /* ⑧ 浮窗**不登记 window-bus**：登记进去会白收 codex:event 广播，还会被卷进弹窗语义 */
     (!winSrc.includes("registerBusWindow") ? ok : fail)(

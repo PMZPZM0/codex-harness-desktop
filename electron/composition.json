@@ -863,6 +863,13 @@
       "config": null
     },
     {
+      "id": "hub",
+      "enabled": true,
+      "file": "features/hub-ipc.ts",
+      "export": "hubFeature",
+      "config": null
+    },
+    {
       "id": "artifact",
       "enabled": true,
       "file": "features/artifact-archive-ipc.ts",
