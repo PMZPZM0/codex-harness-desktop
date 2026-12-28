@@ -76,6 +76,8 @@ export type AgentBotsDialogProps = {
   /** 当前存在的智能体预设 id（用于把已删除预设的孤儿机器人收容到内置默认智能体视图）。 */
   knownAgentIds: string[];
   ctx: AgentBotsContext;
+  /** 从「连接飞书」这类入口打开时，新机器人默认选好渠道（仍可改）。 */
+  initialChannel?: string;
   onClose: () => void;
 };
 
@@ -89,7 +91,7 @@ function errorText(error: unknown): string {
 }
 
 /** 智能体的机器人连接管理弹窗：按智能体隔离的机器人列表 + 新增 / 修改 / 断开连接 / 删除。 */
-export function AgentBotsDialog({ agent, knownAgentIds, ctx, onClose }: AgentBotsDialogProps) {
+export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onClose }: AgentBotsDialogProps) {
   const { bots: allBots, channelOnline, threads, botBindings, botStream } = ctx;
   const agentBots = botsOfAgent(allBots, agent.id, knownAgentIds);
   const [selectedId, setSelectedId] = useState("");
@@ -143,13 +145,13 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, onClose }: AgentBot
     const draft: AgentBotEntry = {
       id: crypto.randomUUID(),
       name: `${agent.name}的机器人`.slice(0, NAME_MAX),
-      channel: "",
+      channel: normalizeBotChannel(initialChannel ?? ""),
       enabled: false,
       agentId: agent.id,
     };
     ctx.setBotsPersist((cur) => [...cur, draft]);
     setSelectedId(draft.id);
-    ctx.showToast("机器人已创建", `已加入「${agent.name}」；选择渠道并完成连接后即可使用`);
+    ctx.showToast("机器人已创建", `已加入「${agent.name}」；${draft.channel ? "完成下方连接即可使用" : "选择渠道并完成连接后即可使用"}`);
   };
 
   /** 启用 / 停用（停用保留凭据；真正清凭据走「断开连接」）。启用前拦渠道占用。 */

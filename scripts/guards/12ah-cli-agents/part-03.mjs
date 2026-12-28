@@ -368,6 +368,18 @@ export async function run() {
     && /AgentTeamBotsSection/.test(readFileSync(join(ROOT, "src/features/settings-teams/TeamsSettingsSection.tsx"), "utf8"))
     && /parseTeamMemberAgentId/.test(botMainRouteSrc) && /systemPrompt/.test(botMainRouteSrc),
     "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
+  /* 12-28 用户令：工作伙伴里面的每个智能体也都可以单独连接飞书。 */
+  const groupPartnerSettingsSrc = readFileSync(join(ROOT, "src/features/harness-team/03-team-settings.tsx"), "utf8");
+  const groupPartnerButtonSrc = readFileSync(join(ROOT, "src/features/harness-team/31-partner-feishu.tsx"), "utf8");
+  const groupPartnerIndexSrc = readFileSync(join(ROOT, "src/features/harness-team/index.tsx"), "utf8");
+  const groupPartnerViewSrc = readFileSync(join(ROOT, "src/features/harness-team/04-team-group-view.tsx"), "utf8");
+  ok(/groupMemberAgentId/.test(readFileSync(join(ROOT, "src/lib/agent-bots.mjs"), "utf8"))
+    && /parseGroupMemberAgentId/.test(botMainRouteSrc) && /harness-teams\.json/.test(botMainRouteSrc) && /groupMemberInstruction/.test(botMainRouteSrc)
+    && /AgentBotsDialog/.test(groupPartnerButtonSrc) && /groupMemberAgentId\(groupId, member\.id\)/.test(groupPartnerButtonSrc)
+    && /initialChannel="feishu"/.test(groupPartnerButtonSrc) && /连接飞书/.test(groupPartnerButtonSrc) && /PartnerFeishuButton/.test(groupPartnerSettingsSrc)
+    && /botCtx/.test(groupPartnerIndexSrc) && /reassignGroupMemberBots/.test(groupPartnerIndexSrc)
+    && /botCtx\?: AgentBotsContext/.test(groupPartnerViewSrc) && /initialChannel\?: string/.test(botDialogSrcForPresets),
+    "工作伙伴每个智能体可单独连接飞书：归属 id partner:<groupId>:<memberId>；伙伴行「连接飞书」打开机器人弹窗（默认飞书渠道）；入站按该成员绑定目标注入人设（预设 / 专家 / 专家团 / 子智能体）；删群或移成员把机器人转交默认智能体并给失效提示");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
     && /followupBlock,/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)

@@ -35,9 +35,14 @@ import {
 import { AppSelect } from "../../components/AppSelect";
 import { MemberAvatar } from "./13-team-avatar";
 import { FlowPreview, FormPreview, LayoutPreview, ReplyPreview } from "./26-team-settings-preview";
+import type { AgentBotsContext } from "../agent-bots";
+import { PartnerFeishuButton } from "./31-partner-feishu";
 
 type Props = {
   group: TeamGroup;
+  /** 12-28：每个伙伴可单独连接飞书等机器人渠道（复用全局机器人上下文）。 */
+  allGroups?: TeamGroup[];
+  botCtx?: AgentBotsContext;
   /** 体检提示（含"还没有伙伴"这类建议，只在这里展示） */
   issues?: string[];
   limit: number;
@@ -252,7 +257,7 @@ export function TeamViewModeSettings({ messageLayout, onMessageLayout, replyMode
 }
 
 /** 群设置页：伙伴、群记忆、文件、定时任务与解散群等分区（视图开关已拆到 TeamViewModeSettings）。 */
-function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner, onMute, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
+function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartner, onRemovePartner, onMute, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
   const [targets, setTargets] = useState<Target[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [pick, setPick] = useState("");
@@ -546,6 +551,7 @@ function TeamSettingsImpl({ group, issues, limit, onAddPartner, onRemovePartner,
                   ? <em className="team-settings__tag" title={`后台调度目标：${p.targetKind}`}>{KIND_LABEL[p.targetKind] ?? p.targetKind}</em>
                   : <em className="team-settings__tag team-settings__tag--warn" title="手打的名字没有对应的智能体，派不了活">未绑定</em>}
               </span>
+              <PartnerFeishuButton groupId={group.id} member={p} groups={allGroups} fallbackGroup={group} kindLabel={KIND_LABEL[p.targetKind] ?? p.targetKind ?? "智能体"} botCtx={botCtx} />
               <button type="button" className="team-settings__mini" onClick={() => void run(() => onMute(p.id, !p.muted))} disabled={busy}>
                 {p.muted ? "取消静音" : "静音"}
               </button>
@@ -1123,4 +1129,8 @@ export const TeamSettings = memo(TeamSettingsImpl, (a, b) => (
   && a.group.adminId === b.group.adminId
   && a.group.memory === b.group.memory && a.group.rules === b.group.rules && a.group.memoryNotes === b.group.memoryNotes
   && a.group.schedules === b.group.schedules && a.group.workspace === b.group.workspace
+  && a.allGroups === b.allGroups
+  && a.botCtx?.bots === b.botCtx?.bots && a.botCtx?.channelOnline === b.botCtx?.channelOnline
+  && a.botCtx?.botBindings === b.botCtx?.botBindings && a.botCtx?.threads === b.botCtx?.threads
+  && a.botCtx?.pairCode === b.botCtx?.pairCode && a.botCtx?.pairPending === b.botCtx?.pairPending
 ));

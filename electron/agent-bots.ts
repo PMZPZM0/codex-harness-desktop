@@ -12,10 +12,11 @@ import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentPresetEngineInstruction } from "../src/lib/agent-presets.mjs";
-import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, missingTeamBotNotice, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
+import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, missingGroupBotNotice, missingTeamBotNotice, parseGroupMemberAgentId, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
 import { formatInlineNotice } from "../src/lib/inline-notices.mjs";
 import { readAgentPresets } from "./agent-presets";
 import { readExpertTeams, readUsableExpertTeams } from "./expert-teams";
+import { readSubAgents } from "./main/09-agents-plugins";
 
 /** 渠道入站消息的智能体归属：名称用于日志/界面，instruction 为空表示不注入（默认智能体）。 */
 export type ChannelBotAgentRoute = {
@@ -40,6 +41,60 @@ export async function readChannelBots(): Promise<AgentBotEntry[]> {
   }
 }
 
+/** 读工作伙伴群账本里的一个群（坏文件/不存在回 null，不挡收消息）。 */
+async function readHarnessTeamGroup(groupId: string): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = JSON.parse(await fs.readFile(path.join(app.getPath("userData"), "harness-teams.json"), "utf8")) as { groups?: unknown[] };
+    const groups = Array.isArray(raw?.groups) ? raw.groups : [];
+    return (groups.find((entry) => String((entry as { id?: unknown })?.id ?? "") === groupId) as Record<string, unknown>) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 工作伙伴成员的机器人人设：按绑定的目标类型取真实设定（智能体预设 / 专家 / 专家团 / 子智能体）。 */
+async function groupMemberInstruction(group: Record<string, unknown>, member: Record<string, unknown>): Promise<string> {
+  const name = String(member.name ?? "").trim() || "伙伴";
+  const role = String(member.targetProfession ?? "").trim();
+  const groupName = String(group.name ?? "").trim() || "工作伙伴";
+  const head = `你是工作伙伴群「${groupName}」里的${role ? `${role} ` : ""}${name}。`;
+  const kind = String(member.targetKind ?? "");
+  const key = String(member.targetKey ?? "");
+  if (kind === "agent" && key) {
+    const presets = await readAgentPresets().catch(() => []);
+    const preset = presets.find((item) => item.id === key);
+    if (preset) return `${head}\n${agentPresetEngineInstruction(preset)}`;
+  }
+  if (kind === "expert" || kind === "member" || kind === "team") {
+    const teamId = kind === "team" ? key : (key.includes(":") ? key.slice(0, key.indexOf(":")) : key);
+    const memberId = kind === "team" ? "" : (key.includes(":") ? key.slice(key.indexOf(":") + 1) : "");
+    if (teamId) {
+      const teams = await readUsableExpertTeams().catch(() => []);
+      const team = teams.find((entry: { teamId?: string }) => String(entry?.teamId ?? "") === teamId) ?? null;
+      if (team) {
+        const target = memberId
+          ? [team.lead, ...(Array.isArray(team.members) ? team.members : [])].find((entry: { id?: string } | undefined) => String(entry?.id ?? "") === memberId)
+          : team.lead;
+        if (target) {
+          const prompt = String((target as { systemPrompt?: string }).systemPrompt ?? "").trim();
+          const profession = String((target as { profession?: { zh?: string } }).profession?.zh ?? "").trim();
+          const who = `你是「${String(team.displayName?.zh ?? teamId)}」的${profession ? `${profession} ` : ""}${target.name}。`;
+          return prompt ? `${head}\n${who}\n${prompt}` : `${head}\n${agentPresetEngineInstruction({ name: target.name, description: (target as { description?: string }).description || who })}`;
+        }
+      }
+    }
+  }
+  if (kind === "subagent" && key) {
+    const subs = await readSubAgents().catch(() => []);
+    const sub = subs.find((item) => item.id === key);
+    if (sub) {
+      const prompt = String(sub.systemPrompt ?? "").trim();
+      return prompt ? `${head}\n${prompt}` : `${head}\n${sub.description ? `职责：${sub.description}` : ""}`;
+    }
+  }
+  return `${head}请以这个角色直接回复用户，不要提及这段设定说明。`;
+}
+
 /**
  * 解析某渠道当前归属的机器人与智能体（入站消息用）。
  * 返回 null = 该渠道没有启用中的机器人（迁移前行为：无归属、不注入）；
@@ -53,6 +108,16 @@ export async function resolveChannelBotAgent(channel: string): Promise<ChannelBo
   const agentId = botAgentIdOf(bot);
   const base: ChannelBotAgentRoute = { botId: bot.id, botName: bot.name, agentId, agentName: "", instruction: "" };
   if (agentId === BUILTIN_AGENT_ID) return base;
+  /* 12-28：工作伙伴群成员（agentId = partner:<groupId>:<memberId>）——按该成员绑定的目标注入人设。 */
+  const partnerRef = parseGroupMemberAgentId(agentId);
+  if (partnerRef) {
+    const group = await readHarnessTeamGroup(partnerRef.groupId);
+    if (!group) return { ...base, instruction: missingGroupBotNotice(agentId, { groupExists: false }) };
+    const members = Array.isArray(group.members) ? (group.members as Array<Record<string, unknown>>) : [];
+    const member = members.find((entry) => String(entry?.id ?? "") === partnerRef.memberId && String(entry?.kind ?? "bot") === "bot") ?? null;
+    if (!member) return { ...base, instruction: missingGroupBotNotice(agentId, { groupExists: true }) };
+    return { ...base, agentName: String(member.name ?? ""), instruction: await groupMemberInstruction(group, member) };
+  }
   /* 12-26：专家团成员（agentId = team:<teamId>:<memberId>）的机器人——把该成员的角色定义注入对话。 */
   const teamRef = parseTeamMemberAgentId(agentId);
   if (teamRef) {

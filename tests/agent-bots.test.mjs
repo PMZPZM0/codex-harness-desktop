@@ -15,10 +15,14 @@ import {
   botsOfAgent,
   channelOccupantFor,
   channelOwnerBotOf,
+  groupMemberAgentId,
+  missingGroupBotNotice,
   missingTeamBotNotice,
   normalizeBotChannel,
   normalizeBotEntry,
+  parseGroupMemberAgentId,
   parseTeamMemberAgentId,
+  reassignGroupMemberBots,
   reassignTeamBots,
   teamBotAgentsOf,
   teamMemberAgentId,
@@ -64,6 +68,10 @@ test("按智能体隔离：每个智能体只看到自己的机器人；默认�
   const orphan = { id: "b-orphan", name: "孤儿", channel: "qq", enabled: false, agentId: "agent:gone" };
   assert.deepEqual(botsOfAgent([...BOTS, orphan], BUILTIN_AGENT_ID, known).map((b) => b.id), ["b-legacy", "b-orphan"]);
   assert.deepEqual(botsOfAgent([...BOTS, orphan], "agent:gone", known).map((b) => b.id), ["b-orphan"]);
+  /* 工作伙伴 / 专家团成员的机器人归各自入口，不被默认智能体收容 */
+  const partnerBot = { id: "b-partner", name: "伙伴飞书", channel: "feishu", enabled: true, agentId: groupMemberAgentId("grp_1", "m1") };
+  const teamBot = { id: "b-team", name: "团成员飞书", channel: "feishu", enabled: false, agentId: teamMemberAgentId("t1", "m2") };
+  assert.deepEqual(botsOfAgent([...BOTS, partnerBot, teamBot], BUILTIN_AGENT_ID, known).map((b) => b.id), ["b-legacy"]);
 });
 
 test("渠道占用：同一渠道只认第一条启用中的机器人；停用/别的机器人不影响", () => {
@@ -210,4 +218,42 @@ test("入站兜底：团队机器人归属失效时给出可读提示（不静�
   const appTeams = fs.readFileSync("src/features/app-state/parts/part07/02-seg/01-connectors-subagents-teams.tsx", "utf8");
   assert.match(appTeams, /reassignTeamBots\(cur, teamId\)/);
   assert.match(appTeams, /reassignTeamBots\(cur, savedId, removedMemberIds\)/);
+});
+
+test("工作伙伴成员机器人归属：partner:<groupId>:<memberId>（memberId 含冒号可反解）", () => {
+  const id = groupMemberAgentId("grp_1", "tgt:agent:preset-a");
+  assert.equal(id, "partner:grp_1:tgt:agent:preset-a");
+  assert.deepEqual(parseGroupMemberAgentId(id), { groupId: "grp_1", memberId: "tgt:agent:preset-a" });
+  assert.equal(parseGroupMemberAgentId("team:t1:m1"), null);
+  assert.equal(parseGroupMemberAgentId("partner:grp_1:"), null);
+  assert.equal(groupMemberAgentId("", "m"), "");
+});
+
+test("工作伙伴解散/移除成员：成员机器人转交内置默认智能体（其它群不动）", () => {
+  const bots = [
+    { id: "g1-a", channel: "feishu", enabled: true, agentId: groupMemberAgentId("g1", "m-a") },
+    { id: "g1-b", channel: "wechat", enabled: false, agentId: groupMemberAgentId("g1", "m-b") },
+    { id: "g2-a", channel: "telegram", enabled: true, agentId: groupMemberAgentId("g2", "m-a") },
+    { id: "legacy", channel: "wechat", enabled: true },
+  ];
+  const whole = reassignGroupMemberBots(bots, "g1");
+  assert.equal(whole.find((b) => b.id === "g1-a").agentId, BUILTIN_AGENT_ID);
+  assert.equal(whole.find((b) => b.id === "g1-b").agentId, BUILTIN_AGENT_ID);
+  assert.equal(whole.find((b) => b.id === "g2-a").agentId, "partner:g2:m-a");
+  assert.equal(whole.find((b) => b.id === "legacy").agentId, undefined);
+  const one = reassignGroupMemberBots(bots, "g1", ["m-b"]);
+  assert.equal(one.find((b) => b.id === "g1-a").agentId, "partner:g1:m-a");
+  assert.equal(one.find((b) => b.id === "g1-b").agentId, BUILTIN_AGENT_ID);
+  assert.equal(bots[0].agentId, "partner:g1:m-a");
+  /* 失效提示与主进程 / 面板接线 */
+  assert.match(missingGroupBotNotice("partner:g1:m-a", { groupExists: false }), /已被解散/);
+  assert.match(missingGroupBotNotice("partner:g1:m-a", { groupExists: true }), /已被移除/);
+  const route = fs.readFileSync("electron/agent-bots.ts", "utf8");
+  assert.match(route, /parseGroupMemberAgentId/);
+  assert.match(route, /harness-teams\.json/);
+  assert.match(fs.readFileSync("src/features/harness-team/index.tsx", "utf8"), /reassignGroupMemberBots\(cur, active\.id/);
+  const button = fs.readFileSync("src/features/harness-team/31-partner-feishu.tsx", "utf8");
+  assert.match(button, /groupMemberAgentId\(groupId, member\.id\)/);
+  assert.match(button, /initialChannel="feishu"/);
+  assert.match(fs.readFileSync("src/features/harness-team/03-team-settings.tsx", "utf8"), /PartnerFeishuButton/);
 });

@@ -89,10 +89,14 @@ import { scrollToOffsetInstant } from "../../components/scroll-utils";
 /* ⛔ 11-11 独立板块：异步执行反馈（群聊与外面会话共用同一块；零 IPC、自己订阅事件）。 */
 import { AsyncRunPanel } from "../async-run-feedback";
 import type { HarnessAppApi } from "../app-state";
+import type { AgentBotsContext } from "../agent-bots";
 
 type Props = {
   /** 11-07 用户令「输入框侧边粗条同步」：宿主 app（ComposerRail 需要）。 */
   app?: HarnessAppApi;
+  /** 12-28：工作伙伴每个智能体单独连接飞书等渠道（复用全局机器人上下文）。 */
+  botCtx?: AgentBotsContext;
+  allGroups?: TeamGroup[];
   group: TeamGroup;
   rows: GroupMessageRow[];
   issues?: string[];
@@ -244,7 +248,7 @@ function TeamQuoteBlock({ quote, nameOf, faceOfId, mentionCandidates, mentionPar
 /** 工作伙伴 · 群聊视图：消息流 / 运行中的流式卡 / 群设置都在这里（引用块走 TeamQuoteBlock）。
  *  ⛔ 11-09 加部件时把原来的注释挤开了，守卫【295】会盯「导出函数必须有中文文档注释」，别再挪。 */
 export function TeamGroupView({
-  app, group, rows, issues, busy, notice, limit,
+  app, botCtx, allGroups, group, rows, issues, busy, notice, limit,
   onAddPartner, onRemovePartner, onMute, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles,
   onDeleteGroup, onClearMessages, onRename, onSend,
   onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule,
@@ -1580,6 +1584,8 @@ export function TeamGroupView({
           />
           <TeamSettings
             group={group}
+            allGroups={allGroups}
+            botCtx={botCtx}
             issues={issues}
             limit={limit}
             onAddPartner={onAddPartner}

@@ -29,6 +29,8 @@ import { saveTemplate, templateFromGroup } from "../../lib/team-templates.mjs";
 import { isTeamPopoutWindow } from "../../lib/team-popout";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 import type { HarnessAppApi } from "../app-state";
+import type { AgentBotsContext } from "../agent-bots";
+import { reassignGroupMemberBots } from "../../lib/agent-bots.mjs";
 
 type TeamPanelProps = {
   onOpenModelSettings?: () => void;
@@ -52,6 +54,13 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
   } = useTeamGroups();
   const [activeId, setActiveId] = useState("");
   const [notice, setNotice] = useState("");
+  /* 12-28：工作伙伴里的每个智能体都能单独连飞书等渠道 —— 复用全局机器人上下文。 */
+  const botCtx: AgentBotsContext | undefined = app ? {
+    bots: app.bots, setBotsPersist: app.setBotsPersist, channelOnline: app.channelOnline, setChannelOnline: app.setChannelOnline,
+    threads: app.threads, botBindings: app.botBindings, setBotBinding: app.setBotBinding, botStream: app.botStream,
+    updateBotStream: app.updateBotStream, openAppConfirm: app.openAppConfirm, showToast: app.showToast,
+    loadPairStates: app.loadPairStates, pairCode: app.pairCode, pairPending: app.pairPending, setPairPending: app.setPairPending,
+  } : undefined;
   /* 左栏（11-06 用户：「群列表功能太少，新建群还在底部」）：新建移到顶部 + 搜索 + 每群操作菜单。
      ⛔ 11-06 二次（用户：「这个新建群里展示也不好看，做成弹窗，功能丰富一点」）：
        `createOpen` 现在只表示**弹窗开没开**，名字/简介/项目地址/初始伙伴全部搬进弹窗填一次。 */
@@ -119,6 +128,7 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
     setDeleteTarget(null);
     const r = await removeGroup(target.id);
     if (!r.ok) { setNotice(r.error || "解散失败"); return; }
+    app?.setBotsPersist((cur) => reassignGroupMemberBots(cur, target.id));
     setNotice(
       r.totalThreads
         ? `已解散「${target.name}」，连同 ${r.removedThreads}/${r.totalThreads} 条群会话${r.failed.length ? `（${r.failed.length} 条删不掉）` : ""}`
@@ -280,6 +290,8 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
         ) : active ? (
           <TeamGroupView
             app={app}
+            botCtx={botCtx}
+            allGroups={groups}
             group={active}
             rows={rowsByGroup[active.id] ?? []}
             busy={busyByGroup[active.id] ?? []}
@@ -288,7 +300,11 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
             issues={issues[active.id]}
             limit={limit}
             onAddPartner={(p) => addPartner(active.id, p)}
-            onRemovePartner={(id) => removePartner(active.id, id)}
+            onRemovePartner={async (id) => {
+              const r = await removePartner(active.id, id);
+              if (r.ok) app?.setBotsPersist((cur) => reassignGroupMemberBots(cur, active.id, [id]));
+              return r;
+            }}
             onMute={(id, m) => mute(active.id, id, m)}
             onSetManager={(memberId, managerId) => setManagerOf(active.id, memberId, managerId)}
             /* ⛔ 11-09：管理员入口必须接到 store 的 setAdminOf（原来只接了 IPC，界面点不到）。 */
@@ -326,7 +342,10 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
             onClearMessages={() => clearMessages(active.id)}
             onDeleteGroup={async () => {
               const r = await removeGroup(active.id);
-              if (r.ok) setActiveId("");
+              if (r.ok) {
+                setActiveId("");
+                app?.setBotsPersist((cur) => reassignGroupMemberBots(cur, active.id));
+              }
               return r;
             }}
             /* 派活：@ 了谁就把这句话交给谁 —— 各自落各自的子会话，产出再投影回来 */

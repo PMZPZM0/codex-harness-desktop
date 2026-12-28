@@ -3724,3 +3724,11 @@
 .team-artifacts-head > strong { font-size: 13px; }
 .team-artifacts-head > small { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-artifacts-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 12px 12px; }
+
+/* 12-28：工作伙伴伙伴「连接飞书」按钮（已连接态） */
+.team-settings__mini--feishu { display: inline-flex; align-items: center; gap: 3px; }
+.team-settings__mini--feishu.is-on {
+  color: var(--ok, #16a34a);
+  border-color: color-mix(in srgb, var(--ok, #16a34a) 40%, var(--line));
+  background: color-mix(in srgb, var(--ok, #16a34a) 8%, transparent);
+}

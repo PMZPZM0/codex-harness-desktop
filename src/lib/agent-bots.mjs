@@ -101,6 +101,8 @@ export function botsOfAgent(bots, agentId, knownAgentIds) {
   return list.filter((bot) => {
     if (want !== BUILTIN_AGENT_ID) return bot.agentId === want;
     if (bot.agentId === BUILTIN_AGENT_ID) return true;
+    /* 专家团成员 / 工作伙伴成员的机器人归各自入口管，⛔ 不因预设页没带全 id 就收容到默认视图。 */
+    if (bot.agentId.startsWith("team:") || bot.agentId.startsWith("partner:")) return false;
     return known !== null && !known.has(bot.agentId);
   });
 }
@@ -251,4 +253,47 @@ export function teamBotAgentsOf(teams) {
     }
   }
   return out;
+}
+
+/* ── 12-28：工作伙伴群成员的机器人连接（每个智能体可单独连飞书等渠道）──────────────── */
+
+/** 工作伙伴群成员的机器人归属 id：`partner:<groupId>:<memberId>`（memberId 可能含冒号，解析只切第一刀）。 */
+export function groupMemberAgentId(groupId, memberId) {
+  const g = String(groupId ?? "").trim();
+  const m = String(memberId ?? "").trim();
+  return g && m ? `partner:${g}:${m}` : "";
+}
+
+/** 反解 `groupMemberAgentId`；不是这个形状返回 null。 */
+export function parseGroupMemberAgentId(agentId) {
+  const src = String(agentId ?? "");
+  if (!src.startsWith("partner:")) return null;
+  const rest = src.slice("partner:".length);
+  const cut = rest.indexOf(":");
+  if (cut <= 0 || cut === rest.length - 1) return null;
+  return { groupId: rest.slice(0, cut), memberId: rest.slice(cut + 1) };
+}
+
+/** 群被解散 / 成员被移出：把这些成员的机器人转给内置默认智能体（避免孤儿被收容或入站无声退回默认人设）。 */
+export function reassignGroupMemberBots(bots, groupId, removedMemberIds = null) {
+  const gid = String(groupId ?? "").trim();
+  const prefix = gid ? `partner:${gid}:` : "";
+  if (!prefix) return Array.isArray(bots) ? bots : [];
+  const only = Array.isArray(removedMemberIds)
+    ? new Set(removedMemberIds.map((id) => String(id ?? "").trim()).filter(Boolean))
+    : null;
+  return (Array.isArray(bots) ? bots : []).map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const agentId = String(raw.agentId ?? "").trim();
+    if (!agentId.startsWith(prefix)) return raw;
+    if (only && !only.has(agentId.slice(prefix.length))) return raw;
+    return { ...raw, agentId: BUILTIN_AGENT_ID };
+  });
+}
+
+/** 入站消息遇到「机器人原归属的工作伙伴群/成员已失效」时的隐藏提示（⛔ 不自行扮演该角色）。 */
+export function missingGroupBotNotice(agentId, { groupExists = false } = {}) {
+  const why = groupExists ? "所属工作伙伴群里的这个成员已被移除" : "所属工作伙伴群已被解散";
+  return `【机器人连接提示】这个机器人原绑定的工作伙伴成员（${String(agentId ?? "")}）已失效：${why}。`
+    + "请直接告知用户到工作伙伴群里重新为该机器人指定归属；⛔ 不要自行扮演该角色，也不要假装仍在群里。";
 }

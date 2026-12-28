@@ -59,3 +59,11 @@ export function teamBotAgentsOf(teams: unknown): TeamBotAgent[];
 export function reassignTeamBots(bots: unknown, teamId: unknown, removedMemberIds?: unknown[] | null): AgentBotEntry[];
 /** 入站消息遇到失效的团队机器人归属时的隐藏提示文本。 */
 export function missingTeamBotNotice(agentId: unknown, info?: { teamExists?: boolean }): string;
+
+/* 12-28 工作伙伴群成员机器人连接：归属 id partner:<groupId>:<memberId>。 */
+export function groupMemberAgentId(groupId: unknown, memberId: unknown): string;
+export function parseGroupMemberAgentId(agentId: unknown): { groupId: string; memberId: string } | null;
+/** 群解散 / 成员移除时迁移该成员的机器人到内置默认智能体（返回新数组）。 */
+export function reassignGroupMemberBots(bots: unknown, groupId: unknown, removedMemberIds?: unknown[] | null): AgentBotEntry[];
+/** 入站消息遇到失效的工作伙伴成员机器人归属时的隐藏提示文本。 */
+export function missingGroupBotNotice(agentId: unknown, info?: { groupExists?: boolean }): string;
