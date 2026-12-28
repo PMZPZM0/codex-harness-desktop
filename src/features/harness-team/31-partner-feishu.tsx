@@ -115,7 +115,7 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mute
   return (
     <div className="team-settings__teammates">
       <div className="team-settings__teammates-head">
-        <span className="team-settings__teammates-title" title="每位成员可单独切换执行引擎（默认 Codex，可选本机 CLI）；主理人选 CLI 后由 CLI 直接回复，不会自动调度团成员">专家团成员 · 可单独切换引擎 / 连接飞书 / 静音</span>
+        <span className="team-settings__teammates-title" title="每位成员可单独切换执行引擎（默认 Codex，可选本机 CLI）；主理人选 CLI 后由 CLI 直接回复，可调用调度工具派成员">专家团成员 · 可单独切换引擎 / 连接飞书 / 静音</span>
       </div>
       {entries.map((entry) => {
         const role = entry.isLead ? "主理人" : entry.profession || "成员";
@@ -135,7 +135,7 @@ export function TeamPartnerMembers({ teamId, groups, fallbackGroup, botCtx, mute
                 onChange={(next) => onSetEngine(entry.agentId, next)}
                 disabled={busy}
                 ariaLabel={`${entry.name} 的执行引擎`}
-                title={entry.isLead ? "切换主理人执行引擎（默认 Codex；选 CLI 后该成员由 CLI 直接回复，不自动调度团成员）" : "切换该成员执行引擎（默认 Codex，可选本机 CLI 智能体）"}
+                title={entry.isLead ? "切换主理人执行引擎（默认 Codex；选 CLI 后该成员由 CLI 直接回复，可调用调度工具派成员）" : "切换该成员执行引擎（默认 Codex，可选本机 CLI 智能体）"}
               />
             ) : null}
             {botCtx ? (

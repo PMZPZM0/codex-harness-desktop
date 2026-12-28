@@ -646,6 +646,7 @@ async function invokeMemberViaCli(args: {
     teamBriefOf(team as never, String(member.id), liveGroup),
     `${orderFrom}\n${senderLineOf(leadSender)}\n${taskLineOf(leadSender, humanizeRefs(String(input.query ?? "")))}\n=== END ===`,
     `本次任务由本机 CLI 智能体「${resolved.cli.name}」直接执行。${MEMBER_TASK_NOTE}⛔ 产出里指代下达人请写「管理员」或「上级」，⛔ 不要写成「用户要求我」。`,
+    liveGroup ? "你在工作伙伴群里：可用 group_say(to=成员名字) 把任务交给群里其他成员（不填 to 只是发言），group_read 回看群聊，group_members 查成员名单（经 MCP 或 `harness-tool` 调用）。" : "",
   ].filter(Boolean).join("\n\n");
   /* 12-26 审查 M4：项目工作区按调用方语义解析（显式 cwd → 发起会话 cwd；⛔ 不落 homedir）。 */
   const memberCwd = String(input.cwd ?? "").trim() || (await resolveProjectCwd(leadThreadId)) || process.cwd();
@@ -654,6 +655,9 @@ async function invokeMemberViaCli(args: {
     cwd: memberCwd,
     timeoutMs: 1_800_000,
     scopeId: `team-member:${String(team.teamId)}:${String(member.id)}`,
+    ...(liveGroup
+      ? { dispatchScope: { group: { groupId: liveGroup, memberId: liveMemberId, name: String(member.name ?? "") }, cwd: memberCwd } }
+      : {}),
     onDelta: (delta) => {
       teamRunStore.emitDelta(run.runId, delta);
       /* 12-26 审查 M2：群聊流式卡逐字上屏（group-talk-live delta，与引擎成员 / 群聊 CLI 成员同口径）。 */

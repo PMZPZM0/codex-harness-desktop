@@ -112,6 +112,8 @@ export async function resolveTalkTargetEngine(member: Pick<TalkMember, "targetKi
       String(team.lead?.systemPrompt ?? ""),
       hasMembers ? `## 团队成员\n${memberRosterLines(team as never, { withLead: true })}` : "",
       hasMembers && team.sop ? `## 标准工作流程（SOP）\n${team.sop}` : "",
+      /* 12-29：主理人 CLI 引擎经 MCP 调度身份拿得到 team_member_invoke 等工具 ⇒ 提示词写明用法。 */
+      hasMembers ? "## 调度工具\n调度本团成员用 team_member_invoke(memberId, query)（memberId 用上面名册里的 id）；同一阶段互不依赖的多个任务用 team_phase_invoke 并行；发计划用 team_plan；查进度用 team_status。经 MCP 工具直接调用；没有原生 MCP 时用 shell 的 `harness-tool list` 查看、`harness-tool <工具名> '<JSON>'` 调用。" : "",
     ].filter(Boolean).join("\n\n");
     const role = !memberId || kind === "team"
       ? team.lead

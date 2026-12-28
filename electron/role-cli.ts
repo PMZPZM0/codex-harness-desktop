@@ -13,6 +13,7 @@
 import { binOnPath, readUsableCliAgents, type CliAgentDef } from "./cli-agents";
 import { cliDirectShellEnv } from "./cli-direct-env";
 import { runTalkCliDirect } from "./features/group-talk/04-cli";
+import type { CliRunScope } from "./cli-scope-registry";
 
 export type RoleCliResolution = { ok: true; cli: CliAgentDef } | { ok: false; error: string };
 
@@ -33,16 +34,18 @@ export async function resolveRoleCli(cliAgentId?: string): Promise<RoleCliResolu
   return { ok: true, cli };
 }
 
-/** 用选中的 CLI 直接跑一轮角色任务（角色提示词 + 任务已由调用方拼进 prompt）。 */
+/** 用选中的 CLI 直接跑一轮角色任务（角色提示词 + 任务已由调用方拼进 prompt）。
+ *  dispatchScope（12-29）传了就登记本轮可调度身份（专家团主理人可调 team_member_invoke 等）。 */
 export async function runRoleCliTurn(
   cli: CliAgentDef,
-  input: { prompt: string; cwd?: string; timeoutMs?: number; scopeId?: string; onDelta?: (text: string) => void },
+  input: { prompt: string; cwd?: string; timeoutMs?: number; scopeId?: string; dispatchScope?: CliRunScope; onDelta?: (text: string) => void },
 ): Promise<{ ok: boolean; text: string; ms: number }> {
   const started = Date.now();
   try {
     const shellEnv = await cliDirectShellEnv(cli);
     const res = await runTalkCliDirect(cli, String(input.prompt ?? ""), {
       scopeId: String(input.scopeId ?? `role-cli:${cli.id}`),
+      ...(input.dispatchScope ? { dispatchScope: input.dispatchScope } : {}),
       /* 12-26 审查 M4：⛔ 不再回落用户主目录（没有项目上下文、可能写脏主目录）—— 调用方按语义传项目工作区，缺失才用 process.cwd()。 */
       cwd: String(input.cwd ?? "").trim() || process.cwd(),
       shellEnv,

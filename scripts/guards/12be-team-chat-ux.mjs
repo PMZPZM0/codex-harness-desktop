@@ -1331,7 +1331,7 @@ const catalog = [
   const channel = codeOnly(read("electron/features/group-talk/01-channel.ts"));
   const store = codeOnly(read("src/lib/team-talk-threads.mjs"));
   const rows = codeOnly(read("src/features/app-state/parts/part02/02-goal-browser-notice/01-goal-review-file-browser/02-thread-attention-rows.tsx"));
-  ok(/hooks\.relay\(groupId, who\.memberId, who\.name, to, text\)/.test(tools)
+  ok(/hooks\.relay\(groupId, identity\.memberId, identity\.name, to, text\)/.test(tools)
     && /relay: \(gid: string, fromId: string, fromName: string/.test(ipc)
     && /String\(fromName \?\? ""\)\.trim\(\) \|\| "群成员"/.test(ipc),
     "伙伴转交必须写真实发送者：台账名字随 relay 传进来，⛔ 名册查不到也不能退化成「群成员」（截图里的那个标签）");

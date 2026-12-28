@@ -13,19 +13,24 @@ import { cliHostCatalogText, cliHostToolDefs, runCliHostTool } from "../cli-host
 type RpcResult = { ok: boolean; output?: string; error?: string };
 
 /** /mcp 的 tools/list：带 caller 的 CLI 原生 MCP 连接额外拿到渲染层专用工具（图像工坊四件套 / 建模 CLI /
- *  视频剪辑 OpenFilm / 幻灯片预览 / 前端开发 / 文件转换等）；引擎自己的 harness-dispatch 连接不带 caller ⇒
- *  仍只返回 dispatchMcpTools()，不会与 dynamicTools 撞名重复。 */
-export function dispatchCliMcpTools(url: string): unknown[] | null {
+ *  视频剪辑 OpenFilm / 幻灯片预览 / 前端开发 / 文件转换等）；若该 caller 是宿主登记过的工作伙伴群成员 /
+ *  专家团主理人（12-29），再追加本轮可用的群 / 团调度工具（group_say… / team_member_invoke…）。
+ *  引擎自己的 harness-dispatch 连接不带 caller ⇒ 仍只返回 dispatchMcpTools()，不会与 dynamicTools 撞名重复。 */
+export async function dispatchCliMcpTools(url: string): Promise<unknown[] | null> {
   try {
     const caller = String(new URL(url, "http://x").searchParams.get("caller") ?? "").trim();
-    return caller ? cliHostToolDefs() : null;
+    if (!caller) return null;
+    const { cliScopeToolDefs } = await import("../cli-scope-tools");
+    const scoped = await cliScopeToolDefs(caller);
+    return [...cliHostToolDefs(), ...scoped];
   } catch {
     return null;
   }
 }
 
 /** /mcp 的 tools/call：带 caller 的 CLI 调额外同步工具走共享执行端（与渲染层/Codex 同一份实现）；
- *  其它工具仍交 dispatchRpcCall。先按 URL 登记 caller/cwd，保证执行端解析得到工作目录。 */
+ *  先看是不是本轮登记的群 / 团调度工具（12-29），再落到普通宿主工具 / dispatchRpcCall。
+ *  先按 URL 登记 caller/cwd，保证执行端解析得到工作目录。 */
 export async function runDispatchCliMcpCall(
   name: unknown,
   args: Record<string, unknown>,
@@ -35,6 +40,9 @@ export async function runDispatchCliMcpCall(
   const caller = dispatchCliMcpContext(url);
   if (caller) {
     const cwd = String(new URL(url, "http://x").searchParams.get("cwd") ?? "").trim();
+    const { runCliScopeTool } = await import("../cli-scope-tools");
+    const scoped = await runCliScopeTool(caller, name, args);
+    if (scoped) return scoped;
     const out = await runCliHostTool(name, args, { caller, cwd });
     if (out) return out;
   }
@@ -69,7 +77,16 @@ export async function handleDispatchCliRpc(
   const caller = String(payload.caller ?? "").trim();
   const cwd = String(payload.cwd ?? "").trim();
   if (caller && cwd) threadCwd.set(caller, cwd);
-  if (payload.name === "@catalog") return JSON.stringify({ ok: true, output: catalog() + cliHostCatalogText() });
+  if (payload.name === "@catalog") {
+    const scopeCatalog = caller ? await (await import("../cli-scope-tools")).cliScopeCatalogText(caller) : "";
+    return JSON.stringify({ ok: true, output: catalog() + cliHostCatalogText() + scopeCatalog });
+  }
+  /* 12-29：CLI 垫片也能直接调本轮的群 / 团调度工具（与 /mcp 同一执行端）。 */
+  {
+    const { runCliScopeTool } = await import("../cli-scope-tools");
+    const scoped = await runCliScopeTool(caller, payload.name, payload.args ?? {});
+    if (scoped) return JSON.stringify(scoped);
+  }
   /* 12-26：CLI 垫片也能直接调宿主补齐工具（与 /mcp 同一执行端；建模/剪辑/图像等照常联动右栏）。 */
   {
     const out = await runCliHostTool(payload.name, payload.args ?? {}, { caller, cwd });

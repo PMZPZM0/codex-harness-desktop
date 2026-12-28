@@ -94,7 +94,7 @@ export function normalizeTeamConfig(input: any, previous?: any): ExpertTeamConfi
       model: lead.model || undefined,
       sandbox: lead.sandbox || undefined,
       approvalPolicy: lead.approvalPolicy || undefined,
-      /* 12-28：主理人与成员同一条规则 —— 选了 CLI 智能体就保留（发起会话由它直接对话，不自动调度团成员）。 */
+      /* 12-28：主理人与成员同一条规则 —— 选了 CLI 智能体就保留（12-29：主理人 CLI 可调用调度工具派成员）。 */
       cliAgentId: lead.cliAgentId ? String(lead.cliAgentId).trim() || undefined : undefined,
       ...capabilityLists(lead),
     },

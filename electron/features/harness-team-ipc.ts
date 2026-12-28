@@ -1511,11 +1511,28 @@ async function runDispatchRounds(
         });
         options.onPhase?.("started", partner, {});
         broadcastHarnessEvent({ type: "group-talk-live", phase: "started", groupId: group.id, memberId: speakerId, name: speakerName, threadId: liveId, runId, at: Date.now() } as never);
+        /* 12-29：CLI 成员也能调度群成员 / 本团成员 —— 宿主按本轮身份登记 scope（MCP 连接据此拿到 group_say /
+           team_member_invoke 等工具），并在提示最前给一行群名册与工具用法。 */
+        const cliGroupHint = `【工作伙伴群「${group.name}」】你是「${speakerName}」。群成员：${roster.map((m) => m.name).filter(Boolean).join("、") || "（无）"}。\n`
+          + "需要群里其他成员动手时调 group_say（to 填成员名字；不填 to 只是群聊发言）；回看群聊用 group_read；查成员用 group_members。"
+          + "（经 MCP 工具直接调用；没有原生 MCP 时用 shell 的 `harness-tool list` 查看、`harness-tool <工具名> '<JSON>'` 调用）"
+          + (isLeadSeat && groupTeam
+            ? "\n作为专家团主理人：调度本团成员用 team_member_invoke(memberId, query)（并行阶段用 team_phase_invoke），发计划用 team_plan，查进度用 team_status。"
+            : "")
+          + "\n\n";
+        const cliDispatchScope = {
+          group: { groupId: group.id, memberId: speakerId, name: speakerName },
+          ...(isLeadSeat && groupTeam
+            ? { teamLead: { teamId: String(groupTeam.teamId), leadId: String(groupTeam.lead?.id ?? ""), leadName: String(groupTeam.lead?.name ?? ""), groupId: group.id } }
+            : {}),
+          ...(group.workspace ? { cwd: group.workspace } : {}),
+        };
         const res = cliPlan.installed
-          ? await queueTalkDelivery(group.id, partner.id, () => runTalkCliDirect(cliPlan.cli, `${cliPlan.rolePrefix ? `${cliPlan.rolePrefix}\n\n` : ""}${String(bodyText ?? "").trim() || query}`, {
+          ? await queueTalkDelivery(group.id, partner.id, () => runTalkCliDirect(cliPlan.cli, `${cliGroupHint}${cliPlan.rolePrefix ? `${cliPlan.rolePrefix}\n\n` : ""}${String(bodyText ?? "").trim() || query}`, {
             scopeId: `${group.id}::${partner.id}`,
             cwd: group.workspace || undefined,
             shellEnv: cliPlan.shellEnv,
+            dispatchScope: cliDispatchScope,
             onDelta: (text) => broadcastHarnessEvent({ type: "group-talk-live", phase: "delta", groupId: group.id, memberId: speakerId, name: speakerName, threadId: liveId, runId, text, at: Date.now() } as never),
           }))
           : { ok: true, text: cliPlan.text };
@@ -1524,7 +1541,14 @@ async function runDispatchRounds(
         let wrote: { ok: boolean; error?: string } = { ok: true };
         /* ⛔ 跑到一半群被解散：不再往已删除的群写孤儿消息（群日志键会留下来）。 */
         const groupGone = !readStore().groups.some((g) => String(g.id) === String(group.id));
-        if (!clearedDuringRun && !groupGone) {
+        /* 12-29：CLI 成员用 group_say 说过话后，最终 stdout 往往是同一句复述 ⇒ 已有近乎相同的本人消息就不再落第二条。 */
+        const selfSpoken = Boolean(String(res.text ?? "").trim()) && (readStore().messages?.[group.id] ?? []).some((raw) => {
+          const m = raw as unknown as Record<string, unknown>;
+          return String(m.authorId ?? "") === String(speakerId)
+            && Number(m.at ?? 0) >= startedAt
+            && textsAreNearDuplicate(String(m.text ?? ""), String(res.text ?? ""));
+        });
+        if (!clearedDuringRun && !groupGone && !selfSpoken) {
           wrote = await appendMessageTo(group.id, {
             authorId: speakerId,
             authorKind: "bot",

@@ -76,6 +76,10 @@ export type CliSessionRecord = {
   roleLabel?: string;
   /** 12-26 新建智能体（CLI 引擎型）：该会话归属的智能体预设 id（侧栏按当前智能体过滤与切换用；普通 CLI 会话为空）。 */
   customAgentId?: string;
+  /** 12-29 角色直连会话归属的专家团：只有主理人（teamRole="lead"）本轮可调度团成员。 */
+  teamId?: string;
+  teamRole?: "lead" | "member";
+  teamMemberId?: string;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -173,6 +177,7 @@ async function appendSessionMessages(
  *  ⛔ 不发消息、不调引擎：只落盘记录 + 广播列表，渲染层 openThread 后用户自己输入第一条消息。 */
 export async function createRoleCliSession(input: {
   agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string;
+  teamId?: string; teamRole?: "lead" | "member"; teamMemberId?: string;
 }): Promise<{ ok: boolean; sessionId?: string; agentName?: string; bin?: string; error?: string }> {
   const id = String(input?.agentId ?? "").trim();
   const agents = await readUsableCliAgents().catch(() => [] as CliAgentDef[]);
@@ -184,6 +189,8 @@ export async function createRoleCliSession(input: {
   const sessionId = `${CLI_SESSION_PREFIX}${randomUUID()}`;
   const now = Date.now();
   const rolePrompt = String(input?.rolePrompt ?? "").trim();
+  const teamId = String(input?.teamId ?? "").trim();
+  const teamRole = input?.teamRole === "lead" || input?.teamRole === "member" ? input.teamRole : undefined;
   const record: CliSessionRecord = {
     id: sessionId,
     agentId: cli.id,
@@ -191,6 +198,7 @@ export async function createRoleCliSession(input: {
     name: String(input?.name ?? "").trim() || cli.name,
     cwd: String(input?.cwd ?? "").trim(),
     ...(rolePrompt ? { rolePrompt, roleLabel: String(input?.roleLabel ?? "").trim() } : {}),
+    ...(teamId && teamRole ? { teamId, teamRole, ...(String(input?.teamMemberId ?? "").trim() ? { teamMemberId: String(input.teamMemberId).trim() } : {}) } : {}),
     createdAt: now,
     updatedAt: now,
     messages: [],
@@ -449,9 +457,15 @@ export async function runCliSessionTurn(input: {
   broadcastHarnessEvent({ type: "cli-session-live", phase: "started", sessionId, agentId: activeCli.id, agentName: activeCli.name, at: turnStartedAt });
   try {
     const shellEnv = await cliDirectShellEnv(activeCli);
+    /* 12-29：专家团主理人的 CLI 角色会话登记 teamLead 调度身份（能调 team_member_invoke 等）；普通会话不带。 */
+    const sessionCwd = record.worktree || record.cwd || os.homedir();
+    const cliDispatchScope = record.teamId && record.teamRole === "lead"
+      ? { teamLead: { teamId: record.teamId, ...(record.teamMemberId ? { leadId: record.teamMemberId } : {}) }, cwd: sessionCwd }
+      : undefined;
     const res = await runTalkCliDirect(activeCli, prompt, {
       scopeId: sessionId,
-      cwd: record.worktree || record.cwd || os.homedir(),
+      ...(cliDispatchScope ? { dispatchScope: cliDispatchScope } : {}),
+      cwd: sessionCwd,
       shellEnv,
       /* 12-26：用户点停止（stopCliSession → stoppedSessions）后，哪怕进程还没 spawn 也按已停止收尾。 */
       shouldStop: () => stoppedSessions.has(sessionId),

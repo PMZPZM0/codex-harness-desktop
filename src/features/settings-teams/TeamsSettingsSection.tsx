@@ -128,7 +128,7 @@ export function TeamsSettingsSection(props: TeamsSettingsSectionProps) {
                                     key={busyKey}
                                     value={member.cliAgentId}
                                     label={expertRoleLabel(member, isLead)}
-                                    hint={isLead ? "默认 Codex 引擎；选 CLI 智能体后主理人由它直接对话（不自动调度团成员）" : "不选则 Codex 引擎"}
+                                    hint={isLead ? "默认 Codex 引擎；选 CLI 智能体后主理人由它直接执行（可调用调度工具派成员）" : "不选则 Codex 引擎"}
                                     disabled={engineBusyKey === busyKey}
                                     onChange={(next) => void changeTeamEngine(String(member.id ?? ""), isLead, next)}
                                   />

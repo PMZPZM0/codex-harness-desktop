@@ -87,6 +87,85 @@ const reply = (respond: (id: string | number, result: unknown) => void, id: stri
   respond(id, { contentItems: [{ type: "inputText", text }], success: ok });
 };
 
+/** 群聊工具的公共执行端（引擎会话与 CLI 直跑共用同一份文案/口径）。
+ *  identity 由调用方给出（引擎路径＝台账反查；CLI 路径＝宿主登记的 scope，⛔ 不用模型自报）。 */
+export async function runGroupTalkTool(input: {
+  identity: { groupId: string; memberId: string; name: string };
+  tool: string;
+  args: Record<string, unknown>;
+  threadId?: string;
+}): Promise<{ ok: boolean; text: string }> {
+  const { identity, tool, args, threadId } = input;
+  const groupId = identity.groupId;
+  const hooks = hooksByGroup.get(groupId) ?? null;
+  if (!hooks) {
+    return { ok: false, text: "这个群的通道还没接好，这句没发出去。" };
+  }
+
+  if (tool === "group_members") {
+    const list = await hooks.members().catch(() => []);
+    return {
+      ok: true,
+      text: list.length
+        ? `群里的人：${list.map((m) => [m.name, m.role, m.profession, m.admin ? "管理员" : ""].filter(Boolean).map((x, i) => i === 0 ? x : `（${x}）`).join("")).join("、")}`
+        : "这个群暂时只有你自己。",
+    };
+  }
+
+  if (tool === "group_read") {
+    const limit = Math.max(1, Math.min(50, Number(args.limit) || 12));
+    const rows = await hooks.readMessages(limit).catch(() => []);
+    return {
+      ok: true,
+      text: rows.length
+        ? rows.map((r) => `${r.speaker}：${r.text}`).join("\n")
+        : "群里还没有消息。",
+    };
+  }
+
+  /* group_say */
+  const text = String(args.text ?? "").trim();
+  if (!text) {
+    return { ok: false, text: "没写内容，这句没发出去。" };
+  }
+  const to = String(args.to ?? "").trim();
+  const wrote = await hooks.append(groupId, {
+    authorId: identity.memberId,
+    authorKind: "bot",
+    senderKind: "member",
+    threadId: String(threadId ?? ""),
+    text,
+    ...(to ? { to } : {}),
+  }).catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+  if (!wrote.ok) {
+    return { ok: false, text: `没发出去：${wrote.error || "群消息没存上"}` };
+  }
+  if (to) {
+    const relayed = await hooks.relay(groupId, identity.memberId, identity.name, to, text)
+      .catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+    /* 12-26 统一内部沟通：工作伙伴群里的「说给某位成员」也是一种内部沟通消息 ⇒ 进收件箱（只入箱，带 groupId）。 */
+    void import("../../agent-comm").then((m) => m.recordComm({
+      channel: "partner",
+      kind: "message",
+      from: String(identity.name ?? ""),
+      fromKind: "agent",
+      to: String(to),
+      toKind: "agent",
+      subject: `群内 @${String(to)}：${text.slice(0, 40)}`,
+      body: text,
+      groupId,
+      wake: false,
+    })).catch(() => undefined);
+    return {
+      ok: relayed.ok,
+      text: relayed.ok
+        ? `已经把这句说给 ${to} 了，他会在群里回你。`
+        : `这句已经发到群里，但没送到 ${to}：${relayed.error || "没找到这个人"}`,
+    };
+  }
+  return { ok: true, text: "已经发到群里了。" };
+}
+
 /**
  * 主进程事件流里应答群聊工具。返回 true = 已应答；false = 不是群聊工具，交回原流程。
  * ⛔ 由 `attachGroupTalkEvents()` 挂到 server.on("event")，不改 boot.ts 的既有分发。
@@ -104,72 +183,14 @@ export async function handleGroupTalkToolCall(input: {
 
   const who = lookupGroupThread(String(event?.params?.threadId ?? ""));
   if (!who) return false;   /* 不是群聊通道的会话 ⇒ 别截胡 */
-  const groupId = who.groupId;
-  const hooks = hooksByGroup.get(groupId) ?? null;
-  if (!hooks) {
-    reply(respond, id, "这个群的通道还没接好，这句没发出去。", false);
-    return true;
-  }
   const args = parseArgs(event?.params?.arguments);
-
-  if (tool === "group_members") {
-    const list = await hooks.members().catch(() => []);
-    reply(respond, id, list.length
-      ? `群里的人：${list.map((m) => [m.name, m.role, m.profession, m.admin ? "管理员" : ""].filter(Boolean).map((x, i) => i === 0 ? x : `（${x}）`).join("")).join("、")}`
-      : "这个群暂时只有你自己。", true);
-    return true;
-  }
-
-  if (tool === "group_read") {
-    const limit = Math.max(1, Math.min(50, Number(args.limit) || 12));
-    const rows = await hooks.readMessages(limit).catch(() => []);
-    reply(respond, id, rows.length
-      ? rows.map((r) => `${r.speaker}：${r.text}`).join("\n")
-      : "群里还没有消息。", true);
-    return true;
-  }
-
-  /* group_say */
-  const text = String(args.text ?? "").trim();
-  if (!text) {
-    reply(respond, id, "没写内容，这句没发出去。", false);
-    return true;
-  }
-  const to = String(args.to ?? "").trim();
-  const wrote = await hooks.append(groupId, {
-    authorId: who.memberId,
-    authorKind: "bot",
-    senderKind: "member",
+  const result = await runGroupTalkTool({
+    identity: { groupId: who.groupId, memberId: who.memberId, name: who.name },
+    tool,
+    args,
     threadId: String(event?.params?.threadId ?? ""),
-    text,
-    ...(to ? { to } : {}),
-  }).catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
-  if (!wrote.ok) {
-    reply(respond, id, `没发出去：${wrote.error || "群消息没存上"}`, false);
-    return true;
-  }
-  if (to) {
-    const relayed = await hooks.relay(groupId, who.memberId, who.name, to, text)
-      .catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
-    /* 12-26 统一内部沟通：工作伙伴群里的「说给某位成员」也是一种内部沟通消息 ⇒ 进收件箱（只入箱，带 groupId）。 */
-    void import("../../agent-comm").then((m) => m.recordComm({
-      channel: "partner",
-      kind: "message",
-      from: String(who.name ?? ""),
-      fromKind: "agent",
-      to: String(to),
-      toKind: "agent",
-      subject: `群内 @${String(to)}：${text.slice(0, 40)}`,
-      body: text,
-      groupId,
-      wake: false,
-    })).catch(() => undefined);
-    reply(respond, id, relayed.ok
-      ? `已经把这句说给 ${to} 了，他会在群里回你。`
-      : `这句已经发到群里，但没送到 ${to}：${relayed.error || "没找到这个人"}`, relayed.ok);
-  } else {
-    reply(respond, id, "已经发到群里了。", true);
-  }
+  });
+  reply(respond, id, result.text, result.ok);
   return true;
 }
 

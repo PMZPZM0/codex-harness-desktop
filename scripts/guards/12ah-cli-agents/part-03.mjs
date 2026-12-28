@@ -54,11 +54,11 @@ export async function run() {
     && /"channel": "cliagents:session-create-role"/.test(manifestSrc),
     "专家/子智能体/专家团成员可配执行引擎（cliAgentId，默认 Codex 引擎）：配置落盘 + 编辑器下拉 + 派活/成员调度直跑 CLI + 单专家直连 CLI 会话 + 团队会话同步顶栏智能体选项");
   /* 12-28 用户令：专家团主理人也可切 CLI 智能体（与成员同一条规则），专家中心/预览/编辑器都不再禁用；
-     选 CLI 时发起会话走 CLI 主理人直连（不自动调度团成员），UI 有明确提示。 */
+     选 CLI 时发起会话走 CLI 主理人直连（12-29 起可调用调度工具派成员），UI 有明确提示。 */
   const expertCenterSrcForEngine = readFileSync(join(ROOT, "src/features/settings-expert-center/ExpertCenterSection.tsx"), "utf8");
   ok(/RoleEngineSelect/.test(expertCenterSrcForEngine) && /changeRoleEngine/.test(expertCenterSrcForEngine)
     && /saveExpertTeam\(nextTeam\)/.test(expertCenterSrcForEngine)
-    && /不自动调度团成员/.test(expertCenterSrcForEngine)
+    && /可调用调度工具派成员/.test(expertCenterSrcForEngine)
     && /执行引擎（CLI 智能体）/.test(expertCenterSrcForEngine),
     "专家中心预览弹窗也能切换执行引擎（CLI 智能体）：与专家团编辑器共用 RoleEngineSelect，写回所属团 cliAgentId；主理人同样可选 CLI 引擎");
   const agentsSettingsSrcForEngine = readFileSync(join(ROOT, "src/features/settings-agents/AgentsSettingsSection.tsx"), "utf8");
@@ -67,7 +67,7 @@ export async function run() {
     && /saveSubAgent\(\{ \.\.\.preview, cliAgentId: agentId \}\)/.test(agentsSettingsSrcForEngine),
     "子智能体预览弹窗也能切换执行引擎（CLI 智能体）：与编辑弹窗同一个 RoleEngineSelect / cliAgentId 字段，写回主进程即生效");
   ok(/RoleEngineSelect/.test(teamsSettingsSrcForEngine) && /changeTeamEngine/.test(teamsSettingsSrcForEngine)
-    && /saveExpertTeam\(nextTeam\)/.test(teamsSettingsSrcForEngine) && /不自动调度团成员/.test(teamsSettingsSrcForEngine)
+    && /saveExpertTeam\(nextTeam\)/.test(teamsSettingsSrcForEngine) && /可调用调度工具派成员/.test(teamsSettingsSrcForEngine)
     && /team-preview-engines/.test(teamsSettingsSrcForEngine),
     "专家团预览弹窗也能逐个角色切换执行引擎（CLI 智能体）：写回 lead/member cliAgentId；主理人同样可选 CLI 引擎");
   /* 12-26 用户截图：预览弹窗（SettingsDialog，portal z900）把配置模型弹窗盖住了 ⇒ 必须 portal 到 body + 950 档。 */
@@ -402,6 +402,23 @@ export async function run() {
     && /groupMemberEngineOverride/.test(readFileSync(join(ROOT, "electron/team-invoke.ts"), "utf8"))
     && /PartnerEngineSelect/.test(teamCreateSrcForCombo) && /memberEngines/.test(teamCreateSrcForCombo),
     "工作伙伴引擎切换：智能体/专家/团成员可切 CLI 智能体（默认 Codex），创建与已创建群均支持，CLI 智能体伙伴不变；群级 memberEngines 覆盖贯穿群聊直跑与主理人 team_member_invoke");
+  /* 12-29 用户令：CLI 智能体也要支持调度工作伙伴群成员，专家团也是一样（团主理人 CLI 可调成员）。 */
+  const scopeRegistrySrc = readFileSync(join(ROOT, "electron/cli-scope-registry.ts"), "utf8");
+  const scopeToolsSrc = readFileSync(join(ROOT, "electron/cli-scope-tools.ts"), "utf8");
+  ok(/registerCliRunScope/.test(scopeRegistrySrc) && /lookupCliRunScope/.test(scopeRegistrySrc)
+    && /runCliScopeTool/.test(scopeToolsSrc) && /cliScopeToolDefs/.test(scopeToolsSrc)
+    && /runGroupTalkTool/.test(readFileSync(join(ROOT, "electron/features/group-talk/02-tools.ts"), "utf8"))
+    && /invokeTeamMemberCore/.test(scopeToolsSrc) && /cli-team-lead/.test(scopeToolsSrc)
+    && /dispatchScope/.test(cliRunSrc) && /registerCliRunScope/.test(cliRunSrc)
+    && /dispatchScope: cliDispatchScope/.test(readFileSync(join(ROOT, "electron/features/harness-team-ipc.ts"), "utf8"))
+    && /dispatchScope/.test(readFileSync(join(ROOT, "electron/features/delegation.ts"), "utf8"))
+    && /dispatchScope/.test(readFileSync(join(ROOT, "electron/team-invoke.ts"), "utf8"))
+    && /teamRole === "lead"/.test(cliSessionsSrc)
+    && /teamRole: isTeamLead \? "lead" : "member"/.test(teamSessionsSrc)
+    && /cliScopeToolDefs/.test(readFileSync(join(ROOT, "electron/features/dispatch-cli-bridge.ts"), "utf8"))
+    && /runCliScopeTool/.test(readFileSync(join(ROOT, "electron/features/dispatch-cli-bridge.ts"), "utf8"))
+    && /await dispatchCliMcpTools/.test(bridgeRpcSrc),
+    "CLI 智能体可调度工作伙伴群成员 / 专家团成员：CLI 直跑登记运行期身份（群成员 scope / 专家团主理人 scope），原生 MCP 与 harness-tool 按 caller 追加 group_say/group_read/group_members 与 team_member_invoke/team_phase_invoke/team_plan/team_status；群聊、团主理人委派、成员调度、角色 CLI 会话全链路传 dispatchScope");
   /* 12-26：CLI 对话追问建议接线（CLI 看不到引擎每轮作用域指令 ⇒ 顶层对话把同一份契约拼进 prompt；派活子会话不带）。 */
   ok(/followupSuggestionsInstruction/.test(cliSessionsSrc) && /followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)
     && /followupBlock,/.test(cliSessionsSrc) && /record\.parentSessionId \? "" : followupSuggestionsInstruction\(\)/.test(cliSessionsSrc)

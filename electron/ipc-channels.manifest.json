@@ -1219,8 +1219,8 @@
     {
       "name": "createRoleCliSession",
       "channel": "cliagents:session-create-role",
-      "paramsImpl": "input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string }",
-      "paramsDecl": "input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string }",
+      "paramsImpl": "input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string; teamId?: string; teamRole?: \"lead\" | \"member\"; teamMemberId?: string }",
+      "paramsDecl": "input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string; teamId?: string; teamRole?: \"lead\" | \"member\"; teamMemberId?: string }",
       "returns": "Promise<{ ok: boolean; sessionId?: string; agentName?: string; bin?: string; error?: string }>",
       "invokeArgs": "input",
       "cast": null,

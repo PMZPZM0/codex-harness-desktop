@@ -30,20 +30,34 @@ bag.clearTeamCwd = clearTeamCwd as typeof bag.clearTeamCwd;
   async function startMemberDirectSession(team: ExpertTeamConfig, member: ExpertTeamMember, prefill?: string) {
     /* 12-26：这个角色的执行引擎选了 CLI 智能体 ⇒ 不走 Codex 引擎，直接开一条该 CLI 的会话
        （角色提示词写进记录，每轮拼进 prompt；切到该 CLI 智能体的会话列表，侧栏能正常显示它）。 */
-    /* 12-28：主理人与成员同一条规则 —— 选了 CLI 引擎就开 CLI 角色会话（直接对话，不自动调度团成员）。 */
+    /* 12-28：主理人与成员同一条规则 —— 选了 CLI 引擎就开 CLI 角色会话。
+       12-29：主理人会话登记 teamLead 身份（CLI 进程经 MCP 真能调 team_member_invoke 派成员）。 */
     const roleCliId = String(member.cliAgentId ?? "").trim();
     if (roleCliId) {
       const cliCwd = String(bag.teamCwdMap[team.teamId] ?? bag.workspace ?? "").trim();
       const directKeyCli = `${team.teamId}:${member.id}`;
       bag.setExpertTeamMemberDirect(directKeyCli);
+      const isTeamLead = Boolean(team.lead && String(team.lead.id ?? "") === String(member.id ?? ""));
+      const hasTeammates = (team.members?.length ?? 0) > 0;
+      const cliRolePrompt = isTeamLead && hasTeammates
+        ? [
+            String(member.systemPrompt ?? ""),
+            `## 团队成员\n${[team.lead, ...(team.members ?? [])].filter(Boolean).map((m) => `- ${m.name}｜${m.id}｜${m.profession?.zh ?? ""}${m.description ? `｜擅长：${String(m.description).slice(0, 110)}` : ""}`).join("\n")}`,
+            team.sop ? `## 标准工作流程（SOP）\n${team.sop}` : "",
+            "## 调度工具\n调度本团成员用 team_member_invoke(memberId, query)（memberId 用名册里的 id）；同一阶段互不依赖的多个任务用 team_phase_invoke 并行；发计划用 team_plan；查进度用 team_status。经 MCP 工具直接调用；没有原生 MCP 时用 shell 的 `harness-tool list` 查看、`harness-tool <工具名> '<JSON>'` 调用。",
+          ].filter(Boolean).join("\n\n")
+        : String(member.systemPrompt ?? "");
       try {
         const cliSessionName = String(member.name ?? "").trim() || String(member.profession?.zh ?? "").trim() || team.displayName.zh;
         const created = await window.codex.createRoleCliSession({
           agentId: roleCliId,
           name: cliSessionName,
           cwd: cliCwd,
-          rolePrompt: member.systemPrompt,
+          rolePrompt: cliRolePrompt,
           roleLabel: `${team.displayName.zh}·${member.name}`,
+          teamId: team.teamId,
+          teamRole: isTeamLead ? "lead" : "member",
+          teamMemberId: String(member.id ?? ""),
         });
         if (!created?.ok || !created.sessionId) {
           bag.setNotice(`发起成员会话失败：${created?.error ?? "所选 CLI 智能体不可用"}`);
@@ -119,7 +133,7 @@ bag.startMemberDirectSession = startMemberDirectSession as typeof bag.startMembe
   /** 发起专家团会话：点击「发起会话」→ 立刻新建以团队名命名的空会话并跳转（不弹任务弹窗、不自动跑）；
    *  task 非空（推荐提示词按钮）时预填进输入框，用户可改可发。首条消息由发送管线包装成 SYSTEM TASK。 */
   async function startTeamSession(team: ExpertTeamConfig, task: string) {
-    /* 12-28：主理人执行引擎选了 CLI 智能体 ⇒ 发起会话就是与该主理人的一对一 CLI 会话（直接对话，不自动调度成员）。 */
+    /* 12-28：主理人执行引擎选了 CLI 智能体 ⇒ 发起会话就是与该主理人的一对一 CLI 会话（12-29：主理人可在会话里用调度工具派成员）。 */
     if (String(team.lead?.cliAgentId ?? "").trim()) {
       return await startMemberDirectSession(team, team.lead, task);
     }

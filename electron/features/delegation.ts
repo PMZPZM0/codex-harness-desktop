@@ -132,6 +132,8 @@ export async function runDelegatedTask(input: {
      @ 面板里「主理人本尊」是 catalog 的 expert 条目（memberId === lead.id），以前会落进
      else 分支当成普通成员 ⇒ 没有团工具、没有主理人 SOP、也没登记 lead 身份。 */
   let leadOfTeam = false;
+  /** 12-29：主理人选 CLI 引擎时要把所属团交给本轮调度身份（CLI 进程经 MCP 调 team_member_invoke）。 */
+  let teamIdForCli = "";
   /* 子智能体自带的运行配置（10-27）：模型 / 沙箱 / 审批 / 推理强度以前**只写不读**
      ⇒ 表单里改了也不生效。这里取一次，往下按「跟随主对话」开关决定用不用。 */
   let subAgentConfig: SubAgentConfig | null = null;
@@ -176,14 +178,16 @@ export async function runDelegatedTask(input: {
       || (target.kind === "expert" && team.members.length > 0
         && String(target.memberId ?? "") === String(team.lead?.id ?? ""));
     if (leadOfTeam) {
-      /* 12-28：主理人也可切 CLI 引擎（与成员同口径）；选 CLI 时只给角色提示 + 名册/SOP，不给团队工具指令
-         （CLI 进程没有 team_member_invoke，写了也调不到）。不选则原 Codex 编排路径不变。 */
+      /* 12-28：主理人也可切 CLI 引擎（与成员同口径）；选 CLI 时给角色提示 + 名册/SOP + 调度工具说明
+         （12-29：CLI 进程经 MCP 调度身份真的拿得到 team_member_invoke / team_phase_invoke）。 */
       roleCliId = String(team.lead?.cliAgentId ?? "").trim();
+      teamIdForCli = roleCliId ? String(team.teamId) : "";
       rolePrompt = roleCliId
         ? [
             String(team.lead?.systemPrompt ?? ""),
             `## 团队成员\n${memberRosterLines(team, { withLead: true })}`,
             team.sop ? `## 标准工作流程（SOP）\n${team.sop}` : "",
+            "## 调度工具\n你可以调用 team_member_invoke(memberId, query) 把子任务交给成员并拿回结果；同一阶段互不依赖的多个任务用 team_phase_invoke 并行；memberId 用上面名册里的 id。成员的产出交回后由你验收并汇总。经 MCP 工具直接调用；没有原生 MCP 时用 shell 的 `harness-tool list` 查看、`harness-tool <工具名> '<JSON>'` 调用。",
           ].filter(Boolean).join("\n\n")
         : buildTeamSystemPrompt(team);
       // 主理人靠这两个工具管**本团成员**（团队内部机制，不是对外委派，故不受 L3 限制）
@@ -227,7 +231,12 @@ export async function runDelegatedTask(input: {
     ].filter(Boolean).join("\n\n");
     /* 12-26 审查 M4：项目工作区按调用方语义解析（显式 cwd → 发起会话 cwd → 兜底 process.cwd；⛔ 不落 homedir）。 */
     const roleCwd = String(input.cwd ?? "").trim() || (await resolveProjectCwd(origin)) || process.cwd();
-    const run = await runRoleCliTurn(resolved.cli, { prompt: cliPrompt, cwd: roleCwd, scopeId: `role:${target.kind}:${target.key}` });
+    const run = await runRoleCliTurn(resolved.cli, {
+      prompt: cliPrompt,
+      cwd: roleCwd,
+      scopeId: `role:${target.kind}:${target.key}`,
+      ...(leadOfTeam && teamIdForCli ? { dispatchScope: { teamLead: { teamId: teamIdForCli }, cwd: roleCwd } } : {}),
+    });
     return run.ok
       ? { ok: true, name: displayName, output: run.text }
       : { ok: false, name: displayName, output: run.text, error: run.text || "CLI 执行失败" };

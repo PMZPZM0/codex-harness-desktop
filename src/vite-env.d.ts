@@ -706,7 +706,7 @@ interface Window {
     /* 12-25 多智能体派活：把任务交给另一个 CLI 智能体的新子会话（独立 worktree），完成后回执写回父会话 */
     cliSessionDispatch(input?: { fromSessionId?: string; targetAgentId?: string; text?: string; cwd?: string }): Promise<{ ok: boolean; childSessionId?: string; error?: string }>;
     /* 12-26 角色直连会话：执行引擎选了 CLI 智能体的专家/团成员建一条带角色提示词的空 CLI 会话 */
-    createRoleCliSession(input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string }): Promise<{ ok: boolean; sessionId?: string; agentName?: string; bin?: string; error?: string }>;
+    createRoleCliSession(input?: { agentId?: string; name?: string; cwd?: string; rolePrompt?: string; roleLabel?: string; teamId?: string; teamRole?: "lead" | "member"; teamMemberId?: string }): Promise<{ ok: boolean; sessionId?: string; agentName?: string; bin?: string; error?: string }>;
     /* 12-26 测试功能：给这个 CLI 发一条 hi（默认）看能不能回复（与派活同一套环境；不写会话记录） */
     testCliAgent(input?: { id?: string; prompt?: string }): Promise<{ ok: boolean; id: string; name: string; ms: number; text: string; error?: string }>;
     /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */

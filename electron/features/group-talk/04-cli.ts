@@ -15,6 +15,7 @@ import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from 
 import { cliDirectShellEnv } from "../../cli-direct-env";
 import { cliBridgeMcpUrl } from "../../cli-bridge-env";
 import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
+import { registerCliRunScope, type CliRunScope } from "../../cli-scope-registry";
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
 import { resolveTalkTargetEngine } from "./06-agent";
@@ -284,6 +285,9 @@ export async function runTalkCliDirect(
     onThinking?: (delta: string) => void;
     /** 协作式停止（12-26）：调用方要求停下时，进程还没起就别起、已经起了立刻杀（CLI 直连会话停止不漏）。 */
     shouldStop?: () => boolean;
+    /** 12-29：本轮 CLI 的可调度身份（工作伙伴群成员 / 专家团主理人）——登记后它的 MCP 连接才拿得到
+     *  group_say / team_member_invoke 等调度工具；运行结束自动注销。 */
+    dispatchScope?: CliRunScope;
     timeoutMs?: number;
   },
 ): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
@@ -339,6 +343,10 @@ export async function runTalkCliDirect(
     if (/LLM call failed \(attempt|All \d+ attempt\(s\) failed/i.test(clean)) return "模型请求失败，正在重试…";
     return "";
   };
+  const unregisterScope = options.dispatchScope && String(options.scopeId ?? "").trim()
+    ? registerCliRunScope(String(options.scopeId), options.dispatchScope)
+    : () => undefined;
+  try {
   return await new Promise((resolve) => {
     let out = "";
     let errOut = "";
@@ -563,4 +571,7 @@ export async function runTalkCliDirect(
     /* 监听挂好后再补一次「已经要求停止」检查（spawn 与登记之间不留可漏的窗口）。 */
     if (options.shouldStop?.()) killChildTree(child);
   });
+  } finally {
+    unregisterScope();
+  }
 }

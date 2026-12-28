@@ -1096,7 +1096,7 @@ export async function ensureDispatchHttp(): Promise<void> {
               reply({ protocolVersion: msg.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "harness-dispatch", version: "1.0.0" } });
               return;
             }
-            if (msg.method === "tools/list") { /* 12-26：带 caller 的 CLI 原生 MCP 连接额外拿到渲染层专用工具（图像工坊四件套）；引擎自身不带 caller 保持不变。 */ const extra = dispatchCliMcpTools(req.url ?? ""); reply({ tools: extra ? [...dispatchMcpTools(), ...extra] : dispatchMcpTools() }); return; }
+            if (msg.method === "tools/list") { /* 12-26：带 caller 的 CLI 原生 MCP 连接额外拿到渲染层专用工具（图像工坊四件套）；12-29 再按登记身份追加群/团调度工具；引擎自身不带 caller 保持不变。 */ const extra = await dispatchCliMcpTools(req.url ?? ""); reply({ tools: extra ? [...dispatchMcpTools(), ...extra] : dispatchMcpTools() }); return; }
             if (msg.method === "ping") { reply({}); return; }
             if (msg.method === "tools/call") {
               const out = await runDispatchCliMcpCall(msg.params?.name, msg.params?.arguments ?? {}, req.url ?? "", dispatchRpcCall);

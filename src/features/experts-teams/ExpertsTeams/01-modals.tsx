@@ -147,7 +147,7 @@ export function ExpertTeamEditorModal({ draft, onChange, onClose, onSave }: { dr
               value={draft.lead.cliAgentId}
               onChange={(next) => setLead({ cliAgentId: next || undefined })}
               label="执行引擎（主理人）"
-              hint="默认 Codex 引擎；选 CLI 智能体后主理人由它直接对话（不自动调度团成员）"
+              hint="默认 Codex 引擎；选 CLI 智能体后主理人由它直接执行（可调用调度工具派成员）"
             />
           </div>
           <div className="expert-team-section">
