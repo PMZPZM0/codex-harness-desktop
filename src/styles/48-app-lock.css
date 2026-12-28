@@ -348,102 +348,210 @@
 }
 .hub-auth-link:hover { text-decoration: underline; }
 
-/* 设置页「登录与团队」 */
-.hubsec-settings { display: grid; gap: 12px; }
-.hubsec-card {
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  background: var(--panel);
-  padding: 12px 14px;
-  display: grid;
-  gap: 9px;
-}
-.hubsec-card-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
-.hubsec-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+/* 设置页「登录与团队」：沿用 settings-exp-page / settings-exp-card 统一卡片壳 */
+.hubsec-settings { justify-content: flex-start; gap: 0; }
+.hubsec-card { padding: 0; }
+.hubsec-card .settings-card-head strong { font-size: 13.5px; font-weight: 600; }
+.hubsec-head-btn { margin-left: auto; }
+.hubsec-head-switch { margin-left: auto; }
+.hubsec-head-hint { margin-left: auto; font-size: 11px; color: var(--faint); }
+.hubsec-count { font-size: 11px; color: var(--muted); padding: 1px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line-soft); }
+.hubsec-body { display: flex; flex-direction: column; gap: 12px; }
 .hubsec-mode-badge {
-  font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  border: 1px solid var(--line-soft); color: var(--muted);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: 11px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-soft); background: var(--panel-2); color: var(--muted);
 }
 .hubsec-mode-badge[data-mode="shared"],
-.hubsec-mode-badge[data-mode="isolated"] { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
-.hubsec-desc { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
-.hubsec-desc code, .hubsec-audit-detail { font-size: 11px; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); }
-.hubsec-error { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--danger, #dc2626); }
-.hubsec-loading { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.hubsec-current-user { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text); }
-.hubsec-runtime-note { font-size: 11px; color: var(--muted); }
-.hubsec-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hubsec-mode-badge[data-mode="isolated"] {
+  color: color-mix(in srgb, var(--accent) 80%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line-soft));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.hubsec-error {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 28%, var(--line-soft));
+  background: color-mix(in srgb, var(--danger, #dc2626) 7%, transparent);
+  color: var(--danger, #dc2626); font-size: 12px; line-height: 1.5;
+}
+.hubsec-loading { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.hubsec-desc { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.hubsec-desc code {
+  font-size: 11px; padding: 1px 5px; border-radius: 5px; color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+/* 当前账户条 */
+.hubsec-account {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2);
+}
+.hubsec-avatar {
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--text)); font-size: 14px; font-weight: 600;
+}
+.hubsec-avatar.sm { width: 28px; height: 28px; border-radius: 9px; font-size: 12px; }
+.hubsec-account-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hubsec-account-copy b { font-size: 13px; color: var(--text); }
+.hubsec-account-copy small { font-size: 11.5px; color: var(--muted); }
+.hubsec-runtime-pill {
+  margin-left: auto; padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-soft); background: var(--panel); color: var(--muted); font-size: 11px;
+}
+
+/* 工作方式选择卡 */
+.hubsec-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .hubsec-mode-option {
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
-  padding: 8px 10px;
-  display: grid;
-  gap: 3px;
-  font-size: 11.5px;
-  color: var(--muted);
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+  border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel);
+  color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
-.hubsec-mode-option b { color: var(--text); font-size: 12px; }
-.hubsec-mode-option.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-soft)); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.hubsec-mode-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-.hubsec-mode-select { min-width: 200px; }
-.hubsec-add-user, .hubsec-server-row, .hubsec-reset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hubsec-add-user { padding-bottom: 8px; border-bottom: 1px dashed var(--line-soft); }
+.hubsec-mode-option:hover:not(:disabled) { border-color: var(--line); background: var(--panel-2); }
+.hubsec-mode-option:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+.hubsec-mode-option:disabled { cursor: default; }
+.hubsec-mode-option.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-soft));
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.hubsec-mode-icon {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 8px; background: var(--panel-2); color: var(--muted);
+}
+.hubsec-mode-option.active .hubsec-mode-icon {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--text));
+}
+.hubsec-mode-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hubsec-mode-copy b {
+  display: flex; align-items: center; gap: 6px; padding-right: 22px;
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+}
+.hubsec-mode-copy b em {
+  font-style: normal; font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--text));
+}
+.hubsec-mode-copy small { font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+.hubsec-mode-check {
+  position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--line-soft); background: var(--panel);
+  color: transparent; transition: background 0.15s, border-color 0.15s;
+}
+.hubsec-mode-option.active .hubsec-mode-check { border-color: transparent; background: var(--accent); color: #fff; }
+.hubsec-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* 新增成员 + 成员列表 */
+.hubsec-add {
+  display: grid; gap: 8px; padding: 12px;
+  border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2);
+}
+.hubsec-add-title { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.hubsec-add-fields { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hubsec-input {
-  height: 32px;
-  padding: 0 9px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 12px;
-  min-width: 0;
-  flex: 1 1 130px;
-  appearance: none;
+  height: 34px; min-width: 0; flex: 1 1 130px; padding: 0 10px; appearance: none;
+  border: 1px solid var(--line-soft); border-radius: 9px; background: var(--bg);
+  color: var(--text); font-size: 12px; transition: border-color 0.15s, box-shadow 0.15s;
 }
-.hubsec-role-select { min-width: 100px; }
-.hubsec-user-list { display: grid; gap: 6px; }
+.hubsec-input::placeholder { color: var(--faint); }
+.hubsec-input:focus {
+  outline: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--line-soft));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.hubsec-role-select { min-width: 96px; flex: 0 0 auto; }
+.hubsec-user-list { display: grid; gap: 8px; }
 .hubsec-user-row {
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
-  padding: 7px 9px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 9px 11px;
+  border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel);
+  transition: border-color 0.15s;
 }
-.hubsec-user-row[data-disabled="true"] { opacity: .62; }
-.hubsec-user-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text); flex: 1 1 240px; }
+.hubsec-user-row:hover { border-color: var(--line); }
+.hubsec-user-row[data-disabled="true"] { opacity: 0.6; }
+.hubsec-user-main {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  flex: 1 1 200px; min-width: 0; font-size: 12.5px; color: var(--text);
+}
 .hubsec-user-main code { font-size: 11px; color: var(--muted); }
-.hubsec-role-badge { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted); }
-.hubsec-role-badge.admin { color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-soft)); }
-.hubsec-online { font-size: 10.5px; color: #16a34a; }
-.hubsec-offline { font-size: 10.5px; color: var(--danger, #dc2626); }
-.hubsec-self { font-size: 10.5px; color: var(--muted); }
-.hubsec-user-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.hubsec-link-btn {
-  border: 1px solid var(--line-soft);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  padding: 3px 7px;
-  cursor: pointer;
+.hubsec-role-badge {
+  font-size: 10.5px; padding: 1px 6px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-soft); color: var(--muted);
 }
-.hubsec-link-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
-.hubsec-link-btn.danger:hover:not(:disabled) { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626); }
-.hubsec-link-btn:disabled { opacity: .45; cursor: not-allowed; }
-.hubsec-server-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: 1 1 180px; }
-.hubsec-server-row .hubsec-input { flex: 1 1 90px; }
-.hubsec-server-status { font-size: 11.5px; color: var(--muted); padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); word-break: break-all; }
-.hubsec-server-status.is-on { color: color-mix(in srgb, var(--accent) 70%, var(--text)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.hubsec-audit-list { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
-.hubsec-audit-row { display: grid; grid-template-columns: 148px 96px 84px minmax(0, 1fr); gap: 8px; font-size: 11px; color: var(--muted); align-items: baseline; }
-.hubsec-audit-row time { color: var(--faint); font-variant-numeric: tabular-nums; }
-.hubsec-audit-row b { color: var(--text); font-weight: 600; }
-.hubsec-audit-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hubsec-empty { font-size: 11.5px; color: var(--faint); padding: 4px 0; }
+.hubsec-role-badge.admin {
+  color: color-mix(in srgb, var(--accent) 80%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.hubsec-online, .hubsec-offline { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; white-space: nowrap; }
+.hubsec-online { color: var(--ok, #16a34a); }
+.hubsec-offline { color: var(--danger, #dc2626); }
+.hubsec-online::before, .hubsec-offline::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.hubsec-self { font-size: 10.5px; color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px dashed var(--line-soft); white-space: nowrap; }
+.hubsec-user-actions { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-left: auto; }
+.hubsec-link-btn {
+  border: 1px solid transparent; border-radius: 7px; background: transparent;
+  color: var(--muted); font-size: 11.5px; padding: 4px 7px; cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.hubsec-link-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: var(--line-soft); }
+.hubsec-link-btn.danger:hover:not(:disabled) {
+  color: var(--danger, #dc2626);
+  background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent);
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 25%, transparent);
+}
+.hubsec-link-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.hubsec-reset-row {
+  flex: 1 0 100%; display: flex; align-items: center; gap: 8px;
+  padding-top: 8px; border-top: 1px dashed var(--line-soft);
+}
+.hubsec-reset-row .hubsec-input { height: 32px; }
+
+/* 控制面 HTTP 服务 */
+.hubsec-state {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line-soft); background: var(--panel-2); color: var(--muted); font-size: 11px;
+}
+.hubsec-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.hubsec-state.is-on {
+  color: var(--ok, #16a34a);
+  border-color: color-mix(in srgb, var(--ok, #16a34a) 30%, var(--line-soft));
+  background: color-mix(in srgb, var(--ok, #16a34a) 8%, transparent);
+}
+.hubsec-server-row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.hubsec-server-row label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 0; font-size: 11px; color: var(--muted); }
+.hubsec-server-row .hubsec-input { flex: initial; width: 100%; }
+.hubsec-server-status {
+  display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid var(--line-soft); background: var(--panel-2);
+  color: var(--muted); font-size: 11.5px; word-break: break-all;
+}
+.hubsec-server-status i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.hubsec-server-status.is-on {
+  color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line-soft));
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.hubsec-server-status.is-on i { background: var(--accent); }
+
+/* 审计日志 */
+.hubsec-audit-list { display: grid; gap: 2px; max-height: 280px; overflow: auto; }
+.hubsec-audit-row {
+  display: grid; grid-template-columns: 142px 112px 84px minmax(0, 1fr); gap: 10px;
+  align-items: center; padding: 7px 8px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+}
+.hubsec-audit-row:hover { background: var(--panel-2); }
+.hubsec-audit-row time { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hubsec-audit-row b {
+  justify-self: start; max-width: 100%; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--line-soft); background: var(--panel-2); color: var(--text);
+  font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hubsec-audit-actor { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hubsec-audit-detail { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hubsec-empty { padding: 10px 2px; text-align: center; color: var(--faint); font-size: 12px; }
 @media (max-width: 720px) {
   .hubsec-mode-grid { grid-template-columns: 1fr; }
-  .hubsec-audit-row { grid-template-columns: 1fr 1fr; }
+  .hubsec-account { flex-wrap: wrap; }
+  .hubsec-runtime-pill { margin-left: 0; }
+  .hubsec-audit-row { grid-template-columns: 1fr auto; }
+  .hubsec-audit-actor, .hubsec-audit-detail { grid-column: 1 / -1; }
 }
