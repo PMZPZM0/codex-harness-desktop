@@ -365,9 +365,11 @@ export async function run() {
   ok(/teamMemberAgentId/.test(readFileSync(join(ROOT, "src/lib/agent-bots.mjs"), "utf8"))
     && /teamBotAgentsOf/.test(teamBotsSectionSrcForPresets) && /AgentBotsDialog/.test(teamBotsSectionSrcForPresets)
     && /AgentTeamBotsSection/.test(presetSectionSrc)
+    && /filterExpertTeamsByPresets\(snapshot\.experts, items\)/.test(presetSectionSrc)
+    && /export function filterExpertTeamsByPresets/.test(readFileSync(join(ROOT, "src/lib/agent-presets.mjs"), "utf8"))
     && /AgentTeamBotsSection/.test(readFileSync(join(ROOT, "src/features/settings-teams/TeamsSettingsSection.tsx"), "utf8"))
     && /parseTeamMemberAgentId/.test(botMainRouteSrc) && /systemPrompt/.test(botMainRouteSrc),
-    "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
+    "专家团每个成员可单独连接机器人：归属 id team:<teamId>:<memberId>；智能体管理页与专家团预览弹窗都有「机器人连接」入口（智能体管理页只展示已创建智能体的专家/团队，没创建的不展示）；入站消息注入该成员 systemPrompt；knownAgentIds 覆盖成员避免误收容");
   /* 12-28 用户令：工作伙伴里面的每个智能体也都可以单独连接飞书。 */
   const groupPartnerSettingsSrc = readFileSync(join(ROOT, "src/features/harness-team/03-team-settings.tsx"), "utf8");
   const groupPartnerButtonSrc = readFileSync(join(ROOT, "src/features/harness-team/31-partner-feishu.tsx"), "utf8");

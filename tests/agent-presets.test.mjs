@@ -12,6 +12,7 @@ import {
   expertSourceKeyOf,
   expertSourceKeysOf,
   expertSourceOptions,
+  filterExpertTeamsByPresets,
   findExpertSource,
   normalizeAgentPreset,
   parseExpertSourceKey,
@@ -162,4 +163,26 @@ test("接线：新建智能体（IPC 域 / 切换器入口 / 弹窗 / 设置页�
   assert.match(sessions, /customAgentId/);
   const store = fs.readFileSync("src/lib/cli-session-store.mjs", "utf8");
   assert.match(store, /activeAgent\.kind === "agent"/);
+});
+
+test("专家团成员的机器人连接：只保留已创建智能体的专家 / 团队（没创建的不展示）", () => {
+  const teams = [
+    { teamId: "t1", displayName: { zh: "研发交付" }, lead: { id: "lead-1", name: "承枢" }, members: [{ id: "m-1", name: "问需" }, { id: "m-2", name: "画帧" }] },
+    { teamId: "t2", displayName: { zh: "未创建团" }, lead: { id: "lead-2", name: "甲" }, members: [{ id: "m-3", name: "乙" }] },
+  ];
+  /* 只从 t1 的成员 m-1 创建了专家智能体：只剩 t1，且只留 m-1 一行（主理人/未创建成员都没有） */
+  const one = filterExpertTeamsByPresets(teams, [{ id: "agent:1", type: "expert", expertSource: { teamId: "t1", memberId: "m-1" } }]);
+  assert.equal(one.length, 1);
+  assert.equal(one[0].teamId, "t1");
+  assert.equal(one[0].lead, null);
+  assert.deepEqual(one[0].members.map((m) => m.id), ["m-1"]);
+  /* 一个都没创建 → 空数组（整块不展示）；非专家类型预设不算 */
+  assert.deepEqual(filterExpertTeamsByPresets(teams, [{ id: "agent:2", type: "codex", expertSource: null }]), []);
+  /* 不改原数组 */
+  assert.equal(teams[0].lead.id, "lead-1");
+  assert.equal(teams[0].members.length, 2);
+  /* 界面接线：按已创建智能体过滤后再喂「专家团成员的机器人连接」区块 */
+  const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.match(section, /filterExpertTeamsByPresets\(snapshot\.experts, items\)/);
+  assert.match(section, /<AgentTeamBotsSection teams=\{botTeams\}/);
 });

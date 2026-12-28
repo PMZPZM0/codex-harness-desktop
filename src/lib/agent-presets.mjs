@@ -84,6 +84,31 @@ export function findExpertSource(teams, source) {
   return null;
 }
 
+/**
+ * 只保留「已创建为智能体」的专家源：专家中心里没人创建过智能体的专家 / 专家团整份剔除，
+ * 一个团里只保留已被创建为智能体的成员（原团对象不修改）。用于「专家团成员的机器人连接」区块。
+ */
+export function filterExpertTeamsByPresets(teams, presets) {
+  const created = new Set();
+  for (const preset of Array.isArray(presets) ? presets : []) {
+    if (!preset || preset.type !== "expert") continue;
+    const key = expertSourceKeyOf(preset.expertSource);
+    if (key) created.add(key);
+  }
+  if (!created.size) return [];
+  const out = [];
+  for (const team of Array.isArray(teams) ? teams : []) {
+    const teamId = String(team?.teamId ?? "").trim();
+    if (!teamId) continue;
+    const keep = (member) => Boolean(member && member.id && created.has(`${teamId}:${String(member.id)}`));
+    const lead = keep(team.lead) ? team.lead : null;
+    const members = (Array.isArray(team.members) ? team.members : []).filter(keep);
+    if (!lead && !members.length) continue;
+    out.push({ ...team, lead, members });
+  }
+  return out;
+}
+
 /** 专家来源下拉选项（`value` = `teamId:memberId`）。 */
 export function expertSourceOptions(teams) {
   const out = [];

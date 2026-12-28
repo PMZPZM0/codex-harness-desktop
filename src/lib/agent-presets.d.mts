@@ -36,6 +36,7 @@ export type AgentPresetExpertHit = {
   isLead: boolean;
 };
 export function findExpertSource(teams: unknown, source: AgentPresetExpertSource | null | undefined): AgentPresetExpertHit | null;
+export function filterExpertTeamsByPresets(teams: unknown, presets: unknown): Array<Record<string, unknown>>;
 export function expertSourceOptions(teams: unknown): Array<{ value: string; label: string }>;
 export function normalizeAgentPreset(raw: unknown): AgentPreset | null;
 export function validateAgentPreset(

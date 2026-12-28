@@ -22,6 +22,7 @@ import {
   agentPresetAvailability,
   agentPresetEngineLabel,
   expertSourceKeysOf,
+  filterExpertTeamsByPresets,
   type AgentPreset,
 } from "../../lib/agent-presets.mjs";
 import {
@@ -66,6 +67,8 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
      成员 id 与预设一起进 knownAgentIds，避免成员机器人被误收容到内置默认卡片。 */
   const teamMembers = useMemo(() => teamBotAgentsOf(snapshot.experts), [snapshot.experts]);
   const knownIds = useMemo(() => [...presetAgentIds, ...teamMembers.map((entry) => entry.agentId)], [presetAgentIds, teamMembers]);
+  /* 12-28 用户令：这里的机器人连接只给「已创建智能体」的专家 / 专家团成员显示，没创建的不展示。 */
+  const botTeams = useMemo(() => filterExpertTeamsByPresets(snapshot.experts, items), [snapshot.experts, items]);
   const allBots = botCtx?.bots ?? [];
   const channelOnline = botCtx?.channelOnline ?? {};
   const presetNames = useMemo(() => Object.fromEntries(items.map((item) => [item.id, item.name])) as Record<string, string>, [items]);
@@ -212,7 +215,7 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
         </div>
       ) : null}
 
-      {botCtx ? <AgentTeamBotsSection teams={snapshot.experts} botCtx={botCtx} presetAgentIds={presetAgentIds} presetNames={presetNames} /> : null}
+      {botCtx ? <AgentTeamBotsSection teams={botTeams} botCtx={botCtx} presetAgentIds={presetAgentIds} presetNames={presetNames} /> : null}
 
       {botAgent && botCtx ? (
         <AgentBotsDialog agent={botAgent} knownAgentIds={knownIds} ctx={{ ...botCtx, agentNames }} onClose={() => setBotAgent(null)} />
