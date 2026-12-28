@@ -21,8 +21,9 @@ import path from "node:path";
 import { readCustomModel } from "./main/01-model-catalog";
 import { binOnPath, cliCodexHome, normalizeCliBin, readCliAgents } from "./cli-agents";
 import { currentProviderApiKey } from "./provider-api-key";
-import { applyClaudeProxySettings, clearClaudeProxySettings, isClaudeProxyUrl } from "../src/lib/claude-local-proxy.mjs";
+import { applyClaudeProxySettings, clearClaudeProxySettings, CLAUDE_PROXY_TARGET_ID, isClaudeProxyUrl } from "../src/lib/claude-local-proxy.mjs";
 import { claudeLocalProxyOn, syncClaudeProxyRoute } from "./claude-proxy-route";
+import { responsesBridge } from "./bridge-dial";
 import { CLI_KEY_ENV, cliProtocolOf, codexConfigToml, describeWriteOutcome, hermesConfigYaml, iflowSettingsJson, isLocalBaseUrl, kimiConfigToml, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
 import { cliAuthSourceOf } from "../src/lib/cli-command.mjs";
 
@@ -347,9 +348,26 @@ export type CliSyncTarget = {
 export type CliSyncState = "synced" | "current" | "auto" | "manual" | "failed";
 export type CliSyncResultEntry = { id: string; name: string; ok: boolean; state: CliSyncState; detail: string };
 
+/** 「使用本地代理」总开关的状态（12-28 用户令：模型配置弹窗里放开关 + 使用说明）。
+ *  唯一真相源仍是 claude 那条 CLI 记录上的 `localProxy`（⛔ 不另存一份全局设置）：
+ *    · toggled = 记录里的开关位（界面 checked 用它）；
+ *    · enabled = 真正生效（toggled && 非「仅官方登录」&& 记录没被停用）；
+ *    · url = 本机代理地址（生效且协议桥已挂好时非空，供说明区显示）。 */
+export type CliSyncProxyInfo = {
+  agentId: string;
+  agentName: string;
+  installed: boolean;
+  toggled: boolean;
+  enabled: boolean;
+  official: boolean;
+  url: string;
+  model: string;
+};
+
 /** 每个 CLI 的同步方式与现状（rendering 层只展示，判定全在这里）。 */
 export async function inspectCliSyncTargets(): Promise<{
   provider: { name: string; model: string; host: string; local: boolean; ready: boolean };
+  localProxy: CliSyncProxyInfo;
   targets: CliSyncTarget[];
 }> {
   const custom = await readCustomModel().catch(() => null);
@@ -359,7 +377,22 @@ export async function inspectCliSyncTargets(): Promise<{
   try { host = baseUrl ? new URL(baseUrl).host : ""; } catch { host = ""; }
   const local = isLocalBaseUrl(baseUrl);
 
-  const agents = (await readCliAgents().catch(() => [])).filter((agent) => agent.enabled !== false);
+  const allAgents = await readCliAgents().catch(() => []);
+  const agents = allAgents.filter((agent) => agent.enabled !== false);
+  /* 12-28：本地代理开关（模型配置弹窗顶部）—— 状态取自 claude 记录本身，和卡片预览里的开关是同一份。 */
+  const claudeAgent = allAgents.find((agent) => normalizeCliBin(agent.bin) === "claude");
+  const proxyToggled = claudeAgent?.localProxy === true;
+  const proxyEnabled = Boolean(claudeAgent && claudeAgent.enabled !== false && claudeLocalProxyOn(claudeAgent));
+  const localProxy: CliSyncProxyInfo = {
+    agentId: String(claudeAgent?.id ?? ""),
+    agentName: String(claudeAgent?.name ?? "Claude Code"),
+    installed: claudeAgent ? await binOnPath("claude").catch(() => false) : false,
+    toggled: proxyToggled,
+    enabled: proxyEnabled,
+    official: claudeAgent ? cliAuthSourceOf(claudeAgent.authSource) === "official" : false,
+    url: proxyEnabled ? (responsesBridge.urlFor(CLAUDE_PROXY_TARGET_ID) ?? "") : "",
+    model,
+  };
   /* ⛔ 并发探测（11-10 审查）：内置表 18 条，串行 where 会一条条等 ⇒ 弹窗转好几秒。
      先并发拿到「装没装」，再顺序构造（Claude 的 status 还要读文件，不适合塞进 map）。 */
   const installedFlags = await Promise.all(
@@ -479,6 +512,7 @@ export async function inspectCliSyncTargets(): Promise<{
   }
   return {
     provider: { name: String(custom?.name ?? custom?.provider ?? "(未配置)"), model, host, local, ready: Boolean(baseUrl && model) },
+    localProxy,
     targets: targets.map((target) => ({
       ...target,
       docs: String(agents.find((agent) => agent.id === target.id)?.docs ?? ""),

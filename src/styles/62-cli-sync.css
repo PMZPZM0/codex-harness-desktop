@@ -316,3 +316,86 @@
   gap: 8px;
   flex: 0 0 auto;
 }
+
+/* ── 12-28：模型配置弹窗顶部「使用本地代理」开关 + 使用说明 ── */
+.cli-sync-proxy {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cli-sync-proxy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cli-sync-proxy-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.cli-sync-proxy-badge {
+  font-size: 10.5px;
+  color: var(--muted);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.cli-sync-proxy-head .toggle-switch { margin-left: auto; }
+.cli-sync-proxy-what {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.cli-sync-proxy-what code,
+.cli-sync-proxy-guide code {
+  font-size: 11px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cli-sync-proxy-status {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  word-break: break-all;
+}
+.cli-sync-proxy-status.is-on {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.cli-sync-proxy-guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.cli-sync-proxy-guide b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.cli-sync-proxy-guide ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+@media (max-width: 640px) {
+  .cli-sync-proxy-guide { grid-template-columns: 1fr; }
+}

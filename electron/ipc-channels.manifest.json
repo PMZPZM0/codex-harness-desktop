@@ -1251,10 +1251,10 @@
       "channel": "cliagents:sync-inspect",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ provider: { name: string; model: string; host: string; local: boolean; ready: boolean }; targets: Array<{ id: string; name: string; bin: string; installed: boolean; kind: \"claude\" | \"keyed\" | \"config\" | \"env\" | \"own\"; action: string; status: string; docs?: string }> }>",
+      "returns": "Promise<{ provider: { name: string; model: string; host: string; local: boolean; ready: boolean }; localProxy: { agentId: string; agentName: string; installed: boolean; toggled: boolean; enabled: boolean; official: boolean; url: string; model: string }; targets: Array<{ id: string; name: string; bin: string; installed: boolean; kind: \"claude\" | \"keyed\" | \"config\" | \"env\" | \"own\"; proxy?: boolean; action: string; status: string; docs?: string }> }>",
       "invokeArgs": "",
       "cast": null,
-      "note": "11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key）"
+      "note": "11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key）；12-28 增 localProxy（顶部「使用本地代理」开关状态）"
     },
     {
       "name": "uninstallCliAgent",

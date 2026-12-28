@@ -13,8 +13,9 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, CircleAlert, ExternalLink, KeyRound, LogIn, RefreshCw, Terminal, X } from "lucide-react";
+import { Check, CircleAlert, ExternalLink, KeyRound, LogIn, RefreshCw, ShieldCheck, Terminal, X } from "lucide-react";
 import { Spinner } from "../../components/CardShell";
+import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { useEscapeLayer } from "../../hooks/useEscapeLayer";
 
 export type SyncTarget = {
@@ -38,6 +39,17 @@ type SyncResult = { id?: string; name: string; ok: boolean; state?: SyncState; d
 
 type Snapshot = {
   provider: { name: string; model: string; host: string; local: boolean; ready: boolean };
+  /** 12-28：「使用本地代理」总开关的状态（唯一真相源 = claude 那条 CLI 记录的 localProxy）。 */
+  localProxy: {
+    agentId: string;
+    agentName: string;
+    installed: boolean;
+    toggled: boolean;
+    enabled: boolean;
+    official: boolean;
+    url: string;
+    model: string;
+  };
   targets: SyncTarget[];
 };
 
@@ -105,6 +117,8 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
   const [confirmKeyed, setConfirmKeyed] = useState("");
   const [busyTarget, setBusyTarget] = useState("");
   const [busy, setBusy] = useState<"claude" | "all" | "">("");
+  /** 12-28：顶部「使用本地代理」开关保存中。 */
+  const [proxyBusy, setProxyBusy] = useState(false);
   /** 脚底一句话总结（⛔ 不做顶部结果卡）。 */
   const [summary, setSummary] = useState("");
   /** 行内回执：结果挂这一行**右侧**（失败原因才在行内多一行）。 */
@@ -132,6 +146,7 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
     setConfirmClaude(false);
     setConfirmKeyed("");
     setBusyTarget("");
+    setProxyBusy(false);
     void refresh();
   }, [open, refresh]);
 
@@ -174,7 +189,32 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
 
   const targets = snapshot?.targets ?? [];
   const provider = snapshot?.provider;
+  const proxy = snapshot?.localProxy ?? null;
   const claude = targets.find((target) => target.kind === "claude") ?? null;
+
+  /** 12-28：模型配置界面的「使用本地代理」总开关。
+   *  写的就是 claude 记录上的 `localProxy`（与 CLI 卡片预览里的开关同一份状态），
+   *  主进程 `cliagents:save` 落盘后会立刻重挂代理 target 并同步 / 清理 `~/.claude/settings.json`；
+   *  这里保存完重新 inspect 一次，让状态行 / Claude 行标签 / 按钮语义一起刷新。 */
+  const toggleProxy = async (next: boolean) => {
+    if (!proxy?.agentId || proxyBusy) return;
+    setProxyBusy(true);
+    try {
+      const res = await window.codex.saveCliAgent({ id: proxy.agentId, localProxy: next });
+      if (!res?.ok) {
+        onNotice?.(res?.error ?? "保存本地代理开关失败");
+        return;
+      }
+      setFeedback({});
+      setSummary("");
+      onNotice?.(next ? "已开启本地代理：Claude Code 走本机代理（不写明文 Key）" : "已关闭本地代理");
+      await refresh();
+    } catch (e) {
+      onNotice?.(`切换本地代理失败：${errorMessage(e)}`);
+    } finally {
+      setProxyBusy(false);
+    }
+  };
 
   const runClaude = async () => {
     /* 本地代理模式（12-26）：settings.json 里没有明文 Key ⇒ 不需要二次确认。 */
@@ -352,6 +392,61 @@ export function CliSyncDialog({ open, onClose, onNotice, focusId, onOpenAccountM
               {onOpenAccountModel && (
                 <button className="secondary-setting" onClick={onOpenAccountModel}><KeyRound size={12} />去配置 API / Key</button>
               )}
+            </div>
+          )}
+
+          {/* 12-28 用户令：模型配置界面加「使用本地代理」开关 + 使用说明（哪些情况需要开启）。
+              状态取自主进程 inspect（唯一真相源 = claude 记录上的 localProxy，与 CLI 卡片预览里那个开关同一份）。 */}
+          {snapshot && proxy && (
+            <div className="cli-sync-proxy" data-testid="cli-sync-proxy">
+              <div className="cli-sync-proxy-head">
+                <span className="cli-sync-proxy-title"><ShieldCheck size={14} />使用本地代理</span>
+                <span className="cli-sync-proxy-badge">仅对 Claude Code 生效</span>
+                <ToggleSwitch
+                  checked={proxy.toggled}
+                  disabled={proxyBusy || busy !== "" || !proxy.agentId || !proxy.installed || proxy.official}
+                  onChange={(next) => void toggleProxy(next)}
+                  title={
+                    !proxy.installed ? "本机未检测到 Claude Code，装好后再开启"
+                      : proxy.official ? "Claude Code 当前为「仅用官方登录」：本地代理不生效"
+                        : proxy.toggled ? "点击关闭本地代理" : "点击开启本地代理"
+                  }
+                />
+              </div>
+              <p className="cli-sync-proxy-what">
+                开启后应用在本机起一个 Anthropic 兼容代理（127.0.0.1）：{proxy.agentName} 只拿到本机地址 + 占位令牌，
+                真实 API Key 留在主进程；请求自动转成当前供应商的协议，并随供应商 / 模型切换自动同步（不把明文 Key 写进 <code>~/.claude/settings.json</code>）。
+              </p>
+              <div className={`cli-sync-proxy-status${proxy.enabled ? " is-on" : ""}`} data-state={proxy.enabled ? "on" : proxy.official ? "official" : proxy.toggled ? "idle" : "off"}>
+                {!proxy.installed
+                  ? "本机未检测到 Claude Code：装好后再开启（现在开关不可用）。"
+                  : proxy.official
+                    ? "当前 Claude Code 设为「仅用 CLI 官方登录」：本地代理不生效；要用请先在 CLI 卡片里切回「跟随主会话供应商」。"
+                    : proxy.enabled
+                      ? `已开启${proxy.url ? ` · 代理地址 ${proxy.url}` : " · 协议桥启动中"}${proxy.model ? ` · 当前模型 ${proxy.model}` : ""}`
+                      : proxy.toggled
+                        ? "已开启，但 Claude Code 当前被停用：重新启用后才会生效。"
+                        : "未开启：Claude Code 走它自己的配置，或在该行点「同步」把当前供应商（含 Key）写进 settings.json。"}
+              </div>
+              <div className="cli-sync-proxy-guide">
+                <div>
+                  <b>需要开启的情况（满足任一条）</b>
+                  <ul>
+                    <li>主会话用的是 <b>OpenAI 兼容 / 第三方中转</b>等非 Anthropic 供应商，却要用 Claude Code —— 它只认 Anthropic 协议，直连常报 405 / 协议不匹配。</li>
+                    <li>不想把真实 API Key 明文写进 <code>~/.claude/settings.json</code>（代理只写本机地址 + 占位令牌）。</li>
+                    <li>经常切换供应商 / 模型，希望 Claude Code 自动跟随，不用每次回来手动点同步。</li>
+                    <li>想让 Claude Code 在本机终端直跑时也沿用应用里配置的供应商（settings.json 指向本机代理）。</li>
+                  </ul>
+                </div>
+                <div>
+                  <b>不需要开启的情况</b>
+                  <ul>
+                    <li>Claude Code 设为<b>「仅用 CLI 官方登录」</b>：用它自己的账号，本地代理不生效。</li>
+                    <li>当前供应商本身就是 Anthropic 官方 / 原生协议，且不介意明文 Key 写进 settings.json —— 在 Claude 那一行点「同步」即可。</li>
+                    <li>其它 CLI（Codex / Hermes / Kimi / Qwen 等）各有原生跟随方式，不走这个代理。</li>
+                  </ul>
+                </div>
+              </div>
             </div>
           )}
 

@@ -711,8 +711,8 @@ interface Window {
     testCliAgent(input?: { id?: string; prompt?: string }): Promise<{ ok: boolean; id: string; name: string; ms: number; text: string; error?: string }>;
     /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
     applyCliSync(input?: { scope?: string; targetId?: string }): Promise<{ ok: boolean; id?: string; name?: string; detail?: string; results?: Array<{ id?: string; name: string; ok: boolean; state?: "synced" | "current" | "auto" | "manual" | "failed"; detail: string }> }>;
-    /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */
-    inspectCliSyncTargets(): Promise<{ provider: { name: string; model: string; host: string; local: boolean; ready: boolean }; targets: Array<{ id: string; name: string; bin: string; installed: boolean; kind: "claude" | "keyed" | "config" | "env" | "own"; action: string; status: string; docs?: string }> }>;
+    /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key）；12-28 增 localProxy（顶部「使用本地代理」开关状态） */
+    inspectCliSyncTargets(): Promise<{ provider: { name: string; model: string; host: string; local: boolean; ready: boolean }; localProxy: { agentId: string; agentName: string; installed: boolean; toggled: boolean; enabled: boolean; official: boolean; url: string; model: string }; targets: Array<{ id: string; name: string; bin: string; installed: boolean; kind: "claude" | "keyed" | "config" | "env" | "own"; proxy?: boolean; action: string; status: string; docs?: string }> }>;
     /* 配套卸载：只动应用自己的工具目录，系统里用户自装的另一份不越界 */
     uninstallCliAgent(id: string): Promise<{ ok: boolean; error?: string; detail?: string }>;
     /* 11-06 一键更新：npm i -g pkg@latest / pip install -U；真跑 + 复核 PATH */

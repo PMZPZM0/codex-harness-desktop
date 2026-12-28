@@ -407,6 +407,18 @@ export async function run() {
   ok(/proxy\?: boolean/.test(syncDialogSrc) && /!target\.proxy && confirmClaude/.test(syncDialogSrc)
     && /本地代理（不含 Key）/.test(syncDialogSrc) && /本地代理已同步/.test(syncSrc),
     "同步弹窗与配置模型：本地代理模式免二次确认（不含明文 Key），行标签「本地代理（不含 Key）」；inspect 状态区分代理同步态");
+  /* 12-28 用户令：模型配置界面加「使用本地代理」开关 + 使用说明（哪些情况需要开启）。
+     判据：弹窗顶部有开关 + 说明列表；状态取 inspect 返回的 localProxy（真相源 = claude 记录的 localProxy，
+     ⛔ 不另存全局设置）；切换走 saveCliAgent，主进程落盘后立即重挂代理并刷新。 */
+  const cliSyncCssForProxy = readFileSync(join(ROOT, "src/styles/62-cli-sync.css"), "utf8");
+  ok(/使用本地代理/.test(syncDialogSrc) && /哪些情况需要开启/.test(syncDialogSrc) && /不需要开启的情况/.test(syncDialogSrc)
+    && /仅用 CLI 官方登录/.test(syncDialogSrc) && /data-testid="cli-sync-proxy"/.test(syncDialogSrc)
+    && /saveCliAgent\(\{ id: proxy\.agentId, localProxy: next \}\)/.test(syncDialogSrc)
+    && /cli-sync-proxy-guide/.test(cliSyncCssForProxy) && /cli-sync-proxy-status/.test(cliSyncCssForProxy)
+    && /export type CliSyncProxyInfo/.test(syncSrc) && /localProxy: CliSyncProxyInfo/.test(syncSrc)
+    && /localProxy,\n\s*targets:/.test(syncSrc) && /responsesBridge\.urlFor\(CLAUDE_PROXY_TARGET_ID\)/.test(syncSrc)
+    && /localProxy: \{ agentId: string; agentName: string; installed: boolean; toggled: boolean; enabled: boolean; official: boolean; url: string; model: string \}/.test(dts),
+    "模型配置界面「使用本地代理」开关（12-28）：顶部开关 + 使用说明（哪些情况需要开启 / 不需要开启 / 仅对 Claude Code 生效）；状态取 inspect 的 localProxy（真相源 = claude 记录的 localProxy），切换走 saveCliAgent 落盘后立即重挂代理并刷新");
 
   /* 12-26 用户令：CLI 会话停止必须像 Codex 主对话框一样有反馈 + 保留运行记录（⛔ 不许再只有静默 kill）。 */
   const stopSegSrc = readFileSync(join(ROOT, "src/features/app-state/parts/part08/03-seg.tsx"), "utf8");

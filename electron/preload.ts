@@ -291,7 +291,7 @@ contextBridge.exposeInMainWorld("codex", {
   testCliAgent: (input?: { id?: string; prompt?: string }) => __ipc("cliagents:test", 0, [input]),
   /* 11-10 同步弹窗：scope=claude 只写 ~/.claude/settings.json（含 Key，用户显式点）；scope=all 逐 CLI 回执（synced/current/auto/manual/failed） */
   applyCliSync: (input?: { scope?: string; targetId?: string }) => __ipc("cliagents:sync-apply", 0, [input]),
-  /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key） */
+  /* 11-10 同步弹窗：只读列出**已安装**的 CLI 与各自同步方式（⛔ 不返回 Key）；12-28 增 localProxy（顶部「使用本地代理」开关状态） */
   inspectCliSyncTargets: () => __ipc("cliagents:sync-inspect", 0, []),
   /* 配套卸载：只动应用自己的工具目录，系统里用户自装的另一份不越界 */
   uninstallCliAgent: (id: string) => __ipc("cliagents:uninstall", 1, [id]),
