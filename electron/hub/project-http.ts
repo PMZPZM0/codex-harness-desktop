@@ -140,11 +140,15 @@ export async function handleProjectHubHttpRequest(req: HubHttpRequest): Promise<
   }
   const route = pathname.slice(PROJECT_PREFIX.length).replace(/^\/+/, "");
 
-  /* 令牌权限校验（会话身份不受限）：缺权限直接 403，并告知缺哪一项。 */
+  /* 令牌权限校验（会话身份不受限）：缺权限直接 403，并告知缺哪一项。
+   * 12-29 审查：令牌改默认拒绝 —— 未登记在 ROUTE_SCOPE 的端点对令牌一律 403（新增路由漏登记不会默认放行）；ping 仅返回自身身份，免 scope。 */
   const requiredScope = ROUTE_SCOPE[route];
-  if (requiredScope && !actorHasApiScope(actor, requiredScope)) {
-    const label = PROJECT_API_SCOPES.find((s) => s.id === requiredScope)?.label ?? requiredScope;
-    return json(403, { ok: false, error: `令牌缺少权限：${label}（${requiredScope}）` });
+  if (actor.mode === "token" && route !== "ping") {
+    if (!requiredScope) return json(403, { ok: false, error: "该接口未登记令牌权限，默认拒绝（请联系管理员或升级后重试）" });
+    if (!actorHasApiScope(actor, requiredScope)) {
+      const label = PROJECT_API_SCOPES.find((s) => s.id === requiredScope)?.label ?? requiredScope;
+      return json(403, { ok: false, error: `令牌缺少权限：${label}（${requiredScope}）` });
+    }
   }
 
   return runWithActorContext(actor, async () => {

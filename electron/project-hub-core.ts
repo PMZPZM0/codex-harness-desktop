@@ -336,8 +336,10 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
       const company = str(r.companyId);
       const project = byId.get(r.projectId);
       const own = new Set((project?.subsystems ?? []).filter((sys) => sys.vendorCompanyId === acc.companyId).map((sys) => sys.id));
-      return !company || company === acc.companyId || company === str(project?.clientCompanyId) || (r.subsystemId ? own.has(r.subsystemId) : false);
-    })()).slice(-500),
+      /* 12-29 审查：companyId 缺失时按子系统判定，均缺失则对厂家不可见（fail-closed），不放行给所有厂家。 */
+      if (company) return company === acc.companyId || company === str(project?.clientCompanyId) || (r.subsystemId ? own.has(r.subsystemId) : false);
+      return r.subsystemId ? own.has(r.subsystemId) : false;
+    })()),
     /* 最近动态：厂家只看到本厂家与甲方产生的动态，别家内部活动不外泄。 */
     activity: store.activity.filter((a) => pids.has(a.projectId) && (() => {
       const acc = accessOf(a.projectId);

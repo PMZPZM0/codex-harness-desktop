@@ -123,26 +123,54 @@ export function base64ToBytes(base64) {
   return out;
 }
 
+/** 可发布的主档记忆：必须是 master 作用域且已确认/权威（proposed / superseded / 其他待定一律不进基线包）。 */
+export function isPublishableMasterKnowledge(entry) {
+  if (!entry || typeof entry !== "object" || entry.scope !== "master") return false;
+  return entry.authority === "confirmed" || entry.authority === "authoritative";
+}
+
+/** 导出项目的可公开白名单字段（⛔ 不含成员邮箱、令牌、内部路径 workspace 等）。 */
+function baselineProjectFields(p) {
+  return {
+    id: String(p.id ?? ""), code: String(p.code ?? ""), name: String(p.name ?? ""),
+    description: String(p.description ?? ""), repo: String(p.repo ?? ""),
+    baselineVersion: String(p.baselineVersion ?? "").trim() || "baseline",
+    extensions: String(p.extensions ?? ""), startDate: String(p.startDate ?? ""), targetDate: String(p.targetDate ?? ""),
+  };
+}
+
+/** 可见子系统/交付物：传 vendorCompanyId 时只保留该厂家承接的部分（厂家令牌导出只拿自己那份）。 */
+function baselineScopeOf(p, vendorCompanyId) {
+  const restrict = String(vendorCompanyId ?? "").trim();
+  const allSubsystems = Array.isArray(p.subsystems) ? p.subsystems : [];
+  const subsystems = allSubsystems
+    .filter((s) => !restrict || String(s.vendorCompanyId ?? "") === restrict)
+    .map((s) => ({ id: String(s.id ?? ""), name: String(s.name ?? ""), vendorCompanyId: String(s.vendorCompanyId ?? "") }));
+  const sysIds = new Set(subsystems.map((s) => s.id));
+  const allDeliverables = Array.isArray(p.deliverables) ? p.deliverables : [];
+  const deliverables = allDeliverables
+    .filter((d) => !restrict || sysIds.has(String(d.subsystemId ?? "")))
+    .map((d) => ({ id: String(d.id ?? ""), name: String(d.name ?? ""), status: String(d.status ?? ""), subsystemId: String(d.subsystemId ?? "") }));
+  return { subsystems, deliverables };
+}
+
 /** 生成基线 manifest（可读 JSON）：项目主体/扩展点/交付物/主档记忆摘要/包内文件清单。 */
 export function buildBaselineManifest(project, options = {}) {
   const p = project && typeof project === "object" ? project : {};
   const knowledge = Array.isArray(options.knowledge) ? options.knowledge : [];
   const version = String(p.baselineVersion ?? "").trim() || "baseline";
   const master = knowledge
-    .filter((k) => k && k.scope === "master")
-    .map((k) => ({ title: String(k.title ?? ""), content: String(k.content ?? "").slice(0, 4000), authority: String(k.authority ?? "proposed") }));
+    .filter(isPublishableMasterKnowledge)
+    .map((k) => ({ title: String(k.title ?? ""), content: String(k.content ?? "").slice(0, 4000), authority: String(k.authority ?? "") }));
   const files = ["manifest.json", "project.json", "README.md", "extensions.md", "knowledge/master.md"];
+  const scoped = baselineScopeOf(p, options.vendorCompanyId);
   return {
     format: "codex-harness-baseline@1",
     exportedAt: new Date(Number(options.now) || Date.now()).toISOString(),
     exportedBy: String(options.exportedBy ?? ""),
-    project: {
-      id: String(p.id ?? ""), code: String(p.code ?? ""), name: String(p.name ?? ""),
-      description: String(p.description ?? ""), repo: String(p.repo ?? ""), baselineVersion: version,
-      extensions: String(p.extensions ?? ""), startDate: String(p.startDate ?? ""), targetDate: String(p.targetDate ?? ""),
-    },
-    subsystems: (Array.isArray(p.subsystems) ? p.subsystems : []).map((s) => ({ id: String(s.id ?? ""), name: String(s.name ?? ""), vendorCompanyId: String(s.vendorCompanyId ?? "") })),
-    deliverables: (Array.isArray(p.deliverables) ? p.deliverables : []).map((d) => ({ id: String(d.id ?? ""), name: String(d.name ?? ""), status: String(d.status ?? ""), subsystemId: String(d.subsystemId ?? "") })),
+    project: { ...baselineProjectFields(p), baselineVersion: version },
+    subsystems: scoped.subsystems,
+    deliverables: scoped.deliverables,
     masterKnowledge: master,
     files,
   };
@@ -153,11 +181,13 @@ function safeName(value, fallback) {
   return cleaned || fallback;
 }
 
-/** 生成项目主体基线包（manifest + zip 字节）。返回 `{ filename, manifest, bytes }`。 */
+/** 生成项目主体基线包（manifest + zip 字节）。返回 `{ filename, manifest, bytes }`。
+ *  options.vendorCompanyId 非空时只导出该厂家承接的子系统/交付物（厂家令牌导出用）。
+ *  ⛔ project.json 只写白名单字段（项目主体 + 可见子系统/交付物），绝不导出原始 Project（成员/邮箱/workspace）。 */
 export function buildBaselinePackage(project, options = {}) {
   const p = project && typeof project === "object" ? project : {};
   const manifest = buildBaselineManifest(p, options);
-  const master = (Array.isArray(options.knowledge) ? options.knowledge : []).filter((k) => k && k.scope === "master");
+  const master = (Array.isArray(options.knowledge) ? options.knowledge : []).filter(isPublishableMasterKnowledge);
   const readme = [
     `# ${manifest.project.name}（${manifest.project.code}）`,
     "",
@@ -176,9 +206,15 @@ export function buildBaselinePackage(project, options = {}) {
   const masterMd = master.length === 0
     ? "（暂无已发布的甲方主档记忆）"
     : master.map((k) => `## ${k.title}\n\n- 权威等级：${k.authority}\n\n${k.content}\n`).join("\n");
+  const projectDoc = {
+    format: manifest.format,
+    project: manifest.project,
+    subsystems: manifest.subsystems,
+    deliverables: manifest.deliverables,
+  };
   const entries = [
     { name: "manifest.json", data: `${JSON.stringify(manifest, null, 2)}\n` },
-    { name: "project.json", data: `${JSON.stringify(p, null, 2)}\n` },
+    { name: "project.json", data: `${JSON.stringify(projectDoc, null, 2)}\n` },
     { name: "README.md", data: `${readme}\n` },
     { name: "extensions.md", data: `# 扩展点与接口约定\n\n${extensions}\n` },
     { name: "knowledge/master.md", data: `${masterMd}\n` },

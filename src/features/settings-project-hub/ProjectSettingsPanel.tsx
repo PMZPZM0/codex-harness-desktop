@@ -326,12 +326,13 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
               <tbody>
                 {projectTokens.map((t) => {
                   const expired = Boolean(t.expiresAt && t.expiresAt <= Date.now());
-                  const scopeIds = Array.isArray(t.scopes) && t.scopes.length > 0 ? t.scopes : PROJECT_API_SCOPES.map((s) => s.id);
+                  /* fail-closed：scopes 缺失/为空显示「无权限」（与 actorHasApiScope 同口径）。 */
+                  const scopeIds = Array.isArray(t.scopes) ? t.scopes : [];
                   return (
                     <tr key={t.id} className={t.revokedAt ? "is-revoked" : ""}>
                       <td><strong>{t.label}</strong><small>{t.createdByName || "—"}</small></td>
                       <td><PhubBadge tone={t.role.startsWith("client") ? "accent" : t.role.startsWith("vendor") ? "violet" : "neutral"}>{PROJECT_ROLE_LABELS[t.role] ?? t.role}</PhubBadge></td>
-                      <td><div className="phub-scope-badges">{(scopeIds.length === PROJECT_API_SCOPES.length ? ["全部权限"] : PROJECT_API_SCOPES.filter((s) => scopeIds.includes(s.id)).map((s) => s.label)).map((label) => <span key={label} className="phub-scope-chip" title={label}>{label}</span>)}</div></td>
+                      <td><div className="phub-scope-badges">{scopeIds.length === 0 ? <span className="phub-scope-chip">无权限</span> : (scopeIds.length === PROJECT_API_SCOPES.length ? ["全部权限"] : PROJECT_API_SCOPES.filter((s) => scopeIds.includes(s.id)).map((s) => s.label)).map((label) => <span key={label} className="phub-scope-chip" title={label}>{label}</span>)}</div></td>
                       <td>{t.companyId ? companyName(companies, t.companyId) : "—"}</td>
                       <td>{t.revokedAt ? <PhubBadge tone="red">已吊销</PhubBadge> : expired ? <PhubBadge tone="amber">已过期</PhubBadge> : <PhubBadge tone="green">有效</PhubBadge>}{t.expiresAt ? <small>至 {fmtDateTime(t.expiresAt)}</small> : null}</td>
                       <td><small>创建 {fmtDateTime(t.createdAt)} · 最近使用 {t.lastUsedAt ? fmtDateTime(t.lastUsedAt) : "未使用"}</small></td>

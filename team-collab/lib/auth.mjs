@@ -24,6 +24,22 @@ export function verifyPassword(password, record) {
   }
 }
 
+/** 异步 scrypt 校验（登录热路径用：不阻塞事件循环，防并发登录拖死服务）。 */
+export function verifyPasswordAsync(password, record) {
+  return new Promise((resolve) => {
+    try {
+      if (!record || record.algo !== "scrypt" || !record.salt || !record.hash) return resolve(false);
+      const expected = Buffer.from(record.hash, "hex");
+      crypto.scrypt(String(password ?? ""), record.salt, 32, { N: 16384, r: 8, p: 1 }, (error, actual) => {
+        if (error) return resolve(false);
+        resolve(expected.length === actual.length && crypto.timingSafeEqual(expected, actual));
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 /** 用户名归一（小写字母/数字开头，2~32 位，可含 _ . -）。 */
 export function normalizeUsername(raw) {
   const value = String(raw ?? "").trim().toLowerCase();

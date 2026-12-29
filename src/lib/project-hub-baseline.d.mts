@@ -18,11 +18,14 @@ export type BaselineManifest = {
 export function buildStoreZip(entries: Array<{ name: string; data: string | Uint8Array }>): Uint8Array;
 export function bytesToBase64(bytes: string | Uint8Array): string;
 export function base64ToBytes(base64: string): Uint8Array;
+export function isPublishableMasterKnowledge(entry: Partial<KnowledgeEntry> | null | undefined): boolean;
+/** 导出选项：vendorCompanyId 非空时只导出该厂家承接的子系统/交付物（厂家令牌导出用）。 */
+export type BaselineBuildOptions = { knowledge?: KnowledgeEntry[]; exportedBy?: string; now?: number; vendorCompanyId?: string };
 export function buildBaselineManifest(
   project: Partial<Project> | null | undefined,
-  options?: { knowledge?: KnowledgeEntry[]; exportedBy?: string; now?: number },
+  options?: BaselineBuildOptions,
 ): BaselineManifest;
 export function buildBaselinePackage(
   project: Partial<Project> | null | undefined,
-  options?: { knowledge?: KnowledgeEntry[]; exportedBy?: string; now?: number },
+  options?: BaselineBuildOptions,
 ): { filename: string; manifest: BaselineManifest; bytes: Uint8Array };

@@ -18,7 +18,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { hashPassword, newApiKey, newSession, normalizeUsername, publicUser, sha256, userBySession, validatePassword, verifyPassword } from "./lib/auth.mjs";
+import { hashPassword, newApiKey, newSession, normalizeUsername, publicUser, sha256, userBySession, validatePassword, verifyPasswordAsync } from "./lib/auth.mjs";
 import { API_SCOPES, API_TEMPLATES, normalizeScopes, scopeLabel, templateScopes } from "./lib/scopes.mjs";
 import { audit, base64Buffer, dataDir as resolveDataDir, loadDb, saveDb, uid } from "./lib/store.mjs";
 
@@ -26,10 +26,80 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, "public");
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
 const COOKIE_NAME = "tc_session";
+/* 12-29 审查加固：上传体量/数量配额 + 登录限流 + API Key 限频。 */
+const MAX_BASELINE_BYTES = 16 * 1024 * 1024;
+const MAX_SUBMISSION_BYTES = 8 * 1024 * 1024;
+const MAX_BASELINES_PER_PROJECT = 100;
+const MAX_SUBMISSIONS_PER_PROJECT = 200;
+const MAX_RECORDS_PER_PROJECT = 2000;
+const MAX_MEMORY_PER_PROJECT = 500;
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_BLOCK_MS = 10 * 60 * 1000;
+const API_RATE_WINDOW_MS = 60 * 1000;
+const API_RATE_MAX = 120;
 
 const HOST = String(process.env.TEAM_COLLAB_HOST || "127.0.0.1");
 const PORT = Number(process.env.TEAM_COLLAB_PORT || 8795);
 const DATA_DIR = resolveDataDir();
+
+/** 登录失败计数（按来源地址；内存态，重启清零）。 */
+const loginFailures = new Map();
+/** API Key 限频滑窗（按 key id；内存态）。 */
+const apiRate = new Map();
+/** API Key lastUsedAt/usageCount 落盘节流（避免每次调用整库重写）。 */
+const keyTouchSaved = new Map();
+
+function loginGate(ip) {
+  const now = Date.now();
+  const entry = loginFailures.get(ip);
+  if (!entry) return { blocked: false };
+  if (entry.blockedUntil && entry.blockedUntil > now) return { blocked: true, retryAfterMs: entry.blockedUntil - now };
+  if (now - entry.firstAt > LOGIN_WINDOW_MS) { loginFailures.delete(ip); return { blocked: false }; }
+  return { blocked: false };
+}
+
+function noteLoginFailure(ip) {
+  const now = Date.now();
+  const entry = loginFailures.get(ip);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) { loginFailures.set(ip, { count: 1, firstAt: now, blockedUntil: 0 }); return; }
+  entry.count += 1;
+  if (entry.count >= LOGIN_MAX_FAILURES) { entry.blockedUntil = now + LOGIN_BLOCK_MS; entry.count = 0; entry.firstAt = now; }
+}
+
+function allowApiCall(keyId) {
+  const now = Date.now();
+  const entry = apiRate.get(keyId);
+  if (apiRate.size > 2000) {
+    for (const [id, value] of apiRate) if (now - value.windowStart > API_RATE_WINDOW_MS * 2) apiRate.delete(id);
+  }
+  if (!entry || now - entry.windowStart > API_RATE_WINDOW_MS) { apiRate.set(keyId, { windowStart: now, count: 1 }); return true; }
+  entry.count += 1;
+  return entry.count <= API_RATE_MAX;
+}
+
+/** 路径参数安全解码（畸形百分号编码返回空串，避免 500）。 */
+function decodeParam(raw) {
+  try { return decodeURIComponent(String(raw ?? "")); } catch { return ""; }
+}
+
+/** 是否为 zip 文件头（PK\x03\x04 / PK\x05\x06 空包 / PK\x07\x08 分卷）。 */
+function looksLikeZip(buf) {
+  return Boolean(buf && buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && [3, 5, 7].includes(buf[2]) && [4, 6, 8].includes(buf[3]));
+}
+
+/** 公开写接口（初始化/登录/退出）必须带 JSON Content-Type + 自定义头，拦跨站 text/plain 表单 CSRF。 */
+function requireJsonCsrf(req) {
+  const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
+  const marker = String(req.headers["x-tc-requested-with"] ?? "");
+  return contentType.includes("application/json") && marker === "team-collab";
+}
+
+function sameScopeSet(a, b) {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((item) => set.has(item));
+}
 
 /* ── 小工具 ── */
 
@@ -40,7 +110,11 @@ const MIME = {
 
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-length": Buffer.byteLength(body) });
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
+    "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer",
+    "content-length": Buffer.byteLength(body),
+  });
   res.end(body);
 }
 
@@ -78,13 +152,28 @@ function parseCookies(req) {
   for (const part of String(req.headers.cookie ?? "").split(";")) {
     const idx = part.indexOf("=");
     if (idx < 0) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    try {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    } catch {
+      /* 畸形 Cookie 跳过，避免 500 */
+    }
   }
   return out;
 }
 
-function cookieHeader(token) {
-  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax`;
+/** 是否走 HTTPS（直连 TLS 或反代 x-forwarded-proto: https）→ 决定 Cookie 是否带 Secure。 */
+function isHttps(req) {
+  if (req?.socket?.encrypted) return true;
+  return String(req?.headers?.["x-forwarded-proto"] ?? "").split(",")[0].trim().toLowerCase() === "https";
+}
+
+function cookieHeader(token, req) {
+  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax${isHttps(req) ? "; Secure" : ""}`;
+}
+
+/** 清理某账号的全部会话（停用/重置密码/删除时调用）。 */
+function dropSessionsOf(db, userId) {
+  db.sessions = (db.sessions ?? []).filter((s) => s.userId !== userId);
 }
 
 function senderOf(req) {
@@ -110,6 +199,7 @@ function publicProject(project, db) {
   return {
     id: project.id, code: project.code, name: project.name, description: project.description ?? "", extensions: project.extensions ?? "", repo: project.repo ?? "",
     baselineVersion: project.baselineVersion ?? "", createdAt: project.createdAt, updatedAt: project.updatedAt,
+    teamUserIds: Array.isArray(project.teamUserIds) ? project.teamUserIds.slice() : [],
     latestBaseline: latest,
     submissionCounts: {
       submitted: db.submissions.filter((s) => s.projectId === project.id && s.status === "submitted").length,
@@ -144,6 +234,21 @@ function sendZip(res, buf, filename) {
     "x-content-type-options": "nosniff",
   });
   res.end(buf);
+}
+
+/** 项目可见性：管理员恒可见；团队账号仅能看到被管理员分配（teamUserIds 含其 id）的项目。 */
+function canSeeProject(user, project) {
+  if (!user || !project) return false;
+  if (user.role === "admin") return true;
+  return Array.isArray(project.teamUserIds) && project.teamUserIds.includes(user.id);
+}
+
+/** 校验并归一可见团队账号列表（只接受现有 team 角色账号 id，去重）。 */
+function normalizeTeamUserIds(db, raw) {
+  if (!Array.isArray(raw)) return null;
+  const ids = raw.map((item) => String(item ?? "").trim()).filter(Boolean);
+  const valid = new Set(db.users.filter((u) => u.role === "team").map((u) => u.id));
+  return [...new Set(ids.filter((id) => valid.has(id)))];
 }
 
 /* ── 身份解析 ── */
@@ -184,18 +289,26 @@ async function handleApi(req, res, url, db) {
   if (seg[0] === "api" && seg[1] === "v1") {
     const key = apiKeyOf(db, req);
     if (!key) return fail(res, 401, "API Key 无效、已吊销或已过期（需 Authorization: Bearer tck_...）");
-    const projectId = decodeURIComponent(seg[3] ?? "");
+    if (!allowApiCall(key.id)) return fail(res, 429, "API 调用过于频繁（每分钟上限 " + API_RATE_MAX + " 次），请稍后再试");
+    const projectId = decodeParam(seg[3] ?? "");
     if (seg[2] === "project" && projectId) {
       if (key.projectId !== projectId) return fail(res, 403, "API Key 不属于该项目（仅可访问生成时绑定的项目）");
       const project = db.projects.find((p) => p.id === projectId);
       if (!project) return fail(res, 404, "项目不存在");
       const need = (scope) => {
-        if (!Array.isArray(key.scopes) || key.scopes.includes(scope)) return true;
+        /* 12-29 审查：fail-closed —— scopes 缺失/非数组一律视为无权限（旧数据需重新生成 Key）。 */
+        if (Array.isArray(key.scopes) && key.scopes.includes(scope)) return true;
         fail(res, 403, `API Key 缺少权限：${scopeLabel(scope)}（${scope}）`);
         return false;
       };
       const rest = seg.slice(4).join("/");
-      const touch = () => { key.lastUsedAt = Date.now(); key.usageCount = (key.usageCount ?? 0) + 1; saveDb(DATA_DIR, db); };
+      const touch = () => {
+        key.lastUsedAt = Date.now();
+        key.usageCount = (key.usageCount ?? 0) + 1;
+        /* 落盘节流：同一 Key 至多每 60 秒触发一次整库写入（用量由后续任意写入顺带持久化）。 */
+        const last = keyTouchSaved.get(key.id) ?? 0;
+        if (Date.now() - last > 60_000) { keyTouchSaved.set(key.id, Date.now()); saveDb(DATA_DIR, db); }
+      };
       const projectSummary = () => publicProject(project, db);
 
       /* GET /api/v1/project/<id> —— 项目状态 */
@@ -213,7 +326,7 @@ async function handleApi(req, res, url, db) {
           ok: true,
           project: projectSummary(),
           baselineManifest: latest?.manifest ?? null,
-          memory: db.memory.filter((m) => m.projectId === projectId && m.authority !== "proposed").map(({ id, title, content, scope, authority, createdAt }) => ({ id, title, content, scope, authority, createdAt })),
+          memory: db.memory.filter((m) => m.projectId === projectId && (m.authority === "confirmed" || m.authority === "authoritative")).map(({ id, title, content, scope, authority, createdAt }) => ({ id, title, content, scope, authority, createdAt })),
           recentRecords: db.records.filter((r) => r.projectId === projectId).slice(-10),
         });
       }
@@ -236,6 +349,7 @@ async function handleApi(req, res, url, db) {
         const body = await readJsonBody(req);
         const title = str(body.title, 160); const content = str(body.content, 20000);
         if (!title || !content) return fail(res, 400, "title 与 content 必填");
+        if (db.records.filter((r) => r.projectId === projectId).length >= MAX_RECORDS_PER_PROJECT) return fail(res, 429, `该项目开发记录已达上限（${MAX_RECORDS_PER_PROJECT} 条），无法再追加`);
         const record = { id: uid("rec"), projectId, title, content, tags: normalizeTags(body.tags), source: "api", authorId: `key:${key.id}`, authorName: `API Key：${key.label}`, createdAt: Date.now() };
         db.records.push(record);
         audit(db, `key:${key.id}`, "record-add", `[${key.label}] 上传开发记录「${title}」`);
@@ -246,13 +360,14 @@ async function handleApi(req, res, url, db) {
       if (rest === "memory" && method === "GET") {
         if (!need("project.read")) return true;
         touch();
-        return json(res, 200, { ok: true, memory: db.memory.filter((m) => m.projectId === projectId && m.authority !== "proposed").map(({ id, title, content, scope, authority, createdAt }) => ({ id, title, content, scope, authority, createdAt })) });
+        return json(res, 200, { ok: true, memory: db.memory.filter((m) => m.projectId === projectId && (m.authority === "confirmed" || m.authority === "authoritative")).map(({ id, title, content, scope, authority, createdAt }) => ({ id, title, content, scope, authority, createdAt })) });
       }
       if (rest === "memory" && method === "POST") {
         if (!need("memory.write")) return true;
         const body = await readJsonBody(req);
         const title = str(body.title, 120); const content = str(body.content, 6000);
         if (!title || !content) return fail(res, 400, "title 与 content 必填");
+        if (db.memory.filter((m) => m.projectId === projectId).length >= MAX_MEMORY_PER_PROJECT) return fail(res, 429, `该项目记忆条目已达上限（${MAX_MEMORY_PER_PROJECT} 条）`);
         const entry = { id: uid("mem"), projectId, scope: body.scope === "master" ? "master" : "team", title, content, authority: "proposed", authorId: `key:${key.id}`, authorName: `API Key：${key.label}`, createdAt: Date.now() };
         db.memory.push(entry);
         audit(db, `key:${key.id}`, "memory-propose", `[${key.label}] 记忆提案「${title}」`);
@@ -271,7 +386,8 @@ async function handleApi(req, res, url, db) {
       const subMatch = /^submissions\/([^/]+)$/.exec(rest);
       if (subMatch && method === "GET") {
         if (!need("project.read")) return true;
-        const submission = db.submissions.find((s) => s.id === decodeURIComponent(subMatch[1]) && s.projectId === projectId);
+        const subId = decodeParam(subMatch[1]);
+        const submission = subId ? db.submissions.find((s) => s.id === subId && s.projectId === projectId) : null;
         if (!submission) return fail(res, 404, "提交不存在");
         touch();
         return json(res, 200, { ok: true, submission: submissionMeta(submission, db) });
@@ -290,8 +406,10 @@ async function handleApi(req, res, url, db) {
     return json(res, 200, { ok: true, bootstrapped: db.users.some((u) => u.role === "admin"), authenticated: Boolean(user), user: publicUser(user) });
   }
   if (route === "/api/setup" && method === "POST") {
-    if (db.users.some((u) => u.role === "admin")) return fail(res, 409, "管理员已初始化，请直接登录");
+    if (!requireJsonCsrf(req)) return fail(res, 403, "需要 Content-Type: application/json 且携带 x-tc-requested-with: team-collab");
     const body = await readJsonBody(req);
+    /* 12-29 审查：初始化检查必须在读体之后（与写入之间无 await），否则并发可创建多个首管理员。 */
+    if (db.users.some((u) => u.role === "admin")) return fail(res, 409, "管理员已初始化，请直接登录");
     const username = normalizeUsername(body.username);
     const pwErr = validatePassword(body.password);
     if (!username) return fail(res, 400, "用户名需为小写字母/数字开头，2~32 位");
@@ -301,31 +419,43 @@ async function handleApi(req, res, url, db) {
     const token = newSession(db, user.id);
     audit(db, username, "setup-admin", `初始化管理员 ${username}`);
     saveDb(DATA_DIR, db);
-    res.setHeader("set-cookie", cookieHeader(token));
+    res.setHeader("set-cookie", cookieHeader(token, req));
     return json(res, 200, { ok: true, user: publicUser(user) });
   }
   if (route === "/api/login" && method === "POST") {
+    if (!requireJsonCsrf(req)) return fail(res, 403, "需要 Content-Type: application/json 且携带 x-tc-requested-with: team-collab");
+    const ip = senderOf(req) || "unknown";
+    const gate = loginGate(ip);
+    if (gate.blocked) {
+      res.setHeader("retry-after", String(Math.ceil(gate.retryAfterMs / 1000)));
+      return fail(res, 429, "登录失败次数过多，请稍后再试");
+    }
     const body = await readJsonBody(req);
-    const user = db.users.find((u) => u.username === normalizeUsername(body.username));
-    if (!user || user.enabled === false || !verifyPassword(body.password, user.password)) {
-      audit(db, normalizeUsername(body.username) || "anonymous", "login-failed", "登录失败");
+    const username = normalizeUsername(body.username);
+    const user = db.users.find((u) => u.username === username);
+    const passed = Boolean(user && user.enabled !== false) && await verifyPasswordAsync(body.password, user.password);
+    if (!passed) {
+      noteLoginFailure(ip);
+      audit(db, username || "anonymous", "login-failed", "登录失败");
       saveDb(DATA_DIR, db);
       return fail(res, 401, "用户名或密码错误");
     }
+    loginFailures.delete(ip);
     const token = newSession(db, user.id);
     audit(db, user.username, "login", "登录成功");
     saveDb(DATA_DIR, db);
-    res.setHeader("set-cookie", cookieHeader(token));
+    res.setHeader("set-cookie", cookieHeader(token, req));
     return json(res, 200, { ok: true, user: publicUser(user) });
   }
   if (route === "/api/logout" && method === "POST") {
+    if (!requireJsonCsrf(req)) return fail(res, 403, "需要 Content-Type: application/json 且携带 x-tc-requested-with: team-collab");
     const { token } = sessionUser(db, req);
     if (token) {
       const hash = sha256(token);
       db.sessions = db.sessions.filter((s) => s.hash !== hash);
       saveDb(DATA_DIR, db);
     }
-    res.setHeader("set-cookie", `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+    res.setHeader("set-cookie", `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax${isHttps(req) ? "; Secure" : ""}; Max-Age=0`);
     return json(res, 200, { ok: true });
   }
 
@@ -341,16 +471,17 @@ async function handleApi(req, res, url, db) {
 
   if (route === "/api/me" && method === "GET") return json(res, 200, { ok: true, user: publicUser(user) });
 
-  /* ── 公共查询（管理员 / 团队） ── */
+  /* ── 公共查询（管理员 / 团队；团队只看到被分配的项目） ── */
   if (route === "/api/projects" && method === "GET") {
-    return json(res, 200, { ok: true, projects: db.projects.map((p) => publicProject(p, db)), scopes: API_SCOPES, templates: API_TEMPLATES });
+    return json(res, 200, { ok: true, projects: db.projects.filter((p) => canSeeProject(user, p)).map((p) => publicProject(p, db)), scopes: API_SCOPES, templates: API_TEMPLATES });
   }
   const fm = /^\/api\/projects\/([^/]+)(?:\/(.+))?$/.exec(route);
   if (fm) {
-    const projectId = decodeURIComponent(fm[1]);
+    const projectId = decodeParam(fm[1]);
     const rest = fm[2] ?? "";
-    const project = db.projects.find((p) => p.id === projectId);
+    const project = projectId ? db.projects.find((p) => p.id === projectId) : null;
     if (!project) return fail(res, 404, "项目不存在");
+    if (!canSeeProject(user, project)) return fail(res, 403, "你没有被分配到这个项目（请联系管理员在项目里勾选可见团队）");
 
     if (!rest && method === "GET") {
       return json(res, 200, { ok: true, project: publicProject(project, db), baselines: db.baselines.filter((b) => b.projectId === projectId).sort((a, b) => b.uploadedAt - a.uploadedAt).map(baselineMeta) });
@@ -369,6 +500,7 @@ async function handleApi(req, res, url, db) {
       const body = await readJsonBody(req);
       const title = str(body.title, 160); const content = str(body.content, 20000);
       if (!title || !content) return fail(res, 400, "标题与内容必填");
+      if (db.records.filter((r) => r.projectId === projectId).length >= MAX_RECORDS_PER_PROJECT) return fail(res, 429, `该项目开发记录已达上限（${MAX_RECORDS_PER_PROJECT} 条），无法再追加`);
       const record = { id: uid("rec"), projectId, title, content, tags: normalizeTags(body.tags), source: isAdmin ? "desktop" : "team", authorId: user.id, authorName: user.displayName || user.username, teamName: user.teamName || "", createdAt: Date.now() };
       db.records.push(record);
       audit(db, user.username, "record-add", `上传开发记录「${title}」`);
@@ -382,6 +514,7 @@ async function handleApi(req, res, url, db) {
       const body = await readJsonBody(req);
       const title = str(body.title, 120); const content = str(body.content, 6000);
       if (!title || !content) return fail(res, 400, "标题与内容必填");
+      if (db.memory.filter((m) => m.projectId === projectId).length >= MAX_MEMORY_PER_PROJECT) return fail(res, 429, `该项目记忆条目已达上限（${MAX_MEMORY_PER_PROJECT} 条）`);
       const scope = isAdmin ? (body.scope === "team" ? "team" : "master") : "team";
       const authority = isAdmin ? (body.authority === "confirmed" ? "confirmed" : "authoritative") : "proposed";
       const entry = { id: uid("mem"), projectId, scope, title, content, authority, authorId: user.id, authorName: user.displayName || user.username, createdAt: Date.now() };
@@ -407,17 +540,44 @@ async function handleApi(req, res, url, db) {
       if (body.extensions !== undefined) project.extensions = str(body.extensions, 8000);
       if (body.repo !== undefined) project.repo = str(body.repo, 300);
       if (body.baselineVersion !== undefined) project.baselineVersion = str(body.baselineVersion, 40);
+      if (body.teamUserIds !== undefined) {
+        const ids = normalizeTeamUserIds(db, body.teamUserIds);
+        if (!ids) return fail(res, 400, "teamUserIds 必须是团队账号 id 数组");
+        project.teamUserIds = ids;
+      }
       project.updatedAt = Date.now();
       audit(db, user.username, "project-update", `更新项目「${project.name}」`);
       saveDb(DATA_DIR, db);
       return json(res, 200, { ok: true, project: publicProject(project, db) });
+    }
+    /* 记忆提案确认 / 设权威 / 驳回（仅管理员；团队与 API Key 不能直接改权威等级）。 */
+    const memAction = /^memory\/([^/]+)$/.exec(rest);
+    if (memAction && method === "PATCH") {
+      const entryId = decodeParam(memAction[1]);
+      const entry = entryId ? db.memory.find((m) => m.id === entryId && m.projectId === projectId) : null;
+      if (!entry) return fail(res, 404, "记忆条目不存在");
+      const body = await readJsonBody(req);
+      const action = str(body.action, 20);
+      if (action === "confirm") entry.authority = "confirmed";
+      else if (action === "authoritative") entry.authority = "authoritative";
+      else if (action === "reject") entry.authority = "rejected";
+      else return fail(res, 400, "action 只能是 confirm / authoritative / reject");
+      entry.reviewedBy = user.id;
+      entry.reviewedByName = user.displayName || user.username;
+      entry.reviewedAt = Date.now();
+      audit(db, user.username, "memory-review", `${action === "reject" ? "驳回" : action === "authoritative" ? "设为权威" : "确认"}记忆「${entry.title}」（${entry.authority}）`);
+      saveDb(DATA_DIR, db);
+      return json(res, 200, { ok: true, memory: entry });
     }
     if (rest === "baseline" && method === "POST") {
       const body = await readJsonBody(req);
       const version = str(body.version, 40) || `v${db.baselines.filter((b) => b.projectId === projectId).length + 1}`;
       const filename = str(body.filename, 160) || `${project.code}-${version}.zip`;
       const buf = base64Buffer(body.base64);
-      if (!buf) return fail(res, 400, "请上传基线包文件（base64 为空）");
+      if (!buf) return fail(res, 400, "请上传基线包文件（base64 为空或格式非法）");
+      if (!looksLikeZip(buf)) return fail(res, 400, "基线包不是有效的 zip 文件");
+      if (buf.length > MAX_BASELINE_BYTES) return fail(res, 413, `基线包过大（上限 ${Math.round(MAX_BASELINE_BYTES / 1048576)} MB）`);
+      if (db.baselines.filter((b) => b.projectId === projectId).length >= MAX_BASELINES_PER_PROJECT) return fail(res, 429, `该项目基线数量已达上限（${MAX_BASELINES_PER_PROJECT} 个）`);
       const baseline = {
         id: uid("bl"), projectId, version, filename, size: buf.length, sha256: sha256Buf(buf), base64: buf.toString("base64"),
         note: str(body.note, 500), manifest: body.manifest && typeof body.manifest === "object" ? body.manifest : null,
@@ -436,10 +596,21 @@ async function handleApi(req, res, url, db) {
     if (rest === "keys" && method === "POST") {
       const body = await readJsonBody(req);
       const tpl = str(body.template, 40);
-      const tplScopes = tpl ? templateScopes(tpl) : null;
-      if (tpl && !tplScopes) return fail(res, 400, "未知的权限模板");
-      const scopes = body.scopes !== undefined ? normalizeScopes(body.scopes) : (tplScopes ?? normalizeScopes(undefined));
-      if (scopes.length === 0) return fail(res, 400, "至少授予一项接口权限");
+      const tplScopes = tpl && tpl !== "custom" ? templateScopes(tpl) : null;
+      if (tpl && tpl !== "custom" && !tplScopes) return fail(res, 400, "未知的权限模板");
+      /* 12-29 审查：允许 template=custom；显式 scopes 必须是数组；模板与勾选不一致时记为 custom（审计不误导）。 */
+      if (body.scopes !== undefined && !Array.isArray(body.scopes)) return fail(res, 400, "scopes 必须是权限 id 数组");
+      if (!tpl && body.scopes === undefined) return fail(res, 400, "请选择权限模板或勾选至少一项接口权限");
+      let scopes;
+      let templateRecord;
+      if (Array.isArray(body.scopes)) {
+        scopes = normalizeScopes(body.scopes);
+        templateRecord = tplScopes && sameScopeSet(scopes, tplScopes) ? tpl : "custom";
+      } else {
+        scopes = tplScopes;
+        templateRecord = tpl;
+      }
+      if (!scopes || scopes.length === 0) return fail(res, 400, "至少授予一项接口权限");
       let expiresAt = 0;
       const days = Number(body.expiresInDays) || 0;
       if (Number(body.expiresAt) > 0) expiresAt = Number(body.expiresAt);
@@ -448,7 +619,7 @@ async function handleApi(req, res, url, db) {
       const keyRaw = newApiKey();
       const key = {
         id: uid("key"), projectId, label: str(body.label, 60) || "API Key", prefix: keyRaw.prefix, hash: keyRaw.hash,
-        scopes, template: tplScopes ? tpl : "custom", note: str(body.note, 200), createdAt: Date.now(), createdBy: user.id, createdByName: user.displayName || user.username,
+        scopes, template: templateRecord, note: str(body.note, 200), createdAt: Date.now(), createdBy: user.id, createdByName: user.displayName || user.username,
         expiresAt: expiresAt || undefined, revokedAt: undefined, lastUsedAt: 0, usageCount: 0,
       };
       db.apiKeys.push(key);
@@ -458,7 +629,8 @@ async function handleApi(req, res, url, db) {
     }
     const keyDel = /^keys\/([^/]+)$/.exec(rest);
     if (keyDel && method === "DELETE") {
-      const key = db.apiKeys.find((k) => k.id === decodeURIComponent(keyDel[1]) && k.projectId === projectId);
+      const keyId = decodeParam(keyDel[1]);
+      const key = keyId ? db.apiKeys.find((k) => k.id === keyId && k.projectId === projectId) : null;
       if (!key) return fail(res, 404, "API Key 不存在");
       if (!key.revokedAt) {
         key.revokedAt = Date.now();
@@ -489,18 +661,52 @@ async function handleApi(req, res, url, db) {
     saveDb(DATA_DIR, db);
     return json(res, 200, { ok: true, user: publicUser(user) });
   }
-  const userDel = /^\/api\/admin\/users\/([^/]+)$/.exec(route);
-  if (userDel && method === "DELETE") {
+  const userOne = /^\/api\/admin\/users\/([^/]+)$/.exec(route);
+  if (userOne && method === "DELETE") {
     if (!isAdmin) return fail(res, 403, "需要管理员权限");
-    const target = db.users.find((u) => u.id === decodeURIComponent(userDel[1]));
+    const targetId = decodeParam(userOne[1]);
+    const target = targetId ? db.users.find((u) => u.id === targetId) : null;
     if (!target) return fail(res, 404, "账号不存在");
     if (target.id === user.id) return fail(res, 400, "不能删除当前登录账号");
     if (target.role === "admin" && db.users.filter((u) => u.role === "admin" && u.enabled !== false).length <= 1) return fail(res, 400, "不能删除最后一名管理员");
     db.users = db.users.filter((u) => u.id !== target.id);
-    db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+    dropSessionsOf(db, target.id);
+    /* 从项目可见团队名单里剔除，避免残留失效 id。 */
+    for (const project of db.projects) {
+      if (Array.isArray(project.teamUserIds)) project.teamUserIds = project.teamUserIds.filter((id) => id !== target.id);
+    }
     audit(db, user.username, "user-delete", `删除账号 ${target.username}`);
     saveDb(DATA_DIR, db);
     return json(res, 200, { ok: true });
+  }
+  if (userOne && method === "PATCH") {
+    if (!isAdmin) return fail(res, 403, "需要管理员权限");
+    const targetId = decodeParam(userOne[1]);
+    const target = targetId ? db.users.find((u) => u.id === targetId) : null;
+    if (!target) return fail(res, 404, "账号不存在");
+    const body = await readJsonBody(req);
+    if (body.password !== undefined) {
+      const pwErr = validatePassword(body.password);
+      if (pwErr) return fail(res, 400, pwErr);
+      target.password = hashPassword(body.password);
+      dropSessionsOf(db, target.id);
+    }
+    if (body.enabled !== undefined) {
+      const nextEnabled = body.enabled !== false;
+      if (!nextEnabled) {
+        if (target.id === user.id) return fail(res, 400, "不能停用当前登录账号");
+        if (target.role === "admin" && db.users.filter((u) => u.role === "admin" && u.enabled !== false).length <= 1) return fail(res, 400, "不能停用最后一名管理员");
+        target.enabled = false;
+        dropSessionsOf(db, target.id);
+      } else {
+        target.enabled = true;
+      }
+    }
+    if (body.displayName !== undefined) target.displayName = str(body.displayName, 40) || target.username;
+    if (body.teamName !== undefined) target.teamName = str(body.teamName, 60);
+    audit(db, user.username, "user-update", `更新账号 ${target.username}（${body.password !== undefined ? "重置密码 " : ""}${body.enabled !== undefined ? (target.enabled ? "启用 " : "停用 ") : ""}）`.trim());
+    saveDb(DATA_DIR, db);
+    return json(res, 200, { ok: true, user: publicUser(target) });
   }
   if (route === "/api/projects" && method === "POST") {
     if (!isAdmin) return fail(res, 403, "需要管理员权限");
@@ -508,7 +714,13 @@ async function handleApi(req, res, url, db) {
     const name = str(body.name, 160); const code = str(body.code, 40).toUpperCase();
     if (!name || !code) return fail(res, 400, "项目名称与编号必填");
     if (db.projects.some((p) => p.code === code)) return fail(res, 409, "项目编号已存在");
-    const project = { id: uid("prj"), name, code, description: str(body.description, 4000), extensions: str(body.extensions, 8000), repo: str(body.repo, 300), baselineVersion: "", createdAt: Date.now(), createdBy: user.id, updatedAt: Date.now() };
+    let teamUserIds = [];
+    if (body.teamUserIds !== undefined) {
+      const ids = normalizeTeamUserIds(db, body.teamUserIds);
+      if (!ids) return fail(res, 400, "teamUserIds 必须是团队账号 id 数组");
+      teamUserIds = ids;
+    }
+    const project = { id: uid("prj"), name, code, description: str(body.description, 4000), extensions: str(body.extensions, 8000), repo: str(body.repo, 300), baselineVersion: "", teamUserIds, createdAt: Date.now(), createdBy: user.id, updatedAt: Date.now() };
     db.projects.push(project);
     audit(db, user.username, "project-create", `创建项目「${name}」（${code}）`);
     saveDb(DATA_DIR, db);
@@ -522,7 +734,8 @@ async function handleApi(req, res, url, db) {
   const subReview = /^\/api\/submissions\/([^/]+)\/review$/.exec(route);
   if (subReview && method === "POST") {
     if (!isAdmin) return fail(res, 403, "只有管理员可以审核提交");
-    const submission = db.submissions.find((s) => s.id === decodeURIComponent(subReview[1]));
+    const reviewId = decodeParam(subReview[1]);
+    const submission = reviewId ? db.submissions.find((s) => s.id === reviewId) : null;
     if (!submission) return fail(res, 404, "提交不存在");
     if (submission.status !== "submitted") return fail(res, 409, "该提交已审核过，不能重复处理");
     const body = await readJsonBody(req);
@@ -538,14 +751,16 @@ async function handleApi(req, res, url, db) {
   }
   const subMeta = /^\/api\/submissions\/([^/]+)$/.exec(route);
   if (subMeta && method === "GET") {
-    const submission = db.submissions.find((s) => s.id === decodeURIComponent(subMeta[1]));
+    const metaId = decodeParam(subMeta[1]);
+    const submission = metaId ? db.submissions.find((s) => s.id === metaId) : null;
     if (!submission) return fail(res, 404, "提交不存在");
     if (!isAdmin && submission.authorId !== user.id) return fail(res, 403, "只能查看自己的提交");
     return json(res, 200, { ok: true, submission: submissionMeta(submission, db) });
   }
   const subDownload = /^\/api\/submissions\/([^/]+)\/download$/.exec(route);
   if (subDownload && method === "GET") {
-    const submission = db.submissions.find((s) => s.id === decodeURIComponent(subDownload[1]));
+    const dlId = decodeParam(subDownload[1]);
+    const submission = dlId ? db.submissions.find((s) => s.id === dlId) : null;
     if (!submission) return fail(res, 404, "提交不存在");
     if (!isAdmin && submission.authorId !== user.id) return fail(res, 403, "只能下载自己的提交包");
     const buf = base64Buffer(submission.base64);
@@ -559,14 +774,19 @@ async function handleApi(req, res, url, db) {
   return fail(res, 404, "接口不存在");
 }
 
-/** 创建一条提交（网页团队 / API Key 共用；校验 zip base64 与字段）。 */
+/** 创建一条提交（网页团队 / API Key 共用；校验 zip base64、大小、数量配额与字段）。 */
 function createSubmission(db, project, body, actor) {
   const title = str(body?.title, 160);
   const note = str(body?.note, 4000);
   const filename = str(body?.filename, 160) || "submission.zip";
   if (!title) return { error: "提交标题必填" };
   const buf = base64Buffer(body?.base64);
-  if (!buf) return { error: "请上传提交包文件（base64 为空）" };
+  if (!buf) return { error: "请上传提交包文件（base64 为空或格式非法）" };
+  if (!looksLikeZip(buf)) return { error: "提交包不是有效的 zip 文件" };
+  if (buf.length > MAX_SUBMISSION_BYTES) return { error: `提交包过大（上限 ${Math.round(MAX_SUBMISSION_BYTES / 1048576)} MB）` };
+  if (db.submissions.filter((s) => s.projectId === project.id).length >= MAX_SUBMISSIONS_PER_PROJECT) {
+    return { error: `该项目提交数量已达上限（${MAX_SUBMISSIONS_PER_PROJECT} 个），请管理员清理旧提交后再试` };
+  }
   db.seq.submission = (db.seq.submission ?? 0) + 1;
   const code = `SUB-${String(db.seq.submission).padStart(3, "0")}`;
   const submission = {
@@ -584,17 +804,26 @@ function serveStatic(req, res, pathname) {
   if (req.method !== "GET" && req.method !== "HEAD") return fail(res, 405, "Method Not Allowed");
   const rel = pathname === "/" ? "/index.html" : pathname;
   const target = path.resolve(PUBLIC_DIR, `.${rel}`);
-  if (!target.startsWith(PUBLIC_DIR)) return fail(res, 403, "禁止访问");
+  /* 12-29 审查：前缀判断必须带路径分隔符，防同前缀兄弟目录越界。 */
+  if (target !== PUBLIC_DIR && !target.startsWith(PUBLIC_DIR + path.sep)) return fail(res, 403, "禁止访问");
   let stat;
   try { stat = fs.statSync(target); } catch { return fail(res, 404, "文件不存在"); }
   if (!stat.isFile()) return fail(res, 404, "文件不存在");
   const type = MIME[path.extname(target).toLowerCase()] ?? "application/octet-stream";
-  res.writeHead(200, { "content-type": type, "content-length": stat.size, "cache-control": "no-cache", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" });
+  res.writeHead(200, {
+    "content-type": type, "content-length": stat.size, "cache-control": "no-cache",
+    "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(target).on("error", () => { try { res.destroy(); } catch { /* ignore */ } }).pipe(res);
 }
 
 const db = loadDb(DATA_DIR);
+/* 12-29 审查：项目可见团队名单归一（旧数据缺失时按空数组 = 仅管理员可见，需管理员重新分配）。 */
+for (const project of db.projects) {
+  project.teamUserIds = Array.isArray(project.teamUserIds) ? project.teamUserIds.filter((id) => typeof id === "string" && id) : [];
+}
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(String(req.url || "/"), "http://localhost");

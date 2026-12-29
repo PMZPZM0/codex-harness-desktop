@@ -7,11 +7,16 @@ const state = {
   projects: [],
   scopes: [],
   templates: [],
+  teamUsers: [],
   projectId: "",
   issuedKey: null,
   data: {},
   toastTimer: 0,
 };
+
+/* 与 server.mjs 对齐的前端预检（服务端仍会强制校验）。 */
+const MAX_BASE_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_SUB_FILE_BYTES = 8 * 1024 * 1024;
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = (ms) => { try { return new Date(ms).toLocaleString(); } catch { return "—"; } };
@@ -133,7 +138,12 @@ async function loadView() {
   try {
     if (!state.projects.length || ["projects", "records", "memory", "keys"].includes(state.view)) await loadProjects();
     if (!state.projectId || !state.projects.some((p) => p.id === state.projectId)) state.projectId = state.projects[0]?.id || "";
-    if (state.view === "projects") return renderProjects();
+    if (state.view === "projects") {
+      if (state.me?.role === "admin") {
+        try { const ures = await api("/api/admin/users"); state.teamUsers = (ures.users || []).filter((u) => u.role === "team"); } catch { state.teamUsers = []; }
+      }
+      return renderProjects();
+    }
     if (state.view === "review" || state.view === "my") return await renderSubmissions();
     if (state.view === "records") return await renderRecords();
     if (state.view === "memory") return await renderMemory();
@@ -171,11 +181,13 @@ function renderProjects() {
   const draw = () => {
     const box = document.getElementById("project-cards");
     if (!state.projects.length) {
-      box.innerHTML = `<div class="empty">还没有项目。${admin ? "点右上角「新建项目」开始。" : "请等待管理员创建项目并上传基线包。"}</div>`;
+      box.innerHTML = `<div class="empty">${admin ? "还没有项目。点右上角「新建项目」开始。" : "还没有分配给你的项目。请联系管理员在项目里勾选你的团队账号。"}</div>`;
       return;
     }
+    const teamUsers = state.teamUsers || [];
     box.innerHTML = state.projects.map((p) => {
       const latest = p.latestBaseline;
+      const assigned = Array.isArray(p.teamUserIds) ? p.teamUserIds : [];
       return `<article class="card project-card" data-id="${esc(p.id)}">
         <div class="card-head">
           <div><b>${esc(p.code)} · ${esc(p.name)}</b><div class="muted small">${esc(p.description || "暂无说明")}</div></div>
@@ -199,6 +211,13 @@ function renderProjects() {
             <input type="file" name="file" accept=".zip" required />
             <button class="btn primary" type="submit">上传基线</button>
           </div>
+        </form>
+        <form class="inline-form team-form" data-id="${esc(p.id)}">
+          <b>可见团队（勾选可访问该项目的团队账号；未勾选的团队看不到本项目）</b>
+          <div class="form-row">
+            ${teamUsers.length === 0 ? '<span class="muted small">还没有团队账号，请先到「成员」创建</span>' : teamUsers.map((u) => `<label class="check-inline"><input type="checkbox" value="${esc(u.id)}"${assigned.includes(u.id) ? " checked" : ""}/> ${esc(u.displayName || u.username)}${u.teamName ? `（${esc(u.teamName)}）` : ""}</label>`).join("")}
+            <button class="btn small" type="submit">保存</button>
+          </div>
         </form>` : `
         <form class="inline-form submit-form" data-id="${esc(p.id)}">
           <b>提交拓展成果（zip + 说明）→ 管理员审核</b>
@@ -216,6 +235,7 @@ function renderProjects() {
       event.preventDefault();
       const fd = new FormData(form); const file = fd.get("file");
       if (!(file instanceof File) || !file.size) return toast("请选择 zip 基线包", true);
+      if (file.size > MAX_BASE_FILE_BYTES) return toast(`基线包过大（上限 ${Math.round(MAX_BASE_FILE_BYTES / 1048576)} MB）`, true);
       try {
         toast("正在上传基线包…");
         const base64 = await fileToBase64(file);
@@ -224,10 +244,20 @@ function renderProjects() {
         await loadView();
       } catch (error) { toast(error.message, true); }
     }));
+    box.querySelectorAll(".team-form").forEach((form) => form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const ids = Array.from(form.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value);
+      try {
+        await api(`/api/projects/${encodeURIComponent(form.dataset.id)}`, { method: "PATCH", body: { teamUserIds: ids } });
+        toast(ids.length ? "可见团队已保存" : "已清空可见团队（仅管理员可见）");
+        await loadView();
+      } catch (error) { toast(error.message, true); }
+    }));
     box.querySelectorAll(".submit-form").forEach((form) => form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const fd = new FormData(form); const file = fd.get("file");
       if (!(file instanceof File) || !file.size) return toast("请选择提交 zip 包", true);
+      if (file.size > MAX_SUB_FILE_BYTES) return toast(`提交包过大（上限 ${Math.round(MAX_SUB_FILE_BYTES / 1048576)} MB）`, true);
       try {
         toast("正在上传提交…");
         const base64 = await fileToBase64(file);
@@ -344,8 +374,17 @@ async function renderMemory() {
       <div class="form-row"><button class="btn primary" type="submit">${admin ? "保存记忆" : "提交提案"}</button></div>
     </form>
     <div class="cards">${list.length === 0 ? '<div class="empty">还没有记忆条目。</div>' : list.map((m) => `
-      <article class="card"><div class="card-head"><div><b>${esc(m.title)}</b><div class="muted small">${esc(m.scope === "master" ? "甲方主档" : "团队")} · ${esc(m.authority)} · ${esc(m.authorName)} · ${fmtTime(m.createdAt)}</div></div><span class="tag ${m.authority === "proposed" ? "tag-wait" : "tag-ok"}">${esc(m.authority)}</span></div><div class="pre">${esc(m.content)}</div></article>`).join("")}</div>`;
+      <article class="card" data-id="${esc(m.id)}"><div class="card-head"><div><b>${esc(m.title)}</b><div class="muted small">${esc(m.scope === "master" ? "甲方主档" : "团队")} · ${esc(m.authority)} · ${esc(m.authorName)} · ${fmtTime(m.createdAt)}${m.reviewedByName ? ` · 由 ${esc(m.reviewedByName)} 处理` : ""}</div></div><span class="tag ${m.authority === "rejected" ? "tag-bad" : m.authority === "proposed" ? "tag-wait" : "tag-ok"}">${esc(m.authority)}</span></div><div class="pre">${esc(m.content)}</div>
+      ${admin && m.authority === "proposed" ? `<div class="form-row"><button class="btn small" data-mem-act="confirm" data-mem-id="${esc(m.id)}">确认为已确认</button><button class="btn small" data-mem-act="authoritative" data-mem-id="${esc(m.id)}">设为权威</button><button class="btn danger small" data-mem-act="reject" data-mem-id="${esc(m.id)}">驳回</button></div>` : ""}
+      </article>`).join("")}</div>`;
   bindProjectSelect(renderMemory);
+  main.querySelectorAll("[data-mem-act]").forEach((btn) => btn.addEventListener("click", async () => {
+    try {
+      await api(`/api/projects/${encodeURIComponent(pid)}/memory/${encodeURIComponent(btn.dataset.memId)}`, { method: "PATCH", body: { action: btn.dataset.memAct } });
+      toast("记忆状态已更新");
+      await renderMemory();
+    } catch (error) { toast(error.message, true); }
+  }));
   document.getElementById("mem-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const fd = new FormData(event.target);
     const body = { title: fd.get("title"), content: fd.get("content") };
@@ -377,11 +416,13 @@ async function renderKeys() {
     </form>
     <div class="cards">${keys.length === 0 ? '<div class="empty">还没有 API Key。</div>' : keys.map((k) => {
       const expired = k.expiresAt && k.expiresAt <= Date.now();
-      const scopes = Array.isArray(k.scopes) && k.scopes.length ? k.scopes : state.scopes.map((s) => s.id);
+      /* fail-closed：scopes 缺失/为空 = 无任何接口权限（与 server 的 need() 同口径）。 */
+      const scopes = Array.isArray(k.scopes) ? k.scopes : [];
+      const scopeLabels = scopes.length === 0 ? [] : (scopes.length === state.scopes.length ? ["全部权限"] : state.scopes.filter((s) => scopes.includes(s.id)).map((s) => s.label));
       return `<article class="card" data-id="${esc(k.id)}">
         <div class="card-head"><div><b>${esc(k.label)}</b><div class="muted small">${esc(k.prefix)}… · 创建 ${fmtTime(k.createdAt)} · ${esc(k.createdByName || "")}${k.expiresAt ? ` · 至 ${fmtTime(k.expiresAt)}` : " · 永不过期"}</div></div>
         <span class="tag ${k.revokedAt ? "tag-bad" : expired ? "tag-wait" : "tag-ok"}">${k.revokedAt ? "已吊销" : expired ? "已过期" : "有效"}</span></div>
-        <div class="tags">${(scopes.length === state.scopes.length ? ["全部权限"] : state.scopes.filter((s) => scopes.includes(s.id)).map((s) => s.label)).map((label) => `<span class="tag">${esc(label)}</span>`).join("")}</div>
+        <div class="tags">${scopeLabels.length ? scopeLabels.map((label) => `<span class="tag">${esc(label)}</span>`).join("") : '<span class="tag tag-bad">无权限</span>'}</div>
         <div class="kv"><span>调用次数：${k.usageCount || 0} · 最近使用：${k.lastUsedAt ? fmtTime(k.lastUsedAt) : "未使用"}</span>${!k.revokedAt ? `<button class="btn danger small" data-revoke="${esc(k.id)}">吊销</button>` : ""}</div>
       </article>`;
     }).join("")}</div>`;
@@ -437,12 +478,30 @@ async function renderUsers() {
       </div>
     </form>
     <div class="cards">${users.map((u) => `
-      <article class="card" data-id="${esc(u.id)}"><div class="card-head"><div><b>${esc(u.displayName || u.username)}</b><div class="muted small">@${esc(u.username)}${u.teamName ? ` · ${esc(u.teamName)}` : ""} · ${u.role === "admin" ? "管理员" : "团队"}</div></div>
-      <div class="row-actions">${u.id !== state.me?.id ? `<button class="btn danger small" data-del="${esc(u.id)}">删除</button>` : '<span class="tag">当前登录</span>'}</div></div></article>`).join("")}</div>`;
+      <article class="card" data-id="${esc(u.id)}"><div class="card-head"><div><b>${esc(u.displayName || u.username)}</b><div class="muted small">@${esc(u.username)}${u.teamName ? ` · ${esc(u.teamName)}` : ""} · ${u.role === "admin" ? "管理员" : "团队"}${u.enabled ? "" : " · 已停用"}</div></div>
+      <div class="row-actions">${u.id !== state.me?.id ? `<button class="btn small" data-reset="${esc(u.id)}">重置密码</button><button class="btn small" data-toggle="${esc(u.id)}" data-enabled="${u.enabled ? "1" : "0"}">${u.enabled ? "停用" : "启用"}</button><button class="btn danger small" data-del="${esc(u.id)}">删除</button>` : '<span class="tag">当前登录</span>'}</div></div></article>`).join("")}</div>`;
   document.getElementById("user-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const fd = new FormData(event.target);
     try { await api("/api/admin/users", { body: { username: fd.get("username"), displayName: fd.get("displayName"), teamName: fd.get("teamName"), password: fd.get("password"), role: fd.get("role") } }); toast("账号已创建"); await renderUsers(); } catch (error) { toast(error.message, true); }
   });
+  main.querySelectorAll("[data-reset]").forEach((btn) => btn.addEventListener("click", async () => {
+    const next = window.prompt("输入新密码（至少 6 位；重置后该账号旧会话立即失效）：");
+    if (next === null) return;
+    if (next.length < 6) return toast("密码至少 6 位", true);
+    try {
+      await api(`/api/admin/users/${encodeURIComponent(btn.dataset.reset)}`, { method: "PATCH", body: { password: next } });
+      toast("密码已重置");
+    } catch (error) { toast(error.message, true); }
+  }));
+  main.querySelectorAll("[data-toggle]").forEach((btn) => btn.addEventListener("click", async () => {
+    const enabled = btn.dataset.enabled !== "1";
+    if (!enabled && !window.confirm("停用后该账号无法登录、现有会话立即失效，确定？")) return;
+    try {
+      await api(`/api/admin/users/${encodeURIComponent(btn.dataset.toggle)}`, { method: "PATCH", body: { enabled } });
+      toast(enabled ? "账号已启用" : "账号已停用");
+      await renderUsers();
+    } catch (error) { toast(error.message, true); }
+  }));
   main.querySelectorAll("[data-del]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!window.confirm("删除该账号及其会话？")) return;
     try { await api(`/api/admin/users/${encodeURIComponent(btn.dataset.del)}`, { method: "DELETE" }); toast("已删除"); await renderUsers(); } catch (error) { toast(error.message, true); }

@@ -10,6 +10,8 @@
  *                                             同时清掉该用户已有会话/票据，并要求新密码 ≥6 位（沿用 hub-auth 规则）
  *   · personal                                临时切回个人模式（免登录进入原数据目录；团队数据保留可再切回）
  * ⛔ 所有写入前自动备份为 `<文件>.bak-<时间戳>`；只改当前用户本机文件，不联网。
+ * ⚠ 建议在桌面端应用退出后执行（本脚本与运行中的应用不在同一把锁上协调写 users/sessions 文件）；
+ *   优先省略 `--password` 用一次性随机密码，避免明文留在命令历史/进程列表（登录后到设置页改成自己的）。
  * 用法：node scripts/hub-recover.mjs reset-password --username qwer123
  */
 import crypto from "node:crypto";
@@ -155,6 +157,6 @@ if (cmd === "list") process.exit(listUsers());
 else if (cmd === "reset-password") process.exit(resetPassword(args));
 else if (cmd === "personal") process.exit(toPersonal());
 else {
-  console.log("团队模式离线恢复工具\n  node scripts/hub-recover.mjs list\n  node scripts/hub-recover.mjs reset-password --username <用户名> [--password <新密码>]\n  node scripts/hub-recover.mjs personal");
+  console.log("团队模式离线恢复工具（建议先退出桌面端应用再执行；优先省略 --password 用一次性随机密码）\n  node scripts/hub-recover.mjs list\n  node scripts/hub-recover.mjs reset-password --username <用户名> [--password <新密码>]\n  node scripts/hub-recover.mjs personal");
   process.exit(cmd ? 1 : 0);
 }

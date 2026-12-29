@@ -432,9 +432,9 @@ export function templateApiScopes(templateId) {
   return hit ? [...hit.scopes] : null;
 }
 
-/** 判断权限令牌 actor 是否拥有某接口权限（非令牌 actor 恒 true：会话身份走角色 RBAC）。 */
+/** 判断权限令牌 actor 是否拥有某接口权限（非令牌 actor 恒 true：会话身份走角色 RBAC；令牌缺 scopes 一律无权限 = fail-closed）。 */
 export function actorHasApiScope(actor, scope) {
   if (!actor || actor.mode !== "token") return true;
-  const scopes = Array.isArray(actor.tokenScopes) ? actor.tokenScopes : [...PROJECT_API_SCOPE_IDS];
+  const scopes = Array.isArray(actor.tokenScopes) ? actor.tokenScopes : [];
   return scopes.includes(String(scope ?? ""));
 }

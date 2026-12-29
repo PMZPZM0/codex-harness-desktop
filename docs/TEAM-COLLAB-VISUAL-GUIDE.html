@@ -250,7 +250,7 @@ footer.foot{margin-top:26px; padding-top:14px; border-top:1px solid var(--line);
           <text x="366" y="166" font-size="12" fill="var(--muted)">• API：/api/v1/project/&#60;id&#62;/*（Bearer tck_ Key，逐接口校验 6 项 scope）</text>
           <text x="366" y="190" font-size="12" fill="var(--muted)">• 存储：TEAM_COLLAB_DATA 目录（store.json，单文件 + base64）</text>
           <rect x="366" y="204" width="190" height="20" rx="6" fill="var(--amber-soft)"/>
-          <text x="376" y="218" font-size="11" fill="var(--amber)">⚠ 当前无 HTTPS、无多项目隔离</text>
+          <text x="376" y="218" font-size="11" fill="var(--amber)">⚠ 当前无 HTTPS（仅内网使用）· 项目可见团队授权</text>
 
           <!-- 手工 zip 桥 -->
           <path d="M562 234 L562 286" stroke="var(--amber)" stroke-width="1.8" stroke-dasharray="5 4" fill="none" marker-end="url(#arr-amber)"/>
@@ -393,7 +393,7 @@ footer.foot{margin-top:26px; padding-top:14px; border-top:1px solid var(--line);
             <div class="mock-row t-amber"><span class="ico">审</span><span><b>提交审核</b> · 通过 / 退回（退回必填意见）</span><small>管理员</small></div>
             <div class="mock-row t-violet"><span class="ico">钥</span><span><b>API 接口</b> · 生成 Key、选模板/scope、到期、吊销</span><small>管理员</small></div>
             <div class="mock-row t-violet"><span class="ico">记</span><span><b>记忆</b> · 确认团队提案（proposed → 主档）</span><small>管理员</small></div>
-            <div class="mock-row"><span class="ico">人</span><span><b>成员</b> · 建团队账号 / 管理员、重置密码</span><small>管理员</small></div>
+            <div class="mock-row"><span class="ico">人</span><span><b>成员</b> · 建团队账号 / 管理员、重置密码、停用/启用</span><small>管理员</small></div>
             <div class="mock-row t-teal"><span class="ico">录</span><span><b>开发记录 + 审计</b> · 只增不改，谁在何时做了什么</span><small>管理员</small></div>
           </div>
         </div>
@@ -406,7 +406,7 @@ footer.foot{margin-top:26px; padding-top:14px; border-top:1px solid var(--line);
             <div class="mock-row t-teal"><span class="ico">果</span><span><b>我的提交</b> · 看审核结果与意见，可重交</span><small>team</small></div>
             <div class="mock-row"><span class="ico">录</span><span><b>开发记录</b> · 追加本次改动说明（append-only）</span><small>team</small></div>
             <div class="mock-row t-violet"><span class="ico">提</span><span><b>记忆提案</b> · 新约定先进入 proposed，待管理员确认</span><small>team</small></div>
-            <div class="mock-row"><span class="ico">权</span><span><b>权限边界</b>：不能审核、不能发 Key、看不到别家</span><small>当前 MVP</small></div>
+            <div class="mock-row"><span class="ico">权</span><span><b>权限边界</b>：不能审核、不能发 Key、看不到未分配项目</span><small>当前 MVP</small></div>
           </div>
         </div>
       </div>
@@ -515,6 +515,7 @@ netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protoco
               <li>门户首次访问 → 初始化管理员；成员页建团队账号（<code>team</code> 角色）。</li>
               <li>桌面端 Hub 账号另建一套（两套体系暂不互通）。</li>
               <li>门户建项目，<b>编号与桌面端一致</b>（如 <code>PRJ-01</code>），上传桌面端导出的 <code>PRJ-01-v1.0.zip</code>。</li>
+              <li>在项目卡「可见团队」勾选团队账号并保存（不勾选则团队看不到该项目；未分配默认 403）。</li>
               <li>后续新基线同样手工上传为新版本。</li>
             </ul>
           </div>
@@ -524,7 +525,7 @@ netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protoco
           <div class="step-no">6</div>
           <div>
             <h3>发 Key、设权限、做验收</h3>
-            <p>门户 →「API 接口」生成 <code>tck_</code> Key：选模板或勾 6 项 scope，设到期天数，原 Key 只显示一次。</p>
+            <p>门户 →「API 接口」生成 <code>tck_</code> Key：选模板或「自定义」勾 6 项 scope，设到期天数，原 Key 只显示一次。</p>
             <p>桌面端 →「项目设置」生成 <code>phb_</code> 令牌：选角色、厂家、scope、到期。</p>
             <p>最后逐项跑通「验收清单」页，确认每条链路都真调通。</p>
           </div>
@@ -580,6 +581,7 @@ netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protoco
         </table>
       </div>
 
+      <div class="callout warn" style="margin-top:12px"><span class="em">⚙</span><span><b>内置防护（12-29 加固）：</b>Key 的 scopes 缺失/为空一律无权限（fail-closed）；模板与勾选不一致按勾选保存并记 custom；提交包 ≤ 8 MB / 基线包 ≤ 16 MB 且校验 zip 魔数；每项目 ≤ 200 提交 / 100 基线 / 2000 记录 / 500 记忆；登录同源 10 分钟失败 10 次锁定 10 分钟；API Key 每分钟 ≤ 120 次；HTTPS/反代下 Cookie 自动带 Secure，响应带 CSP/X-Frame-Options。</span></div>
       <div class="grid-3" style="margin-top:14px">
         <div class="callout"><span class="em">🛡</span><span><b>给外部团队</b>：用「外部团队」模板（含下载基线）。到期天数从紧（如 7~30 天）。</span></div>
         <div class="callout"><span class="em">🤖</span><span><b>给 AI 问答</b>：用「只读」模板；不给 <code>baseline.read</code> 就拿不到整包主体。</span></div>
@@ -718,14 +720,14 @@ netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protoco
           <h2 class="sec">现在能用 / 现在还没有</h2>
           <p class="sec-sub">把边界说清，避免误以为已经「全自动」。</p>
           <div class="boundary-list">
-            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>门户登录、基线下载、提交审核、开发记录、记忆提案、Key 权限管理</span></div>
+            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>门户登录、项目可见团队授权、基线下载、提交审核、记忆提案确认/驳回、成员重置密码/停用、Key 权限管理</span></div>
             <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>门户 API <code>/api/v1/project/&lt;id&gt;/*</code>，按 scope 逐接口校验</span></div>
             <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>桌面端项目协同、导出基线包、<code>phb_</code> 令牌化接口、开发记录页签</span></div>
             <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>局域网内浏览器与 API 访问（仅可信内网，上线前加 HTTPS）</span></div>
             <div class="bd"><span class="mark">✕</span><span><b>没有：</b>桌面端 ↔ 门户自动同步（基线、记录、记忆均手工搬）</span></div>
             <div class="bd"><span class="mark">✕</span><span><b>没有：</b>两套账号互通（桌面端 Hub 与门户账号各自创建）</span></div>
             <div class="bd"><span class="mark">✕</span><span><b>没有：</b>审核通过自动合入基线、CI 校验、Git 分支</span></div>
-            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>门户数据库/对象存储、项目级团队隔离、HTTPS 与限流</span></div>
+            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>门户数据库/对象存储、HTTPS 证书（已内置登录限流、Key 限频、上传校验与数量配额）</span></div>
           </div>
         </div>
       </div>

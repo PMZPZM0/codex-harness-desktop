@@ -48,7 +48,7 @@ export function saveDb(dir, db) {
   const file = path.join(dirPath, "store.json");
   const tmp = `${file}.${process.pid}.tmp`;
   db.updatedAt = Date.now();
-  fs.writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  fs.writeFileSync(tmp, `${JSON.stringify(db)}\n`, { encoding: "utf8", mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -63,10 +63,11 @@ export function audit(db, actor, action, detail) {
   if (db.audits.length > 1000) db.audits.splice(0, db.audits.length - 1000);
 }
 
-/** base64 → Buffer（非法返回 null）。 */
+/** base64 → Buffer（⛔ 严格：非法字符/空串返回 null；不宽松吞垃圾）。 */
 export function base64Buffer(raw) {
-  const text = String(raw ?? "");
+  const text = String(raw ?? "").replace(/\s+/g, "");
   if (!text) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) return null;
   try {
     const buf = Buffer.from(text, "base64");
     return buf.length > 0 ? buf : null;

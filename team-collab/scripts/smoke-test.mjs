@@ -90,6 +90,8 @@ try {
   /* ── 1. 初始化管理员 / 登录 ── */
   let r = await admin.call("/api/status");
   ok(r.status === 200 && r.data.bootstrapped === false, "初始状态：未初始化管理员");
+  const csrfProbe = await fetch(`${base}/api/setup`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ username: "x", password: "admin123" }) });
+  ok(csrfProbe.status === 403, "初始化接口拒绝非 JSON/无自定义头请求（CSRF 防护）");
   r = await admin.call("/api/setup", { body: { username: "admin", password: "admin123", displayName: "管理员" } });
   ok(r.status === 200 && r.data.user?.role === "admin" && admin.cookie, "首次初始化管理员并写会话 Cookie");
   r = await admin.call("/api/setup", { body: { username: "admin2", password: "admin123" } });
@@ -111,12 +113,27 @@ try {
   r = await admin.call("/api/admin/users", { body: { username: "team1", password: "team123", displayName: "星辰-王工", teamName: "星辰软件" } });
   ok(r.status === 200 && r.data.user?.role === "team", "管理员创建团队账号 team1");
   const teamUserId = r.data.user.id;
+  r = await admin.call("/api/admin/users", { body: { username: "team2", password: "team123", displayName: "别家-李工", teamName: "他山科技" } });
+  ok(r.status === 200 && r.data.user?.role === "team", "管理员创建第二个团队账号 team2");
+  const team2Id = r.data.user.id;
   r = await team.call("/api/login", { body: { username: "team1", password: "team123" } });
   ok(r.status === 200 && r.data.user?.role === "team", "团队账号登录成功");
   r = await team.call(`/api/projects/${projectId}/keys`, { body: { label: "x" } });
   ok(r.status === 403, "团队账号不能生成 API Key（需要管理员）");
   r = await team.call("/api/projects");
-  ok(r.data.ok && r.data.projects.length === 1 && r.data.projects[0].latestBaseline?.version === "v1.0", "团队看到项目列表与最新基线版本");
+  ok(r.data.ok && r.data.projects.length === 0, "未分配项目的团队账号看不到任何项目（默认拒绝）");
+  let dlUnauth = await team.raw(`/api/projects/${projectId}/baseline/download`);
+  ok(dlUnauth.status === 403, "未分配项目的团队账号下载基线被拒（403）");
+  const team2 = client(base);
+  await team2.call("/api/login", { body: { username: "team2", password: "team123" } });
+  r = await admin.call(`/api/projects/${projectId}`, { method: "PATCH", body: { teamUserIds: [teamUserId, "u_not_exist"] } });
+  ok(r.status === 200 && r.data.project?.teamUserIds?.length === 1 && r.data.project.teamUserIds[0] === teamUserId, "管理员分配可见团队（过滤不存在的账号 id）");
+  r = await team2.call("/api/projects");
+  ok(r.data.projects?.length === 0, "未被分配的 team2 仍看不到该项目");
+  r = await team2.call(`/api/projects/${projectId}/records`);
+  ok(r.status === 403, "未被分配的 team2 读项目开发记录被拒（403）");
+  r = await team.call("/api/projects");
+  ok(r.data.ok && r.data.projects.length === 1 && r.data.projects[0].latestBaseline?.version === "v1.0", "被分配的团队看到项目列表与最新基线版本");
   dl = await team.raw(`/api/projects/${projectId}/baseline/download`);
   ok(dl.status === 200 && Buffer.from(await dl.arrayBuffer()).equals(baseZip), "团队账号登录后下载项目主体基线包");
 
@@ -134,11 +151,20 @@ try {
   const teamKeyToken = r.data.token;
   r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "空权限", scopes: [] } });
   ok(r.status === 400, "勾选 0 项权限的 Key 被拒");
-  r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "自定义", scopes: ["record.write", "bogus"] } });
-  ok(r.status === 200 && r.data.key?.scopes?.join(",") === "record.write", "自定义权限过滤未知 scope 并按目录序保存");
+  r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "null 权限", scopes: null } });
+  ok(r.status === 400, "scopes=null 被拒（不再按全部权限放行）");
+  r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "什么都没给" } });
+  ok(r.status === 400, "既不选模板也不勾权限被拒");
+  r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "自定义", template: "custom", scopes: ["record.write", "bogus"] } });
+  ok(r.status === 200 && r.data.key?.scopes?.join(",") === "record.write" && r.data.key?.template === "custom", "自定义模板（template=custom）生效：过滤未知 scope 并按目录序保存");
   const customKeyId = r.data.key.id;
+  r = await admin.call(`/api/projects/${projectId}/keys`, { body: { label: "模板与勾选不一致", template: "readonly", scopes: ["project.read", "baseline.read"] } });
+  ok(r.status === 200 && r.data.key?.scopes?.join(",") === "project.read,baseline.read" && r.data.key?.template === "custom", "模板与勾选不一致：按勾选保存且记为 custom（审计不误导）");
+  const mismatchKeyId = r.data.key.id;
 
   /* ── 5. 团队上传提交 + 管理员审核 ── */
+  r = await team.call(`/api/projects/${projectId}/submissions`, { body: { title: "非 zip 包", base64: Buffer.from("this is not a zip").toString("base64") } });
+  ok(r.status === 400 && /zip/.test(r.data.error || ""), "非 zip 的提交包被拒（校验 PK 魔数）");
   r = await team.call(`/api/projects/${projectId}/submissions`, { body: { title: "统一认证模块扩展 V1", note: "新增 OAuth 适配，已自测", filename: "ext-auth-v1.zip", base64: subZip.toString("base64") } });
   ok(r.status === 200 && r.data.submission?.code === "SUB-001" && r.data.submission?.status === "submitted", "团队上传提交 SUB-001（待审核）");
   const sub1 = r.data.submission.id;
@@ -170,13 +196,22 @@ try {
   ok(r.status === 404, "开发记录无删除接口（append-only）");
   r = await team.call(`/api/projects/${projectId}/memory`, { body: { title: "统一认证走 OAuth2", content: "所有子系统统一 OAuth2 + JWT" } });
   ok(r.status === 200 && r.data.memory?.scope === "team" && r.data.memory?.authority === "proposed", "团队提交记忆提案（team / proposed）");
+  const proposalId = r.data.memory.id;
+  r = await team.call(`/api/projects/${projectId}/memory/${proposalId}`, { method: "PATCH", body: { action: "confirm" } });
+  ok(r.status === 403, "团队账号不能确认/改变记忆状态（需要管理员）");
   r = await admin.call(`/api/projects/${projectId}/memory`, { body: { title: "接口口径", content: "统一 REST + JWT，错误码见附录", scope: "master", authority: "authoritative" } });
   ok(r.status === 200 && r.data.memory?.scope === "master" && r.data.memory?.authority === "authoritative", "管理员写入主档权威记忆");
+  r = await admin.call(`/api/projects/${projectId}/memory/${proposalId}`, { method: "PATCH", body: { action: "confirm" } });
+  ok(r.status === 200 && r.data.memory?.authority === "confirmed" && r.data.memory?.reviewedByName, "管理员确认记忆提案（proposed → confirmed）");
+  r = await admin.call(`/api/projects/${projectId}/memory`, { body: { title: "临时驳回项", content: "不应进入上下文", scope: "team", authority: "confirmed" } });
+  const rejectId = r.data.memory.id;
+  r = await admin.call(`/api/projects/${projectId}/memory/${rejectId}`, { method: "PATCH", body: { action: "reject" } });
+  ok(r.status === 200 && r.data.memory?.authority === "rejected", "管理员驳回记忆条目（rejected 不进上下文）");
 
   /* ── 7. API v1：按 scope 逐接口校验 ── */
   r = await apiV1(readonlyToken, projectId, "context");
   ok(r.status === 200 && r.data.project?.code === "PRJ-01" && String(r.data.project?.extensions || "").includes("extensions/") && String(r.data.project?.repo || "").includes("git.example"), "Key 调 context：返回项目主档、来源与扩展点约定");
-  ok(Array.isArray(r.data.memory) && r.data.memory.length === 1 && r.data.memory[0].authority === "authoritative", "context 只给非 proposed 的记忆（含主档权威口径）");
+  ok(Array.isArray(r.data.memory) && r.data.memory.length === 2 && r.data.memory.every((m) => m.authority === "authoritative" || m.authority === "confirmed"), "context 只给 confirmed/authoritative 记忆（proposed/rejected 不进上下文）");
   ok(r.data.baselineManifest?.format === "codex-harness-baseline@1" && Array.isArray(r.data.recentRecords) && r.data.recentRecords.length === 1, "context 带基线 manifest 与最近开发记录");
   r = await apiV1(readonlyToken, projectId, "records", { method: "POST", body: { title: "越权", content: "x" } });
   ok(r.status === 403 && /缺少权限/.test(r.data.error || "") && /record\.write/.test(r.data.error || ""), "只读 Key 写记录被拒（403 缺 record.write）");
@@ -214,11 +249,29 @@ try {
   const actions = (r.data.audits || []).map((a) => a.action);
   ok(r.status === 200 && actions.includes("key-create") && actions.includes("key-revoke") && actions.includes("submission-review") && actions.includes("baseline-upload"), "审计记录含建 Key/吊销/审核/上传基线/团队操作");
   r = await admin.call(`/api/projects/${projectId}/keys`);
-  ok(r.data.keys?.length === 4 && r.data.keys.every((k) => !("hash" in k)), "Key 列表不含 hash 字段");
+  ok(r.data.keys?.length === 5 && r.data.keys.every((k) => !("hash" in k)), "Key 列表不含 hash 字段");
+  r = await admin.call(`/api/admin/users/${teamUserId}`, { method: "PATCH", body: { password: "newpass9" } });
+  ok(r.status === 200, "管理员重置团队账号密码");
+  r = await team.call("/api/me");
+  ok(r.status === 401, "重置密码后该账号旧会话立即失效");
+  r = await team.call("/api/login", { body: { username: "team1", password: "newpass9" } });
+  ok(r.status === 200, "重置后可用新密码登录");
+  r = await admin.call(`/api/admin/users/${teamUserId}`, { method: "PATCH", body: { enabled: false } });
+  ok(r.status === 200 && r.data.user?.enabled === false, "管理员停用团队账号");
+  r = await team.call("/api/me");
+  ok(r.status === 401, "停用后该账号现有会话立即失效");
+  r = await team.call("/api/login", { body: { username: "team1", password: "newpass9" } });
+  ok(r.status === 401, "停用账号无法登录");
+  r = await admin.call(`/api/admin/users/${teamUserId}`, { method: "PATCH", body: { enabled: true } });
+  ok(r.status === 200 && r.data.user?.enabled === true, "管理员重新启用账号");
+  r = await team.call("/api/login", { body: { username: "team1", password: "newpass9" } });
+  ok(r.status === 200, "启用后可重新登录");
   r = await admin.call(`/api/admin/users/${teamUserId}`, { method: "DELETE" });
   ok(r.status === 200, "管理员删除团队账号");
   r = await team.call("/api/me");
   ok(r.status === 401, "被删账号的会话立即失效");
+  r = await admin.call(`/api/projects/${projectId}`);
+  ok(r.status === 200 && Array.isArray(r.data.project?.teamUserIds) && !r.data.project.teamUserIds.includes(teamUserId), "删除账号后项目可见团队名单同步剔除该 id");
   await admin.call("/api/logout", { method: "POST", body: {} });
   r = await admin.call("/api/me");
   ok(r.status === 401, "退出登录后会话失效");

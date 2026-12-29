@@ -29,13 +29,14 @@ test("normalizeApiScopes：缺省=全部（旧令牌兼容），非法/重复项
   assert.deepEqual(normalizeApiScopes([]), []);
 });
 
-test("actorHasApiScope：非令牌恒通过；令牌按 tokenScopes 校验，缺省=全部", () => {
+test("actorHasApiScope：非令牌恒通过；令牌按 tokenScopes 校验，缺 scopes 一律无权限（fail-closed）", () => {
   assert.equal(actorHasApiScope({ mode: "local" }, "baseline.read"), true);
   assert.equal(actorHasApiScope({ mode: "team" }, "submission.write"), true);
   const token = { mode: "token", tokenScopes: ["project.read", "record.read"] };
   assert.equal(actorHasApiScope(token, "project.read"), true);
   assert.equal(actorHasApiScope(token, "record.write"), false);
-  assert.equal(actorHasApiScope({ mode: "token" }, "baseline.read"), true);
+  assert.equal(actorHasApiScope({ mode: "token" }, "baseline.read"), false);
+  assert.equal(actorHasApiScope({ mode: "token", tokenScopes: [] }, "project.read"), false);
   assert.equal(actorHasApiScope(null, "project.read"), true);
 });
 
@@ -68,6 +69,9 @@ test("buildBaselinePackage：manifest 含项目主体/扩展点/子系统/交付
   };
   const knowledge = [
     { scope: "master", title: "接口口径", content: "统一 REST + JWT", authority: "authoritative" },
+    { scope: "master", title: "已确认口径", content: "确认过的口径", authority: "confirmed" },
+    { scope: "master", title: "待确认提案", content: "不应进包的提案", authority: "proposed" },
+    { scope: "master", title: "已废止口径", content: "已废止内容", authority: "superseded" },
     { scope: "vendor", title: "厂家内部", content: "不应进包", authority: "proposed" },
   ];
   const pkg = buildBaselinePackage(project, { knowledge, exportedBy: "管理员", now: Date.UTC(2026, 11, 29) });
@@ -78,14 +82,41 @@ test("buildBaselinePackage：manifest 含项目主体/扩展点/子系统/交付
   assert.equal(pkg.manifest.project.extensions, "扩展只放 extensions/ 目录");
   assert.equal(pkg.manifest.subsystems[0].name, "数据中台");
   assert.equal(pkg.manifest.deliverables[0].status, "accepted");
-  assert.equal(pkg.manifest.masterKnowledge.length, 1);
-  assert.equal(pkg.manifest.masterKnowledge[0].title, "接口口径");
+  assert.equal(pkg.manifest.masterKnowledge.length, 2, "只导出 confirmed/authoritative 主档记忆");
+  assert.deepEqual(pkg.manifest.masterKnowledge.map((k) => k.title), ["接口口径", "已确认口径"]);
   assert.deepEqual(pkg.manifest.files, ["manifest.json", "project.json", "README.md", "extensions.md", "knowledge/master.md"]);
   const text = decoder.decode(pkg.bytes);
   for (const file of pkg.manifest.files) assert.ok(text.includes(file), `zip 内含 ${file}`);
   assert.ok(text.includes("统一 REST + JWT"));
-  assert.ok(!text.includes("不应进包"), "厂家私有记忆不应进入基线包");
+  assert.ok(!text.includes("不应进包"), "厂家私有记忆/待确认提案不应进入基线包");
+  assert.ok(!text.includes("已废止内容"), "已废止口径不应进入基线包");
   assert.equal(buildBaselineManifest(project, { knowledge }).project.baselineVersion, "v1.2");
+});
+
+test("buildBaselinePackage：project.json 为白名单字段（不含成员邮箱/workspace/令牌），厂家选项只导出本厂家范围", () => {
+  const project = {
+    id: "prj_1", code: "PRJ-01", name: "智慧园区", workspace: "D:/internal/path", baselineVersion: "v2.0",
+    members: [{ id: "m1", name: "张三", email: "zhang@client.example", role: "client_pm", companyId: "co_c" }],
+    apiTokens: [{ id: "tok_1", hash: "secret-hash" }],
+    subsystems: [
+      { id: "sys_a", name: "数据中台", vendorCompanyId: "co_v1" },
+      { id: "sys_b", name: "门禁系统", vendorCompanyId: "co_v2" },
+    ],
+    deliverables: [
+      { id: "del_a", name: "接口文档 A", status: "accepted", subsystemId: "sys_a" },
+      { id: "del_b", name: "接口文档 B", status: "accepted", subsystemId: "sys_b" },
+    ],
+  };
+  const full = decoder.decode(buildBaselinePackage(project, {}).bytes);
+  assert.ok(!full.includes("zhang@client.example"), "不含成员邮箱");
+  assert.ok(!full.includes("internal/path"), "不含本机 workspace 路径");
+  assert.ok(!full.includes("secret-hash"), "不含令牌哈希");
+  const vendorPkg = buildBaselinePackage(project, { vendorCompanyId: "co_v1" });
+  assert.deepEqual(vendorPkg.manifest.subsystems.map((s) => s.id), ["sys_a"]);
+  assert.deepEqual(vendorPkg.manifest.deliverables.map((d) => d.id), ["del_a"]);
+  const vendorText = decoder.decode(vendorPkg.bytes);
+  assert.ok(vendorText.includes("sys_a") && vendorText.includes("del_a"));
+  assert.ok(!vendorText.includes("sys_b") && !vendorText.includes("del_b"), "厂家导出不含别家子系统与交付物");
 });
 
 test("buildBaselinePackage：空项目/缺省字段不崩，版本缺省回落 baseline", () => {

@@ -35,11 +35,23 @@ export async function projectHubCreateToken(input: Input): Promise<OpResult> {
       companyId = "";
     }
     const label = str(input?.label).slice(0, 60) || `${meta.label}令牌`;
-    /* 12-29 权限化：管理员可用 scopes 显式勾选，或用 template 角色模板；都没给 = 全部权限（旧行为兼容）。 */
-    const templateScopes = input?.template ? templateApiScopes(input.template) : null;
-    if (input?.template && !templateScopes) throw new Error("未知的令牌权限模板");
-    const scopes = input?.scopes !== undefined ? normalizeApiScopes(input.scopes) : (templateScopes ?? [...PROJECT_API_SCOPE_IDS]);
-    if (scopes.length === 0 && input?.scopes !== undefined) throw new Error("至少授予一项接口权限");
+    /* 12-29 权限化 + 审查修正：支持 template=custom；显式 scopes 必须是数组；null/非数组一律拒绝，模板不存在报错。
+     * 模板与勾选同时给出且不一致时按勾选保存（desktop token 不落 template 字段，无审计歧义）。 */
+    const tplRaw = str(input?.template);
+    const templateScopes = tplRaw && tplRaw !== "custom" ? templateApiScopes(tplRaw) : null;
+    if (tplRaw && tplRaw !== "custom" && !templateScopes) throw new Error("未知的令牌权限模板");
+    let scopes: string[];
+    if (input?.scopes !== undefined) {
+      if (!Array.isArray(input.scopes)) throw new Error("权限列表必须是接口权限 id 数组");
+      scopes = normalizeApiScopes(input.scopes);
+      if (scopes.length === 0) throw new Error("至少授予一项接口权限");
+    } else if (templateScopes) {
+      scopes = templateScopes;
+    } else if (tplRaw === "custom") {
+      throw new Error("自定义权限需至少勾选一项接口权限");
+    } else {
+      scopes = [...PROJECT_API_SCOPE_IDS];
+    }
     /* 到期时间：支持 expiresAt（毫秒时间戳）或 expiresInDays（天数，0 = 永不过期）。 */
     const now = Date.now();
     let expiresAt = 0;
@@ -98,6 +110,8 @@ export async function resolveProjectTokenActor(rawToken: string): Promise<Actor 
     id: `token:${hit.id}`, name: `令牌:${hit.label}`, username: `token:${hit.id}`,
     isHubAdmin: false, mode: "token",
     projectRole: hit.role, companyId: hit.companyId ?? "", projectId: hit.projectId,
-    tokenScopes: Array.isArray(hit.scopes) && hit.scopes.length > 0 ? normalizeApiScopes(hit.scopes) : [...PROJECT_API_SCOPE_IDS],
+    /* 12-29 审查：缺 scopes 的旧令牌不再自动获得新增的高敏权限（record.write / baseline.read），
+     * 只保留改造前已有的四类能力；需要新权限时由管理员重新签发。 */
+    tokenScopes: Array.isArray(hit.scopes) ? normalizeApiScopes(hit.scopes) : ["project.read", "submission.write", "record.read", "memory.write"],
   };
 }

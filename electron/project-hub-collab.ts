@@ -34,19 +34,23 @@ export async function projectHubSaveDevRecord(input: Input): Promise<OpResult> {
       title, content, tags, source, authorId: actor.id, authorName: actor.name, createdAt: Date.now(),
     };
     store.devRecords.push(record);
-    if (store.devRecords.length > 5000) store.devRecords.splice(0, store.devRecords.length - 5000);
     logActivity(store, project.id, actor, "record", `上传开发记录「${title}」`, { type: "devRecord", id: record.id });
     return { id: record.id };
   });
 }
 
-/** 导出项目主体基线包（manifest + zip；返回 base64 供渲染层下载；令牌需 baseline.read 权限）。 */
+/** 导出项目主体基线包（manifest + zip；返回 base64 供渲染层下载；令牌需 baseline.read 权限）。
+ *  12-29 审查：厂家身份只能导出本厂家承接的子系统/交付物；基线包只含 confirmed/authoritative 主档记忆与白名单字段。 */
 export async function projectHubExportBaseline(input: Input): Promise<OpResult> {
   return op(({ store, actor }) => {
     if (!actorHasApiScope(actor, "baseline.read")) throw new Error("令牌缺少权限：下载项目主体基线（baseline.read）");
-    const { project } = requireProject(store, actor, str(input?.projectId));
+    const { project, access } = requireProject(store, actor, str(input?.projectId));
     const knowledge = store.knowledge.filter((k) => k.projectId === project.id);
-    const pkg = buildBaselinePackage(project, { knowledge, exportedBy: actor.name });
+    const pkg = buildBaselinePackage(project, {
+      knowledge,
+      exportedBy: actor.name,
+      ...(access.isVendor && access.companyId ? { vendorCompanyId: access.companyId } : {}),
+    });
     logActivity(store, project.id, actor, "baseline", `导出基线包 ${pkg.filename}`, { type: "baseline", id: project.id });
     return { filename: pkg.filename, manifest: pkg.manifest, base64: bytesToBase64(pkg.bytes), size: pkg.bytes.length };
   });
