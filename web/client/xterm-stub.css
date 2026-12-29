@@ -1,2 +1,0 @@
-/* 占位样式：桌面端样式入口 import 了 @xterm/xterm/css/xterm.css（终端组件样式，网页版用不到）。
-   网页版构建通过 vite.config.ts 的 alias 把它指向本文件，避免在容器里拉取 xterm 包。 */
