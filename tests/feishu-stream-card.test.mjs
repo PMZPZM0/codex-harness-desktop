@@ -8,6 +8,7 @@ import {
   clipFeishuCardText,
   feishuCardAnswerText,
   feishuCardProcessText,
+  feishuCardSummaryText,
 } from "../src/lib/feishu-stream-card.mjs";
 
 test("飞书流式卡片 JSON 2.0：过程在大折叠、正文流式、开启 streaming_mode", () => {
@@ -34,5 +35,15 @@ test("飞书卡片文本：空占位 + 超长截断留标记", () => {
   const clipped = clipFeishuCardText("x".repeat(FEISHU_CARD_ANSWER_CAP + 50));
   assert.ok(clipped.length < FEISHU_CARD_ANSWER_CAP + 60);
   assert.match(clipped, /内容过长已截断/);
+});
+
+test("飞书卡片摘要：流式中为「正在生成回复…」，收尾改写为单行正文摘要（避免列表一直卡生成中）", () => {
+  assert.equal(feishuCardSummaryText("", { running: true }), "正在生成回复…");
+  assert.equal(feishuCardSummaryText("", { running: false }), "已回复");
+  assert.equal(feishuCardSummaryText("## 标题\n\n- **第一行**\n- 第二行"), "标题 第一行 第二行");
+  const long = feishuCardSummaryText("长".repeat(120), { running: false });
+  assert.equal(long.length, 81);
+  assert.ok(long.endsWith("…"));
+  assert.ok(!/\n/.test(feishuCardSummaryText("a\n\nb", { running: false })));
 });
 

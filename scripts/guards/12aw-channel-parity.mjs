@@ -215,6 +215,23 @@ if (missing.length) {
       && /bag\.scheduleSidebarRefresh\(\);/.test(seg),
       "⑫渲染层收到归属广播即 bindThreadAgent 并刷新侧栏（选中该自定义智能体时渠道会话可见、运行中可点进去看实时过程）");
   }
+  /* ⑬ 12-29 飞书聊天列表一直「正在生成回复…」：卡片 JSON 的 summary 写死后不会随元素更新变化，
+     收尾必须把 summary 改写成实际回复摘要（CardKit card.settings 一并更新 streaming_mode + summary）。 */
+  {
+    const cardLib = read("src/lib/feishu-stream-card.mjs");
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    const gwOut = read("dist-electron/feishu-gateway.js");
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    ok(/export function feishuCardSummaryText/.test(cardLib) && /summary: \{ content: feishuCardSummaryText\("", \{ running: true \}\) \}/.test(cardLib),
+      "⑬飞书卡片摘要纯函数：流式中「正在生成回复…」，收尾转单行正文摘要（80 字截断）");
+    ok(/setCardStreaming\(cardId, false, seq, summary\)/.test(ig) && /feishuCardSummaryText\(parts\.answer \|\| parts\.process/.test(ig)
+      && /关闭飞书卡片流式状态/.test(ig),
+      "⑬飞书收尾关闭流式时带上正文摘要，关闭失败不再静默吞掉（留 channel-log）");
+    ok(/summary: \{ content: summaryText \}/.test(gwSrc) && /apply\(\{ streaming_mode: enabled \}, sequence\)/.test(gwSrc)
+      && /apply\(\{ summary: \{ content: summaryText \} \}, sequence \+ 1\)/.test(gwSrc),
+      "⑬CardKit settings 同时更新 streaming_mode + summary，合并被拒时拆开重试（先关流式，再单改摘要）");
+    void gwOut;
+  }
   globalThis.fetch = realFetch;
 }
 

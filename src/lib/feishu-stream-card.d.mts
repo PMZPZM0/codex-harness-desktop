@@ -6,4 +6,5 @@ export const FEISHU_CARD_ANSWER_CAP: number;
 export function clipFeishuCardText(text: unknown, cap?: number): string;
 export function feishuCardProcessText(process: unknown): string;
 export function feishuCardAnswerText(answer: unknown, options?: { running?: boolean }): string;
+export function feishuCardSummaryText(answer: unknown, options?: { running?: boolean }): string;
 export function buildFeishuStreamingCard(options?: { title?: string }): Record<string, unknown>;

@@ -253,14 +253,32 @@ export class FeishuGateway {
     if (Number(res?.code ?? 0) !== 0) throw new Error(`更新飞书卡片文本失败（code ${res?.code}）：${res?.msg ?? ""}`);
   }
 
-  /** CardKit：开关卡片流式模式（收尾/降级必须关掉，否则客户端聊天列表一直显示「生成中...」）。 */
-  async setCardStreaming(cardId: string, enabled: boolean, sequence: number): Promise<void> {
+  /** CardKit：开关卡片流式模式 + 收尾改写摘要（summary 决定聊天列表 / 通知预览文案；
+   *  ⛔ 不传 summary 时聊天列表会一直显示建卡时的「正在生成回复…」）。sequence 严格递增。 */
+  async setCardStreaming(cardId: string, enabled: boolean, sequence: number, summary?: string): Promise<void> {
     if (!this.client) throw new Error("飞书机器人未连接");
-    const res: any = await this.client.cardkit.v1.card.settings({
-      path: { card_id: cardId },
-      data: { settings: JSON.stringify({ config: { streaming_mode: enabled } }), sequence },
-    });
-    if (Number(res?.code ?? 0) !== 0) throw new Error(`切换飞书卡片流式状态失败（code ${res?.code}）：${res?.msg ?? ""}`);
+    const apply = async (config: Record<string, unknown>, seq: number) => {
+      const res: any = await this.client!.cardkit.v1.card.settings({
+        path: { card_id: cardId },
+        data: { settings: JSON.stringify({ config }), sequence: seq },
+      });
+      if (Number(res?.code ?? 0) !== 0) throw new Error(`切换飞书卡片流式状态失败（code ${res?.code}）：${res?.msg ?? ""}`);
+    };
+    const summaryText = String(summary ?? "").trim();
+    if (summaryText) {
+      try {
+        await apply({ streaming_mode: enabled, summary: { content: summaryText } }, sequence);
+        return;
+      } catch {
+        /* 合并更新不被接受时拆开：先关流式（必做），再单改摘要（尽力而为）。 */
+      }
+      await apply({ streaming_mode: enabled }, sequence);
+      try {
+        await apply({ summary: { content: summaryText } }, sequence + 1);
+      } catch { /* 摘要不支持单独更新：流式已关，列表不会再卡「正在生成回复…」的生成态 */ }
+      return;
+    }
+    await apply({ streaming_mode: enabled }, sequence);
   }
 
   /** 对外暴露卡片元素 id（sink 更新过程 / 正文用，单源在 feishu-stream-card）。 */

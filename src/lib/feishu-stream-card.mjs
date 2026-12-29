@@ -29,6 +29,20 @@ export function feishuCardAnswerText(answer, { running = true } = {}) {
   return running ? "…" : "（这一轮没有产出正文）";
 }
 
+/** 卡片摘要（聊天列表 / 通知预览用）：压成单行并去掉常见 Markdown 记号，截断 80 字。
+ *  ⛔ 收尾必须改写成实际回复摘要：卡片创建时写死的「正在生成回复…」不改，飞书聊天列表会永远卡在
+ *   「正在生成回复…」（12-29 用户截图实测：正文已回复完，会话列表预览仍显示该文案）。 */
+export function feishuCardSummaryText(answer, { running = false } = {}) {
+  const raw = String(answer ?? "")
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?/g, ""))
+    .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+\.)[ \t]*/gm, "")
+    .replace(/[*_~`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return running ? "正在生成回复…" : "已回复";
+  return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw;
+}
+
 /** 构建飞书流式卡片 JSON 2.0（streaming_mode=true，需应用具备 cardkit:card:write 权限）。 */
 export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
   return {
@@ -40,7 +54,7 @@ export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
         print_step: { default: 1, android: 1, ios: 1, pc: 1 },
         print_strategy: "fast",
       },
-      summary: { content: "正在生成回复…" },
+      summary: { content: feishuCardSummaryText("", { running: true }) },
       update_multi: true,
       width_mode: "fill",
     },

@@ -26,7 +26,7 @@ import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
 import { type BotStreamBudget, BotStreamSession, type BotStreamSink } from "../bot-stream";
-import { feishuCardAnswerText, feishuCardProcessText } from "../../src/lib/feishu-stream-card.mjs";
+import { feishuCardAnswerText, feishuCardProcessText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
 import { handleChannelMessage, handleTelegramMessage } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
 import { channelLogs } from "../runtime-refs";
@@ -140,28 +140,36 @@ function feishuStreamSink(chatId: string): BotStreamSink {
       return false;
     }
   };
-  const closeStreaming = async () => {
+  const closeStreaming = async (summary?: string) => {
     if (!cardId) return;
-    try { seq += 1; await feishuGateway.setCardStreaming(cardId, false, seq); } catch { /* 关闭失败只影响「生成中」标记 */ }
+    try {
+      seq += 1;
+      await feishuGateway.setCardStreaming(cardId, false, seq, summary);
+    } catch (error) {
+      /* ⛔ 不再静默吞掉：关闭流式/写摘要失败会让飞书聊天列表一直停在「正在生成回复…」，必须留痕。 */
+      sink.onError?.("关闭飞书卡片流式状态", error);
+    }
   };
+  const summaryOf = (parts: { process?: string; answer?: string }) => feishuCardSummaryText(parts.answer || parts.process || "", { running: false });
   sink = {
     replaceParts: (parts) => sync(parts.process, parts.answer, true),
     finalizeParts: async (parts) => {
+      const summary = summaryOf(parts);
       if (failed || !cardId) {
         /* 卡片中途更新失败：先关掉流式模式（否则客户端聊天列表一直显示「生成中...」），再补发纯文本。 */
-        if (cardId) await closeStreaming();
+        if (cardId) await closeStreaming(summary);
         const fallback = String(parts.answer || parts.process || "").trim();
         if (fallback) await sendPlain(fallback);
         return;
       }
       const ok = await sync(parts.process, parts.answer, false);
       if (!ok) {
-        await closeStreaming();
+        await closeStreaming(summary);
         const fallback = String(parts.answer || parts.process || "").trim();
         if (fallback) await sendPlain(fallback);
         return;
       }
-      await closeStreaming();
+      await closeStreaming(summary);
       channelLog("info", `feishu 流式卡片已收尾（${String(parts.answer || "").length} 字）`);
     },
     send: (full) => sendPlain(full),
