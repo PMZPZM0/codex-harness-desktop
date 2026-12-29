@@ -322,6 +322,14 @@ export async function run() {
   ok(/pickThreadForAgent\(/.test(storeSrcForReceipt) && /pickThreadForAgent\(/.test(sidebarSrcForSwitch)
     && /void openThread\(target\.threadId\)/.test(sidebarSrcForSwitch) && /else startNewThread\(\)/.test(sidebarSrcForSwitch),
     "切换智能体时对话框跟着换：pickThreadForAgent 选目标会话（已属于它保持 / 否则开最近会话 / 无会话回欢迎页）");
+  /* 12-29 复发修复：停在「新建智能体预设（Codex 引擎，如知微）」会话时切回默认不能 keep；
+     预设↔预设切换按 id 比较（旧写法只比 cli 的 id，两个预设之间切换被误判没换）。 */
+  ok(/const agentKey = \(a: \{ kind: string; id\?: string \}\) =>/.test(sidebarSrcForSwitch)
+    && /agentKey\(prev\) === agentKey\(activeSwitcherAgent\)/.test(sidebarSrcForSwitch)
+    && /const isDefaultEngineThread = \(id\) =>/.test(storeSrcForReceipt)
+    && /return !getThreadAgent\(tid\)/.test(storeSrcForReceipt)
+    && /return !getThreadAgent\(id\)/.test(storeSrcForReceipt),
+    "切回默认/预设互切：默认只认未绑定任务智能体的引擎会话（绑定预设的会话不算，列表与切换都排除）；切换器把 agent 预设也按 id 判同");
   ok(/cliagents:sync-inspect",\s*[\s\S]{0,400}?"returns": "[^"]*"[\s\S]{0,120}?"invokeArgs": "input"/.test(manifestSrc)
     || (/"channel": "cliagents:sync-inspect"/.test(manifestSrc) && /"channel": "cliagents:sync-apply"/.test(manifestSrc) && /"invokeArgs": "input"/.test(manifestSrc)),
     "⛔ sync-apply 的实参由 invokeArgs 决定（漏写 = preload 层静默丢 scope）");

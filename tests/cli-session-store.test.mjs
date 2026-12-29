@@ -226,6 +226,44 @@ test("切换智能体后对话框跟着换（12-25 用户令）：切到该智�
   assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "cli-session:b", engineThreads: [], cliThreads }), { keep: false, threadId: "" });
 });
 
+test("内置主智能体 vs 新建智能体预设（Codex 引擎）会话归属：切换智能体后对话框跟着切 + 列表隔离（12-29 复发修复）", () => {
+  const prevStorage = globalThis.localStorage;
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => { mem.set(k, String(v)); },
+    removeItem: (k) => { mem.delete(k); },
+  };
+  try {
+    mem.set("thread-agent-map-v1", JSON.stringify({
+      "engine-zhiwei": { kind: "agent", id: "agent:zhiwei", name: "知微", engineCliId: "", agentType: "codex" },
+    }));
+    const engineThreads = [
+      { id: "engine-zhiwei", updatedAt: 99 },
+      { id: "engine-old", updatedAt: 10 },
+      { id: "engine-new", updatedAt: 20 },
+      { id: "cli-session:x", updatedAt: 200 },
+    ];
+    const zhiwei = { kind: "agent", id: "agent:zhiwei", name: "知微", engineCliId: "" };
+    const other = { kind: "agent", id: "agent:other", name: "其它", engineCliId: "" };
+    /* 默认智能体列表排除绑定到预设的引擎会话（知微的会话不混进默认列表） */
+    assert.deepEqual(store.filterThreadsForAgent({ engineThreads, cliThreads: [], activeAgent: { kind: "default" } }).map((t) => t.id), ["engine-old", "engine-new"]);
+    /* 切回默认：当前停在知微的会话 ⇒ 必须切到默认最近会话（旧实现误判为 keep ⇒ 对话框不跟着切） */
+    assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "engine-zhiwei", engineThreads, cliThreads: [] }), { keep: false, threadId: "engine-new" });
+    /* 当前已是默认自己的会话 ⇒ 保持 */
+    assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "engine-old", engineThreads, cliThreads: [] }), { keep: true, threadId: "engine-old" });
+    /* 默认没有自己的会话 ⇒ 空（回欢迎页），不留在知微的会话里 */
+    assert.deepEqual(store.pickThreadForAgent({ activeAgent: { kind: "default" }, currentThreadId: "engine-zhiwei", engineThreads: [{ id: "engine-zhiwei", updatedAt: 99 }], cliThreads: [] }), { keep: false, threadId: "" });
+    /* 切到知微 ⇒ 最近的知微会话；两个预设之间切换（目标没有会话）⇒ 不保持 */
+    assert.deepEqual(store.pickThreadForAgent({ activeAgent: zhiwei, currentThreadId: "engine-old", engineThreads, cliThreads: [] }), { keep: false, threadId: "engine-zhiwei" });
+    assert.deepEqual(store.pickThreadForAgent({ activeAgent: other, currentThreadId: "engine-zhiwei", engineThreads, cliThreads: [] }), { keep: false, threadId: "" });
+    /* 预设列表只含归属它的会话（不带出默认会话 / 别的预设） */
+    assert.deepEqual(store.filterThreadsForAgent({ engineThreads, cliThreads: [], activeAgent: zhiwei }).map((t) => t.id), ["engine-zhiwei"]);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
 test("新建智能体（CLI 引擎型）：会话按归属预设过滤/切换（customAgentId）", () => {
   const cliThreads = [
     { id: "cli-session:q1", cliAgentId: "qwenpaw", customAgentId: "agent:1", updatedAt: 5 },

@@ -902,8 +902,9 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
   useEffect(() => {
     const prev = prevSwitcherAgentRef.current;
     prevSwitcherAgentRef.current = activeSwitcherAgent;
-    const same = prev.kind === activeSwitcherAgent.kind && (prev.kind !== "cli" || activeSwitcherAgent.kind !== "cli" || prev.id === activeSwitcherAgent.id);
-    if (same) return;
+    /* 12-29：判同必须带 id（旧写法只比 cli 的 id ⇒ 预设↔预设切换被误判没换，对话框不跟着切）。 */
+    const agentKey = (a: { kind: string; id?: string }) => (a.kind === "cli" || a.kind === "agent" ? `${a.kind}:${String(a.id ?? "")}` : a.kind);
+    if (agentKey(prev) === agentKey(activeSwitcherAgent)) return;
     const target = pickThreadForAgent({
       activeAgent: activeSwitcherAgent,
       currentThreadId,

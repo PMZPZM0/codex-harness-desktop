@@ -446,7 +446,13 @@ export function filterThreadsForAgent({ engineThreads = [], cliThreads = [], act
       return Boolean(bound && bound.kind === "agent" && bound.id === agentId);
     }));
   }
-  return dedupe(engineThreads.filter((entry) => !String(entry?.id ?? "").startsWith("cli-session:")));
+  /* 12-29：引擎会话可能绑定了「新建智能体」预设（Codex 引擎型，如「知微」）——不属于内置主智能体，
+     默认列表不再混进这些会话（此前只排除 cli-session: 前缀 ⇒ 切回默认后别家智能体的会话还留在列表里）。 */
+  return dedupe(engineThreads.filter((entry) => {
+    const id = String(entry?.id ?? "");
+    if (!id || id.startsWith(CLI_SESSION_PREFIX)) return false;
+    return !getThreadAgent(id);
+  }));
 }
 
 /**
@@ -483,9 +489,16 @@ export function pickThreadForAgent({ activeAgent, currentThreadId = "", engineTh
     if (mine.some((t) => String(t?.id ?? "") === current)) return { keep: true, threadId: current };
     return { keep: false, threadId: String(recentFirst(mine)?.id ?? "") };
   }
-  /* 内置主智能体：当前是引擎会话（非 cli-session: 前缀）就保持；否则切到最近的引擎会话。 */
-  if (!current.startsWith(CLI_SESSION_PREFIX)) return { keep: true, threadId: current };
-  const engineOnly = (Array.isArray(engineThreads) ? engineThreads : []).filter((t) => !String(t?.id ?? "").startsWith(CLI_SESSION_PREFIX));
+  /* 内置主智能体：当前是「未绑定任何任务智能体」的引擎会话才保持；
+     绑定了智能体预设的引擎会话（kind:"agent" 且 engineCliId 为空，例如「知微」）属于那个预设 ⇒ 必须跟着切走，
+     否则切换智能体后对话框仍停在旧智能体的会话（12-29 用户截图复现）。 */
+  const isDefaultEngineThread = (id) => {
+    const tid = String(id ?? "");
+    if (!tid || tid.startsWith(CLI_SESSION_PREFIX)) return false;
+    return !getThreadAgent(tid);
+  };
+  if (isDefaultEngineThread(current)) return { keep: true, threadId: current };
+  const engineOnly = (Array.isArray(engineThreads) ? engineThreads : []).filter((t) => isDefaultEngineThread(t?.id));
   return { keep: false, threadId: String(recentFirst(engineOnly)?.id ?? "") };
 }
 
