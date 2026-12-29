@@ -510,6 +510,8 @@ ok(
     && /inboxId: inboxId \|\| undefined/.test(tcServer)
     && /function renderInbox/.test(tcApp) && /"inbox", "AI 收件箱"/.test(tcApp) && /name="inboxId"/.test(tcApp)
     && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp)
+    && /跨电脑 AI 互通（Web 端收件箱中转）/.test(inboxUi) && /inbox\.read/.test(inboxUi) && /AI 收件箱中转/.test(inboxUi)
+    && /onOpenSettings\("project-hub"\)/.test(inboxUi) && /API 收件箱中转/.test(inboxUi) === false
     && /AI 收件箱中转/.test(guideSrc) && /inbox\/send/.test(guideSrc)
     && /inbox_relay/.test(read("team-collab/README.md")) && /8\.3 AI 收件箱中转/.test(read("docs/TEAM-COLLAB-LAN.md"))
     && /apiV1\(tokenA, projectId, "inbox\/send"/.test(tcSmoke) && /收件箱中转/.test(tcSmoke),
