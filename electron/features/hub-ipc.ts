@@ -1,10 +1,11 @@
 /**
  * hub（域，12-28）—— 鉴权登录 / 个人模式与团队模式 / 团队账户管理 / 控制面 HTTP 服务设置。
  *
- * 通道（11 条）：
- *   hub:status / hub:setup-admin / hub:login / hub:logout
+ * 通道（14 条）：
+ *   hub:status / hub:setup-admin / hub:login / hub:logout / hub:get-remembered-login / hub:clear-remembered-login
  *   hub:list-users / hub:create-user / hub:update-user / hub:delete-user
  *   hub:set-mode / hub:set-server / hub:audit
+ *   hub:set-account-control
  *
  * ⛔ 所有写操作只信主进程：角色校验（仅管理员可管理账户/切换模式/配置服务）、
  *   不能给自己降级或停用、最后一名管理员保护都在 src/lib/hub-auth.mjs 的 applyUserPolicy 与 store 里；
@@ -12,13 +13,16 @@
  * ⛔ 登录 / 初始化成功 = 建会话 + 一次性启动票据 → 带 `--hub-launch=<ticket>` 重启进入对应运行时根；
  *   票据无效/过期则新进程停在 prelogin 登录页（fail-closed）。
  */
+import fs from "node:fs";
 import { HUB_MODES, HUB_TEAM_MODES, effectiveAccountAccess } from "../../src/lib/hub-auth.mjs";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import type { HostCaps } from "../runtime/seams";
 import { hubHttpStatus, startHubHttpServer, stopHubHttpServer } from "../hub/http-server";
+import { hubRememberedLoginFile } from "../hub/paths";
 import { relaunchHubApp } from "../hub/relaunch";
 import { hubBootState, hubIsAdmin, hubRuntimeLabel } from "../hub/runtime-state";
+import { readSecretJson, writeSecretJson } from "../secure-state";
 import {
   appendAudit,
   bootstrapAdmin,
@@ -37,12 +41,39 @@ import {
 } from "../hub/store";
 
 const HUB_CHANNELS = [
-  "hub:status", "hub:setup-admin", "hub:login", "hub:logout",
+  "hub:status", "hub:setup-admin", "hub:login", "hub:logout", "hub:get-remembered-login", "hub:clear-remembered-login",
   "hub:list-users", "hub:create-user", "hub:update-user", "hub:delete-user",
   "hub:set-mode", "hub:set-server", "hub:set-account-control", "hub:audit",
 ];
 
 type Actor = { id: string; username: string; role: "admin" | "user"; enabled: boolean };
+
+/* ── 记住登录账号密码（12-29）：safeStorage 加密落盘在 hub 根目录（密钥库不可用时 secure-state 自动回退明文并 warn）。
+ *    ⛔ 只在登录门禁读写；重置密码 / 停用 / 删除账号时清掉对应记忆。 */
+type RememberedLogin = { username: string; password: string };
+
+function readRememberedLogin(): RememberedLogin {
+  const data = readSecretJson<Partial<RememberedLogin>>(hubRememberedLoginFile());
+  return {
+    username: typeof data?.username === "string" ? data.username : "",
+    password: typeof data?.password === "string" ? data.password : "",
+  };
+}
+
+function saveRememberedLogin(username: string, password: string): void {
+  if (!username || !password) return;
+  try { writeSecretJson(hubRememberedLoginFile(), { username, password, savedAt: Date.now() }); } catch { /* 记忆失败不阻塞登录 */ }
+}
+
+function clearRememberedLogin(): void {
+  try { fs.rmSync(hubRememberedLoginFile(), { force: true }); } catch { /* ignore */ }
+}
+
+/** 只清掉与指定用户名匹配的记忆（管理员重置/停用/删除别人时，不误伤当前操作者自己的记忆）。 */
+function forgetRememberedFor(username: string): void {
+  if (!username) return;
+  try { if (readRememberedLogin().username === username) clearRememberedLogin(); } catch { /* ignore */ }
+}
 
 /** 读取当前登录态的管理员身份；不满足就抛中文原因（⛔ 权限判定只看主进程状态，不信渲染层参数）。 */
 function requireAdminActor(): Actor {
@@ -128,7 +159,7 @@ export const hubFeature = defineFeature<null>({
       return enterWithSession(created.user.id, created.user.username, logged.sessionId, "setup-admin", `初始化管理员 ${created.user.username}`);
     });
 
-    ipcHost.handle("hub:login", (_event, input: { username?: string; password?: string } = {}) => {
+    ipcHost.handle("hub:login", (_event, input: { username?: string; password?: string; remember?: boolean } = {}) => {
       const config = readHubConfig();
       if (config.mode !== "team") return { ok: false, error: "当前是个人模式，无需登录" };
       const result = login(String(input?.username ?? ""), String(input?.password ?? ""));
@@ -136,7 +167,18 @@ export const hubFeature = defineFeature<null>({
         appendAudit("login-failed", `用户名 ${String(input?.username ?? "").trim().slice(0, 40) || "(空)"} 登录失败`, "anonymous");
         return { ok: false, error: result.error ?? "登录失败", retryAfterMs: result.retryAfterMs ?? 0 };
       }
+      /* 12-29 记住账号密码：成功才写/清（在重启前同步落盘，避免渲染层竞态）；失败不动已有记忆。 */
+      if (input?.remember === true) saveRememberedLogin(result.user.username, String(input?.password ?? ""));
+      else clearRememberedLogin();
       return enterWithSession(result.user.id, result.user.username, result.sessionId, "login", "密码登录成功");
+    });
+
+    ipcHost.handle("hub:get-remembered-login", () => ({ ok: true, ...readRememberedLogin() }));
+
+    /* 取消勾选「记住账号密码」时立即清掉已保存的记忆（不必等登录成功）。 */
+    ipcHost.handle("hub:clear-remembered-login", () => {
+      clearRememberedLogin();
+      return { ok: true };
     });
 
     ipcHost.handle("hub:logout", () => {
@@ -183,6 +225,11 @@ export const hubFeature = defineFeature<null>({
         ...(input?.policy !== undefined ? { policy: input.policy } : {}),
       });
       if (!updated.ok) return { ok: false, error: updated.error ?? "更新失败" };
+      /* 重置密码 / 停用账号：清掉该用户名匹配的「记住账号密码」，避免下次自动填旧口令。 */
+      if (input?.password !== undefined || input?.enabled === false) {
+        const targetName = updated.user?.username ?? listUsers().find((u) => u.id === String(input?.id ?? ""))?.username ?? "";
+        forgetRememberedFor(targetName);
+      }
       appendAudit("user-update", `更新用户 ${updated.user?.username ?? input?.id ?? ""}${input?.policy !== undefined ? "（权限与功能展示）" : ""}`, actor.username);
       return { ok: true, user: updated.user };
     });
@@ -197,9 +244,12 @@ export const hubFeature = defineFeature<null>({
 
     ipcHost.handle("hub:delete-user", (_event, input: { id?: string } = {}) => {
       const actor = requireAdminActor();
-      const removed = deleteUserRecord(actor.id, String(input?.id ?? ""));
+      const targetId = String(input?.id ?? "");
+      const targetName = listUsers().find((u) => u.id === targetId)?.username ?? "";
+      const removed = deleteUserRecord(actor.id, targetId);
       if (!removed.ok) return { ok: false, error: removed.error ?? "删除失败" };
-      appendAudit("user-delete", `删除用户 ${String(input?.id ?? "")}`, actor.username);
+      forgetRememberedFor(targetName);
+      appendAudit("user-delete", `删除用户 ${targetName || targetId}`, actor.username);
       return { ok: true };
     });
 

@@ -93,18 +93,22 @@ ok(/requireAdminActor\(/.test(hubIpc) && /仅管理员可以执行此操作/.tes
   && /hub:status/.test(hubIpc) && /hub:set-mode/.test(hubIpc) && /hub:set-server/.test(hubIpc),
   "hub IPC 域：账户/模式/服务写操作主进程校验管理员；登录成功签发一次性启动票据并带 --hub-launch 重启");
 ok(/"hub"/.test(read("electron/essential-domains.ts")) && /"id": "hub"/.test(read("electron/composition.json"))
-  && /\{ prefix: "hub", count: 12,/.test(read("electron/ipc-registry.ts"))
-  && /"channel": "hub:status"/.test(read("electron/ipc-channels.manifest.json")) && /hubLogin\(input\?: \{\s*username\?: string; password\?: string \}\): Promise/.test(dts),
-  "hub 域登记齐全：essential（停用即绕过登录门禁）、组合表、ipc-registry count=12、manifest 通道与生成别名");
+  && /\{ prefix: "hub", count: 14,/.test(read("electron/ipc-registry.ts"))
+  && /"channel": "hub:status"/.test(read("electron/ipc-channels.manifest.json"))
+  && /"channel": "hub:get-remembered-login"/.test(read("electron/ipc-channels.manifest.json"))
+  && /"channel": "hub:clear-remembered-login"/.test(read("electron/ipc-channels.manifest.json"))
+  && /hubLogin\(input\?: \{\s*username\?: string; password\?: string; remember\?: boolean \}\): Promise/.test(dts),
+  "hub 域登记齐全：essential（停用即绕过登录门禁）、组合表、ipc-registry count=14、manifest 通道与生成别名（含记住账号密码读写通道）");
 
 /* ── ⑥ UI：登录门禁挂进渲染入口 + 设置页「登录与团队」登记齐全 ─────────── */
 const mainEntry = read("src/main.tsx");
 const gate = read("src/features/hub-auth/HubAuthGate.tsx");
 ok(/import \{ HubAuthGate \} from "\.\/features\/hub-auth"/.test(mainEntry)
   && /<AppLockGate><HubAuthGate><App \/><\/HubAuthGate><\/AppLockGate>/.test(mainEntry)
-  && /hubStatus\(\)/.test(gate) && /hubLogin\(\{ username, password \}\)/.test(gate) && /hubSetupAdmin\(\{ username, password, displayName \}\)/.test(gate)
+  && /hubStatus\(\)/.test(gate) && /hubLogin\(\{ username, password, remember \}\)/.test(gate) && /hubSetupAdmin\(\{ username, password, displayName \}\)/.test(gate)
+  && /hubGetRememberedLogin\(\)/.test(gate) && /hubClearRememberedLogin\(\)/.test(gate)
   && /用户名独立文件/.test(gate) && /共享智能体/.test(gate),
-  "登录门禁：渲染入口包在 AppLockGate 内；团队模式未登录显示登录/首次创建管理员，登录成功等待重启进入运行时");
+  "登录门禁：渲染入口包在 AppLockGate 内；团队模式未登录显示登录/首次创建管理员，登录成功等待重启进入运行时；支持记住账号密码（读回自动填入 + 取消勾选即清除）");
 const settingsSection = read("src/features/settings-hub-auth/HubAuthSettingsSection.tsx");
 ok(/data-testid="hub-auth-settings"/.test(settingsSection) && /hubSetMode\(\{ mode, teamMode \}\)/.test(settingsSection)
   && /hubCreateUser\(/.test(settingsSection) && /hubUpdateUser\(/.test(settingsSection) && /hubDeleteUser\(/.test(settingsSection)

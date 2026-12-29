@@ -131,6 +131,8 @@ function resetPassword(args) {
   if (Array.isArray(tickets) && tickets.some((t) => t && t.userId === targetId)) {
     writeJson(TICKETS_FILE, tickets.filter((t) => !t || t.userId !== targetId));
   }
+  /* 12-29：离线重置密码后清掉本机「记住账号密码」记忆，避免下次登录自动填旧口令。 */
+  try { fs.rmSync(path.join(ROOT, "remembered-login.json"), { force: true }); } catch { /* ignore */ }
   appendAudit("offline-reset-password", `离线重置 ${username} 的密码`, username);
   console.log(`✓ 已重置用户「${username}」的密码${bak ? `（已备份：${path.basename(bak)}）` : ""}`);
   if (generated) console.log(`新密码（仅本次显示，请登录后到「设置 → 登录与团队」成员行点「重置密码」改成自己的）：${password}`);

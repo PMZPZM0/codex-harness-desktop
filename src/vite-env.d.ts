@@ -1706,8 +1706,12 @@ interface Window {
     hubStatus(): Promise<{ mode: "personal" | "team"; teamMode: "shared" | "isolated"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; accountControl: { enabled: boolean }; accountAccess: { managed: boolean; features: string[]; permissions: string[] }; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>;
     /* 12-28：团队模式首次初始化管理员（仅无账户时可用）→ 建会话 + 一次性票据并重启进入运行时 */
     hubSetupAdmin(input?: { username?: string; password?: string; displayName?: string }): Promise<{ ok: boolean; relaunching?: boolean; error?: string }>;
-    /* 12-28：团队模式密码登录（限流 + 审计）→ 一次性票据并重启进入共享 / 独立运行时 */
-    hubLogin(input?: { username?: string; password?: string }): Promise<{ ok: boolean; relaunching?: boolean; error?: string; retryAfterMs?: number }>;
+    /* 12-29：团队模式密码登录（限流 + 审计 + remember 时安全保存账号密码）→ 一次性票据并重启进入共享 / 独立运行时 */
+    hubLogin(input?: { username?: string; password?: string; remember?: boolean }): Promise<{ ok: boolean; relaunching?: boolean; error?: string; retryAfterMs?: number }>;
+    /* 12-29：读取本机记住的登录账号密码（safeStorage 密文落盘在 hub 根目录；无则空串；⛔ 仅登录门禁使用） */
+    hubGetRememberedLogin(): Promise<{ ok: boolean; username: string; password: string }>;
+    /* 12-29：清除本机记住的登录账号密码（取消勾选「记住账号密码」时调用） */
+    hubClearRememberedLogin(): Promise<{ ok: boolean }>;
     /* 12-28：退出登录（吊销当前会话并重启回登录页） */
     hubLogout(): Promise<{ ok: boolean; relaunching?: boolean; error?: string }>;
     /* 12-28：管理员：团队账户列表（含在线标记） */

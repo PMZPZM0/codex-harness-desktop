@@ -42,6 +42,11 @@ export function hubTicketsFile(): string {
   return path.join(hubControlRoot(), "launch-tickets.json");
 }
 
+/** 记住的登录账号密码文件（12-29：safeStorage 密文，仅在登录门禁读写；卸载/重置密码时清理）。 */
+export function hubRememberedLoginFile(): string {
+  return path.join(hubControlRoot(), "remembered-login.json");
+}
+
 /** 审计流水文件路径（JSONL，追加写）。 */
 export function hubAuditFile(): string {
   return path.join(hubControlRoot(), "audit.jsonl");

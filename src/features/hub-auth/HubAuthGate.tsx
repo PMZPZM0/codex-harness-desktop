@@ -75,9 +75,28 @@ function HubLoginScreen({ status, onRecheck }: { status: HubStatus; onRecheck: (
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  /* 12-29：记住账号密码（主进程 safeStorage 加密落盘；仅登录模式显示，首次初始化管理员不显示）。 */
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [entering, setEntering] = useState(false);
+
+  useEffect(() => {
+    if (setupMode) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const saved = await window.codex.hubGetRememberedLogin();
+        if (!alive || !saved?.ok || !saved.username) return;
+        setUsername(saved.username);
+        setPassword(saved.password || "");
+        setRemember(true);
+      } catch {
+        /* 读取失败按「未记住」处理，不阻塞登录 */
+      }
+    })();
+    return () => { alive = false; };
+  }, [setupMode]);
 
   const modeNote = status.teamMode === "isolated"
     ? "团队模式 · 用户名独立文件：登录后进入你自己的独立数据目录，配置、文件与工作数据按用户名隔离，其他用户无法访问。"
@@ -95,7 +114,7 @@ function HubLoginScreen({ status, onRecheck }: { status: HubStatus; onRecheck: (
     try {
       const result = setupMode
         ? await window.codex.hubSetupAdmin({ username, password, displayName })
-        : await window.codex.hubLogin({ username, password });
+        : await window.codex.hubLogin({ username, password, remember });
       if (!result?.ok) {
         setError(String(result?.error ?? (setupMode ? "创建管理员失败" : "登录失败")));
         return;
@@ -156,6 +175,21 @@ function HubLoginScreen({ status, onRecheck }: { status: HubStatus; onRecheck: (
                 autoComplete={setupMode ? "new-password" : "current-password"}
               />
             </label>
+            {!setupMode && (
+              <label className="hub-auth-remember">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(ev) => {
+                    const next = ev.target.checked;
+                    setRemember(next);
+                    /* 取消勾选立即清掉本机已保存的账号密码；勾选后等登录成功再由主进程写入（不存错密码）。 */
+                    if (!next) void window.codex.hubClearRememberedLogin().catch(() => undefined);
+                  }}
+                />
+                <span>记住账号密码（本机加密保存，下次自动填入）</span>
+              </label>
+            )}
             {setupMode && (
               <label className="hub-auth-field">
                 <span>确认密码</span>

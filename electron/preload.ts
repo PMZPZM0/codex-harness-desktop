@@ -1286,8 +1286,12 @@ contextBridge.exposeInMainWorld("codex", {
   hubStatus: () => __ipc("hub:status", 0, []),
   /* 12-28：团队模式首次初始化管理员（仅无账户时可用）→ 建会话 + 一次性票据并重启进入运行时 */
   hubSetupAdmin: (input?: { username?: string; password?: string; displayName?: string }) => __ipc("hub:setup-admin", 0, [input]),
-  /* 12-28：团队模式密码登录（限流 + 审计）→ 一次性票据并重启进入共享 / 独立运行时 */
-  hubLogin: (input?: { username?: string; password?: string }) => __ipc("hub:login", 0, [input]),
+  /* 12-29：团队模式密码登录（限流 + 审计 + remember 时安全保存账号密码）→ 一次性票据并重启进入共享 / 独立运行时 */
+  hubLogin: (input?: { username?: string; password?: string; remember?: boolean }) => __ipc("hub:login", 0, [input]),
+  /* 12-29：读取本机记住的登录账号密码（safeStorage 密文落盘在 hub 根目录；无则空串；⛔ 仅登录门禁使用） */
+  hubGetRememberedLogin: () => __ipc("hub:get-remembered-login", 0, []),
+  /* 12-29：清除本机记住的登录账号密码（取消勾选「记住账号密码」时调用） */
+  hubClearRememberedLogin: () => __ipc("hub:clear-remembered-login", 0, []),
   /* 12-28：退出登录（吊销当前会话并重启回登录页） */
   hubLogout: () => __ipc("hub:logout", 0, []),
   /* 12-28：管理员：团队账户列表（含在线标记） */

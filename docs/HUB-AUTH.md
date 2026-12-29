@@ -129,3 +129,11 @@
   - `node scripts/hub-recover.mjs reset-password --username <用户名>`：重置密码（省略 `--password` 时生成一次性随机密码并只显示一次），新密码沿用 hub-auth 的 `hashPassword` 与 `validatePassword`（≥6 位）；同时清掉该用户的旧会话与启动票据并写审计 `offline-reset-password`；
   - `node scripts/hub-recover.mjs personal`：临时切回个人模式（免登录进入原个人数据目录；团队账户与运行时目录保留，可再开回团队模式）。
 - 所有写入前自动备份为 `<文件>.bak-<时间戳>`。重置后回登录界面直接登录，登录后可在「设置 → 登录与团队」成员行「重置密码」改成自己的密码。
+
+## 记住账号密码（12-29）
+
+- 登录门禁新增勾选框「记住账号密码（本机加密保存，下次自动填入）」：仅在登录成功时由主进程写入，失败不会覆盖已有记忆；取消勾选立即清除。
+- 存储位置：`<hubRoot>/remembered-login.json`，经 `electron/secure-state.ts` 用系统密钥库（safeStorage：DPAPI / Keychain）加密为 `enc:v1:` 密文；无系统密钥库环境自动回退明文并输出一次 warn（与连接器凭据同口径）。
+- 读写只走登录门禁两个通道：`hub:get-remembered-login`（回填表单）、`hub:clear-remembered-login`（取消勾选立即清除）；保存发生在 `hub:login` 主进程处理内、签发启动票据重启之前，不存在渲染层竞态。
+- 失效同步：管理员重置密码 / 停用 / 删除账号时，若 remembered 用户名匹配则自动清除；离线 `scripts/hub-recover.mjs reset-password` 也会删除该文件，避免自动填入旧口令。
+- ⛔ 共享电脑多人共用同一操作系统账户时请勿勾选；记住的是该用户名最近一次成功登录的口令。
