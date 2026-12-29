@@ -1,0 +1,22 @@
+# 构建上下文 = 仓库根目录（复用 src/ 与 electron/ 的共享模块；排除桌面端依赖与大体积目录）
+.git
+.github
+node_modules
+*/node_modules
+web/node_modules
+web/dist
+web/server-dist
+dist
+dist-electron
+release
+release-*
+android
+resources
+logs
+.workbuddy
+thread-backup-*
+tt
+tests
+docs
+**/*.log
+*.tsbuildinfo
