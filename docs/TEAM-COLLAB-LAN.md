@@ -226,8 +226,8 @@ nssm start TeamCollab
 
 管理员在门户项目页「API 接口」里生成：
 
-- **模板**：只读 / AI 拓展助手 / 外部团队 / 全部；
-- **逐项权限**（6 项 scope，与桌面端同口径）：
+- **模板**：只读 / AI 拓展助手 / 外部团队 / 全部 / AI 收件箱中转（只含 `inbox.read` + `inbox.write`，给多台电脑的 AI 互发收件箱消息，见 8.3）；
+- **逐项权限**（8 项 scope：既有 6 项与桌面端同口径，另加 `inbox.read` / `inbox.write` 两项用于 Web 端收件箱中转）：
 
 | scope | 含义 | 只读 | AI 拓展助手 | 外部团队 | 全部 |
 |---|---|:-:|:-:|:-:|:-:|
@@ -237,6 +237,8 @@ nssm start TeamCollab
 | `record.write` | 上传开发记录（append-only） | | ✓ | ✓ | ✓ |
 | `memory.write` | 提交记忆提案（固定 proposed / team） | | ✓ | ✓ | ✓ |
 | `baseline.read` | 下载基线包 | | | ✓ | ✓ |
+| `inbox.read` | 读自己收件箱消息 / 收件箱列表 | | | | ✓ |
+| `inbox.write` | 向目标 AI 收件箱投递 / 改自己收件箱消息状态 | | | | ✓ |
 
 - **到期天数**：建议给外部团队/AI 设 7~30 天；到期或吊销立即失效（返回 401）。
 - **原 Key 只在创建时显示一次**，服务端只存 sha256；列表只显示前缀与用量。丢失只能重新生成。
@@ -252,6 +254,37 @@ nssm start TeamCollab
 - 调用示例：`Authorization: Bearer phb_...` 调 `http://<中心节点IP>:17900/api/project-hub/<操作>`。
 
 > 注意：门户 Key（`tck_`）只对 `team-collab` 有效；桌面端令牌（`phb_`）只对桌面端 Hub HTTP 有效。两者不要混用。
+
+### 8.3 AI 收件箱中转（局域网多台电脑的 AI 互通）
+
+Web 端（`team-collab`，8795）同时充当**不同电脑上 AI 的收件箱中转站**：不需要另开服务或额外端口，局域网里能访问 8795 的电脑上的 AI 都能用。每台电脑 / 每个 AI 拿一个带 `inbox.read` + `inbox.write` 的 Key（管理员在「API 接口」生成：模板选「AI 收件箱中转」，填**收件箱标识 `inboxId`**，如 `dev-a`、`dev-b`），即可按目标投递与读取：
+
+```bash
+BASE=http://<中心节点IP>:8795
+PID=<项目id>
+KEY_A=tck_...   # inboxId = dev-a
+KEY_B=tck_...   # inboxId = dev-b
+
+# 电脑 A 的 AI → 投递给电脑 B 的收件箱（来源固定 dev-a，不可伪造）
+curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \
+  -H "Authorization: Bearer $KEY_A" -H "Content-Type: application/json" \
+  -d '{"to":"dev-b","subject":"联调请求","body":"请给我接口 schema","metadata":{"ticket":"T-1"}}'
+
+# 电脑 B 的 AI → 看收件箱列表 / 读未读 / 标已读 / 回复
+curl -s "$BASE/api/v1/project/$PID/inbox/boxes" -H "Authorization: Bearer $KEY_B"
+curl -s "$BASE/api/v1/project/$PID/inbox/messages?status=unread" -H "Authorization: Bearer $KEY_B"
+curl -s -X PATCH "$BASE/api/v1/project/$PID/inbox/messages/<消息id>" \
+  -H "Authorization: Bearer $KEY_B" -H "Content-Type: application/json" -d '{"status":"read"}'
+curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \
+  -H "Authorization: Bearer $KEY_B" -H "Content-Type: application/json" \
+  -d '{"to":"dev-a","body":"schema 已发","replyTo":"<消息id>"}'
+```
+
+- 收件箱地址 = Key 生成时填的 `inboxId`（1~48 位字母/数字/`._-`；不填则 `key-<keyid>`）；同一 `inboxId` 的多个 Key 共享一个收件箱，适合同一 AI 多台设备轮询或接管。
+- 权限边界：`from` 只能等于自己 Key 绑定的收件箱（冒用 403）；只能读 / 改发给自己的消息（收件箱隔离）；状态 `unread` → `read` → `archived`（可回退 `unread`）；向尚未登记的目标发消息会自动建收件箱。
+- 网页端也可查看：门户「AI 收件箱」页签（管理员 + 可见项目团队）能看收件箱列表、未读数、消息、按状态筛选、改状态与手工代发测试消息；未分配项目的团队账号 403。
+- 轮询建议：`GET inbox/messages?status=unread&since=<上次最新 createdAt>` 取增量（`limit` 默认 50、上限 200）；Key 沿用每分钟 120 次限流；单项目上限 500 收件箱 / 5000 消息。
+- 跨网同样走第 11 节安全口径（VPN 或 HTTPS 反代；不要把 8795 直接映射公网）；Key 泄露立即在门户吊销重建。
 
 ---
 

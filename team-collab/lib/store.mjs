@@ -24,6 +24,8 @@ export function emptyDb() {
     projects: [], baselines: [], submissions: [],
     records: [], memory: [],
     apiKeys: [], audits: [],
+    /* 12-29 Web 端收件箱中转：收件箱登记 + 消息（按目标收件箱投递，来源/目标标识 + 状态）。 */
+    inboxes: [], inboxMessages: [],
     seq: { project: 0, submission: 0 },
   };
 }

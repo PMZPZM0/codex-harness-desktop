@@ -179,6 +179,8 @@ node team-collab/scripts/smoke-test.mjs
 4. **外部 AI / 脚本**：带 `Authorization: Bearer tck_...` 调 `http://<中心节点IP>:8795/api/v1/project/<项目id>/*`（`context` / `baseline` / `submissions` / `records` / `memory`）。
 5. **桌面端控制面 HTTP（可选，给内网脚本 / 容器）**：设置 → 登录与团队 → 控制面 HTTP 服务 → 监听 `0.0.0.0:17900`；非回环监听须以环境变量 `CODEX_HARNESS_HUB_ALLOW_PUBLIC=1` 启动桌面端，再在项目设置里生成 `phb_` 令牌调 `http://<中心节点IP>:17900/api/project-hub/*`（`tck_` 只对网页端有效，`phb_` 只对桌面端控制面有效，不要混用）。
 
+6. **AI 收件箱中转（多台电脑的 AI 互通）**：管理员在「API 接口」选模板「AI 收件箱中转」并填收件箱标识 `inboxId`（如 `dev-a` / `dev-b`）生成 Key；各电脑的 AI 用 `POST /api/v1/project/<项目id>/inbox/send`（来源固定为自己的 `inboxId`）投递到目标收件箱，用 `GET .../inbox/messages` 读自己收件箱、`GET .../inbox/boxes` 看收件箱列表与未读计数、`PATCH .../inbox/messages/<id>` 改状态（`unread` / `read` / `archived`）；门户新增「AI 收件箱」页签可查看与手工代发。局域网部署直接复用 `http://<中心节点IP>:8795`，不需另开服务。
+
 > ⚠️ 安全：两个端口只在内网放行，跨网 / 公网请走 VPN（WireGuard / Tailscale）或 Caddy / Nginx + HTTPS 反向代理；桌面端与网页端是**两套账号**、基线目前依赖**手工导出 / 上传**；审核通过不会自动合入基线，需重新导出新版本基线。门户生产数据记得每日备份 `TEAM_COLLAB_DATA/store.json`。
 
 **详细文档**（均在仓库内）：

@@ -38,6 +38,13 @@ const LOGIN_MAX_FAILURES = 10;
 const LOGIN_BLOCK_MS = 10 * 60 * 1000;
 const API_RATE_WINDOW_MS = 60 * 1000;
 const API_RATE_MAX = 120;
+/* 12-29 AI 收件箱中转：来源/目标标识格式、状态枚举与配额（防单文件存储被撑爆）。 */
+const INBOX_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
+const INBOX_STATUSES = ["unread", "read", "archived"];
+const MAX_INBOXES_PER_PROJECT = 500;
+const MAX_INBOX_MESSAGES_PER_PROJECT = 5000;
+const INBOX_BODY_MAX = 20000;
+const INBOX_METADATA_MAX = 4000;
 
 const HOST = String(process.env.TEAM_COLLAB_HOST || "127.0.0.1");
 const PORT = Number(process.env.TEAM_COLLAB_PORT || 8795);
@@ -190,7 +197,118 @@ function normalizeTags(raw) {
 }
 
 function publicKey(k) {
-  return { id: k.id, projectId: k.projectId, label: k.label, prefix: k.prefix, scopes: k.scopes, template: k.template ?? "", note: k.note ?? "", createdAt: k.createdAt, createdByName: k.createdByName, expiresAt: k.expiresAt ?? 0, revokedAt: k.revokedAt ?? 0, lastUsedAt: k.lastUsedAt ?? 0, usageCount: k.usageCount ?? 0 };
+  return { id: k.id, projectId: k.projectId, label: k.label, prefix: k.prefix, scopes: k.scopes, template: k.template ?? "", note: k.note ?? "", inboxId: k.inboxId ?? "", createdAt: k.createdAt, createdByName: k.createdByName, expiresAt: k.expiresAt ?? 0, revokedAt: k.revokedAt ?? 0, lastUsedAt: k.lastUsedAt ?? 0, usageCount: k.usageCount ?? 0 };
+}
+
+/* ── 12-29 Web 端收件箱中转 ─────────────────────────────────────────────
+ * 身份模型：收件箱标识 inboxId（项目内唯一的地址，1~48 位字母/数字/._-）。
+ *   · API Key 可在生成时绑定 inboxId（不填则用 `key-<key.id>` 兜底），发送时来源固定为该地址，不可冒用；
+ *   · 不同电脑上的 AI 各自拿一个带 inbox.read / inbox.write 的 Key，向目标 inboxId 投递、读自己收件箱；
+ *   · 消息状态 unread → read / archived（可按状态筛选、可按 replyTo 回复），收件箱列表含未读计数。 */
+function normalizeInboxId(raw) {
+  const value = String(raw ?? "").trim();
+  return INBOX_ID_RE.test(value) ? value : "";
+}
+
+/** API Key 对应的收件箱地址（未绑定 inboxId 时用 `key-<id>` 兜底，保证旧 Key 也能收发）。 */
+function inboxAddressOfKey(key) {
+  return key?.inboxId ? String(key.inboxId) : `key-${String(key?.id ?? "")}`;
+}
+
+function ensureInbox(db, projectId, inboxId, actor = "system") {
+  let box = db.inboxes.find((b) => b.projectId === projectId && b.inboxId === inboxId);
+  if (!box) {
+    box = { id: uid("box"), projectId, inboxId, createdAt: Date.now(), updatedAt: Date.now(), createdBy: String(actor ?? "system").slice(0, 80) };
+    db.inboxes.push(box);
+    if (db.inboxes.filter((b) => b.projectId === projectId).length > MAX_INBOXES_PER_PROJECT) {
+      db.inboxes.splice(db.inboxes.indexOf(box), 1);
+      return null;
+    }
+  }
+  return box;
+}
+
+function inboxMessageMeta(m) {
+  return {
+    id: m.id, projectId: m.projectId, from: m.from, to: m.to, subject: m.subject ?? "", body: m.body ?? "",
+    status: m.status, replyTo: m.replyTo ?? "", metadata: m.metadata ?? null, via: m.via ?? "api",
+    createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt, readAt: m.readAt ?? 0, archivedAt: m.archivedAt ?? 0,
+  };
+}
+
+function inboxCountsOf(db, projectId, inboxId) {
+  const counts = { unread: 0, read: 0, archived: 0, total: 0 };
+  for (const m of db.inboxMessages) {
+    if (m.projectId !== projectId || m.to !== inboxId) continue;
+    counts.total += 1;
+    if (counts[m.status] !== undefined) counts[m.status] += 1;
+  }
+  return counts;
+}
+
+function inboxSummary(db, projectId) {
+  return db.inboxes.filter((b) => b.projectId === projectId).map((b) => {
+    const counts = inboxCountsOf(db, projectId, b.inboxId);
+    let lastMessageAt = 0;
+    for (const m of db.inboxMessages) {
+      if (m.projectId === projectId && m.to === b.inboxId && m.createdAt > lastMessageAt) lastMessageAt = m.createdAt;
+    }
+    return { inboxId: b.inboxId, createdAt: b.createdAt, updatedAt: b.updatedAt ?? b.createdAt, lastMessageAt, total: counts.total, unread: counts.unread, read: counts.read, archived: counts.archived };
+  }).sort((a, b) => (b.lastMessageAt - a.lastMessageAt) || (b.createdAt - a.createdAt));
+}
+
+function createInboxMessage(db, projectId, fromRaw, toRaw, body, actor) {
+  const from = normalizeInboxId(fromRaw);
+  const to = normalizeInboxId(toRaw);
+  if (!from) return { status: 400, error: "来源标识 from 不合法（1~48 位字母/数字/._-）" };
+  if (!to) return { status: 400, error: "目标标识 to 必填且格式合法（1~48 位字母/数字/._-）" };
+  const text = str(body?.body ?? body?.content, INBOX_BODY_MAX);
+  if (!text) return { status: 400, error: "消息正文 body 必填" };
+  const subject = str(body?.subject, 200);
+  let metadata = null;
+  if (body?.metadata !== undefined && body?.metadata !== null) {
+    if (typeof body.metadata !== "object" || Array.isArray(body.metadata)) return { status: 400, error: "metadata 必须是 JSON 对象" };
+    let json = "";
+    try { json = JSON.stringify(body.metadata); } catch { return { status: 400, error: "metadata 无法序列化为 JSON" }; }
+    if (json.length > INBOX_METADATA_MAX) return { status: 400, error: `metadata 过大（上限 ${INBOX_METADATA_MAX} 字符）` };
+    metadata = body.metadata;
+  }
+  const replyTo = str(body?.replyTo, 64);
+  if (replyTo) {
+    const orig = db.inboxMessages.find((m) => m.id === replyTo && m.projectId === projectId);
+    if (!orig) return { status: 400, error: "replyTo 指向的消息不存在" };
+    if (orig.to !== from) return { status: 400, error: "replyTo 只能关联发送到当前来源收件箱的消息" };
+  }
+  if (db.inboxMessages.filter((m) => m.projectId === projectId).length >= MAX_INBOX_MESSAGES_PER_PROJECT) {
+    return { status: 429, error: `该项目收件箱消息已达上限（${MAX_INBOX_MESSAGES_PER_PROJECT} 条）` };
+  }
+  if (!ensureInbox(db, projectId, from, actor)) return { status: 429, error: `该项目收件箱数量已达上限（${MAX_INBOXES_PER_PROJECT} 个）` };
+  if (!ensureInbox(db, projectId, to, actor)) return { status: 429, error: `该项目收件箱数量已达上限（${MAX_INBOXES_PER_PROJECT} 个）` };
+  const now = Date.now();
+  const message = {
+    id: uid("imsg"), projectId, from, to, subject, body: text, status: "unread", replyTo: replyTo || "",
+    metadata, via: String(actor ?? "").startsWith("key:") ? "api" : "web",
+    createdAt: now, updatedAt: now, readAt: 0, archivedAt: 0,
+  };
+  db.inboxMessages.push(message);
+  for (const box of db.inboxes) {
+    if (box.projectId === projectId && (box.inboxId === from || box.inboxId === to)) box.updatedAt = now;
+  }
+  audit(db, String(actor ?? "system"), "inbox-send", `${from} → ${to}：${subject || text.slice(0, 60)}（${message.id}）`);
+  return { message };
+}
+
+function setInboxMessageStatus(db, message, statusRaw, actor) {
+  const status = String(statusRaw ?? "").trim().toLowerCase();
+  if (!INBOX_STATUSES.includes(status)) return { status: 400, error: "status 只能是 unread / read / archived" };
+  const now = Date.now();
+  message.status = status;
+  message.updatedAt = now;
+  if (status === "read") { message.readAt = message.readAt || now; message.archivedAt = 0; }
+  else if (status === "unread") { message.readAt = 0; message.archivedAt = 0; }
+  else if (status === "archived") { message.archivedAt = message.archivedAt || now; }
+  audit(db, String(actor ?? "system"), "inbox-status", `消息 ${message.id}（${message.from} → ${message.to}）状态 → ${status}`);
+  return { message };
 }
 
 function publicProject(project, db) {
@@ -392,6 +510,73 @@ async function handleApi(req, res, url, db) {
         touch();
         return json(res, 200, { ok: true, submission: submissionMeta(submission, db) });
       }
+      /* ── AI 收件箱中转（12-29）：多台电脑的 AI 经 Web 端按目标收件箱投递 / 读取 ── */
+      const inboxOwn = () => inboxAddressOfKey(key);
+      if (rest === "inbox" && method === "GET") {
+        if (!need("inbox.read")) return true;
+        const own = inboxOwn();
+        const before = db.inboxes.length;
+        ensureInbox(db, projectId, own, `key:${key.id}`);
+        if (db.inboxes.length !== before) saveDb(DATA_DIR, db);
+        touch();
+        return json(res, 200, { ok: true, inboxId: own, keyLabel: key.label, counts: inboxCountsOf(db, projectId, own), boxes: inboxSummary(db, projectId) });
+      }
+      if (rest === "inbox/boxes" && method === "GET") {
+        if (!need("inbox.read")) return true;
+        touch();
+        return json(res, 200, { ok: true, inboxes: inboxSummary(db, projectId) });
+      }
+      if (rest === "inbox/messages" && method === "GET") {
+        if (!need("inbox.read")) return true;
+        const own = inboxOwn();
+        const statusFilter = String(url.searchParams.get("status") ?? "all").trim().toLowerCase();
+        if (statusFilter !== "all" && !INBOX_STATUSES.includes(statusFilter)) return fail(res, 400, "status 只能是 unread / read / archived / all");
+        const limitRaw = Number(url.searchParams.get("limit") || 50);
+        const limit = Math.min(200, Math.max(1, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 50));
+        const offsetRaw = Number(url.searchParams.get("offset") || 0);
+        const offset = Math.max(0, Number.isFinite(offsetRaw) ? Math.floor(offsetRaw) : 0);
+        const sinceRaw = Number(url.searchParams.get("since") || 0);
+        const since = Number.isFinite(sinceRaw) && sinceRaw > 0 ? sinceRaw : 0;
+        let list = db.inboxMessages.filter((m) => m.projectId === projectId && m.to === own);
+        if (statusFilter !== "all") list = list.filter((m) => m.status === statusFilter);
+        if (since) list = list.filter((m) => m.createdAt > since);
+        list.sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
+        const counts = inboxCountsOf(db, projectId, own);
+        if (!db.inboxes.some((b) => b.projectId === projectId && b.inboxId === own)) { ensureInbox(db, projectId, own, `key:${key.id}`); saveDb(DATA_DIR, db); }
+        touch();
+        return json(res, 200, { ok: true, inboxId: own, total: list.length, unread: counts.unread, counts, messages: list.slice(offset, offset + limit).map(inboxMessageMeta) });
+      }
+      if (rest === "inbox/send" && method === "POST") {
+        if (!need("inbox.write")) return true;
+        const body = await readJsonBody(req);
+        const own = inboxOwn();
+        const claimedFrom = str(body.from, 64);
+        if (claimedFrom && claimedFrom !== own) return fail(res, 403, "来源标识 from 与当前 API Key 绑定的收件箱不一致（不可冒用其它 AI 身份）");
+        const created = createInboxMessage(db, projectId, own, body.to, body, `key:${key.id}`);
+        if (created.error) return fail(res, created.status || 400, created.error);
+        key.lastUsedAt = Date.now();
+        key.usageCount = (key.usageCount ?? 0) + 1;
+        touch();
+        saveDb(DATA_DIR, db);
+        return json(res, 200, { ok: true, message: inboxMessageMeta(created.message) });
+      }
+      const inboxMsgStatus = /^inbox\/messages\/([^/]+)(?:\/status)?$/.exec(rest);
+      if (inboxMsgStatus && (method === "PATCH" || method === "POST")) {
+        if (!need("inbox.write")) return true;
+        const msgId = decodeParam(inboxMsgStatus[1]);
+        const message = msgId ? db.inboxMessages.find((m) => m.id === msgId && m.projectId === projectId) : null;
+        if (!message) return fail(res, 404, "收件箱消息不存在");
+        const own = inboxOwn();
+        if (message.to !== own) return fail(res, 403, "只能更新发给自己收件箱的消息状态");
+        const body = await readJsonBody(req);
+        const changed = setInboxMessageStatus(db, message, body.status, `key:${key.id}`);
+        if (changed.error) return fail(res, changed.status || 400, changed.error);
+        key.lastUsedAt = Date.now();
+        key.usageCount = (key.usageCount ?? 0) + 1;
+        touch();
+        saveDb(DATA_DIR, db);
+        return json(res, 200, { ok: true, message: inboxMessageMeta(message), counts: inboxCountsOf(db, projectId, own) });
+      }
       return fail(res, 404, `未知的 API 端点：${method} ${pathname}`);
     }
     return fail(res, 404, "接口不存在");
@@ -531,6 +716,35 @@ async function handleApi(req, res, url, db) {
       return json(res, 200, { ok: true, submission: submissionMeta(created.submission, db) });
     }
 
+    /* ── 网页端 AI 收件箱中转（管理员与可见团队可查看 / 手工发测试消息 / 管理状态） ── */
+    if (rest === "inbox" && method === "GET") {
+      const statusFilter = String(url.searchParams.get("status") ?? "all").trim().toLowerCase();
+      const inboxFilter = str(url.searchParams.get("inbox"), 48);
+      let list = db.inboxMessages.filter((m) => m.projectId === projectId);
+      if (statusFilter && statusFilter !== "all") list = list.filter((m) => m.status === statusFilter);
+      if (inboxFilter) list = list.filter((m) => m.from === inboxFilter || m.to === inboxFilter);
+      list.sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
+      return json(res, 200, { ok: true, inboxes: inboxSummary(db, projectId), total: list.length, messages: list.slice(0, 300).map(inboxMessageMeta) });
+    }
+    if (rest === "inbox/send" && method === "POST") {
+      const body = await readJsonBody(req);
+      const created = createInboxMessage(db, projectId, body.from, body.to, body, `web:${user.username}`);
+      if (created.error) return fail(res, created.status || 400, created.error);
+      saveDb(DATA_DIR, db);
+      return json(res, 200, { ok: true, message: inboxMessageMeta(created.message) });
+    }
+    const webInboxMsg = /^inbox\/messages\/([^/]+)(?:\/status)?$/.exec(rest);
+    if (webInboxMsg && (method === "PATCH" || method === "POST")) {
+      const msgId = decodeParam(webInboxMsg[1]);
+      const message = msgId ? db.inboxMessages.find((m) => m.id === msgId && m.projectId === projectId) : null;
+      if (!message) return fail(res, 404, "收件箱消息不存在");
+      const body = await readJsonBody(req);
+      const changed = setInboxMessageStatus(db, message, body.status, `web:${user.username}`);
+      if (changed.error) return fail(res, changed.status || 400, changed.error);
+      saveDb(DATA_DIR, db);
+      return json(res, 200, { ok: true, message: inboxMessageMeta(message) });
+    }
+
     /* ── 管理员：项目 / 基线 / API Key / 审核 ── */
     if (!isAdmin) return fail(res, 403, "需要管理员权限");
     if (!rest && method === "PATCH") {
@@ -616,14 +830,27 @@ async function handleApi(req, res, url, db) {
       if (Number(body.expiresAt) > 0) expiresAt = Number(body.expiresAt);
       else if (days > 0) expiresAt = Date.now() + days * 86400000;
       if (expiresAt && expiresAt <= Date.now()) return fail(res, 400, "到期时间必须晚于当前时间");
+      /* 12-29 AI 收件箱中转：可选收件箱标识（来源/目标地址）；不填且带 inbox scope 时自动用 key-<id>。 */
+      let inboxId = "";
+      if (body.inboxId !== undefined && String(body.inboxId ?? "").trim() !== "") {
+        inboxId = normalizeInboxId(body.inboxId);
+        if (!inboxId) return fail(res, 400, "收件箱标识 inboxId 不合法（1~48 位字母/数字/._-，须以字母或数字开头）");
+      }
       const keyRaw = newApiKey();
       const key = {
         id: uid("key"), projectId, label: str(body.label, 60) || "API Key", prefix: keyRaw.prefix, hash: keyRaw.hash,
-        scopes, template: templateRecord, note: str(body.note, 200), createdAt: Date.now(), createdBy: user.id, createdByName: user.displayName || user.username,
+        scopes, template: templateRecord, note: str(body.note, 200), inboxId: inboxId || undefined,
+        createdAt: Date.now(), createdBy: user.id, createdByName: user.displayName || user.username,
         expiresAt: expiresAt || undefined, revokedAt: undefined, lastUsedAt: 0, usageCount: 0,
       };
       db.apiKeys.push(key);
-      audit(db, user.username, "key-create", `生成 API Key「${key.label}」（${scopes.length} 项权限${expiresAt ? `，至 ${new Date(expiresAt).toISOString().slice(0, 10)}` : ""}）`);
+      if (inboxId || scopes.some((scope) => scope.startsWith("inbox."))) {
+        if (!ensureInbox(db, projectId, inboxAddressOfKey(key), `key:${key.id}`)) {
+          db.apiKeys.pop();
+          return fail(res, 429, `该项目收件箱数量已达上限（${MAX_INBOXES_PER_PROJECT} 个）`);
+        }
+      }
+      audit(db, user.username, "key-create", `生成 API Key「${key.label}」（${scopes.length} 项权限${inboxId ? `，收件箱 ${inboxId}` : ""}${expiresAt ? `，至 ${new Date(expiresAt).toISOString().slice(0, 10)}` : ""}）`);
       saveDb(DATA_DIR, db);
       return json(res, 200, { ok: true, key: publicKey(key), token: keyRaw.raw });
     }
@@ -824,6 +1051,9 @@ const db = loadDb(DATA_DIR);
 for (const project of db.projects) {
   project.teamUserIds = Array.isArray(project.teamUserIds) ? project.teamUserIds.filter((id) => typeof id === "string" && id) : [];
 }
+/* 12-29 收件箱中转：旧库无这两张表时补空数组（不改动其它数据）。 */
+db.inboxes = Array.isArray(db.inboxes) ? db.inboxes : [];
+db.inboxMessages = Array.isArray(db.inboxMessages) ? db.inboxMessages : [];
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(String(req.url || "/"), "http://localhost");

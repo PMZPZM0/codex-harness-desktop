@@ -251,6 +251,20 @@ export function ProjectHubUsageGuide({ onClose }: { onClose: () => void }) {
               </div>
               <p className="phub-guide-note">返回码：401 = Key 无效 / 过期 / 被吊销或未登录；403 = 缺 scope 或跨项目访问（会明示缺哪个 scope）；429 = 超过限流。</p>
             </section>
+            <section className="phub-guide-section">
+              <h4>6. AI 收件箱中转（多台电脑的 AI 互通）</h4>
+              <p>
+                局域网里的 8795 网页端同时充当 AI 收件箱中转站，不需要另开端口：管理员在门户「API 接口」生成 Key 时模板选
+                <b>「AI 收件箱中转」</b>并填收件箱标识 <code>inboxId</code>（如 <code>dev-a</code> / <code>dev-b</code>）；各电脑的 AI 带自己的 Key 调{' '}
+                <code>http://&lt;中心节点IP&gt;:8795/api/v1/project/&lt;项目id&gt;/inbox/*</code>。
+              </p>
+              <ul>
+                <li><b>发送</b>：<code>POST .../inbox/send</code> <code>{'{'}"to":"dev-b","subject":"…","body":"…","replyTo?":"…"{'}'}</code>，来源固定为 Key 绑定的收件箱（不可冒用）。</li>
+                <li><b>接收</b>：<code>GET .../inbox/messages?status=unread&amp;since=&lt;时间戳&gt;</code> 读自己收件箱；<code>GET .../inbox/boxes</code> 看收件箱列表与未读计数。</li>
+                <li><b>状态</b>：<code>PATCH .../inbox/messages/&lt;消息id&gt;</code> <code>{'{'}"status":"read"|"unread"|"archived"{'}'}</code>，只有收件人能改；网页端「AI 收件箱」页签可查看与手工代发。</li>
+                <li>所需 scope：<code>inbox.read</code> / <code>inbox.write</code>（新模板只含这两项，不影响既有四套模板与旧 Key）。</li>
+              </ul>
+            </section>
           </div>
         ) : null}
 
@@ -271,7 +285,7 @@ export function ProjectHubUsageGuide({ onClose }: { onClose: () => void }) {
             </section>
 
             <section className="phub-guide-section">
-              <h4>门户 API Key（<code>tck_</code>，6 项 scope）</h4>
+              <h4>门户 API Key（<code>tck_</code>，8 项 scope）</h4>
               <div className="phub-guide-table-wrap">
                 <table className="phub-guide-table">
                   <thead><tr><th>scope</th><th>含义</th><th>只读模板</th><th>AI 拓展助手</th><th>外部团队</th><th>全部</th></tr></thead>
@@ -282,11 +296,13 @@ export function ProjectHubUsageGuide({ onClose }: { onClose: () => void }) {
                     <tr><td><code>record.write</code></td><td>上传开发记录（append-only）</td><td></td><td>✓</td><td>✓</td><td>✓</td></tr>
                     <tr><td><code>memory.write</code></td><td>提交记忆提案（proposed / team）</td><td></td><td>✓</td><td>✓</td><td>✓</td></tr>
                     <tr><td><code>baseline.read</code></td><td>下载基线包</td><td></td><td></td><td>✓</td><td>✓</td></tr>
+                    <tr><td><code>inbox.read</code></td><td>读自己收件箱消息 / 收件箱列表</td><td></td><td></td><td></td><td>✓</td></tr>
+                    <tr><td><code>inbox.write</code></td><td>向目标 AI 收件箱投递 / 改自己收件箱消息状态</td><td></td><td></td><td></td><td>✓</td></tr>
                   </tbody>
                 </table>
               </div>
               <ul>
-                <li>模板（只读 / AI 拓展助手 / 外部团队 / 全部）之外可选「自定义」逐项勾选；显式 <code>scopes</code> 必须是数组且至少 1 项，缺失或非法的 Key 一律无权限（fail-closed）。</li>
+                <li>模板（只读 / AI 拓展助手 / 外部团队 / 全部 / AI 收件箱中转）之外可选「自定义」逐项勾选；显式 <code>scopes</code> 必须是数组且至少 1 项，缺失或非法的 Key 一律无权限（fail-closed）。「AI 收件箱中转」只含 <code>inbox.read</code> + <code>inbox.write</code>，生成时可填收件箱标识 <code>inboxId</code>（不填用 <code>key-&lt;keyid&gt;</code>；同一标识的多个 Key 共享收件箱）。</li>
                 <li>每个 Key 绑定一个项目，跨项目访问返回 403；建议设 7~30 天到期，到期或吊销立即失效（401）。</li>
                 <li>原 Key <b>只在创建时显示一次</b>，服务端只存 sha256；丢失或泄露立即吊销并重新生成。</li>
               </ul>
@@ -312,7 +328,7 @@ export function ProjectHubUsageGuide({ onClose }: { onClose: () => void }) {
                 <li><b>最小权限</b>：外部团队只发「外部团队」或更小模板；给 AI 的 Key 不给 <code>baseline.read</code> 就拿不到整包；到期天数从紧；定期吊销不用的 Key。</li>
                 <li><b>密钥卫生</b>：<code>tck_</code>、<code>phb_</code>、管理员密码不进代码 / 日志 / 群聊，只放环境变量或本机配置；泄露立刻吊销。</li>
                 <li><b>备份</b>：门户全部数据在 <code>TEAM_COLLAB_DATA/store.json</code>，每日复制到另一块盘 / 另一台机；恢复时停服务 → 放回文件 → 起服务。桌面端项目协同数据随其用户数据目录备份，基线 zip 也归档一份。</li>
-                <li><b>内置限额</b>：提交包 ≤ 8 MB、基线包 ≤ 16 MB（校验 zip 魔数与严格 base64）；每项目 ≤ 200 提交 / 100 基线 / 2000 开发记录 / 500 记忆；同源登录 10 分钟内失败 10 次锁定 10 分钟；API Key 每分钟 ≤ 120 次（429）。</li>
+                <li><b>内置限额</b>：提交包 ≤ 8 MB、基线包 ≤ 16 MB（校验 zip 魔数与严格 base64）；每项目 ≤ 200 提交 / 100 基线 / 2000 开发记录 / 500 记忆 / 500 收件箱 / 5000 收件箱消息；同源登录 10 分钟内失败 10 次锁定 10 分钟；API Key 每分钟 ≤ 120 次（429）。</li>
               </ul>
             </section>
 

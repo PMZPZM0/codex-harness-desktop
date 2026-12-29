@@ -494,6 +494,28 @@ ok(
   "项目协同使用说明弹窗：启用条常驻「使用说明」入口（关闭/个人模式也可查看）+ 禁用态内链接；四页签覆盖服务器部署 / 局域网使用 / 账号与权限 / 安全与排障，含门户启动命令、控制面 HTTP 环境变量、tck_/phb_ 区别与排障表（地址一律占位符）",
 );
 
+/* 12-29 Web 端 AI 收件箱中转（多台电脑的 AI 经 team-collab 按目标收件箱投递 / 读取消息）。 */
+const tcServer = read("team-collab/server.mjs");
+const tcScopes = read("team-collab/lib/scopes.mjs");
+const tcStore = read("team-collab/lib/store.mjs");
+const tcApp = read("team-collab/public/app.js");
+const tcSmoke = read("team-collab/scripts/smoke-test.mjs");
+ok(
+  /id: "inbox\.read"/.test(tcScopes) && /id: "inbox\.write"/.test(tcScopes) && /id: "inbox_relay"/.test(tcScopes)
+    && /inboxes: \[\], inboxMessages: \[\]/.test(tcStore)
+    && /rest === "inbox\/send" && method === "POST"/.test(tcServer) && /rest === "inbox\/messages" && method === "GET"/.test(tcServer)
+    && /rest === "inbox\/boxes" && method === "GET"/.test(tcServer) && /inboxMsgStatus/.test(tcServer)
+    && /不可冒用其它 AI 身份/.test(tcServer) && /只能更新发给自己收件箱的消息状态/.test(tcServer)
+    && /function setInboxMessageStatus/.test(tcServer) && /function ensureInbox/.test(tcServer) && /function inboxSummary/.test(tcServer)
+    && /inboxId: inboxId \|\| undefined/.test(tcServer)
+    && /function renderInbox/.test(tcApp) && /"inbox", "AI 收件箱"/.test(tcApp) && /name="inboxId"/.test(tcApp)
+    && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp)
+    && /AI 收件箱中转/.test(guideSrc) && /inbox\/send/.test(guideSrc)
+    && /inbox_relay/.test(read("team-collab/README.md")) && /8\.3 AI 收件箱中转/.test(read("docs/TEAM-COLLAB-LAN.md"))
+    && /apiV1\(tokenA, projectId, "inbox\/send"/.test(tcSmoke) && /收件箱中转/.test(tcSmoke),
+  "Web 端 AI 收件箱中转：inbox 模板/scope + 收件箱与消息表 + API（身份/列表/收消息/发送/状态）+ 来源防冒用与收件箱隔离 + 网页端「AI 收件箱」页签与 Key 收件箱绑定 + 文档（根 README/门户 README/局域网手册/应用内说明）+ 冒烟用例",
+);
+
 if (fails > 0) {
   console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
   process.exit(1);

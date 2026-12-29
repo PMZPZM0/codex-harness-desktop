@@ -10,6 +10,8 @@ const state = {
   teamUsers: [],
   projectId: "",
   issuedKey: null,
+  inboxFilter: "all",
+  inboxStatus: "all",
   data: {},
   toastTimer: 0,
 };
@@ -101,8 +103,8 @@ function renderGate(mode) {
 function navItems() {
   const admin = state.me?.role === "admin";
   return admin
-    ? [["projects", "项目与基线"], ["review", "提交审核"], ["records", "开发记录"], ["memory", "项目记忆"], ["keys", "API 接口"], ["users", "成员"], ["audit", "审计"]]
-    : [["projects", "项目列表"], ["my", "我的提交"], ["records", "开发记录"], ["memory", "项目记忆"]];
+    ? [["projects", "项目与基线"], ["review", "提交审核"], ["records", "开发记录"], ["inbox", "AI 收件箱"], ["memory", "项目记忆"], ["keys", "API 接口"], ["users", "成员"], ["audit", "审计"]]
+    : [["projects", "项目列表"], ["my", "我的提交"], ["records", "开发记录"], ["inbox", "AI 收件箱"], ["memory", "项目记忆"]];
 }
 
 function renderShell() {
@@ -136,7 +138,7 @@ async function loadView() {
   if (!main) return;
   main.innerHTML = '<div class="loading">加载中…</div>';
   try {
-    if (!state.projects.length || ["projects", "records", "memory", "keys"].includes(state.view)) await loadProjects();
+    if (!state.projects.length || ["projects", "records", "memory", "keys", "inbox"].includes(state.view)) await loadProjects();
     if (!state.projectId || !state.projects.some((p) => p.id === state.projectId)) state.projectId = state.projects[0]?.id || "";
     if (state.view === "projects") {
       if (state.me?.role === "admin") {
@@ -146,6 +148,7 @@ async function loadView() {
     }
     if (state.view === "review" || state.view === "my") return await renderSubmissions();
     if (state.view === "records") return await renderRecords();
+    if (state.view === "inbox") return await renderInbox();
     if (state.view === "memory") return await renderMemory();
     if (state.view === "keys") return await renderKeys();
     if (state.view === "users") return await renderUsers();
@@ -355,6 +358,79 @@ async function renderRecords() {
   });
 }
 
+/* ── 视图：AI 收件箱中转（12-29：多台电脑的 AI 经 Web 端按目标投递 / 读取消息） ── */
+
+async function renderInbox() {
+  const pid = state.projectId;
+  if (!pid) { document.getElementById("main").innerHTML = '<div class="empty">请先创建项目。</div>'; return; }
+  const qs = new URLSearchParams();
+  if (state.inboxStatus && state.inboxStatus !== "all") qs.set("status", state.inboxStatus);
+  if (state.inboxFilter && state.inboxFilter !== "all") qs.set("inbox", state.inboxFilter);
+  const res = await api(`/api/projects/${encodeURIComponent(pid)}/inbox${qs.toString() ? `?${qs.toString()}` : ""}`);
+  const boxes = res.inboxes || [];
+  const messages = res.messages || [];
+  const main = document.getElementById("main");
+  const boxOptions = boxes.map((b) => `<option value="${esc(b.inboxId)}"></option>`).join("");
+  main.innerHTML = `
+    <div class="page-head"><div><h2>AI 收件箱中转</h2><p class="muted">多台电脑上的 AI 各用带 <code>inbox.read</code> / <code>inbox.write</code> 的 API Key，经本 Web 端按目标收件箱投递与读取消息。接口：<code>/api/v1/project/&lt;项目id&gt;/inbox/*</code>（发送 <code>POST inbox/send</code>、读收件箱 <code>GET inbox/messages</code>、收件箱列表 <code>GET inbox/boxes</code>、状态 <code>PATCH inbox/messages/&lt;id&gt;</code>）。在「API 接口」生成 Key 时填收件箱标识即可绑定来源 / 目标地址。</p></div>${projectSelect()}</div>
+    <div class="cards">${boxes.length === 0 ? '<div class="empty">还没有收件箱。到「API 接口」生成带收件箱权限的 Key（可填收件箱标识如 dev-a），或由 AI 首次发送消息即自动创建。</div>' : boxes.map((b) => `
+      <article class="card">
+        <div class="card-head"><div><b>${esc(b.inboxId)}</b><div class="muted small">最后消息 ${b.lastMessageAt ? fmtTime(b.lastMessageAt) : "—"} · 创建 ${fmtTime(b.createdAt)}</div></div><span class="tag ${b.unread > 0 ? "tag-wait" : "tag-ok"}">未读 ${b.unread} · 共 ${b.total}</span></div>
+        <div class="kv"><span>已读 ${b.read} · 归档 ${b.archived}</span><button class="btn ghost small" data-inbox-filter="${esc(b.inboxId)}">${state.inboxFilter === b.inboxId ? "取消只看该收件箱" : "只看该收件箱"}</button></div>
+      </article>`).join("")}</div>
+    <form class="card" id="inbox-send-form">
+      <b>发一条消息（手工测试 / 代发）</b>
+      <div class="form-row">
+        <input class="input" name="from" list="inbox-options" placeholder="来源标识 from（如 dev-a）" required />
+        <input class="input" name="to" list="inbox-options" placeholder="目标标识 to（如 dev-b）" required />
+        <input class="input" name="subject" placeholder="主题（可选）" />
+      </div>
+      <textarea class="input" name="body" rows="3" placeholder="消息正文…" required></textarea>
+      <div class="form-row"><button class="btn primary" type="submit">发送到目标收件箱</button><span class="muted small">AI 请改用 API Key 调 <code>POST /api/v1/project/&lt;项目id&gt;/inbox/send</code>（来源固定为 Key 绑定的收件箱）</span></div>
+      <datalist id="inbox-options">${boxOptions}</datalist>
+    </form>
+    <div class="card">
+      <div class="card-head"><div><b>收件箱消息</b><div class="muted small">共 ${res.total ?? messages.length} 条${(state.inboxFilter !== "all" || state.inboxStatus !== "all") ? "（已筛选）" : ""}</div></div></div>
+      <div class="form-row">
+        <select class="input" id="inbox-filter" style="width:220px"><option value="all">全部收件箱</option>${boxes.map((b) => `<option value="${esc(b.inboxId)}"${state.inboxFilter === b.inboxId ? " selected" : ""}>${esc(b.inboxId)}</option>`).join("")}</select>
+        <select class="input" id="inbox-status" style="width:160px">${[["all", "全部状态"], ["unread", "未读 unread"], ["read", "已读 read"], ["archived", "归档 archived"]].map(([value, label]) => `<option value="${value}"${state.inboxStatus === value ? " selected" : ""}>${label}</option>`).join("")}</select>
+      </div>
+    </div>
+    <div class="cards">${messages.length === 0 ? '<div class="empty">没有符合条件的消息。</div>' : messages.map((m) => `
+      <article class="card" data-id="${esc(m.id)}">
+        <div class="card-head"><div><b>${esc(m.subject || "（无主题）")}</b><div class="muted small">${esc(m.from)} → ${esc(m.to)} · ${fmtTime(m.createdAt)}${m.replyTo ? ` · 回复 ${esc(m.replyTo)}` : ""} · ${m.via === "web" ? "网页发送" : "API 发送"}</div></div><span class="tag ${m.status === "unread" ? "tag-wait" : m.status === "read" ? "tag-ok" : ""}">${esc(m.status)}</span></div>
+        <div class="pre">${esc(m.body)}</div>
+        ${m.metadata ? `<div class="muted small">附加数据：<code>${esc(JSON.stringify(m.metadata))}</code></div>` : ""}
+        <div class="form-row">
+          ${m.status !== "read" ? `<button class="btn small" data-msg-status="read" data-msg-id="${esc(m.id)}">标记已读</button>` : ""}
+          ${m.status !== "unread" ? `<button class="btn ghost small" data-msg-status="unread" data-msg-id="${esc(m.id)}">标为未读</button>` : ""}
+          ${m.status !== "archived" ? `<button class="btn small" data-msg-status="archived" data-msg-id="${esc(m.id)}">归档</button>` : ""}
+        </div>
+      </article>`).join("")}</div>`;
+  bindProjectSelect(renderInbox);
+  main.querySelector("#inbox-filter")?.addEventListener("change", (event) => { state.inboxFilter = event.target.value; void renderInbox(); });
+  main.querySelector("#inbox-status")?.addEventListener("change", (event) => { state.inboxStatus = event.target.value; void renderInbox(); });
+  main.querySelectorAll("[data-inbox-filter]").forEach((btn) => btn.addEventListener("click", () => {
+    state.inboxFilter = state.inboxFilter === btn.dataset.inboxFilter ? "all" : btn.dataset.inboxFilter;
+    void renderInbox();
+  }));
+  document.getElementById("inbox-send-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); const fd = new FormData(event.target);
+    try {
+      await api(`/api/projects/${encodeURIComponent(pid)}/inbox/send`, { body: { from: fd.get("from"), to: fd.get("to"), subject: fd.get("subject"), body: fd.get("body") } });
+      toast("消息已投递到目标收件箱");
+      await renderInbox();
+    } catch (error) { toast(error.message, true); }
+  });
+  main.querySelectorAll("[data-msg-status]").forEach((btn) => btn.addEventListener("click", async () => {
+    try {
+      await api(`/api/projects/${encodeURIComponent(pid)}/inbox/messages/${encodeURIComponent(btn.dataset.msgId)}`, { method: "PATCH", body: { status: btn.dataset.msgStatus } });
+      toast("消息状态已更新");
+      await renderInbox();
+    } catch (error) { toast(error.message, true); }
+  }));
+}
+
 async function renderMemory() {
   const pid = state.projectId;
   if (!pid) { document.getElementById("main").innerHTML = '<div class="empty">请先创建项目。</div>'; return; }
@@ -407,9 +483,11 @@ async function renderKeys() {
       <b>生成 API Key</b>
       <div class="form-row">
         <input class="input" name="label" placeholder="用途名称，如：外部团队 AI / 容器智能体" required />
+        <input class="input" name="inboxId" placeholder="AI 收件箱标识（可选，如 dev-a；来源/目标地址）" />
         <select class="input" name="template" style="width:230px">${state.templates.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join("")}<option value="custom">自定义权限</option></select>
         <select class="input" name="expiresInDays" style="width:130px"><option value="0">永不过期</option><option value="7">7 天</option><option value="30" selected>30 天</option><option value="90">90 天</option></select>
       </div>
+      <p class="muted small">给多台电脑上的 AI 互相发消息：模板选「AI 收件箱中转」并填一个收件箱标识（1~48 位字母/数字/._-）；不填则用 <code>key-&lt;keyid&gt;</code>。同一标识的多个 Key 共享同一收件箱。</p>
       <div class="scope-grid" id="scope-grid">${state.scopes.map((s) => `<label class="scope-item"><input type="checkbox" value="${esc(s.id)}" /><span><b>${esc(s.label)}</b><small>${esc(s.desc)}</small></span></label>`).join("")}</div>
       <div class="form-row"><button class="btn primary" type="submit">生成 Key</button></div>
       ${state.issuedKey && state.issuedKey.projectId === pid ? `<div class="key-issued"><b>API Key 已生成（只显示这一次，请立即复制保存）：</b><code>${esc(state.issuedKey.token)}</code><button class="btn small" type="button" id="copy-key">复制</button></div>` : ""}
@@ -420,7 +498,7 @@ async function renderKeys() {
       const scopes = Array.isArray(k.scopes) ? k.scopes : [];
       const scopeLabels = scopes.length === 0 ? [] : (scopes.length === state.scopes.length ? ["全部权限"] : state.scopes.filter((s) => scopes.includes(s.id)).map((s) => s.label));
       return `<article class="card" data-id="${esc(k.id)}">
-        <div class="card-head"><div><b>${esc(k.label)}</b><div class="muted small">${esc(k.prefix)}… · 创建 ${fmtTime(k.createdAt)} · ${esc(k.createdByName || "")}${k.expiresAt ? ` · 至 ${fmtTime(k.expiresAt)}` : " · 永不过期"}</div></div>
+        <div class="card-head"><div><b>${esc(k.label)}</b><div class="muted small">${esc(k.prefix)}… · 创建 ${fmtTime(k.createdAt)} · ${esc(k.createdByName || "")}${k.expiresAt ? ` · 至 ${fmtTime(k.expiresAt)}` : " · 永不过期"}${k.inboxId || scopes.some((s) => String(s).startsWith("inbox.")) ? ` · 收件箱 ${esc(k.inboxId || `key-${k.id}`)}` : ""}</div></div>
         <span class="tag ${k.revokedAt ? "tag-bad" : expired ? "tag-wait" : "tag-ok"}">${k.revokedAt ? "已吊销" : expired ? "已过期" : "有效"}</span></div>
         <div class="tags">${scopeLabels.length ? scopeLabels.map((label) => `<span class="tag">${esc(label)}</span>`).join("") : '<span class="tag tag-bad">无权限</span>'}</div>
         <div class="kv"><span>调用次数：${k.usageCount || 0} · 最近使用：${k.lastUsedAt ? fmtTime(k.lastUsedAt) : "未使用"}</span>${!k.revokedAt ? `<button class="btn danger small" data-revoke="${esc(k.id)}">吊销</button>` : ""}</div>
@@ -445,7 +523,7 @@ async function renderKeys() {
     const scopes = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
     if (scopes.length === 0) return toast("至少勾选一项接口权限", true);
     try {
-      const res = await api(`/api/projects/${encodeURIComponent(pid)}/keys`, { body: { label: fd.get("label"), template: tplSel.value, scopes, expiresInDays: Number(fd.get("expiresInDays") || 0) } });
+      const res = await api(`/api/projects/${encodeURIComponent(pid)}/keys`, { body: { label: fd.get("label"), inboxId: String(fd.get("inboxId") || "").trim(), template: tplSel.value, scopes, expiresInDays: Number(fd.get("expiresInDays") || 0) } });
       state.issuedKey = { projectId: pid, token: res.token };
       toast("API Key 已生成（只显示这一次）");
       await renderKeys();

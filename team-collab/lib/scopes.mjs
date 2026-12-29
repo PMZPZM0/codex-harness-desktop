@@ -11,6 +11,9 @@ export const API_SCOPES = Object.freeze([
   { id: "record.write", label: "上传开发记录", desc: "追加开发记录（只增不改）" },
   { id: "memory.write", label: "写入项目记忆", desc: "提交项目记忆提案（proposed，需管理员确认）" },
   { id: "baseline.read", label: "下载项目主体基线", desc: "下载最新项目主体基线包（zip）与 manifest" },
+  /* 12-29：AI 收件箱中转（多台电脑的 AI 经 Web 端互相投递 / 读取消息）。 */
+  { id: "inbox.read", label: "读取 AI 收件箱", desc: "读取自己收件箱的消息、收件箱列表与未读统计" },
+  { id: "inbox.write", label: "发送 AI 收件箱消息", desc: "向其它 AI 收件箱投递消息、更新自己收件箱的消息状态" },
 ]);
 
 export const API_SCOPE_IDS = Object.freeze(API_SCOPES.map((s) => s.id));
@@ -20,6 +23,8 @@ export const API_TEMPLATES = Object.freeze([
   { id: "ai_extension", label: "AI 拓展助手", scopes: ["project.read", "record.read", "record.write", "submission.write", "memory.write"] },
   { id: "external_team", label: "外部团队（下载基线 + 提交 + 记录）", scopes: ["project.read", "submission.write", "record.read", "record.write", "memory.write", "baseline.read"] },
   { id: "full", label: "全部权限", scopes: [...API_SCOPE_IDS] },
+  /* 12-29 新增模板（不改动既有四套模板的权限集合，避免已发 Key / 既有流程受影响）。 */
+  { id: "inbox_relay", label: "AI 收件箱中转（读写自己的收件箱）", scopes: ["inbox.read", "inbox.write"] },
 ]);
 
 /** 归一权限数组：缺省=全部；只保留目录内项并按目录顺序。 */
