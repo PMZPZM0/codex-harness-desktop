@@ -109,6 +109,17 @@ ok(/import \{ HubAuthGate \} from "\.\/features\/hub-auth"/.test(mainEntry)
   && /hubGetRememberedLogin\(\)/.test(gate) && /hubClearRememberedLogin\(\)/.test(gate)
   && /用户名独立文件/.test(gate) && /共享智能体/.test(gate),
   "登录门禁：渲染入口包在 AppLockGate 内；团队模式未登录显示登录/首次创建管理员，登录成功等待重启进入运行时；支持记住账号密码（读回自动填入 + 取消勾选即清除）");
+/* 12-29：登录门禁窗框 —— 三钮与关窗确认卡必须浮在登录页之上；登录门禁关闭不得直接退出（始终确认）。 */
+{
+  const lockCss = read("src/styles/48-app-lock.css");
+  const winFactory = read("electron/features/window-factory.ts");
+  ok(/\.app-lock-screen\.hub-auth-gate\s*\{[^}]*app-region:\s*drag/.test(lockCss)
+    && /body:has\(\.hub-auth-gate\) \.window-controls\s*\{[^}]*z-index:\s*10001/.test(lockCss)
+    && /body:has\(\.hub-auth-gate\) \.close-confirm-backdrop\s*\{[^}]*z-index:\s*10002/.test(lockCss)
+    && /className="app-lock-screen hub-auth-gate"/.test(gate)
+    && /loginGate/.test(winFactory) && /!loginGate && closePromptSeen\(\)/.test(winFactory),
+    "登录门禁窗框：三钮（z 10001）与关窗确认卡（z 10002）浮在 hub-auth-gate 之上、整屏可拖动；登录门禁关闭始终走确认卡不直接退出");
+}
 const settingsSection = read("src/features/settings-hub-auth/HubAuthSettingsSection.tsx");
 ok(/data-testid="hub-auth-settings"/.test(settingsSection) && /hubSetMode\(\{ mode, teamMode \}\)/.test(settingsSection)
   && /hubCreateUser\(/.test(settingsSection) && /hubUpdateUser\(/.test(settingsSection) && /hubDeleteUser\(/.test(settingsSection)

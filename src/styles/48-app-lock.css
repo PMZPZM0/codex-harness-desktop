@@ -596,3 +596,14 @@
 @media (max-width: 720px) {
   .hubsec-access-grid { grid-template-columns: 1fr; }
 }
+
+/* ── 12-29 Hub 登录门禁的窗框与层级 ─────────────────────────────────────────
+   ① 登录门禁不是「应用已上锁」（AppLockGate）：允许拖动整屏背景，卡片内可交互；
+   ② 自绘窗口三钮（.window-controls，z 1000）必须浮在登录门禁（.app-lock-screen，z 10000）之上，
+      否则右上角没有最小化/最大化/关闭；
+   ③ 关窗确认卡（.close-confirm-backdrop，z 950）同样要被抬上来，否则任务栏关闭/Alt+F4 时
+      弹在登录页底下看不见。真锁屏（AppLockGate）仍保持整窗失活：不含 .hub-auth-gate 不抬。 */
+.app-lock-screen.hub-auth-gate { -webkit-app-region: drag; }
+.app-lock-screen.hub-auth-gate .app-lock-card { -webkit-app-region: no-drag; }
+body:has(.hub-auth-gate) .window-controls { z-index: 10001; }
+body:has(.hub-auth-gate) .close-confirm-backdrop { z-index: 10002; }

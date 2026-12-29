@@ -42,7 +42,7 @@ export function HubAuthGate({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="app-lock-screen" role="status" aria-live="polite">
+      <div className="app-lock-screen hub-auth-gate" role="status" aria-live="polite">
         <div className="app-lock-card app-lock-card-center">
           <span className="app-lock-emblem"><ShieldCheck size={22} /></span>
           <h2>正在检查登录状态…</h2>
@@ -53,7 +53,7 @@ export function HubAuthGate({ children }: { children: ReactNode }) {
   }
   if (error || !status) {
     return (
-      <div className="app-lock-screen" role="alert">
+      <div className="app-lock-screen hub-auth-gate" role="alert">
         <div className="app-lock-card app-lock-card-center">
           <span className="app-lock-emblem is-warn"><ShieldCheck size={22} /></span>
           <h2>无法读取登录状态</h2>
@@ -128,7 +128,7 @@ function HubLoginScreen({ status, onRecheck }: { status: HubStatus; onRecheck: (
   };
 
   return (
-    <div className="app-lock-screen" role="dialog" aria-modal="true" aria-label={setupMode ? "创建团队管理员账户" : "登录 Codex Harness"}>
+    <div className="app-lock-screen hub-auth-gate" role="dialog" aria-modal="true" aria-label={setupMode ? "创建团队管理员账户" : "登录 Codex Harness"}>
       <div className="app-lock-card hub-auth-card">
         <span className="app-lock-emblem"><ShieldCheck size={22} /></span>
         <h2>{setupMode ? "创建团队管理员账户" : "登录 Codex Harness"}</h2>

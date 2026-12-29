@@ -21,6 +21,7 @@ import { applyThemeToWindow, closeToTrayEnabled, closePromptSeen, closeConfirmBr
 import { closePetWindow } from "./pet-window";
 import { mutableState } from "../main";
 import { isInsideTrustedRoots } from "../runtime-refs";
+import { hubBootState } from "../hub/runtime-state";
 
 /**
  * 构建指纹（11-12 用户实测「重启后图片还是坏的，强制刷新一下才好」）：
@@ -179,7 +180,17 @@ export function createWindow() {
     // ⛔ 「不再询问」已记住动作（10-13）：到这里 = 用户记住的是**完全退出**（选「最小化到托盘」
     //    的情形已被上一条拦下 —— 记住的动作就是 closeToTray=true）⇒ 直接放行 close。
     //    ⛔ 不再看"任务在跑"：勾了「不再询问」= 明确说了别再问，跑着也照退（弹窗里已说明会停工作）。
-    if (closePromptSeen()) return;
+    //    ⛔ 12-29 例外：团队模式登录门禁（未登录 prelogin）绝不直接退出 —— 那里没有主界面可回，
+    //    误点关闭/Alt+F4 直接退出体验很差，也不继承主运行时的「不再询问」偏好 ⇒ 始终走确认卡。
+    const loginGate = (() => {
+      try {
+        const s = hubBootState();
+        return s.mode === "team" && !s.authenticated;
+      } catch {
+        return false;
+      }
+    })();
+    if (!loginGate && closePromptSeen()) return;
     // ⛔ 关闭确认弹窗（10-13 用户需求）：点 X 时弹**应用内**卡片「最小化到托盘 / 完全退出 / 取消」
     //    +「不再询问」—— 不再用原生系统框（要与整体界面风格一致，而不是一个突兀的系统窗）。
     //    实现：preventDefault 后把「要不要关」经 `close-confirm:ask` 推给渲染层，
