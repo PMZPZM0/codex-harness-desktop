@@ -87,6 +87,25 @@ npm run build:server && PORT=8790 CODEX_HARNESS_HUB_DIR=./.dev-hub npm start
 npm run dev            # Vite 开发服务 :5173，/api 代理到 127.0.0.1:8790
 ```
 
+## 网页会话（第二批 MVP）
+
+「对话」页（登录后默认页）：左侧会话列表 + 消息流（步骤/思考折叠、正文流式、停止）+ 输入框（Enter 发送、Shift+Enter 换行）。
+接口：`/api/web/chat/info|sessions|sessions/<id>|sessions/<id>/messages`（SSE）`|sessions/<id>/stop`；数据按用户隔离存 `<hubDir>/web-chat/<userId>.json`。
+
+- **默认演示引擎（mock）**：无需任何凭据，界面会显示「演示模式」横幅；流式输出、步骤、停止、历史会话全部可验证，但回复是本地示例文本。
+- **切换真实智能体（Codex 引擎）**：
+  1. 在 `web/.env` 追加并重启构建（构建时把 Codex CLI 装进镜像）：
+     ```bash
+     INSTALL_CODEX=1
+     WEB_CHAT_ENGINE=codex
+     WEB_CHAT_MODEL=<模型名，可选>
+     OPENAI_API_KEY=<你的 API Key / 中转站 Key>
+     ```
+     `cd web && docker compose up -d --build`（已构建过的镜像需 `--build` 让 `INSTALL_CODEX=1` 生效）。
+  2. 引擎数据（登录态/配置）持久化在卷内 `/data/codex-home`（`CODEX_HOME`）；自定义供应商（中转站 baseURL 等）写到 `<卷>/codex-home/config.toml`。
+  3. 每个会话的工作目录：`<hubDir>/web-chat/workspaces/<userId>/<sessionId>`（`mkdir -p` 自动创建），沙箱默认 `workspace-write`、审批策略 `never`（可用 `WEB_CODEX_SANDBOX` / `WEB_CODEX_APPROVAL` 调整）。
+- **MVP 限制**：引擎发起的交互式审批/询问卡在网页版会被拒绝（头像提示不支持）；不注入桌面端 dynamicTools / 技能 / 记忆；尚未做文件上传与文件树面板。
+
 ## 登录 / 账号
 
 - 首次启动自动把 hub 配置写成团队模式；无任何账户时网页显示「初始化管理员账户」。
@@ -112,7 +131,8 @@ npm run dev            # Vite 开发服务 :5173，/api 代理到 127.0.0.1:8790
 |---|---|---|
 | 项目协同全页面 | ✅ 完整（复用桌面端同一套组件） | 29 个操作全部开放 |
 | 团队账号管理 | ✅ | 含权限与功能展示策略 |
-| 智能体会话 / Codex 引擎 / CLI / 终端 / 内置浏览器 / 语音 / 桌面宠物 | ❌ 未包含 | 属第二阶段（需把渲染层 `window.codex` 接到网关并在服务器跑引擎） |
+| 网页会话（对话 + 流式 + 停止 + 历史） | ✅ 第二批 MVP | 默认演示引擎；配 `INSTALL_CODEX=1` + `WEB_CHAT_ENGINE=codex` + Key 切真实 Codex 引擎 |
+| 终端 / 内置浏览器 / 文件树 / 语音 / 桌面宠物 | ❌ 未包含 | 属后续批次（需在服务器侧替换或降级桌面 Electron 原生能力） |
 | 桌面收件箱的提交审批通知 | — | 网页版不写桌面收件箱；审批在网页「提交审核」页内完成 |
 | 外部 PM 自动同步定时器 | 仅手动触发 | 「测试连接 / 立即同步 / 全部同步」可用；后台 60s 自动巡检未启动（桌面端运行时才跑） |
 | PM 连接器令牌加密 | 明文落盘（0600） | 无 Electron `safeStorage`，与桌面端便携/无密钥库模式同一回退口径 |

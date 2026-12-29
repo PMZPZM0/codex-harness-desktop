@@ -15,6 +15,8 @@ services:
     build:
       context: ..
       dockerfile: web/Dockerfile
+      args:
+        INSTALL_CODEX: "${INSTALL_CODEX:-0}"
     image: ${WEB_IMAGE:-codex-harness-web:local}
     container_name: codex-harness-web
     restart: unless-stopped
@@ -26,6 +28,13 @@ services:
       CODEX_HARNESS_HUB_DIR: "/data/hub"
       WEB_TEAM_MODE: "${WEB_TEAM_MODE:-isolated}"
       WEB_PUBLIC_DIR: "/app/dist"
+      # 网页会话引擎：mock（默认演示，无需凭据）| codex（需 INSTALL_CODEX=1 构建并配置模型 Key）
+      WEB_CHAT_ENGINE: "${WEB_CHAT_ENGINE:-mock}"
+      WEB_CHAT_MODEL: "${WEB_CHAT_MODEL:-}"
+      WEB_CODEX_BIN: "${WEB_CODEX_BIN:-codex}"
+      WEB_CODEX_SANDBOX: "${WEB_CODEX_SANDBOX:-workspace-write}"
+      WEB_CODEX_APPROVAL: "${WEB_CODEX_APPROVAL:-never}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
     volumes:
       - web-data:/data
     healthcheck:

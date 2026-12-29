@@ -18,6 +18,7 @@ import { hubConfigFile, hubControlRoot } from "../../electron/hub/paths";
 import { appendAudit, readHubConfig, saveHubConfig } from "../../electron/hub/store";
 import { HUB_ACCOUNT_FEATURES, HUB_ACCOUNT_PERMISSIONS, adminDeniedReason } from "../../src/lib/hub-auth.mjs";
 import { handleWebProjectHubRequest } from "./project-routes";
+import { handleChatHttp } from "./chat";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.WEB_PORT || 8790);
@@ -164,6 +165,7 @@ const server = http.createServer(async (req, res) => {
     const reqUrl = String(req.url || "/");
     const pathname = new URL(reqUrl, "http://localhost").pathname;
 
+    if (await handleChatHttp(req, reqUrl, res)) return;
     if (await handleWebApi(req, reqUrl, res)) return;
 
     if (pathname === "/api/hub" || pathname.startsWith("/api/hub/")) {

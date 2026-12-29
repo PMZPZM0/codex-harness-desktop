@@ -16,10 +16,13 @@ COPY scripts/hub-recover.mjs ./scripts/hub-recover.mjs
 RUN cd web && npm run build
 
 FROM node:22-alpine AS runtime
+# 需要真实智能体时用 INSTALL_CODEX=1 构建（容器内安装 @openai/codex CLI，供 web 服务端 app-server 调用）
+ARG INSTALL_CODEX=0
 ENV NODE_ENV=production \
     PORT=8790 \
     HOST=0.0.0.0 \
     CODEX_HARNESS_HUB_DIR=/data/hub \
+    CODEX_HOME=/data/codex-home \
     WEB_PUBLIC_DIR=/app/dist
 WORKDIR /app
 COPY --from=build /repo/web/server-dist ./server-dist
@@ -27,7 +30,9 @@ COPY --from=build /repo/web/dist ./dist
 # 离线恢复工具（忘记管理员密码时：docker compose exec web node scripts/hub-recover.mjs reset-password --username <名>）
 COPY --from=build /repo/scripts/hub-recover.mjs ./scripts/hub-recover.mjs
 COPY --from=build /repo/src/lib/hub-auth.mjs ./src/lib/hub-auth.mjs
-RUN mkdir -p /data/hub && chown -R node:node /data
+RUN mkdir -p /data/hub /data/codex-home \
+  && if [ "$INSTALL_CODEX" = "1" ]; then npm i -g @openai/codex --no-audit --no-fund; fi \
+  && chown -R node:node /data
 USER node
 EXPOSE 8790
 VOLUME ["/data"]

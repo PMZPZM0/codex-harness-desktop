@@ -3,9 +3,10 @@
  * 项目协同界面直接复用桌面端组件 `ProjectHubSettingsSection`（由 shim.ts 把 window.codex 接到 HTTP API）。
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Briefcase, CheckCircle2, KeyRound, LoaderCircle, LogOut, RefreshCw, ShieldCheck, Users, X } from "lucide-react";
+import { Briefcase, CheckCircle2, KeyRound, LoaderCircle, LogOut, MessageSquare, RefreshCw, ShieldCheck, Users, X } from "lucide-react";
 import { ProjectHubSettingsSection } from "../../src/features/settings-project-hub/ProjectHubSettingsSection";
 import { AccountsPanel } from "./AccountsPanel";
+import { ChatPanel } from "./ChatPanel";
 import { api } from "./api";
 
 export type HubUser = { id: string; username: string; displayName?: string; role: "admin" | "user"; enabled?: boolean };
@@ -17,7 +18,7 @@ type ConfirmRequest = { title: string; message: string; label: string; resolve: 
 export function WebApp() {
   const [status, setStatus] = useState<HubStatus | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [page, setPage] = useState<"project-hub" | "accounts">("project-hub");
+  const [page, setPage] = useState<"chat" | "project-hub" | "accounts">("chat");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -85,9 +86,12 @@ export function WebApp() {
       <header className="web-topbar">
         <div className="web-brand">
           <span className="web-brand-mark"><Briefcase size={15} /></span>
-          <span className="web-brand-text"><b>Codex Harness</b><small>网页版 · 项目协同</small></span>
+          <span className="web-brand-text"><b>Codex Harness</b><small>网页版 · 对话与项目协同</small></span>
         </div>
         <nav className="web-nav" aria-label="主导航">
+          <button type="button" className={`web-nav-btn${page === "chat" ? " is-active" : ""}`} onClick={() => setPage("chat")}>
+            <MessageSquare size={14} />对话
+          </button>
           <button type="button" className={`web-nav-btn${page === "project-hub" ? " is-active" : ""}`} onClick={() => setPage("project-hub")}>
             <Briefcase size={14} />项目协同
           </button>
@@ -110,8 +114,10 @@ export function WebApp() {
         </div>
       </header>
 
-      <main className={`web-main${page === "project-hub" ? " is-wide" : ""}`}>
-        {page === "project-hub" ? (
+      <main className={`web-main${page === "chat" ? " is-chat" : page === "project-hub" ? " is-wide" : ""}`}>
+        {page === "chat" ? (
+          <ChatPanel onNotice={pushNotice} />
+        ) : page === "project-hub" ? (
           <div className="web-project-wrap">
             <ProjectHubSettingsSection
               onNotice={(message) => pushNotice(message, "ok")}
