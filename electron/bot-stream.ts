@@ -43,11 +43,17 @@ export function writeBotStreamSettings(file: string, settings: BotStreamSettings
   }, null, 2), "utf8");
 }
 
-/** 结构化内容：process = 思考 / 工具过程，answer = 正式正文（飞书卡片分别放进折叠面板与正文区）。
+/** 工具调用的结构化步骤（飞书卡片折叠面板里单独成块、一步一行；与思考摘要分开）。
+ *  started → running，completed 时按 exitCode / status 落成 done / failed。 */
+export type BotStreamToolStatus = "running" | "done" | "failed";
+export type BotStreamToolStep = { id: string; label: string; detail: string; status: BotStreamToolStatus; output?: string };
+
+/** 结构化内容：process = 思考摘要，tools = 工具调用步骤，answer = 正式正文
+ *  （飞书卡片分别进折叠面板的「思考过程」「工具调用」两块与正文区）。
  *  phase / elapsedMs 供飞书卡片状态行（正在思考 / 调用工具 / 生成回复 → 已完成·用时）与摘要预览用；
  *  stopped = 用户从卡片点了「停止生成」，收尾走「已停止」而非「没有正常跑完」。 */
 export type BotStreamPhase = "thinking" | "tools" | "answering";
-export type BotStreamParts = { process: string; answer: string; phase?: BotStreamPhase; elapsedMs?: number; stopped?: boolean };
+export type BotStreamParts = { process: string; answer: string; tools?: BotStreamToolStep[]; phase?: BotStreamPhase; elapsedMs?: number; stopped?: boolean };
 
 export type BotStreamSink = {
   /** append 语义：向当前气泡增量发送新文本（state=1）；连续失败会被置空停用 */
@@ -73,7 +79,37 @@ const APPEND_FLUSH_INTERVAL_MS = 1500;
 const APPEND_MAX_FLUSHES = 40; // 上限防刷屏（极端情况协议把每次追加当独立气泡）
 const REPLACE_EDIT_INTERVAL_MS = 1600;
 const REPLACE_PREVIEW_CAP = 3800; // Telegram 编辑预览上限（最终消息另有 4096 分片）
-const COMMAND_OUTPUT_CAP = 400;   // 单条命令输出最多同步 400 字符
+const COMMAND_OUTPUT_CAP = 400;   // 单条命令输出最多同步 400 字符（旧文本过程）
+const TOOL_STEPS_CAP = 30;        // 结构化工具步骤最多保留条数（防长任务把卡片撑爆）
+const TOOL_OUTPUT_CAP = 600;      // 单个工具步骤保留的输出尾部字符数（只在失败时展示摘要）
+
+/** 引擎 item → 工具步骤（label + 关键参数摘要）；非工具条目返回 null。
+ *  字段口径与 electron/remote-step.ts 一致：commandExecution.command / mcpToolCall.server+tool /
+ *  dynamicToolCall.tool+arguments / fileChange.path / webSearch.query。 */
+export function toolSpecOf(item: any): { label: string; detail: string } | null {
+  const type = String(item?.type ?? "");
+  const clean = (value: unknown, cap: number) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, cap);
+  if (type === "commandExecution") return { label: "执行命令", detail: clean(item?.command, 120) };
+  if (type === "mcpToolCall" || type === "dynamicToolCall" || type === "functionCall") {
+    const server = clean(item?.server, 24);
+    const tool = clean(item?.tool ?? item?.name ?? "工具", 40);
+    let args = "";
+    try {
+      if (item?.arguments != null) args = typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments);
+    } catch { args = ""; }
+    return { label: `调用工具 ${server ? `${server}/` : ""}${tool}`, detail: clean(args, 120) };
+  }
+  if (type === "fileChange") {
+    const paths = Array.isArray(item?.changes) ? item.changes.map((c: any) => String(c?.path ?? "")).filter(Boolean) : [];
+    return { label: "修改文件", detail: clean(item?.path ?? item?.relPath ?? paths.join(", "), 120) };
+  }
+  if (type === "webSearch") return { label: "联网搜索", detail: clean(item?.query, 80) };
+  if (type === "imageGeneration") return { label: "生成图片", detail: clean(item?.prompt, 80) };
+  if (type === "collabToolCall") return { label: "协作工具", detail: clean(item?.tool ?? item?.name, 60) };
+  /* 未知工具类条目兜底：宁可多显示一步，也不让工具调用静默消失（用户曾反馈「工具调用看不见」）。 */
+  if (!type || /^(reasoning|agentMessage|userMessage|plan|todoList|error|contextCompaction|enteredReviewMode|exitedReviewMode)$/i.test(type)) return null;
+  return { label: `调用工具 ${clean(item?.tool ?? item?.name ?? type, 40) || "工具"}`, detail: clean(item?.command ?? item?.query ?? item?.path ?? "", 120) };
+}
 
 /** 渠道级「追加预算」。⛔ 存在的理由：**iLink 对微信有硬配额** —— 用户每发一条消息后，
  *  24 小时内该会话最多收到 **10 条**独立消息（含最终回复那条）。不设预算的话，
@@ -90,8 +126,12 @@ export type BotStreamBudget = {
 export const DEFAULT_BOT_STREAM_BUDGET: BotStreamBudget = { maxFlushes: APPEND_MAX_FLUSHES, flushIntervalMs: APPEND_FLUSH_INTERVAL_MS, minChars: 0 };
 
 export class BotStreamSession {
-  private composed = "";        // 按时间顺序累积的完整文本（思考/工具/正文）
-  private processText = "";     // 仅过程段（思考 / 工具），供结构化渠道（飞书卡片折叠面板）
+  private composed = "";        // 按时间顺序累积的完整文本（思考/工具/正文；append/replace 纯文本渠道用）
+  private processText = "";     // 仅思考摘要（飞书卡片折叠面板「思考过程」块）
+  private toolSteps: BotStreamToolStep[] = []; // 结构化工具步骤（飞书卡片折叠面板「工具调用」块）
+  private toolIndexById = new Map<string, number>(); // item.id → toolSteps 下标
+  private activeCommandItemId = ""; // 正在执行的命令 item.id（输出增量与完成状态挂到这一步）
+  private toolSeq = 0;
   private answerText = "";      // 仅正文段（agentMessage），供结构化渠道流式输出
   private flushedLen = 0;       // append 语义：已推送的字符数
   private lastFlushAt = 0;
@@ -163,32 +203,49 @@ export class BotStreamSession {
       }
       case "item/started": {
         const item = p.item ?? {};
-        if (this.inCommand && item.type !== "commandExecution") { this.inCommand = false; this.compose("\n"); }
+        if (this.inCommand && item.type !== "commandExecution") { this.inCommand = false; this.compose("\n", "tools"); }
         if (!this.settings.tools) return;
         if (item.type === "reasoning" || item.type === "agentMessage" || item.type === "userMessage") return;
+        const spec = toolSpecOf(item);
+        if (!spec) return;
         this.phase = "tools";
         this.closeThinking();
+        const itemId = String(item.id ?? "");
+        const stepId = itemId || `tool_${this.toolSeq++}`;
+        let index = this.toolSteps.length;
+        if (index < TOOL_STEPS_CAP) {
+          this.toolSteps.push({ id: stepId, label: spec.label, detail: spec.detail, status: "running" });
+        } else {
+          index = -1; // 超出展示上限：只留旧文本行，不再新增步骤
+        }
+        if (itemId) this.toolIndexById.set(itemId, index);
         if (item.type === "commandExecution") {
           this.inCommand = true;
           this.commandChars = 0;
-          this.compose(`\n🔧 执行：${String(item.command ?? "").slice(0, 200)}\n`);
-        } else if (item.type === "mcpToolCall" || item.type === "dynamicToolCall") {
-          this.compose(`\n🔧 工具：${String(item.tool ?? item.server ?? "mcp").slice(0, 120)}\n`);
-        } else if (item.type === "fileChange") {
-          this.compose(`\n🔧 修改文件：${String(item.path ?? item.relPath ?? "").slice(0, 160)}\n`);
-        } else if (item.type === "webSearch") {
-          this.compose(`\n🔧 搜索：${String(item.query ?? "").slice(0, 160)}\n`);
+          this.activeCommandItemId = itemId;
         }
+        /* 纯文本渠道（append/replace 的非卡片路径）仍走旧过程文本；结构化卡片用 toolSteps。 */
+        this.compose(
+          item.type === "commandExecution"
+            ? `\n🔧 执行：${String(item.command ?? "").slice(0, 200)}\n`
+            : `\n🔧 ${spec.label}${spec.detail ? `：${spec.detail}` : ""}\n`,
+          "tools",
+        );
+        this.scheduleFlush();
         break;
       }
       case "item/commandExecution/outputDelta": {
         if (!this.settings.tools || !this.inCommand) return;
-        if (this.commandChars >= COMMAND_OUTPUT_CAP) return;
-        const chunk = String(p.delta ?? "").slice(0, COMMAND_OUTPUT_CAP - this.commandChars);
+        const raw = String(p.delta ?? "");
+        if (!raw) return;
+        const step = this.toolSteps.find((s) => s.id === this.activeCommandItemId);
+        if (step) step.output = `${step.output ?? ""}${raw}`.slice(-TOOL_OUTPUT_CAP);
+        if (this.commandChars >= COMMAND_OUTPUT_CAP) { this.scheduleFlush(); return; }
+        const chunk = raw.slice(0, COMMAND_OUTPUT_CAP - this.commandChars);
         if (!chunk) return;
         this.phase = "tools";
         this.commandChars += chunk.length;
-        this.compose(chunk);
+        this.compose(chunk, "tools");
         break;
       }
       case "item/completed": {
@@ -198,9 +255,12 @@ export class BotStreamSession {
           const summary = reasoningItemText(item);
           if (summary) { this.phase = "thinking"; this.openThinking(); this.compose(summary); this.closeThinking(); }
         }
+        // 工具步骤收尾：按 exitCode / status 落成 done / failed，并补上权威输出
+        const doneTool = this.completeToolStep(item);
+        if (doneTool) this.scheduleFlush();
         if (item.type === "commandExecution" && this.inCommand) {
           this.inCommand = false;
-          this.compose(item.exitCode != null && item.exitCode !== 0 ? `\n（退出码 ${item.exitCode}）\n` : "\n");
+          this.compose(item.exitCode != null && item.exitCode !== 0 ? `\n（退出码 ${item.exitCode}）\n` : "\n", "tools");
         }
         // 权威快照兜底：delta 漏收时补齐正文缺失尾部
         if (item.type === "agentMessage" && typeof item.text === "string") {
@@ -232,6 +292,10 @@ export class BotStreamSession {
             this.compose(`\n\n⚠️（这个回合没有正常跑完${reason ? `：${reason}` : `，结束于 ${method}`} —— 以上是已产生的部分内容。）`, "answer");
           }
         }
+        /* 回合已结束：还在 running 的工具步骤一律落定（中断/失败记 ⚠️ 失败），不再显示进行中。 */
+        for (const step of this.toolSteps) {
+          if (step.status === "running") step.status = method === "turn/completed" ? "done" : "failed";
+        }
         this.finished = true;
         void this.finish(p).catch(() => undefined);
         break;
@@ -240,17 +304,43 @@ export class BotStreamSession {
   }
 
   private openThinking() {
-    if (!this.inThinking) { this.inThinking = true; this.compose("\n💭 思考\n"); }
+    if (!this.inThinking) { this.inThinking = true; this.compose("\n💭 思考\n", "tools"); }
   }
   private closeThinking() {
-    if (this.inThinking) { this.inThinking = false; this.compose("\n"); }
+    if (this.inThinking) { this.inThinking = false; this.compose("\n", "tools"); }
   }
 
-  private compose(text: string, part: "process" | "answer" = "process") {
+  /** 工具步骤收尾：item.completed 时把对应步骤置 done/failed 并补权威输出；返回是否命中步骤。 */
+  private completeToolStep(item: any): boolean {
+    const itemId = String(item?.id ?? "");
+    if (!itemId || !this.toolIndexById.has(itemId)) return false;
+    const index = this.toolIndexById.get(itemId);
+    this.toolIndexById.delete(itemId);
+    if (index == null || index < 0) return false;
+    const step = this.toolSteps[index];
+    if (!step) return false;
+    const failed = item.exitCode != null ? Number(item.exitCode) !== 0 : String(item.status ?? "") === "failed";
+    step.status = failed ? "failed" : "done";
+    const output = typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : "";
+    if (output.trim()) step.output = output.trim().slice(-TOOL_OUTPUT_CAP);
+    if (itemId === this.activeCommandItemId) this.activeCommandItemId = "";
+    return true;
+  }
+
+  /** 结构化部分（feishu 等结构化渠道用）：思考摘要 / 工具步骤快照（深拷贝防持有引用）。 */
+  private structuredParts() {
+    return {
+      process: this.processText.trim(),
+      tools: this.toolSteps.map((step) => ({ ...step })),
+    };
+  }
+
+  /** composed 追加规则：process=思考（同时进思考块与旧文本）、answer=正文、tools=仅旧文本（工具行/输出/标记）。 */
+  private compose(text: string, part: "process" | "answer" | "tools" = "process") {
     if (!text) return;
     this.composed += text;
     if (part === "answer") this.answerText += text;
-    else this.processText += text;
+    else if (part === "process") this.processText += text;
     this.scheduleFlush();
   }
 
@@ -302,14 +392,18 @@ export class BotStreamSession {
   private async doReplace() {
     if (this.finished || (!this.sink.replace && !this.sink.replaceParts)) return;
     const full = this.composed;
+    const structured = this.structuredParts();
     const parts: BotStreamParts = {
-      process: this.processText.trim(),
+      process: structured.process,
+      tools: structured.tools,
       answer: this.answerText,
       phase: this.phase,
       elapsedMs: Date.now() - this.startedAt,
       stopped: this.endedByStop,
     };
-    const key = this.sink.replaceParts ? `${parts.phase ?? ""}\u0000${parts.process}\u0000${parts.answer}` : full;
+    /* 去重键必须含工具步骤签名：工具「进行中 → 完成」或补输出时思考/正文都可能没变。 */
+    const toolsSig = (parts.tools ?? []).map((step) => `${step.id}:${step.status}:${step.detail}:${step.output ?? ""}`).join("|");
+    const key = this.sink.replaceParts ? `${parts.phase ?? ""}\u0000${parts.process}\u0000${parts.answer}\u0000${toolsSig}` : full;
     if (!key.trim() || key === this.lastReplaceText) return;
     this.lastReplaceAt = Date.now();
     const sink = this.sink;
@@ -349,14 +443,16 @@ export class BotStreamSession {
       }
       if (this.sink.replaceParts || this.sink.replace) {
         const full = (finalText || this.composed || errorText).trim();
+        const structured = this.structuredParts();
         const parts: BotStreamParts = {
-          process: this.processText.trim(),
+          process: structured.process,
+          tools: structured.tools,
           answer: String(finalText || this.answerText || errorText).trim(),
           phase: this.phase,
           elapsedMs: Date.now() - this.startedAt,
           stopped: this.endedByStop,
         };
-        if (!full && !parts.answer && !parts.process) return;
+        if (!full && !parts.answer && !parts.process && !(parts.tools?.length)) return;
         await this.pendingReplace;
         if (this.replaceStarted) {
           if (this.sink.finalizeParts) await this.sink.finalizeParts(parts);

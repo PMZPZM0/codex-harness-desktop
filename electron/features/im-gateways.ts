@@ -26,7 +26,7 @@ import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
 import { type BotStreamBudget, BotStreamSession, type BotStreamParts, type BotStreamSink } from "../bot-stream";
-import { FEISHU_CARD_ACTION_FEEDBACK, FEISHU_CARD_ACTION_STOP, feishuCardActionsRow, feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
+import { FEISHU_CARD_ACTION_FEEDBACK, FEISHU_CARD_ACTION_STOP, feishuCardActionsRow, feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText, feishuCardToolsText } from "../../src/lib/feishu-stream-card.mjs";
 import { handleChannelMessage, handleTelegramMessage } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
 import { channelLogs, engineActiveTurnIds, server } from "../runtime-refs";
@@ -106,6 +106,7 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
   let failed = false;
   let lastStatus = feishuCardStatusText("thinking", { running: true });
   let lastProcess = feishuCardProcessText("");
+  let lastTools = feishuCardToolsText([]);
   let lastAnswer = "…";
   let lastSummary = feishuCardPhaseSummary("thinking");
   let summaryUpdateDeferred = false; // 摘要中途更新失败不再反复试；收尾关流式时仍会写最终摘要
@@ -132,6 +133,7 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
       const stopped = Boolean(parts.stopped);
       const nextStatus = feishuCardStatusText(phase, { running, stopped, elapsedMs });
       const nextProcess = feishuCardProcessText(parts.process);
+      const nextTools = feishuCardToolsText(parts.tools ?? []);
       const nextAnswer = feishuCardAnswerText(parts.answer, { running, stopped });
       if (nextStatus !== lastStatus) {
         seq += 1;
@@ -142,6 +144,11 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
         seq += 1;
         await feishuGateway.updateCardText(cardId, elements.process, nextProcess, seq);
         lastProcess = nextProcess;
+      }
+      if (nextTools !== lastTools) {
+        seq += 1;
+        await feishuGateway.updateCardText(cardId, elements.tools, nextTools, seq);
+        lastTools = nextTools;
       }
       if (nextAnswer !== lastAnswer) {
         seq += 1;

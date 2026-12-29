@@ -12,7 +12,7 @@ import { app } from "electron";
    （12-29 实测：`Cannot read properties of undefined (reading 'Client')`；这也是飞书扫码授权后连不上的真因）。 */
 import * as lark from "@larksuiteoapi/node-sdk";
 import { guardedFetch } from "./net-guard";
-import { FEISHU_CARD_ELEMENT_ACTIONS, FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, FEISHU_CARD_ELEMENT_STATUS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
+import { FEISHU_CARD_ELEMENT_ACTIONS, FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, FEISHU_CARD_ELEMENT_STATUS, FEISHU_CARD_ELEMENT_TOOLS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
 
 /** 凭据落点：**惰性**取 userData ——
  *  ⛔ 模块顶层求值会早于 main.ts 的 `app.setPath("userData")` ⇒ 拿到默认目录（路径静默漂移）。
@@ -345,8 +345,8 @@ export class FeishuGateway {
     if (Number(res?.code ?? 0) !== 0) throw new Error(`更新飞书卡片组件失败（code ${res?.code}）：${res?.msg ?? ""}`);
   }
 
-  /** 对外暴露卡片元素 id（sink 更新状态 / 过程 / 正文 / 按钮行用，单源在 feishu-stream-card）。 */
-  cardElementIds() { return { status: FEISHU_CARD_ELEMENT_STATUS, process: FEISHU_CARD_ELEMENT_PROCESS, answer: FEISHU_CARD_ELEMENT_ANSWER, actions: FEISHU_CARD_ELEMENT_ACTIONS }; }
+  /** 对外暴露卡片元素 id（sink 更新状态 / 思考 / 工具 / 正文 / 按钮行用，单源在 feishu-stream-card）。 */
+  cardElementIds() { return { status: FEISHU_CARD_ELEMENT_STATUS, process: FEISHU_CARD_ELEMENT_PROCESS, tools: FEISHU_CARD_ELEMENT_TOOLS, answer: FEISHU_CARD_ELEMENT_ANSWER, actions: FEISHU_CARD_ELEMENT_ACTIONS }; }
 
   /** CardKit：流式中随阶段更新聊天列表预览摘要（不打开会话也看得出在做什么）；失败由调用方降级忽略。 */
   async updateCardSummary(cardId: string, summary: string, sequence: number): Promise<void> {

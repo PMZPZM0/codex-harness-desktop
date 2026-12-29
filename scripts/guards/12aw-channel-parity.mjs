@@ -314,6 +314,37 @@ if (missing.length) {
       && cbReplyStr?.toast?.content === "已停止生成",
       "⑮网关卡片回调运行时：解析 operator/action.value/context，对象与字符串 JSON 回传皆可，返回值即 toast 响应");
   }
+  /* ⑯ 12-29 用户对照豆包工作伙伴：折叠面板里「思考」与「工具调用」必须分开成两块，
+     工具按步骤逐条列出（运行中/完成/失败 + 工具名 + 参数摘要），不再是混在一段里的纯文本。 */
+  {
+    const cardLib = stripComments(read("src/lib/feishu-stream-card.mjs"));
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    const botStream = stripComments(read("electron/bot-stream.ts"));
+    ok(/FEISHU_CARD_ELEMENT_TOOLS = "tools_md"/.test(cardLib) && /export function feishuCardToolsText/.test(cardLib)
+      && /element_id: FEISHU_CARD_ELEMENT_PROCESS, content: feishuCardProcessText\(""\)/.test(cardLib)
+      && /element_id: FEISHU_CARD_ELEMENT_TOOLS, content: feishuCardToolsText\(\[\]\)/.test(cardLib)
+      && /思考过程/.test(cardLib) && /工具调用（\$\{list\.length\} 步）/.test(cardLib)
+      && /⏳ 进行中/.test(cardLib) && /✅ 完成/.test(cardLib) && /⚠️ 失败/.test(cardLib),
+      "⑯折叠面板拆成思考（process_md）与工具调用（tools_md）两块 markdown；工具按步骤编号列出状态/名称/参数，失败附输出");
+    ok(/tools: FEISHU_CARD_ELEMENT_TOOLS/.test(gwSrc)
+      && /feishuCardToolsText\(parts\.tools \?\? \[\]\)/.test(ig)
+      && /updateCardText\(cardId, elements\.tools, nextTools, seq\)/.test(ig)
+      && /let lastTools = feishuCardToolsText\(\[\]\)/.test(ig),
+      "⑯sink 与网关按元素分别更新 tools_md（与思考块互不覆盖），lastTools 去重避免无变化重建");
+    ok(/export function toolSpecOf/.test(botStream) && /type === "commandExecution"[\s\S]{0,120}执行命令/.test(botStream)
+      && /mcpToolCall" \|\| type === "dynamicToolCall"/.test(botStream) && /private toolSteps: BotStreamToolStep\[\]/.test(botStream)
+      && /private completeToolStep\(item: any\): boolean/.test(botStream)
+      && /step\.status = failed \? "failed" : "done"/.test(botStream)
+      && /tools: structured\.tools/.test(botStream) && /const toolsSig = /.test(botStream)
+      && /const doneTool = this\.completeToolStep\(item\);\s*\n\s*if \(doneTool\) this\.scheduleFlush\(\);/.test(botStream)
+      && /this\.toolSteps\.push\(\{ id: stepId, label: spec\.label, detail: spec\.detail, status: "running" \}\)/.test(botStream),
+      "⑯BotStreamSession 结构化工具步骤：item/started 建步骤（running）、completed 落 done/failed + 输出、tools 进 parts/去重键（状态变化即刷新）");
+    ok(/compose\(text: string, part: "process" \| "answer" \| "tools" = "process"\)/.test(botStream)
+      && /else if \(part === "process"\) this\.processText \+= text/.test(botStream)
+      && /compose\([^\n]*"tools"\)/.test(botStream),
+      "⑯思考与工具文本分流：思考进 processText（卡片思考块），工具行/命令输出只进旧 composed（非卡片渠道）");
+  }
   globalThis.fetch = realFetch;
 }
 
