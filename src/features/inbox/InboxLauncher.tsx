@@ -166,7 +166,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
       <button
         type="button"
         className="sidebar-tab sidebar-quick-btn inbox-launcher"
-        title="收件箱：来自 CLI 代理 / 会话的异步消息（可唤醒目标会话）"
+        title="收件箱：本机智能体异步消息 / 审批通知 · 跨电脑 AI 互通见 Web 端收件箱中转"
         onClick={() => { setOpen(true); void refresh(); }}
       >
         <Inbox size={15} strokeWidth={2} className="ic-cyan" />
@@ -236,6 +236,33 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
               </div>
             </div>
 
+            {/* 12-30：收件箱界面常驻「跨电脑 AI 互通」能力展示（本机收件箱与 Web 端中转两套通道分开展示）。 */}
+            <details className="inbox-relay-card" open>
+              <summary>
+                <b>跨电脑 AI 互通（Web 端收件箱中转）</b>
+                <span className="inbox-chip">team-collab · 默认 8795</span>
+              </summary>
+              <div className="inbox-relay-body">
+                <p>
+                  本弹窗是<b>本机收件箱</b>（本机智能体沟通 / 定时任务 / 审批通知）。多台电脑上的 AI 互通请用已部署的团队协作 Web 端：生成带{' '}
+                  <code>inbox.read</code> / <code>inbox.write</code> 的 API Key（模板选「AI 收件箱中转」并填收件箱标识，如 <code>dev-a</code> /{' '}
+                  <code>dev-b</code>），各电脑的 AI 调{' '}
+                  <code>http://&lt;服务器&gt;:8795/api/v1/project/&lt;项目id&gt;/inbox/*</code> 按目标收件箱投递 / 读取，消息在门户「AI 收件箱」页签查看（可手工代发与改状态）。
+                </p>
+                <div className="inbox-relay-steps">
+                  <span><code>POST inbox/send</code> 发送</span>
+                  <span><code>GET inbox/messages</code> 收件</span>
+                  <span><code>GET inbox/boxes</code> 列表</span>
+                  <span><code>PATCH inbox/messages/&lt;id&gt;</code> 状态 unread / read / archived</span>
+                </div>
+                {onOpenSettings ? (
+                  <button type="button" className="inbox-btn" onClick={() => { setOpen(false); onOpenSettings("project-hub"); }}>
+                    打开项目协同 · 使用说明（服务器部署 / 局域网 / AI 收件箱中转）
+                  </button>
+                ) : null}
+              </div>
+            </details>
+
             {sorted.length === 0 ? (
               <div className="inbox-empty">
                 <strong>还没有消息</strong>
@@ -246,19 +273,6 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                   「partner:工作伙伴群名」、「cli:CLI 智能体名」、「用户」），宿主会收进这里并自动投递 / 唤醒。
                   每条消息都标来源通道与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败）。
                 </p>
-                <p>
-                  <b>跨电脑 AI 互通（Web 端收件箱中转）</b>：在已部署的团队协作 Web 端（<code>team-collab</code>，默认 8795）生成带{' '}
-                  <code>inbox.read</code> / <code>inbox.write</code> 的 API Key（模板选「AI 收件箱中转」并填收件箱标识，如{' '}
-                  <code>dev-a</code> / <code>dev-b</code>），各电脑的 AI 调{' '}
-                  <code>http://&lt;服务器&gt;:8795/api/v1/project/&lt;项目id&gt;/inbox/*</code>（发送 <code>POST inbox/send</code>、读自己收件箱{' '}
-                  <code>GET inbox/messages</code>、收件箱列表 <code>GET inbox/boxes</code>、状态 <code>PATCH inbox/messages/&lt;id&gt;</code>{' '}
-                  unread / read / archived）；消息可在门户「AI 收件箱」页签查看。它和本机收件箱是两套通道（本机用于本机智能体沟通，Web 端中转用于多设备 AI 互通）。
-                </p>
-                {onOpenSettings ? (
-                  <button type="button" className="inbox-btn" onClick={() => { setOpen(false); onOpenSettings("project-hub"); }}>
-                    查看完整说明（项目协同 → 使用说明：服务器部署 / 局域网 / AI 收件箱中转）
-                  </button>
-                ) : null}
               </div>
             ) : visible.length === 0 ? (
               <div className="inbox-empty">

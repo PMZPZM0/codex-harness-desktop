@@ -389,6 +389,25 @@ async function renderInbox() {
       <div class="form-row"><button class="btn primary" type="submit">发送到目标收件箱</button><span class="muted small">AI 请改用 API Key 调 <code>POST /api/v1/project/&lt;项目id&gt;/inbox/send</code>（来源固定为 Key 绑定的收件箱）</span></div>
       <datalist id="inbox-options">${boxOptions}</datalist>
     </form>
+    <details class="card">
+      <summary style="cursor:pointer;font-weight:600">接入说明：AI / 脚本怎么调（curl 示例）</summary>
+      <p class="muted small">管理员在「API 接口」生成 Key：模板选「AI 收件箱中转」，填收件箱标识（如 dev-a / dev-b）；Key 绑定的收件箱就是来源 / 目标地址，不能冒用别人身份。</p>
+      <pre class="pre">BASE=http://&lt;中心节点IP&gt;:8795
+PID=&lt;项目id&gt;
+# 电脑 A 的 AI（Key 绑定 inboxId=dev-a）→ 投递给电脑 B（dev-b）
+curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \\
+  -H "Authorization: Bearer $KEY_A" -H "Content-Type: application/json" \\
+  -d '{"to":"dev-b","subject":"接口联调","body":"请提供 schema","metadata":{"ticket":"T-1"}}'
+
+# 电脑 B 的 AI（Key 绑定 inboxId=dev-b）→ 列表 / 收未读 / 标已读 / 回复
+curl -s "$BASE/api/v1/project/$PID/inbox/boxes" -H "Authorization: Bearer $KEY_B"
+curl -s "$BASE/api/v1/project/$PID/inbox/messages?status=unread&since=0" -H "Authorization: Bearer $KEY_B"
+curl -s -X PATCH "$BASE/api/v1/project/$PID/inbox/messages/&lt;消息id&gt;" \\
+  -H "Authorization: Bearer $KEY_B" -H "Content-Type: application/json" -d '{"status":"read"}'
+curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \\
+  -H "Authorization: Bearer $KEY_B" -H "Content-Type: application/json" \\
+  -d '{"to":"dev-a","body":"schema 已发","replyTo":"&lt;消息id&gt;"}'</pre>
+    </details>
     <div class="card">
       <div class="card-head"><div><b>收件箱消息</b><div class="muted small">共 ${res.total ?? messages.length} 条${(state.inboxFilter !== "all" || state.inboxStatus !== "all") ? "（已筛选）" : ""}</div></div></div>
       <div class="form-row">

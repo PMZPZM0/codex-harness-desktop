@@ -511,7 +511,10 @@ ok(
     && /function renderInbox/.test(tcApp) && /"inbox", "AI 收件箱"/.test(tcApp) && /name="inboxId"/.test(tcApp)
     && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp)
     && /跨电脑 AI 互通（Web 端收件箱中转）/.test(inboxUi) && /inbox\.read/.test(inboxUi) && /AI 收件箱中转/.test(inboxUi)
+    && /details className="inbox-relay-card" open/.test(inboxUi) && /\.inbox-relay-card/.test(read("src/styles/72-agent-switcher-inbox.css"))
     && /onOpenSettings\("project-hub"\)/.test(inboxUi) && /API 收件箱中转/.test(inboxUi) === false
+    && /接入说明：AI \/ 脚本怎么调/.test(tcApp) && /inbox\/boxes/.test(tcApp)
+    && /收件箱（本机 \+ 跨设备 AI 中转）/.test(read("README.md")) && /收件箱中转（Web 端多设备 AI 互通/.test(read("docs/FEATURE-INVENTORY.md"))
     && /AI 收件箱中转/.test(guideSrc) && /inbox\/send/.test(guideSrc)
     && /inbox_relay/.test(read("team-collab/README.md")) && /8\.3 AI 收件箱中转/.test(read("docs/TEAM-COLLAB-LAN.md"))
     && /apiV1\(tokenA, projectId, "inbox\/send"/.test(tcSmoke) && /收件箱中转/.test(tcSmoke),

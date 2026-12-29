@@ -290,6 +290,18 @@
 .inbox-empty p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; }
 .inbox-empty code { font-family: var(--mono); font-size: 11px; color: var(--text); }
 .inbox-empty > .inbox-btn { margin-top: 10px; }
+/* 12-30：收件箱弹窗常驻「跨电脑 AI 互通（Web 端收件箱中转）」说明卡 */
+.inbox-relay-card { border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: 11px; background: color-mix(in srgb, var(--accent) 5%, var(--panel)); padding: 8px 11px; }
+.inbox-relay-card > summary { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: pointer; list-style: none; font-size: 12px; color: var(--text); }
+.inbox-relay-card > summary::-webkit-details-marker { display: none; }
+.inbox-relay-card > summary b { font-weight: 600; }
+.inbox-relay-card > summary::before { content: "▸"; color: var(--accent); font-size: 11px; }
+.inbox-relay-card[open] > summary::before { content: "▾"; }
+.inbox-relay-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 7px; }
+.inbox-relay-body p { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.inbox-relay-body code { font-family: var(--mono); font-size: 10.8px; color: var(--text); }
+.inbox-relay-steps { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); }
+.inbox-relay-steps span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 .inbox-list {
   display: flex;
   flex-direction: column;
