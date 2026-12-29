@@ -80,6 +80,7 @@ const CHANNELS = [
   "save-sync", "remove-entity", "create-demo",
   "save-pm-connector", "test-pm-connector", "sync-subsystem", "sync-project",
   "set-enabled", "create-token", "revoke-token",
+  "save-dev-record", "export-baseline",
 ];
 
 ok(
@@ -154,20 +155,36 @@ ok(
 
 ok(
   CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
-    && /prefix: "projecthub", count: 29/.test(registry)
+    && /prefix: "projecthub", count: 31/.test(registry)
     && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
     && /projectHubFeature/.test(read("electron/composition.gen.ts"))
     && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
     && /"projecthub"/.test(genSkill),
-  "IPC 域 projecthub：29 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+  "IPC 域 projecthub：31 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token、团队协作 save-dev-record/export-baseline）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+);
+
+ok(
+  /PROJECT_API_SCOPES/.test(lib) && /API_TOKEN_TEMPLATES/.test(lib) && /export function normalizeApiScopes/.test(lib)
+    && /export function actorHasApiScope/.test(lib) && /readonly/.test(lib) && /ai_extension/.test(lib) && /external_team/.test(lib)
+    && /tokenScopes/.test(read("electron/project-hub-tokens.ts")) && /expiresAt/.test(read("electron/project-hub-tokens.ts"))
+    && /actorHasApiScope\(actor, requiredScope\)/.test(read("electron/hub/project-http.ts")) && /ROUTE_SCOPE/.test(read("electron/hub/project-http.ts"))
+    && /projectHubSaveDevRecord/.test(backend) && /projectHubExportBaseline/.test(backend)
+    && /devRecords/.test(libTypes) && /DevRecord/.test(libTypes) && /devRecords: store\.devRecords/.test(read("electron/project-hub-core.ts"))
+    && /buildBaselinePackage/.test(read("electron/project-hub-collab.ts")) && /export-baseline/.test(read("electron/hub/project-http.ts"))
+    && /DevRecordsPanel/.test(page) && /devrecords/.test(read("src/features/settings-project-hub/tabs.ts"))
+    && /API_TOKEN_TEMPLATES/.test(settingsPanel) && /PROJECT_API_SCOPES/.test(settingsPanel) && /projectHubExportBaseline/.test(settingsPanel)
+    && /phub-dev-item/.test(css) && /phub-scope-grid/.test(css)
+    && /buildStoreZip/.test(read("src/lib/project-hub-baseline.mjs")) && /codex-harness-baseline@1/.test(read("src/lib/project-hub-baseline.mjs"))
+    && /API_TOKEN_TEMPLATES/.test(read("tests/project-hub-collab.test.mjs")) && /buildBaselinePackage/.test(read("tests/project-hub-collab.test.mjs")),
+  "团队协作改造：API 令牌权限化（6 项权限/4 套模板/到期/服务端逐接口校验）+ 开发记录 append-only（新页签/op/IPC/快照裁剪）+ 项目主体基线（Project repo/baselineVersion/extensions + manifest+store-only zip 导出）",
 );
 
 ok(
   /ProjectHubSettingsSection/.test(page) && /projectHubState\(\)/.test(page) && /projectHubSaveProject/.test(page)
     && /projectHubCreateDemo/.test(page) && /项目协同/.test(page) && /我的角色：/.test(page)
     && /DashboardPanel/.test(page) && /SubmissionsPanel/.test(page) && /MeetingsPanel/.test(page) && /KnowledgePanel/.test(page)
-    && /PlanPanel/.test(page) && /ProjectSettingsPanel/.test(page),
-  "设置页主壳：项目切换/角色标识/新建项目/载入示例/六页签（总览、提交审核、计划与交付、会议与决议、记忆治理、项目设置）",
+    && /DevRecordsPanel/.test(page) && /PlanPanel/.test(page) && /ProjectSettingsPanel/.test(page),
+  "设置页主壳：项目切换/角色标识/新建项目/载入示例/七页签（总览、提交审核、计划与交付、会议与决议、开发记录、记忆治理、项目设置）",
 );
 
 ok(

@@ -7,7 +7,7 @@
  */
 import crypto from "node:crypto";
 import { logActivity, op, readProjectHubStore, requireProject, str, uid, withStore, type Actor, type Input, type OpResult } from "./project-hub-core";
-import { PROJECT_ROLES, projectRoleMeta } from "../src/lib/project-hub.mjs";
+import { PROJECT_API_SCOPE_IDS, PROJECT_ROLES, normalizeApiScopes, projectRoleMeta, templateApiScopes } from "../src/lib/project-hub.mjs";
 import type { ProjectApiToken } from "../src/lib/project-hub.mjs";
 
 function sha256(text: string): string {
@@ -35,16 +35,30 @@ export async function projectHubCreateToken(input: Input): Promise<OpResult> {
       companyId = "";
     }
     const label = str(input?.label).slice(0, 60) || `${meta.label}令牌`;
+    /* 12-29 权限化：管理员可用 scopes 显式勾选，或用 template 角色模板；都没给 = 全部权限（旧行为兼容）。 */
+    const templateScopes = input?.template ? templateApiScopes(input.template) : null;
+    if (input?.template && !templateScopes) throw new Error("未知的令牌权限模板");
+    const scopes = input?.scopes !== undefined ? normalizeApiScopes(input.scopes) : (templateScopes ?? [...PROJECT_API_SCOPE_IDS]);
+    if (scopes.length === 0 && input?.scopes !== undefined) throw new Error("至少授予一项接口权限");
+    /* 到期时间：支持 expiresAt（毫秒时间戳）或 expiresInDays（天数，0 = 永不过期）。 */
+    const now = Date.now();
+    let expiresAt = 0;
+    if (input?.expiresAt !== undefined && input.expiresAt !== null && input.expiresAt !== "") expiresAt = Number(input.expiresAt) || 0;
+    else if (input?.expiresInDays !== undefined) expiresAt = Math.max(0, Number(input.expiresInDays) || 0) > 0 ? now + Math.max(0, Number(input.expiresInDays)) * 86400000 : 0;
+    if (expiresAt && expiresAt <= now) throw new Error("令牌到期时间必须晚于当前时间");
     const raw = `phb_${crypto.randomBytes(24).toString("hex")}`;
     const activeCount = store.apiTokens.filter((t) => t.projectId === project.id && !t.revokedAt).length;
     const token: ProjectApiToken = {
       id: uid("tok"), projectId: project.id, label: label || `令牌-${activeCount + 1}`, hash: sha256(raw), role: role as ProjectApiToken["role"],
-      ...(companyId ? { companyId } : {}), createdBy: actor.id, createdByName: actor.name, createdAt: Date.now(),
+      scopes,
+      ...(expiresAt ? { expiresAt } : {}),
+      ...(str(input?.note) ? { note: str(input?.note).slice(0, 200) } : {}),
+      ...(companyId ? { companyId } : {}), createdBy: actor.id, createdByName: actor.name, createdAt: now,
     };
     store.apiTokens.push(token);
-    logActivity(store, project.id, actor, "token", `创建项目 API 令牌「${token.label}」（${meta.label}）`, { type: "token", id: token.id });
+    logActivity(store, project.id, actor, "token", `创建项目 API 令牌「${token.label}」（${meta.label}，${scopes.length} 项权限${expiresAt ? `，${new Date(expiresAt).toLocaleDateString()} 到期` : ""}）`, { type: "token", id: token.id });
     /* ⛔ 原值只出现在 result.token（一次性）；快照里只有公开字段。 */
-    return { id: token.id, label: token.label, role: token.role, companyId: token.companyId ?? "", token: raw };
+    return { id: token.id, label: token.label, role: token.role, companyId: token.companyId ?? "", scopes, expiresAt: expiresAt || 0, token: raw };
   });
 }
 
@@ -72,6 +86,8 @@ export async function resolveProjectTokenActor(rawToken: string): Promise<Actor 
   const store = await readProjectHubStore();
   const hit = store.apiTokens.find((t) => t.hash === hash && !t.revokedAt);
   if (!hit) return null;
+  /* 12-29 权限化：过期令牌按无效处理（与吊销同一口径）。 */
+  if (hit.expiresAt && Number(hit.expiresAt) <= Date.now()) return null;
   if (!hit.lastUsedAt || Date.now() - hit.lastUsedAt > 60_000) {
     void withStore((s) => {
       const target = s.apiTokens.find((t) => t.id === hit.id && !t.revokedAt);
@@ -82,5 +98,6 @@ export async function resolveProjectTokenActor(rawToken: string): Promise<Actor 
     id: `token:${hit.id}`, name: `令牌:${hit.label}`, username: `token:${hit.id}`,
     isHubAdmin: false, mode: "token",
     projectRole: hit.role, companyId: hit.companyId ?? "", projectId: hit.projectId,
+    tokenScopes: Array.isArray(hit.scopes) && hit.scopes.length > 0 ? normalizeApiScopes(hit.scopes) : [...PROJECT_API_SCOPE_IDS],
   };
 }

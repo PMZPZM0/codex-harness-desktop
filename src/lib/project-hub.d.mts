@@ -7,6 +7,8 @@ export type HubActor = {
   id: string; name: string; username?: string; isHubAdmin?: boolean; mode?: string;
   /** 项目 API 令牌（容器 / 远程智能体）带上的受限身份：只在本项目按指定角色生效。 */
   projectRole?: ProjectRoleId; companyId?: string; projectId?: string;
+  /** 令牌被授予的接口权限（缺省=全部；仅 mode === "token" 时有意义）。 */
+  tokenScopes?: string[];
 };
 
 export type CompanyKind = "client" | "vendor" | "supervisor" | "other";
@@ -89,6 +91,12 @@ export type Project = {
   code: string;
   /** 项目工作区（绝对路径）：项目文件与提交文件落在这里的 .codex-harness/project/ 下。 */
   workspace?: string;
+  /** 项目主体来源说明（仓库地址 / 基线包来源，团队协作分发用）。 */
+  repo?: string;
+  /** 项目主体基线版本（如 v1.0；导出基线包时写入 manifest 与文件名）。 */
+  baselineVersion?: string;
+  /** 扩展点与接口约定说明（给外部团队 / AI 看：在哪里扩展、哪些接口可改、禁止改什么）。 */
+  extensions?: string;
   clientCompanyId: string;
   description?: string;
   status: "active" | "on_hold" | "closed";
@@ -327,6 +335,11 @@ export type ProjectApiToken = {
   hash: string;
   role: ProjectRoleId;
   companyId?: string;
+  /** 管理员授予的接口权限（缺省/旧令牌 = 全部权限）。 */
+  scopes?: string[];
+  /** 到期时间（毫秒时间戳；缺省 = 永不过期）。 */
+  expiresAt?: number;
+  note?: string;
   createdBy?: string;
   createdByName?: string;
   createdAt: number;
@@ -334,6 +347,22 @@ export type ProjectApiToken = {
   revokedAt?: number;
 };
 export type PublicProjectToken = Omit<ProjectApiToken, "hash">;
+
+/** 开发记录（append-only，只增不改；开发过程中上传到项目主档）。 */
+export type DevRecord = {
+  id: string;
+  projectId: string;
+  subsystemId?: string;
+  companyId?: string;
+  title: string;
+  content: string;
+  tags: string[];
+  /** desktop = 桌面端录入 / api = 接口写入 / team = 外部团队上报。 */
+  source: "desktop" | "api" | "team";
+  authorId?: string;
+  authorName: string;
+  createdAt: number;
+};
 
 export type ProjectHubStore = {
   version: number;
@@ -349,6 +378,8 @@ export type ProjectHubStore = {
   syncLogs: SyncLog[];
   syncLinks: SyncLink[];
   apiTokens: ProjectApiToken[];
+  /** 开发记录（append-only；只增不改不删）。 */
+  devRecords: DevRecord[];
   /** 全局开关（默认关闭：开启后才向智能体注入项目上下文/工具、写收件箱审批通知）。 */
   prefs: { enabled: boolean };
   activity: ActivityEntry[];
@@ -377,8 +408,18 @@ export type ProjectHubSnapshot = {
   syncLinks: SyncLink[];
   /** 项目 API 令牌（只给可见项目、公开字段；⛔ 不含 hash）。 */
   projectTokens: PublicProjectToken[];
+  devRecords: DevRecord[];
   activity: ActivityEntry[];
 };
+
+export type ProjectApiScope = { id: string; label: string; desc: string };
+export type ApiTokenTemplate = { id: string; label: string; scopes: string[] };
+export const PROJECT_API_SCOPES: readonly ProjectApiScope[];
+export const PROJECT_API_SCOPE_IDS: readonly string[];
+export const API_TOKEN_TEMPLATES: readonly ApiTokenTemplate[];
+export function normalizeApiScopes(raw: unknown): string[];
+export function templateApiScopes(templateId: unknown): string[] | null;
+export function actorHasApiScope(actor: { mode?: string; tokenScopes?: string[] } | null | undefined, scope: string): boolean;
 
 export type ProjectAccess = {
   role: ProjectRoleId;

@@ -1,0 +1,11 @@
+{
+  "name": "team-collab",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Codex Harness 团队协作子项目（本地先行）：服务器端项目主体发放 / 提交审核 / 开发记录 / 记忆同步 / Admin API Key 权限管理（零依赖 Node + 原生网页门户）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node scripts/smoke-test.mjs"
+  }
+}

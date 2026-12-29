@@ -395,3 +395,46 @@ export function validateSubmissionInput(input) {
   if (!String(input?.subsystemId ?? "").trim()) return "请选择所属子系统/厂家";
   return "";
 }
+
+/* ── 项目 API 令牌权限（12-29 团队协作改造）：管理员生成接口、管理员决定权限 ── */
+
+/** 项目 API 可授予的接口权限目录（粗粒度：项目/读写/基线；管理员按令牌勾选或选模板）。 */
+export const PROJECT_API_SCOPES = Object.freeze([
+  { id: "project.read", label: "读取项目状态与上下文", desc: "读取项目快照、主档、扩展点、交付物与记忆（按角色与厂家裁剪）" },
+  { id: "submission.write", label: "提交与评审", desc: "新建/修改提交、送审、评审通过/退回/入基线；维护计划、会议、风险、待办" },
+  { id: "record.read", label: "查看开发记录", desc: "读取 append-only 开发记录" },
+  { id: "record.write", label: "上传开发记录", desc: "追加开发记录（只增不改）" },
+  { id: "memory.write", label: "写入项目记忆", desc: "写入/确认/设权威/取代/废止项目记忆条目" },
+  { id: "baseline.read", label: "下载项目主体基线", desc: "导出项目主体基线包与 manifest" },
+]);
+
+/** 全部权限 id（顺序即目录顺序）。 */
+export const PROJECT_API_SCOPE_IDS = Object.freeze(PROJECT_API_SCOPES.map((s) => s.id));
+
+/** 令牌权限角色模板（管理员建令牌时选一套，可再微调勾选）。 */
+export const API_TOKEN_TEMPLATES = Object.freeze([
+  { id: "readonly", label: "只读（问答 / 检索）", scopes: ["project.read", "record.read"] },
+  { id: "ai_extension", label: "AI 拓展助手", scopes: ["project.read", "record.read", "record.write", "submission.write", "memory.write"] },
+  { id: "external_team", label: "外部团队（下载基线 + 提交 + 记录）", scopes: ["project.read", "submission.write", "record.read", "record.write", "memory.write", "baseline.read"] },
+  { id: "full", label: "全部权限", scopes: [...PROJECT_API_SCOPE_IDS] },
+]);
+
+/** 归一权限列表：缺省/非数组 = 全部权限（向后兼容旧令牌）；只保留目录内 id 并按目录顺序去重。 */
+export function normalizeApiScopes(raw) {
+  if (!Array.isArray(raw)) return [...PROJECT_API_SCOPE_IDS];
+  const set = new Set(raw.map((item) => String(item ?? "").trim()).filter(Boolean));
+  return PROJECT_API_SCOPE_IDS.filter((id) => set.has(id));
+}
+
+/** 按模板 id 取权限列表（未知模板返回 null）。 */
+export function templateApiScopes(templateId) {
+  const hit = API_TOKEN_TEMPLATES.find((t) => t.id === String(templateId ?? "").trim());
+  return hit ? [...hit.scopes] : null;
+}
+
+/** 判断权限令牌 actor 是否拥有某接口权限（非令牌 actor 恒 true：会话身份走角色 RBAC）。 */
+export function actorHasApiScope(actor, scope) {
+  if (!actor || actor.mode !== "token") return true;
+  const scopes = Array.isArray(actor.tokenScopes) ? actor.tokenScopes : [...PROJECT_API_SCOPE_IDS];
+  return scopes.includes(String(scope ?? ""));
+}

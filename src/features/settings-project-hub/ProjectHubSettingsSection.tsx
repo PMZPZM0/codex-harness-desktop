@@ -11,6 +11,7 @@ import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { AppSelect } from "../../components/AppSelect";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { DashboardPanel } from "./Dashboard";
+import { DevRecordsPanel } from "./DevRecordsPanel";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { MeetingsPanel } from "./MeetingsPanel";
 import { PlanPanel } from "./PlanPanel";
@@ -282,6 +283,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
           {tab === "submissions" ? <SubmissionsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
           {tab === "plan" ? <PlanPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
           {tab === "meetings" ? <MeetingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+          {tab === "devrecords" ? <DevRecordsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
           {tab === "knowledge" ? <KnowledgePanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
           {tab === "settings" && allowedTabs.includes("settings") ? <ProjectSettingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
         </>

@@ -25,6 +25,7 @@ import type {
   Company,
   Decision,
   Deliverable,
+  DevRecord,
   HubActor,
   HubUserOption,
   KnowledgeEntry,
@@ -136,7 +137,7 @@ function emptyStore(): ProjectHubStore {
   return {
     version: 1, updatedAt: Date.now(),
     companies: [], projects: [], submissions: [], meetings: [], decisions: [],
-    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], apiTokens: [], prefs: { enabled: false }, activity: [],
+    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], apiTokens: [], devRecords: [], prefs: { enabled: false }, activity: [],
   };
 }
 
@@ -163,6 +164,13 @@ function normalizeStore(raw: unknown): ProjectHubStore {
   base.syncLogs = arr<SyncLog>(doc.syncLogs);
   base.syncLinks = arr<SyncLink>(doc.syncLinks);
   base.apiTokens = arr<ProjectApiToken>(doc.apiTokens);
+  base.devRecords = arr<DevRecord>(doc.devRecords).map((r) => ({
+    ...r,
+    tags: arr<string>(r.tags),
+    title: str(r.title).slice(0, 160),
+    content: str(r.content).slice(0, 20000),
+    source: r.source === "api" || r.source === "team" ? r.source : "desktop",
+  }));
   base.prefs = { enabled: doc.prefs?.enabled === true };
   base.activity = arr<ActivityEntry>(doc.activity);
   return base;
@@ -320,6 +328,16 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
       const acc = p ? projectAccessOf(actor, p) : null;
       return Boolean(p && acc?.canManageMembers);
     }).map(({ hash: _hash, ...rest }) => rest),
+    /* 开发记录（append-only）：厂家只看到本厂家与甲方记录，别家内部记录不外泄。 */
+    devRecords: store.devRecords.filter((r) => pids.has(r.projectId) && (() => {
+      const acc = accessOf(r.projectId);
+      if (!acc || !acc.isVendor) return true;
+      if (String(r.authorId ?? "") === actor.id) return true;
+      const company = str(r.companyId);
+      const project = byId.get(r.projectId);
+      const own = new Set((project?.subsystems ?? []).filter((sys) => sys.vendorCompanyId === acc.companyId).map((sys) => sys.id));
+      return !company || company === acc.companyId || company === str(project?.clientCompanyId) || (r.subsystemId ? own.has(r.subsystemId) : false);
+    })()).slice(-500),
     /* 最近动态：厂家只看到本厂家与甲方产生的动态，别家内部活动不外泄。 */
     activity: store.activity.filter((a) => pids.has(a.projectId) && (() => {
       const acc = accessOf(a.projectId);

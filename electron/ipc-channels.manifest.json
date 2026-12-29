@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 807,
+  "count": 809,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -8019,6 +8019,26 @@
       "invokeArgs": "input",
       "cast": null,
       "note": "12-29：项目协同——吊销项目 API 令牌（立即失效）"
+    },
+    {
+      "name": "projectHubSaveDevRecord",
+      "channel": "projecthub:save-dev-record",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29 团队协作：追加开发记录（append-only；观察员不可写；令牌需 record.write 权限）"
+    },
+    {
+      "name": "projectHubExportBaseline",
+      "channel": "projecthub:export-baseline",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29 团队协作：导出项目主体基线包（manifest + zip 的 base64；令牌需 baseline.read 权限）"
     },
     {
       "name": "projectHubRemoveEntity",

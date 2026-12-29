@@ -20,11 +20,13 @@ import { resolveProjectTokenActor } from "../project-hub-tokens";
 import { isProjectHubEnabledSync } from "../project-hub-prefs";
 import { accountAccessOfUser, accountFeatureAllowed } from "./account-access";
 import {
+  projectHubExportBaseline,
   projectHubGetState,
   projectHubKnowledgeAction,
   projectHubMeetingAction,
   projectHubSaveAction,
   projectHubSaveDeliverable,
+  projectHubSaveDevRecord,
   projectHubSaveKnowledge,
   projectHubSaveMeeting,
   projectHubSaveMilestone,
@@ -32,6 +34,7 @@ import {
   projectHubSaveSubmission,
   projectHubSubmissionAction,
 } from "../project-hub";
+import { PROJECT_API_SCOPES, actorHasApiScope } from "../../src/lib/project-hub.mjs";
 
 const PROJECT_PREFIX = "/api/project-hub";
 const MAX_BODY_BYTES = 512 * 1024;
@@ -79,6 +82,26 @@ const POST_ROUTES: Record<string, (input: OpInput) => Promise<unknown>> = {
   "save-action": projectHubSaveAction,
   "save-meeting": projectHubSaveMeeting,
   "meeting-action": projectHubMeetingAction,
+  /* 12-29 团队协作改造：开发记录（append-only）+ 项目主体基线包导出（令牌需 record.write / baseline.read）。 */
+  "save-dev-record": projectHubSaveDevRecord,
+  "export-baseline": projectHubExportBaseline,
+};
+
+/** 接口路由 → 所需令牌权限（12-29 权限化：管理员给令牌授权限，服务端逐接口校验；会话身份走角色 RBAC 不受限）。 */
+const ROUTE_SCOPE: Record<string, string> = {
+  "state": "project.read",
+  "save-submission": "submission.write",
+  "submission-action": "submission.write",
+  "save-deliverable": "submission.write",
+  "save-milestone": "submission.write",
+  "save-risk": "submission.write",
+  "save-action": "submission.write",
+  "save-meeting": "submission.write",
+  "meeting-action": "submission.write",
+  "save-knowledge": "memory.write",
+  "knowledge-action": "memory.write",
+  "save-dev-record": "record.write",
+  "export-baseline": "baseline.read",
 };
 
 async function resolveActor(req: HubHttpRequest): Promise<{ ok: true; actor: Actor } | { ok: false; response: HubHttpResponse }> {
@@ -116,6 +139,13 @@ export async function handleProjectHubHttpRequest(req: HubHttpRequest): Promise<
     return json(403, { ok: false, error: "项目协同未对你的账号开放（请联系管理员在 登录与团队 → 账号权限与功能展示 中开启）" });
   }
   const route = pathname.slice(PROJECT_PREFIX.length).replace(/^\/+/, "");
+
+  /* 令牌权限校验（会话身份不受限）：缺权限直接 403，并告知缺哪一项。 */
+  const requiredScope = ROUTE_SCOPE[route];
+  if (requiredScope && !actorHasApiScope(actor, requiredScope)) {
+    const label = PROJECT_API_SCOPES.find((s) => s.id === requiredScope)?.label ?? requiredScope;
+    return json(403, { ok: false, error: `令牌缺少权限：${label}（${requiredScope}）` });
+  }
 
   return runWithActorContext(actor, async () => {
     if (route === "ping" && method === "GET") {

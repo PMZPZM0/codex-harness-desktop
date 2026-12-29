@@ -1794,6 +1794,10 @@ interface Window {
     projectHubCreateToken(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——吊销项目 API 令牌（立即失效） */
     projectHubRevokeToken(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29 团队协作：追加开发记录（append-only；观察员不可写；令牌需 record.write 权限） */
+    projectHubSaveDevRecord(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29 团队协作：导出项目主体基线包（manifest + zip 的 base64；令牌需 baseline.read 权限） */
+    projectHubExportBaseline(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——按类型删除条目（逐类鉴权；有引用的子系统/交付物拒绝删除） */
     projectHubRemoveEntity(input: { entityType?: string; entityId?: string }): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */

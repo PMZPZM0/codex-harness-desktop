@@ -136,6 +136,9 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
         clientCompanyId: str(input?.clientCompanyId),
         description: str(input?.description).slice(0, 4000),
         workspace: normalizeWorkspaceInput(input?.workspace, defaultProjectWorkspace(projectId)),
+        repo: str(input?.repo).slice(0, 300),
+        baselineVersion: str(input?.baselineVersion).slice(0, 40),
+        extensions: str(input?.extensions).slice(0, 8000),
         status: "active",
         startDate: str(input?.startDate),
         targetDate: str(input?.targetDate),
@@ -162,6 +165,10 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
     project.startDate = str(input?.startDate);
     project.targetDate = str(input?.targetDate);
     project.workspace = normalizeWorkspaceInput(input?.workspace, project.workspace || defaultProjectWorkspace(project.id));
+    /* 12-29 团队协作：项目主体来源 / 基线版本 / 扩展点约定（编辑主档时按字段覆盖，允许清空）。 */
+    if (input?.repo !== undefined) project.repo = str(input.repo).slice(0, 300);
+    if (input?.baselineVersion !== undefined) project.baselineVersion = str(input.baselineVersion).slice(0, 40);
+    if (input?.extensions !== undefined) project.extensions = str(input.extensions).slice(0, 8000);
     ensureProjectLayout(project);
     project.updatedAt = Date.now();
     logActivity(store, id, actor, "project", `更新项目设置「${project.name}」`, { type: "project", id });
@@ -185,6 +192,7 @@ export async function projectHubDeleteProject(projectId: string): Promise<OpResu
     store.knowledge = store.knowledge.filter((k) => k.projectId !== id);
     store.syncLogs = store.syncLogs.filter((l) => l.projectId !== id);
     store.syncLinks = store.syncLinks.filter((l) => l.projectId !== id);
+    store.devRecords = store.devRecords.filter((r) => r.projectId !== id);
     store.activity = store.activity.filter((a) => a.projectId !== id);
     return { deleted: id };
   });
