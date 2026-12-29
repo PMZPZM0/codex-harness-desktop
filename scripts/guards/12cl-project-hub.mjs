@@ -326,8 +326,17 @@ ok(
     && /PROJECT_HUB_MARK_START/.test(projectConventions) && /HARNESS-PROJECT-HUB:START/.test(projectConventions)
     && /enabled = snap\?\.enabled === true/.test(page) && /projectHubSetEnabled/.test(page) && /ToggleSwitch/.test(page)
     && /phub-disabled-hero/.test(page) && /phub-enable-bar/.test(css) && /phub-disabled-hero/.test(css)
-    && /与团队模式联动/.test(page) && /onOpenTeamPage/.test(page) && /onOpenTeamPage=\{\(\) => app\.setSettingsPage\("team"\)\}/.test(teamPage),
-  "项目协同总开关（默认关闭、右上角 ToggleSwitch）：关闭时不出现项目工具/不注入上下文/不跑自动同步/HTTP 403；开启才生效；与团队模式联动（团队共享根/管理员控制/去登录与团队）",
+    && /与团队模式联动/.test(page) && /onOpenTeamPage/.test(page) && /onOpenTeamPage=\{\(\) => app\.setSettingsPage\("hub-auth"\)\}/.test(teamPage),
+  "项目协同总开关（默认关闭、右上角 ToggleSwitch；须先开通团队模式）：关闭时不出现项目工具/不注入上下文/不跑自动同步/HTTP 403；开启才生效；与团队模式联动（团队共享根/管理员控制/去登录与团队 = hub-auth）",
+);
+
+ok(
+  /if \(hubBootState\(\)\.mode !== "team"\) return false/.test(read("electron/project-hub-prefs.ts"))
+    && /enabled: store\.prefs\?\.enabled === true && state\.mode === "team"/.test(read("electron/project-hub-core.ts"))
+    && /if \(next && hubBootState\(\)\.mode !== "team"\) throw new Error\("请先到「登录与团队」开通团队模式，再开启项目协同开关"\)/.test(backend)
+    && /teamReady = snap\?\.hubMode === "team"/.test(page) && /disabled=\{Boolean\(busy\) \|\| !snap\.actor\.isHubAdmin \|\| !teamReady\}/.test(page)
+    && /需先开通团队模式才能开启/.test(page),
+  "团队模式门控：项目协同开关须先开通团队模式（个人模式按关闭处理：快照/预检/开关拒绝开启 + 置灰提示 + 跳转登录与团队）",
 );
 
 ok(

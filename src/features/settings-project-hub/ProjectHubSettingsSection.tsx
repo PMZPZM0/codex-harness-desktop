@@ -149,8 +149,10 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
   };
 
   const enabled = snap?.enabled === true;
+  /* 12-29 用户令：团队项目开关必须先开通团队模式才能开启（个人模式置灰不可点）。 */
+  const teamReady = snap?.hubMode === "team";
   const toggleEnabled = async (next: boolean) => {
-    if (busy) return;
+    if (busy || (next && !teamReady)) return;
     await run(window.codex.projectHubSetEnabled(next), next ? "项目协同已开启：智能体现在会拿到项目上下文与协作工具" : "项目协同已关闭：不再影响正常对话");
   };
 
@@ -170,15 +172,17 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
         <div className="phub-enable-bar">
           <div className="phub-enable-info">
             <strong>项目协同开关</strong>
-            <small>{enabled ? "已开启：项目上下文/工具、审批收件箱与外部 PM 自动同步生效" : "默认关闭：不影响正常对话；需要时再打开"}</small>
+            <small>{!teamReady ? "需先开通团队模式才能开启（当前为个人模式）" : enabled ? "已开启：项目上下文/工具、审批收件箱与外部 PM 自动同步生效" : "默认关闭：不影响正常对话；需要时再打开"}</small>
           </div>
           <ToggleSwitch
             checked={enabled}
-            disabled={Boolean(busy) || !snap.actor.isHubAdmin}
+            disabled={Boolean(busy) || !snap.actor.isHubAdmin || !teamReady}
             label="项目协同开关"
-            title={!snap.actor.isHubAdmin
-              ? "只有系统管理员可以开关项目协同"
-              : enabled ? "关闭后不再向智能体注入项目上下文与工具" : "开启后项目协同参与智能体协作与审批通知"}
+            title={!teamReady
+              ? "需先到「登录与团队」开通团队模式，才能开启项目协同开关"
+              : !snap.actor.isHubAdmin
+                ? "只有系统管理员可以开关项目协同"
+                : enabled ? "关闭后不再向智能体注入项目上下文与工具" : "开启后项目协同参与智能体协作与审批通知"}
             onChange={(next) => void toggleEnabled(next)}
           />
         </div>
@@ -188,15 +192,17 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
         <div className="phub-disabled-hero">
           <div className="phub-empty-icon"><Briefcase size={24} /></div>
           <h3>项目协同未开启</h3>
-          <p>默认关闭，避免影响正常对话：关闭期间智能体不会收到项目上下文与项目工具（project_*），收件箱不产生提交审批通知，外部 PM 自动同步暂停。{snap.actor.isHubAdmin ? "需要甲方/多厂家协作时，在右上角打开开关即可启用。" : "需要甲方/多厂家协作时，请系统管理员在右上角打开开关。"}</p>
+          <p>{!teamReady
+            ? "项目协同是团队项目能力，需先到「登录与团队」开通团队模式；开通后再回来打开右上角开关。当前为个人模式，开关不可用，也不会向智能体注入项目上下文与 project_* 工具。"
+            : `默认关闭，避免影响正常对话：关闭期间智能体不会收到项目上下文与项目工具（project_*），收件箱不产生提交审批通知，外部 PM 自动同步暂停。${snap.actor.isHubAdmin ? "需要甲方/多厂家协作时，在右上角打开开关即可启用。" : "需要甲方/多厂家协作时，请系统管理员在右上角打开开关。"}`}</p>
           <div className="phub-team-link">
             <b>与团队模式联动</b>
             <p>
               {snap.hubMode === "team"
                 ? `当前为团队模式（${snap.teamMode === "isolated" ? "用户名独立文件 · 每个成员独立运行时/容器" : "共享智能体"}）：项目主数据落在团队共享目录，成员绑定 Hub 登录账号后按项目角色（甲方负责人/评审人、厂家项目经理/成员、观察员）裁剪页签与数据；开关只有系统管理员可以修改。多人多厂家项目协作推荐使用「用户名独立文件」工作方式。`
-                : "当前为个人模式：项目主档落在本机目录、免登录。开启团队模式后，项目主数据自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作；多人/独立容器协作推荐选「用户名独立文件」。"}
+                : "当前为个人模式：项目协同的团队项目开关不可开启。请先开通团队模式（推荐选「用户名独立文件」以支持多人/独立容器协作），再回来开启开关；开通后项目主数据自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作。"}
             </p>
-            {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」设置团队模式</button> : null}
+            {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」开通团队模式</button> : null}
           </div>
         </div>
       ) : null}

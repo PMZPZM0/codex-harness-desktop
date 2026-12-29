@@ -14,8 +14,9 @@ const ProjectHubSettingsSection = lazy(() => import("../../../../../settings-pro
 /** 设置页分组：团队与项目（工作伙伴群 + 项目协同）。 */
 export function teamPages(app: HarnessAppApi): Partial<Record<SettingsPage, SettingsPageEntry>> {
   return {
+    /* 12-29 修正：联动目标是「登录与团队」（hub-auth），不是「工作伙伴」（team）。 */
     "project-hub": {
-      render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} onOpenTeamPage={() => app.setSettingsPage("team")} />,
+      render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} onOpenTeamPage={() => app.setSettingsPage("hub-auth")} />,
     },
     team: {
       /* ⛔ 11-07 用户令「正反向联动做好一点」：群消息里的「来源」要能打开那条会话。

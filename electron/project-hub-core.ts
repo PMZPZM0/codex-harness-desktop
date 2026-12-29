@@ -297,7 +297,8 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
   const state = hubBootState();
   return {
     ok: true,
-    enabled: store.prefs?.enabled === true,
+    /* 12-29 用户令：团队项目开关只在团队模式下生效（个人模式即使旧数据 enabled 也按关闭展示）。 */
+    enabled: store.prefs?.enabled === true && state.mode === "team",
     actor,
     hubMode: state.mode,
     teamMode: state.teamMode,

@@ -3,18 +3,26 @@
 .phub-page .spin { animation: phub-spin 1s linear infinite; }
 @keyframes phub-spin { to { transform: rotate(360deg); } }
 
+/* 12-29 用户令：项目选择 + 状态徽章 + 角色 + 操作按钮「放一排」⇒ 不换行，左侧可压缩、按钮不缩。 */
 .phub-topbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap;
   padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel);
 }
-.phub-topbar-left { flex: 1 1 420px; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; row-gap: 6px; }
-.phub-topbar-right { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.phub-project-picker { flex: 0 1 230px; width: 230px; max-width: 100%; min-width: 150px; display: block; }
+.phub-topbar-left { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; overflow: hidden; }
+.phub-topbar-left > .phub-badge { flex: none; }
+.phub-topbar-right { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.phub-project-picker { flex: 1 1 110px; width: auto; min-width: 0; max-width: 230px; display: block; }
 .phub-project-picker .app-select-trigger { width: 100%; }
-.phub-topbar-right .secondary-setting, .phub-topbar-right .primary-setting { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.phub-topbar-right .secondary-setting, .phub-topbar-right .primary-setting { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .phub-role-chip {
   font-size: 11px; color: var(--muted); padding: 3px 8px; border-radius: 999px;
   background: var(--panel-2); border: 1px solid var(--line-soft);
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@container phub (max-width: 500px) {
+  .phub-topbar { flex-wrap: wrap; }
+  .phub-topbar-left { flex: 1 1 100%; }
+  .phub-topbar-right { flex: 1 1 100%; justify-content: flex-end; }
 }
 .phub-mode-note { margin: 0; font-size: 11px; color: var(--faint); line-height: 1.6; }
 .phub-mode-note code { font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); }
@@ -349,7 +357,6 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
   .phub-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .phub-form-grid { grid-template-columns: 1fr; }
   .phub-meeting-grid, .phub-company-grid, .phub-knowledge-rules, .phub-empty-tips, .phub-role-hints { grid-template-columns: 1fr; }
-  .phub-topbar-right { flex: 1 1 100%; justify-content: flex-end; }
   .phub-gantt-row { grid-template-columns: 110px 1fr; }
   .phub-gantt-row > .phub-badge { grid-column: 2; justify-self: start; }
 }

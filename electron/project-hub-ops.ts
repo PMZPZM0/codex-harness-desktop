@@ -16,6 +16,7 @@ import {
   validateSubmissionInput,
 } from "../src/lib/project-hub.mjs";
 import { normalizePmConfig } from "../src/lib/project-hub-sync.mjs";
+import { hubBootState } from "./hub/runtime-state";
 import { defaultProjectWorkspace } from "./project-hub-paths";
 import { removePmSecret } from "./project-hub-secrets";
 import { ensureProjectLayout, exportProjectMemory, removeSubmissionArtifacts, syncSubmissionToWorkspace } from "./project-hub-workspace";
@@ -101,11 +102,13 @@ export async function projectHubSaveCompany(input: Input): Promise<OpResult> {
   });
 }
 
-/** 打开/关闭项目协同总开关（默认关闭；仅系统管理员；团队模式下存在共享主档里全员生效）。 */
+/** 打开/关闭项目协同总开关（默认关闭；仅系统管理员；须先开通团队模式；团队模式下存在共享主档里全员生效）。 */
 export async function projectHubSetEnabled(enabled: boolean): Promise<OpResult> {
   return op(({ store, actor }) => {
     if (!actor.isHubAdmin) throw new Error("只有系统管理员可以开关项目协同");
     const next = enabled === true;
+    /* 12-29 用户令：团队项目开关必须先开通团队模式才能开启（关闭不受限，随时可关）。 */
+    if (next && hubBootState().mode !== "team") throw new Error("请先到「登录与团队」开通团队模式，再开启项目协同开关");
     store.prefs = { ...(store.prefs ?? { enabled: false }), enabled: next };
     /* 开启时顺手确保所有项目工作区目录/说明就绪（幂等；失败不阻断开关）。 */
     if (next) {
