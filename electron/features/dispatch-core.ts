@@ -32,7 +32,7 @@ import { lookupGroupThread } from "./group-talk";
    渲染层注册工具面与主进程执行端硬闸都读它（⛔ 别再写 `restricted && !dispatchOnly` 第二套判据）。 */
 import { ownsHostToolSurface, roleOfKind, sessionKindOf, type SessionFacts, type ThreadRoleState } from "../../src/lib/session-kind.mjs";
 import { projectAgentToolSchemas } from "../project-hub-agent-schemas";
-import { isProjectHubEnabledSync } from "../project-hub-prefs";
+import { isPersonalBoardAvailableSync, isProjectHubEnabledSync } from "../project-hub-prefs";
 import { MAIL_CATEGORIES } from "../../src/lib/mailbox-spec.mjs";
 // ── 调度（09-15）：让 Codex 在任意会话里调度 专家 / 专家团 / 子智能体 干活 ─────────────
 // 四层防护里主进程负责的部分：L3 执行侧硬闸、L4 并发/深度闸、L1 持久指令。
@@ -1048,8 +1048,12 @@ function dispatchMcpTools(): unknown[] {
         additionalProperties: false,
       },
     },
-    /* 12-29 项目协同：项目主档/提交审核/项目记忆 — 总开关默认关闭：关闭时工具面不出现，⛔ 不影响正常对话。 */
-    ...(isProjectHubEnabledSync() ? projectAgentToolSchemas() : []),
+    /* 12-29 项目协同：项目主档/提交审核/项目记忆 — 总开关默认关闭：关闭时工具面不出现，⛔ 不影响正常对话。
+       12-30 个人看板例外：个人模式（无需登录/团队模式/开关）只暴露 project_timeline（个人看板 AI 维护）；
+       团队模式下仍全部随总开关。 */
+    ...(isProjectHubEnabledSync()
+      ? projectAgentToolSchemas()
+      : (isPersonalBoardAvailableSync() ? projectAgentToolSchemas().filter((tool) => tool.name === "project_timeline") : [])),
   ];
 }
 

@@ -4,7 +4,7 @@
  * 界面：项目切换 + 总览仪表盘 + 提交审核看板 + 计划与交付 + 会议/决议/待办 + 记忆治理 + 项目设置。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Briefcase, CheckCircle2, FolderPlus, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { BookOpen, Briefcase, CheckCircle2, FolderPlus, History, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
 import { PROJECT_ROLES, PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
@@ -28,10 +28,13 @@ export type ProjectHubSettingsSectionProps = {
   openAppConfirm?: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;
   /** 联动入口：跳到「登录与团队」设置页。 */
   onOpenTeamPage?: () => void;
+  /** 12-30：个人看板独立入口模式（设置 → 个人看板 / 侧栏「个人看板」）——
+   *  只渲染个人项目可视化看板（项目选择 + 新建/示例 + MyBoardPanel），⛔ 不依赖登录 / 团队模式 / 项目协同开关。 */
+  personalBoardOnly?: boolean;
 };
 
-/** 项目协同设置页主壳：加载快照、切换项目/页签、新建项目与载入示例。 */
-export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeamPage }: ProjectHubSettingsSectionProps) {
+/** 项目协同设置页主壳：加载快照、切换项目/页签、新建项目与载入示例；personalBoardOnly 时只出个人看板。 */
+export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeamPage, personalBoardOnly = false }: ProjectHubSettingsSectionProps) {
   const [snap, setSnap] = useState<ProjectHubSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -162,7 +165,53 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
   };
 
   return (
-    <section className="settings-section stack settings-exp-page phub-page" data-testid="project-hub-settings">
+    <section className="settings-section stack settings-exp-page phub-page" data-testid={personalBoardOnly ? "personal-board-settings" : "project-hub-settings"}>
+      {personalBoardOnly ? (
+        <>
+          <SettingsPageHero
+            icon={<History size={20} />}
+            title="个人看板"
+            subtitle="个人项目可视化看板：按项目把 Git 提交与开发时间线合并为统一时间线——按天 / 按开发者汇总，突出需代码审查的提交或变更；未关联 Git 仓库时只展示开发时间线并提示「暂无 Git 提交记录」。免登录、不依赖团队模式与项目协同开关。"
+            hint={project ? `${project.code} · ${project.name}` : (snap ? `${snap.projects.length} 个项目` : undefined)}
+          />
+          {flash ? <div className="phub-flash" role="status"><CheckCircle2 size={13} /><span>{flash}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setFlash("")}><X size={12} /></button></div> : null}
+          {error ? <div className="phub-error is-standalone" role="alert"><span>{error}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setError("")}><X size={12} /></button></div> : null}
+          {loading && !snap ? (
+            <div className="phub-loading"><LoaderCircle size={15} className="spin" />正在读取个人看板数据…</div>
+          ) : !snap ? null : snap.projects.length === 0 ? (
+            <div className="phub-empty-hero">
+              <div className="phub-empty-icon"><Briefcase size={24} /></div>
+              <h3>个人看板 · 还没有项目</h3>
+              <p>个人看板按项目展示 Git 提交与开发时间线（按天 / 开发者汇总、需审查高亮、AI 经 project_timeline 持续维护）。新建一个项目并在看板里关联本地 Git 仓库，或先载入示例项目看看效果。</p>
+              {isHubAdmin ? (
+                <div className="phub-empty-actions">
+                  <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><FolderPlus size={14} />新建项目</button>
+                  <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={14} />载入示例项目</button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="phub-topbar">
+                <div className="phub-topbar-left">
+                  <span className="phub-project-picker">
+                    <AppSelect value={projectId} onChange={(value) => setProjectId(value)} ariaLabel="切换项目" options={snap.projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />
+                  </span>
+                  {project ? <PhubBadge tone={project.status === "active" ? "green" : "amber"}>{PROJECT_STATUS_LABELS[project.status] ?? project.status}</PhubBadge> : null}
+                  <span className="phub-role-chip">个人看板 · 免登录可用</span>
+                </div>
+                <div className="phub-topbar-right">
+                  {isHubAdmin ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button> : null}
+                  {isHubAdmin ? <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button> : null}
+                  <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
+                </div>
+              </div>
+              {project ? <MyBoardPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
+            </>
+          )}
+        </>
+      ) : (
+        <>
       <SettingsPageHero
         icon={<Briefcase size={20} />}
         title="项目协同"
@@ -199,20 +248,20 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
       {snap && !enabled ? (
         <div className="phub-disabled-hero">
           <div className="phub-empty-icon"><Briefcase size={24} /></div>
-          <h3>项目协同未开启</h3>
+          <h3>团队协作部分未开启</h3>
           <p>{!teamReady
-            ? "项目协同是团队项目能力，需先到「登录与团队」开通团队模式；开通后再回来打开右上角开关。当前为个人模式，开关不可用，也不会向智能体注入项目上下文与 project_* 工具。"
-            : `默认关闭，避免影响正常对话：关闭期间智能体不会收到项目上下文与项目工具（project_*），收件箱不产生提交审批通知，外部 PM 自动同步暂停。${snap.actor.isHubAdmin ? "需要甲方/多厂家协作时，在右上角打开开关即可启用。" : "需要甲方/多厂家协作时，请系统管理员在右上角打开开关。"}`}</p>
+            ? "个人看板是个人能力：不需要登录、团队模式或项目协同开关 —— 从侧栏「个人看板」入口（或左栏 设置 → 团队与项目 → 个人看板）直接进入即可新建项目、关联本地 Git 仓库并使用；AI 也能经 project_timeline 维护时间轴。提交审核 / 会议与决议 / 记忆治理 / 团队项目同步等团队协作能力，需先到「登录与团队」开通团队模式，再回来打开右上角项目协同开关。"
+            : `团队协作默认关闭，避免影响正常对话：关闭期间智能体不会收到团队项目上下文与其它 project_* 工具，收件箱不产生提交审批通知，外部 PM 自动同步暂停；个人看板（含 project_timeline）不受影响，可从侧栏「个人看板」入口使用。${snap.actor.isHubAdmin ? "需要甲方/多厂家协作时，在右上角打开开关即可启用。" : "需要甲方/多厂家协作时，请系统管理员在右上角打开开关。"}`}</p>
           <div className="phub-team-link">
             <b>与团队模式联动</b>
             <p>
               {snap.hubMode === "team"
                 ? `当前为团队模式（${snap.teamMode === "isolated" ? "用户名独立文件 · 每个成员独立运行时/容器" : "共享智能体"}）：项目主数据落在团队共享目录，成员绑定 Hub 登录账号后按项目角色（甲方负责人/评审人、厂家项目经理/成员、观察员）裁剪页签与数据；开关只有系统管理员可以修改。多人多厂家项目协作推荐使用「用户名独立文件」工作方式。`
-                : "当前为个人模式：项目协同的团队项目开关不可开启。请先开通团队模式（推荐选「用户名独立文件」以支持多人/独立容器协作），再回来开启开关；开通后项目主数据自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作。"}
+                : "当前为个人模式：个人看板可直接从侧栏「个人看板」入口使用，无需登录与团队模式；需要团队协作时再开通团队模式（推荐选「用户名独立文件」以支持多人/独立容器协作），开通后回来打开项目协同开关即可。"}
             </p>
             {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」开通团队模式</button> : null}
             <button type="button" className="phub-link-btn" onClick={() => setGuideOpen(true)}>查看详细使用说明（服务器部署 / 局域网用法）</button>
-            <p className="phub-muted">开启后上方页签栏会出现「<b>个人看板</b>」（Git 提交 + 开发时间线统一时间线、按天/按开发者汇总、需审查高亮，由 AI 经 project_timeline 持续维护）与「提交审核 / 会议与决议 / 开发记录 / 记忆治理」等页签。</p>
+            <p className="phub-muted">开启团队协作后页签栏会包含「<b>个人看板</b> / 提交审核 / 会议与决议 / 开发记录 / 记忆治理」等；个人看板另有独立入口（侧栏「个人看板」）。</p>
           </div>
         </div>
       ) : null}
@@ -304,6 +353,9 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
       )}
 
       {guideOpen ? <ProjectHubUsageGuide onClose={() => setGuideOpen(false)} /> : null}
+
+        </>
+      )}
 
       {projectForm ? (
         <PhubModal

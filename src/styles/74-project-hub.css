@@ -488,7 +488,7 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 }
 
 /* ── 12-30 个人项目可视化看板（Git 提交 + 开发时间线统一时间线 / 审查标记） ── */
-.phub-board .phub-head-btn { margin-left: 0; }
+.phub-board-page .phub-head-btn { margin-left: 0; }
 .phub-board-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .phub-board-stats > span {
   display: inline-flex; align-items: baseline; gap: 4px; font-size: 11px; color: var(--muted);
@@ -571,3 +571,12 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 .phub-review-flag.is-skip { color: var(--faint); border: 1px solid var(--line-soft); background: var(--panel-2); }
 .phub-board-foot { margin: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--faint); }
 .phub-board-foot code { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* ── 12-30 个人看板免登录可用（未开启团队协作时直接展示在提示区下方）+ 看板内关联仓库行 ── */
+.phub-personal-board { display: flex; flex-direction: column; gap: 10px; }
+.phub-personal-board .phub-empty-hero { margin: 0; }
+.phub-board-repo { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 6px 0 2px; padding: 7px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel-2); font-size: 11px; color: var(--muted); }
+.phub-board-repo > svg { flex: none; color: var(--muted); }
+.phub-board-repo-label { flex: none; font-weight: 600; color: var(--text); }
+.phub-board-repo-input { flex: 1 1 260px; min-width: 180px; font-size: 11.5px; padding: 5px 8px; }
+.phub-board-repo .phub-head-btn { flex: none; }

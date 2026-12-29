@@ -18,6 +18,10 @@ export function teamPages(app: HarnessAppApi): Partial<Record<SettingsPage, Sett
     "project-hub": {
       render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} onOpenTeamPage={() => app.setSettingsPage("hub-auth")} />,
     },
+    /* 12-30：个人看板独立设置页（免登录 / 不依赖团队模式与项目协同开关）—— 复用项目协同面板的 personalBoardOnly 模式。 */
+    "myboard": {
+      render: () => <ProjectHubSettingsSection personalBoardOnly onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} />,
+    },
     team: {
       /* ⛔ 11-07 用户令「正反向联动做好一点」：群消息里的「来源」要能打开那条会话。
          群面板挂在设置页里，自己拿不到 openThread ⇒ 宿主把动作传下去，

@@ -11,7 +11,7 @@ import type { Project, ProjectHubStore, Submission, Subsystem } from "../src/lib
 import { projectHubSaveKnowledge, projectHubSaveSubmission, projectHubSubmissionAction } from "./project-hub";
 import { runProjectTimelineTool } from "./project-hub-timeline";
 import { findProjectByCwd } from "./project-hub-context";
-import { isProjectHubEnabledSync } from "./project-hub-prefs";
+import { isPersonalBoardAvailableSync, isProjectHubEnabledSync } from "./project-hub-prefs";
 import { ensureProjectLayout, projectFilesRootOf, projectWorkspaceOf } from "./project-hub-workspace";
 
 type ToolResult = { ok: boolean; output?: string; error?: string };
@@ -287,9 +287,13 @@ export async function runProjectAgentTool(input: {
   cwd?: string;
 }): Promise<ToolResult> {
   try {
-    if (!isProjectHubEnabledSync()) return { ok: false, error: "项目协同未开启：请到 设置 →「团队与项目」→「项目协同」右上角打开项目协同开关后再使用项目工具。" };
-    const args = input.args && typeof input.args === "object" ? input.args : {};
     const name = String(input.name ?? "");
+    /* 12-30：个人看板（project_timeline）是个人能力，个人模式下不依赖团队模式 / 登录 / 项目协同开关；
+       其余项目工具与团队模式下的关闭态仍按总开关闸住。 */
+    if (!isProjectHubEnabledSync() && !(name === "project_timeline" && isPersonalBoardAvailableSync())) {
+      return { ok: false, error: "项目协同未开启：请到 设置 →「团队与项目」→「项目协同」右上角打开项目协同开关后再使用项目工具（个人模式下的个人看板 project_timeline 不受此限制）。" };
+    }
+    const args = input.args && typeof input.args === "object" ? input.args : {};
     if (name === "project_submission_action") {
       /* 动作工具允许不传 projectId：跨可见项目按提交 id/编号定位。 */
       const actor = currentActor();

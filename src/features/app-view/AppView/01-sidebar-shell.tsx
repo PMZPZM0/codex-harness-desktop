@@ -160,6 +160,7 @@ import {
   Bell,
   CheckCheck,
   MessagesSquare,
+  History,
 } from "lucide-react";
 import { basename } from "../../../lib/basename";
 import { copyTextToClipboard } from "../../../lib/clipboard";
@@ -971,6 +972,14 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                     <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
                   </button>
                 ) : null}
+                {/* 12-30 用户令：个人看板单独入口——个人能力（不依赖登录 / 团队模式 / 项目协同开关），免登录直接可用。 */}
+                <button
+                  className="sidebar-tab sidebar-quick-btn"
+                  title="个人看板：个人项目可视化看板——Git 提交 + 开发时间线按天/开发者汇总、需审查高亮（免登录、不依赖团队模式）"
+                  onClick={() => { setSettingsPage("myboard"); setSettingsOpen(true); }}
+                >
+                  <History size={15} className="ic-green" /><span>个人看板</span>
+                </button>
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
                 {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」

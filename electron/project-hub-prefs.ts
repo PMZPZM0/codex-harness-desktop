@@ -18,3 +18,11 @@ export function isProjectHubEnabledSync(): boolean {
     return false;
   }
 }
+
+/**
+ * 个人看板（个人项目可视化看板）是否可用（12-30 用户令：个人看板是个人能力，不需要登录 / 团队模式 / 项目协同开关）。
+ * 个人模式恒可用；团队模式下仍受项目协同总开关约束（关闭期间不向智能体暴露工具、不注入上下文）。
+ */
+export function isPersonalBoardAvailableSync(): boolean {
+  return hubBootState().mode !== "team" || isProjectHubEnabledSync();
+}

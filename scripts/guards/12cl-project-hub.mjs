@@ -335,7 +335,8 @@ ok(
     && /base\.prefs = \{ enabled: doc\.prefs\?\.enabled === true \}/.test(read("electron/project-hub-core.ts"))
     && /enabled: store\.prefs\?\.enabled === true/.test(read("electron/project-hub-core.ts"))
     && /export async function projectHubSetEnabled/.test(backend) && /只有系统管理员可以开关项目协同/.test(backend)
-    && /isProjectHubEnabledSync\(\) \? projectAgentToolSchemas\(\) : \[\]/.test(dispatchCoreSrc)
+    && /isProjectHubEnabledSync\(\)\s*\?\s*projectAgentToolSchemas\(\)/.test(dispatchCoreSrc)
+    && /isPersonalBoardAvailableSync/.test(read("electron/project-hub-prefs.ts")) && /isPersonalBoardAvailableSync/.test(dispatchCoreSrc)
     && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-agent.ts"))
     && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-context.ts"))
     && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-sync.ts"))
@@ -559,13 +560,24 @@ ok(
       && /projectHubTimeline/.test(read("src/features/settings-project-hub/MyBoardPanel.tsx"))
       && /"myboard"/.test(tabs) && /个人看板/.test(tabs) && /visibleTabsFor[\s\S]*"myboard"/.test(tabs)
       && /<MyBoardPanel/.test(page) && /tab !== "myboard"/.test(page)
-      && /projectId\]|projectId, nonce/.test(board) && /hasGitTimeline/.test(board) && /TIMELINE_EMPTY_GIT_HINT/.test(board)
+      && /\[projectId/.test(board) && /hasGitTimeline/.test(board) && /TIMELINE_EMPTY_GIT_HINT/.test(board)
       && /暂无 Git 提交记录/.test(board) && /reviewNeeded/.test(board) && /需审查/.test(board) && /phub-board/.test(css)
       && /action: \{ type: "string", enum: \["view", "add_event", "set_summary", "mark_review"\]/.test(backend)
       && /runProjectTimelineTool\(\{ project: resolved\.project, args \}\)/.test(backend)
-      && /project_timeline/.test(projectConventions) && /project_timeline/.test(read("electron/project-hub-context.ts"));
+      && /project_timeline/.test(projectConventions) && /project_timeline/.test(read("electron/project-hub-context.ts"))
+      /* 12-30 用户令：个人看板是个人能力——不依赖登录 / 团队模式 / 项目协同开关，并有**独立入口**（侧栏「个人看板」+ 设置页 myboard，复用 personalBoardOnly 模式）。 */
+      && /个人看板是个人能力/.test(page) && /personalBoardOnly/.test(page) && /personal-board-settings/.test(page)
+      && (page.match(/<MyBoardPanel/g) || []).length >= 2 && /个人看板 · 免登录可用/.test(page)
+      && /function isPersonalBoardAvailableSync/.test(read("electron/project-hub-prefs.ts"))
+      && /name === "project_timeline" && isPersonalBoardAvailableSync\(\)/.test(read("electron/project-hub-agent.ts"))
+      && /tool\.name === "project_timeline"/.test(dispatchCoreSrc)
+      && /saveRepo/.test(board) && /projectHubSaveProject/.test(board) && /phub-board-repo/.test(board) && /phub-board-repo/.test(css)
+      && /"myboard"/.test(types) && /\["myboard", "个人看板", History/.test(catalogs)
+      && /"myboard": \{/.test(teamPage) && /personalBoardOnly/.test(teamPage) && /onNotice=\{app\.setNotice\}/.test(teamPage)
+      && /setSettingsPage\("myboard"\)/.test(settingsSidebar) && /个人看板/.test(settingsSidebar)
+      && /"myboard"/.test(extensions) && /page: "个人看板"/.test(help);
   })(),
-  "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）",
+  "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）、个人看板免登录/免团队模式/免开关（未开启态直接展示 + 项目选择/新建/载入示例/看板内关联本地仓库 + 个人模式工具面暴露 project_timeline）",
 );
 
 if (fails > 0) {

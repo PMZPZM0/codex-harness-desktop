@@ -34,12 +34,36 @@ function ReviewFlag({ item }: { item: TimelineItem }) {
 }
 
 /** 个人看板面板：切换项目自动重新拉取时间线（projectId 变化即刷新）。 */
-export function MyBoardPanel({ snapshot, projectId }: PanelProps) {
+export function MyBoardPanel({ snapshot, projectId, run, busy }: PanelProps) {
   const project = snapshot.projects.find((p) => p.id === projectId) ?? null;
   const [timeline, setTimeline] = useState<ProjectTimeline | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
+  const [repoDraft, setRepoDraft] = useState("");
+  const [savingRepo, setSavingRepo] = useState(false);
+
+  const projectRepo = String(project?.repo ?? "");
+  useEffect(() => { setRepoDraft(projectRepo); }, [projectId, projectRepo]);
+
+  /* 12-30：个人模式下也能直接给当前项目关联/更换本地 Git 仓库（保存走 projectHubSaveProject 既有权限）。 */
+  const saveRepo = async () => {
+    if (!project || savingRepo || busy) return;
+    setSavingRepo(true);
+    setError("");
+    try {
+      const nextRepo = repoDraft.trim();
+      const res = await run(window.codex.projectHubSaveProject({
+        id: project.id, name: project.name, code: project.code, clientCompanyId: project.clientCompanyId,
+        description: project.description ?? "", status: project.status, startDate: project.startDate ?? "", targetDate: project.targetDate ?? "",
+        workspace: project.workspace ?? "", repo: nextRepo, baselineVersion: project.baselineVersion ?? "", extensions: project.extensions ?? "",
+      }), nextRepo ? `已关联 Git 仓库：${nextRepo}` : "已清除 Git 仓库关联");
+      if (!res.ok) { setError(res.error || "保存仓库关联失败"); return; }
+      setNonce((n) => n + 1);
+    } finally {
+      setSavingRepo(false);
+    }
+  };
 
   const load = useCallback(async (pid: string) => {
     if (!pid) { setTimeline(null); return; }
@@ -57,8 +81,8 @@ export function MyBoardPanel({ snapshot, projectId }: PanelProps) {
     }
   }, []);
 
-  /* 12-30：切换项目（projectId 变化）→ 立即按当前项目重新拉取看板数据。 */
-  useEffect(() => { void load(projectId); }, [projectId, nonce, load]);
+  /* 12-30：切换项目（projectId 变化）/ 关联仓库变化 → 立即按当前项目重新拉取看板数据。 */
+  useEffect(() => { void load(projectId); }, [projectId, projectRepo, nonce, load]);
 
   if (!project) return <PhubEmpty title="请先选择项目" hint="个人看板按当前项目展示时间线。" />;
 
@@ -66,7 +90,7 @@ export function MyBoardPanel({ snapshot, projectId }: PanelProps) {
   const reviewNeeded = timeline?.reviewNeeded ?? [];
 
   return (
-    <div className="phub-panel phub-board" data-testid="phub-personal-board">
+    <div className="phub-panel phub-board-page" data-testid="phub-personal-board">
       <section className="phub-card">
         <div className="phub-card-head">
           <History size={15} /><strong>个人项目可视化看板</strong>
@@ -80,6 +104,21 @@ export function MyBoardPanel({ snapshot, projectId }: PanelProps) {
         <p className="phub-muted">
           切换上方项目即按当前项目刷新。看板由 AI 持续维护时间轴：智能体经 <code>project_timeline</code> 工具（引擎 / CLI 共用）做事件归类、更新每日摘要、同步审查标记，与界面读同一份数据。
         </p>
+
+        <div className="phub-board-repo">
+          <GitBranch size={13} />
+          <span className="phub-board-repo-label">Git 仓库</span>
+          <input
+            className="phub-input phub-board-repo-input"
+            value={repoDraft}
+            placeholder="本地仓库路径（含 .git 的目录，如 D:/Projects/app）；或仓库地址 + 项目工作区为本地克隆"
+            onChange={(event) => setRepoDraft(event.target.value)}
+            spellCheck={false}
+          />
+          <button type="button" className="secondary-setting phub-head-btn" disabled={savingRepo || Boolean(busy) || repoDraft.trim() === projectRepo.trim()} onClick={() => void saveRepo()}>
+            {savingRepo ? <LoaderCircle size={12} className="spin" /> : null}保存并刷新
+          </button>
+        </div>
 
         {error ? <div className="phub-error is-standalone" role="alert"><span>{error}</span></div> : null}
         {loading && !timeline ? <div className="phub-loading"><LoaderCircle size={15} className="spin" />正在计算时间线（读取本地 Git 提交与开发记录）…</div> : null}
