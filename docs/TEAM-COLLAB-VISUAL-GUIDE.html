@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团队协作 · 网页门户与局域网串联可视化指南</title>
+<style>
+:root{
+  --bg:#f6f6f2; --panel:#ffffff; --panel-2:#fafaf7; --ink:#1f2328; --muted:#5f6670; --faint:#8a9099;
+  --line:#e4e4de; --line-soft:#eeeeea;
+  --accent:#2563eb; --accent-soft:#eaf1ff;
+  --teal:#0f766e; --teal-soft:#e6f5f2;
+  --amber:#b45309; --amber-soft:#fdf3e3;
+  --violet:#6d28d9; --violet-soft:#f1ebff;
+  --green:#15803d; --green-soft:#e8f6ec;
+  --red:#b91c1c; --red-soft:#fdecec;
+  --shadow:0 1px 2px rgba(20,24,31,.04), 0 8px 24px rgba(20,24,31,.06);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#15171a; --panel:#1d2024; --panel-2:#23272c; --ink:#e8eaed; --muted:#a8afb9; --faint:#7c848f;
+    --line:#33383f; --line-soft:#2b3036;
+    --accent:#6ea0ff; --accent-soft:#1e2c46;
+    --teal:#4fd1c5; --teal-soft:#153330;
+    --amber:#f0b35e; --amber-soft:#3a2a12;
+    --violet:#b79cff; --violet-soft:#2b2145;
+    --green:#6ddc8f; --green-soft:#14321f;
+    --red:#f58a8a; --red-soft:#3d1a1a;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans);
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+.page{max-width:1240px; margin:0 auto; padding:28px 22px 64px}
+header.hero{display:flex; flex-wrap:wrap; gap:18px; align-items:flex-end; justify-content:space-between; margin-bottom:20px}
+.hero h1{margin:0 0 6px; font-size:25px; letter-spacing:-.01em; line-height:1.3}
+.hero p{margin:0; color:var(--muted); font-size:13.5px; max-width:760px}
+.hero-tags{display:flex; gap:6px; flex-wrap:wrap}
+.tag{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:3px 9px; border-radius:999px; background:var(--panel); border:1px solid var(--line); color:var(--muted); white-space:nowrap}
+.tag i{width:6px; height:6px; border-radius:50%; background:var(--accent); display:inline-block}
+.tag.t-teal i{background:var(--teal)} .tag.t-amber i{background:var(--amber)} .tag.t-violet i{background:var(--violet)}
+
+nav.tabs{display:flex; gap:6px; flex-wrap:wrap; margin:0 0 16px; border-bottom:1px solid var(--line); padding-bottom:10px}
+nav.tabs button{
+  border:1px solid var(--line); background:var(--panel); color:var(--muted); cursor:pointer;
+  font-family:inherit; font-size:13px; font-weight:550; padding:8px 13px; border-radius:10px;
+  display:inline-flex; align-items:center; gap:7px; transition:background .15s, color .15s, border-color .15s;
+}
+nav.tabs button:hover{border-color:var(--accent); color:var(--ink)}
+nav.tabs button[aria-selected="true"]{background:var(--ink); border-color:var(--ink); color:var(--bg)}
+nav.tabs button .num{font-size:11px; opacity:.65; font-variant-numeric:tabular-nums}
+
+.panel[hidden]{display:none}
+.card{background:var(--panel); border:1px solid var(--line-soft); border-radius:16px; box-shadow:var(--shadow)}
+.pad{padding:18px 20px}
+h2.sec{margin:0 0 4px; font-size:17px; letter-spacing:-.01em}
+p.sec-sub{margin:0 0 16px; color:var(--muted); font-size:12.8px}
+
+/* ── 全景图 ── */
+.topo-wrap{padding:10px 8px 4px; overflow-x:auto}
+.topo-wrap svg{width:100%; min-width:880px; height:auto; display:block}
+.legend{display:flex; gap:14px; flex-wrap:wrap; padding:10px 16px 16px; color:var(--muted); font-size:12px}
+.legend span{display:inline-flex; align-items:center; gap:6px}
+.legend .sw{width:20px; height:0; border-top:2.5px solid var(--accent); border-radius:2px}
+.legend .sw.manual{border-top-style:dashed; border-top-color:var(--amber)}
+.legend .sw.api{border-top-color:var(--teal)}
+.grid-3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:14px}
+.grid-2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.info-card{padding:14px 16px; background:var(--panel); border:1px solid var(--line-soft); border-radius:14px}
+.info-card h3{margin:0 0 8px; font-size:13px; display:flex; align-items:center; gap:7px}
+.info-card h3 .dot{width:7px; height:7px; border-radius:50%; background:var(--accent); flex:none}
+.info-card p{margin:0 0 6px; font-size:12.4px; color:var(--muted)}
+.info-card code, .mono{font-family:var(--mono); font-size:11.5px; background:var(--panel-2); border:1px solid var(--line-soft); border-radius:5px; padding:1px 5px; color:var(--ink)}
+.info-card ul{margin:6px 0 0; padding-left:17px; font-size:12.4px; color:var(--muted)}
+.info-card li{margin:3px 0}
+
+/* ── 门户演练 ── */
+.portal-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+.mock{border:1px solid var(--line-soft); border-radius:14px; overflow:hidden; background:var(--panel)}
+.mock-head{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; background:var(--panel-2); border-bottom:1px solid var(--line-soft); font-size:12px; color:var(--muted)}
+.mock-head b{color:var(--ink); font-size:12.5px; font-weight:600}
+.mock-body{padding:12px 13px; display:flex; flex-direction:column; gap:7px}
+.mock-row{display:flex; align-items:center; gap:8px; font-size:12.3px; padding:7px 9px; border:1px solid var(--line-soft); border-radius:9px; background:var(--panel)}
+.mock-row .ico{width:22px; height:22px; border-radius:7px; display:grid; place-items:center; font-size:11px; flex:none; background:var(--accent-soft); color:var(--accent)}
+.mock-row.t-teal .ico{background:var(--teal-soft); color:var(--teal)}
+.mock-row.t-amber .ico{background:var(--amber-soft); color:var(--amber)}
+.mock-row.t-violet .ico{background:var(--violet-soft); color:var(--violet)}
+.mock-row b{font-weight:600}
+.mock-row small{color:var(--faint); margin-left:auto; font-size:11px; white-space:nowrap}
+
+.lane{display:grid; grid-template-columns:112px minmax(0,1fr); gap:0; border:1px solid var(--line-soft); border-radius:14px; overflow:hidden; background:var(--panel); margin-top:14px}
+.lane + .lane{border-top:none; border-radius:0}
+.lane:last-child{border-radius:0 0 14px 14px}
+.lane-head{background:var(--panel-2); border-right:1px solid var(--line-soft); padding:14px 12px; display:flex; flex-direction:column; gap:3px; align-items:flex-start}
+.lane-head b{font-size:12.5px}
+.lane-head small{color:var(--faint); font-size:11px}
+.lane-steps{display:flex; flex-wrap:wrap; gap:7px; padding:12px}
+.step-chip{display:inline-flex; align-items:center; gap:6px; font-size:12.2px; padding:6px 10px; border-radius:999px; border:1px solid var(--line-soft); background:var(--panel); white-space:nowrap}
+.step-chip .n{width:17px; height:17px; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:10.5px; font-weight:700; display:grid; place-items:center; flex:none}
+.lane.t-admin .step-chip .n{background:var(--amber-soft); color:var(--amber)}
+.lane.t-team .step-chip .n{background:var(--teal-soft); color:var(--teal)}
+.lane.t-ai .step-chip .n{background:var(--violet-soft); color:var(--violet)}
+
+/* ── 六步 ── */
+.steps{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.step-card{padding:14px 15px; border:1px solid var(--line-soft); border-radius:14px; background:var(--panel); display:flex; gap:11px}
+.step-card > div{min-width:0}
+.step-card > div:last-child{flex:1}
+.step-no{flex:none; width:26px; height:26px; border-radius:9px; background:var(--ink); color:var(--bg); display:grid; place-items:center; font-size:12.5px; font-weight:700; margin-top:1px}
+.step-card h3{margin:1px 0 5px; font-size:13.2px}
+.step-card p{margin:0 0 7px; color:var(--muted); font-size:12.3px}
+.step-card ul{margin:0 0 7px; padding-left:16px; color:var(--muted); font-size:12.2px}
+.codebox{position:relative; margin:6px 0 0; min-width:0; max-width:100%}
+.codebox pre{
+  margin:0; padding:9px 46px 9px 11px; background:var(--panel-2); border:1px solid var(--line-soft);
+  border-radius:9px; font-family:var(--mono); font-size:11.2px; line-height:1.6; overflow-x:auto; color:var(--ink);
+  max-width:100%; white-space:pre;
+}
+.copy-btn{
+  position:absolute; top:5px; right:5px; border:1px solid var(--line-soft); background:var(--panel); color:var(--muted);
+  font-family:var(--sans); font-size:10.5px; padding:2px 7px; border-radius:6px; cursor:pointer;
+}
+.copy-btn:hover{color:var(--ink); border-color:var(--accent)}
+.callout{display:flex; gap:9px; padding:10px 12px; border-radius:11px; font-size:12.3px; line-height:1.6; border:1px solid var(--line-soft); background:var(--panel-2); color:var(--muted)}
+.callout.warn{background:var(--amber-soft); border-color:color-mix(in srgb,var(--amber) 30%,var(--line-soft)); color:var(--ink)}
+.callout.danger{background:var(--red-soft); border-color:color-mix(in srgb,var(--red) 28%,var(--line-soft)); color:var(--ink)}
+.callout b{font-weight:650}
+.callout .em{flex:none; font-size:13px}
+
+/* ── 权限表 ── */
+.table-wrap{overflow-x:auto; border:1px solid var(--line-soft); border-radius:13px; background:var(--panel)}
+table{border-collapse:collapse; width:100%; min-width:680px; font-size:12.4px}
+th,td{padding:9px 11px; text-align:left; border-bottom:1px solid var(--line-soft); vertical-align:top}
+thead th{font-size:11.5px; color:var(--muted); font-weight:600; background:var(--panel-2); white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+td.c, th.c{text-align:center}
+.yes{color:var(--green); font-weight:700}
+.no{color:var(--faint)}
+.scope{font-family:var(--mono); font-size:11.5px; color:var(--accent); background:var(--accent-soft); padding:1px 6px; border-radius:5px; white-space:nowrap}
+.keypill{display:inline-flex; align-items:center; gap:5px; font-family:var(--mono); font-size:11.5px; padding:2px 8px; border-radius:999px; background:var(--violet-soft); color:var(--violet)}
+.keypill.amber{background:var(--amber-soft); color:var(--amber)}
+
+/* ── 流程环 ── */
+.cycle{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; align-items:stretch}
+.cy-node{position:relative; padding:11px 10px; border:1px solid var(--line-soft); border-radius:12px; background:var(--panel); display:flex; flex-direction:column; gap:4px}
+.cy-node .who{font-size:10.5px; color:var(--faint); letter-spacing:.02em}
+.cy-node b{font-size:12.2px; line-height:1.4}
+.cy-node small{font-size:11px; color:var(--muted); line-height:1.5}
+.cy-node.agent{border-color:color-mix(in srgb,var(--accent) 35%,var(--line-soft))}
+.cy-node.manual{border-style:dashed; border-color:color-mix(in srgb,var(--amber) 45%,var(--line-soft))}
+.cy-node.loop{border-color:color-mix(in srgb,var(--teal) 35%,var(--line-soft))}
+
+/* ── 验收/排障 ── */
+.checklist{display:flex; flex-direction:column; gap:6px}
+.check-item{display:flex; gap:9px; align-items:flex-start; padding:8px 11px; border:1px solid var(--line-soft); border-radius:9px; background:var(--panel); cursor:pointer; font-size:12.4px}
+.check-item input{appearance:none; -webkit-appearance:none; width:16px; height:16px; border-radius:5px; border:1.5px solid var(--line); margin:2px 0 0; flex:none; cursor:pointer; position:relative; background:var(--panel)}
+.check-item input:checked{background:var(--green); border-color:var(--green)}
+.check-item input:checked::after{content:""; position:absolute; left:4px; top:1px; width:5px; height:9px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg)}
+.check-item:has(input:checked) span{color:var(--faint); text-decoration:line-through}
+details.faq{border:1px solid var(--line-soft); border-radius:11px; background:var(--panel); padding:0 13px}
+details.faq + details.faq{margin-top:7px}
+details.faq summary{cursor:pointer; padding:10px 0; font-size:12.6px; font-weight:600; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:10px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+"; color:var(--faint); font-weight:500; font-size:15px}
+details.faq[open] summary::after{content:"−"}
+details.faq .ans{padding:0 0 11px; font-size:12.4px; color:var(--muted); line-height:1.7}
+
+.boundary-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px}
+.bd{display:flex; gap:8px; font-size:12.3px; padding:9px 11px; border-radius:10px; background:var(--panel-2); border:1px solid var(--line-soft); color:var(--muted)}
+.bd b{color:var(--ink); font-weight:600}
+.bd .mark{flex:none; width:16px; height:16px; border-radius:50%; display:grid; place-items:center; font-size:10px; margin-top:2px; background:var(--red-soft); color:var(--red); font-weight:700}
+.bd.ok .mark{background:var(--green-soft); color:var(--green)}
+
+footer.foot{margin-top:26px; padding-top:14px; border-top:1px solid var(--line); color:var(--faint); font-size:11.5px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+
+@media (max-width:860px){
+  .grid-3, .portal-grid, .steps, .boundary-list{grid-template-columns:1fr}
+  .cycle{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lane{grid-template-columns:1fr}
+  .lane-head{border-right:none; border-bottom:1px solid var(--line-soft); flex-direction:row; align-items:baseline; gap:8px}
+  .page{padding:18px 14px 48px}
+  .hero h1{font-size:21px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <div>
+      <h1>团队协作 · 网页门户与局域网串联</h1>
+      <p>一张图看懂：中心节点上跑哪两个服务、谁从哪进来、带什么凭证、数据怎么流、哪些事现在还得手工做。对应手册 <code class="mono">docs/TEAM-COLLAB-LAN.md</code>。</p>
+    </div>
+    <div class="hero-tags" aria-label="图例标签">
+      <span class="tag"><i></i>浏览器访问</span>
+      <span class="tag t-teal"><i></i>API Key 调用</span>
+      <span class="tag t-amber"><i></i>手工 zip 流转</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="指南分区">
+    <button role="tab" aria-selected="true" data-tab="topo"><span class="num">01</span>全景拓扑</button>
+    <button role="tab" aria-selected="false" data-tab="portal"><span class="num">02</span>网页门户 · 两类视角</button>
+    <button role="tab" aria-selected="false" data-tab="steps"><span class="num">03</span>落地六步</button>
+    <button role="tab" aria-selected="false" data-tab="scopes"><span class="num">04</span>权限与两类密钥</button>
+    <button role="tab" aria-selected="false" data-tab="flow"><span class="num">05</span>日常数据流</button>
+    <button role="tab" aria-selected="false" data-tab="check"><span class="num">06</span>验收 · 排障 · 边界</button>
+  </nav>
+
+  <!-- ════ 01 全景拓扑 ════ -->
+  <section class="panel" data-panel="topo" role="tabpanel">
+    <div class="card">
+      <div class="pad" style="padding-bottom:6px">
+        <h2 class="sec">局域网全景：一台中心节点，两条服务，三类使用者</h2>
+        <p class="sec-sub">核心链路都在局域网内。蓝色实线 = 浏览器访问；青色 = 带 API Key 的接口调用；琥珀虚线 = 当前仍需手工搬的 zip（不是自动同步）。</p>
+      </div>
+      <div class="topo-wrap">
+        <svg viewBox="0 0 1120 610" role="img" aria-label="局域网串联拓扑图">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+            </marker>
+            <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--teal)"/>
+            </marker>
+            <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--amber)"/>
+            </marker>
+          </defs>
+
+          <!-- 中心节点大框 -->
+          <rect x="318" y="42" width="488" height="530" rx="20" fill="var(--panel-2)" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.95"/>
+          <rect x="342" y="24" width="440" height="30" rx="9" fill="var(--accent)"/>
+          <text x="562" y="44" text-anchor="middle" font-size="13.5" font-weight="700" fill="#fff">中心节点 · 常开电脑（固定内网 IP：&#60;中心节点IP&#62;）</text>
+
+          <!-- ① team-collab -->
+          <rect x="344" y="84" width="436" height="150" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <circle cx="370" cy="112" r="11" fill="var(--teal-soft)"/>
+          <text x="370" y="116.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--teal)">1</text>
+          <text x="390" y="111" font-size="14" font-weight="700" fill="var(--ink)">team-collab 门户</text>
+          <rect x="548" y="97" width="212" height="22" rx="11" fill="var(--teal-soft)"/>
+          <text x="654" y="112" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--teal)">监听 0.0.0.0 · 端口 8795</text>
+          <text x="366" y="142" font-size="12" fill="var(--muted)">• 浏览器网页：管理员 / 团队登录、下载基线、上传提交、审核、记录、记忆提案</text>
+          <text x="366" y="166" font-size="12" fill="var(--muted)">• API：/api/v1/project/&#60;id&#62;/*（Bearer tck_ Key，逐接口校验 6 项 scope）</text>
+          <text x="366" y="190" font-size="12" fill="var(--muted)">• 存储：TEAM_COLLAB_DATA 目录（store.json，单文件 + base64）</text>
+          <rect x="366" y="204" width="190" height="20" rx="6" fill="var(--amber-soft)"/>
+          <text x="376" y="218" font-size="11" fill="var(--amber)">⚠ 当前无 HTTPS、无多项目隔离</text>
+
+          <!-- 手工 zip 桥 -->
+          <path d="M562 234 L562 286" stroke="var(--amber)" stroke-width="1.8" stroke-dasharray="5 4" fill="none" marker-end="url(#arr-amber)"/>
+          <rect x="594" y="246" width="176" height="32" rx="8" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1" stroke-opacity="0.4"/>
+          <text x="682" y="258" text-anchor="middle" font-size="10.7" font-weight="700" fill="var(--amber)">基线包 zip · 人工上传 / 重新上传</text>
+          <text x="682" y="271.5" text-anchor="middle" font-size="10.2" fill="var(--amber)">导出 → 门户上传 → 团队下载（暂不自动）</text>
+
+          <!-- ② 桌面端 -->
+          <rect x="344" y="292" width="436" height="168" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <circle cx="370" cy="320" r="11" fill="var(--accent-soft)"/>
+          <text x="370" y="324.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent)">2</text>
+          <text x="390" y="319" font-size="14" font-weight="700" fill="var(--ink)">桌面端 Codex Harness（本机）</text>
+          <rect x="614" y="305" width="146" height="22" rx="11" fill="var(--accent-soft)"/>
+          <text x="687" y="320" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--accent)">控制面 HTTP · 17900</text>
+          <text x="366" y="350" font-size="12" fill="var(--muted)">• 团队模式 + 项目协同总开关（个人模式不可开开关）</text>
+          <text x="366" y="374" font-size="12" fill="var(--muted)">• 项目设置 → 导出基线包 / 开发记录页签 / 生成 phb_ 令牌</text>
+          <text x="366" y="398" font-size="12" fill="var(--muted)">• /api/project-hub/*  ← 内部脚本 / 容器 AI（phb_ 令牌）</text>
+          <rect x="366" y="416" width="392" height="24" rx="7" fill="var(--amber-soft)"/>
+          <text x="377" y="432" font-size="11" fill="var(--amber)">⚠ 非回环监听：启动前须设 CODEX_HARNESS_HUB_ALLOW_PUBLIC=1</text>
+
+          <!-- 左侧：外部团队 -->
+          <rect x="28" y="86" width="236" height="112" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="46" y="113" font-size="13" font-weight="700" fill="var(--ink)">外部团队电脑 / 手机</text>
+          <text x="46" y="135" font-size="11.8" fill="var(--muted)">浏览器打开：</text>
+          <rect x="46" y="143" width="200" height="23" rx="7" fill="var(--panel-2)" stroke="var(--line-soft)"/>
+          <text x="55" y="159" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="var(--accent)">http://&#60;中心节点IP&#62;:8795</text>
+          <text x="46" y="184" font-size="11.2" fill="var(--faint)">下载基线 / 上传提交 / 记录 / 提案</text>
+
+          <!-- 左侧：内部 AI/脚本 -->
+          <rect x="28" y="392" width="236" height="122" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="46" y="419" font-size="13" font-weight="700" fill="var(--ink)">内部脚本 / 容器 AI</text>
+          <text x="46" y="441" font-size="11.8" fill="var(--muted)">调桌面端 Hub HTTP：</text>
+          <rect x="46" y="449" width="200" height="23" rx="7" fill="var(--panel-2)" stroke="var(--line-soft)"/>
+          <text x="55" y="465" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="var(--accent)">http://&#60;中心节点IP&#62;:17900</text>
+          <text x="46" y="490" font-size="11.2" fill="var(--faint)">Authorization: Bearer phb_…</text>
+          <text x="46" y="505" font-size="11.2" fill="var(--faint)">范围：项目协同全部操作</text>
+
+          <!-- 左侧：外部 AI/脚本 -->
+          <rect x="28" y="236" width="236" height="118" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="46" y="263" font-size="13" font-weight="700" fill="var(--ink)">外部 AI / 脚本</text>
+          <text x="46" y="285" font-size="11.8" fill="var(--muted)">调门户 API：</text>
+          <rect x="46" y="293" width="200" height="23" rx="7" fill="var(--panel-2)" stroke="var(--line-soft)"/>
+          <text x="55" y="309" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="var(--teal)">/api/v1/project/&#60;id&#62;/*</text>
+          <text x="46" y="334" font-size="11.2" fill="var(--faint)">Authorization: Bearer tck_…</text>
+          <text x="46" y="349" font-size="11.2" fill="var(--faint)">权限：管理员勾选的 6 项 scope</text>
+
+          <!-- 右侧：管理员 -->
+          <rect x="856" y="86" width="236" height="112" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="874" y="113" font-size="13" font-weight="700" fill="var(--ink)">管理员（本机 / 局域网）</text>
+          <text x="874" y="135" font-size="11.8" fill="var(--muted)">桌面端完整界面：</text>
+          <text x="874" y="157" font-size="11.6" fill="var(--muted)">建项目 · 导基线 · 审阅提交</text>
+          <text x="874" y="177" font-size="11.6" fill="var(--muted)">发 Key · 管成员 · 看审计</text>
+
+          <!-- 右侧：门户管理员 -->
+          <rect x="856" y="256" width="236" height="150" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="874" y="283" font-size="13" font-weight="700" fill="var(--ink)">门户网页（管理员后台）</text>
+          <text x="874" y="305" font-size="11.8" fill="var(--muted)">成员 · 项目 · 基线 · 提交审核</text>
+          <text x="874" y="325" font-size="11.8" fill="var(--muted)">API Key 生成 / 吊销 / 用量</text>
+          <text x="874" y="345" font-size="11.8" fill="var(--muted)">主档记忆确认 · 开发记录 · 审计</text>
+          <rect x="874" y="360" width="200" height="26" rx="8" fill="var(--teal-soft)"/>
+          <text x="884" y="377" font-size="11" fill="var(--teal)">另一台设备也能开：http://IP:8795</text>
+
+          <!-- 右侧：备份 -->
+          <rect x="856" y="456" width="236" height="96" rx="15" fill="var(--panel)" stroke="var(--line)" stroke-width="1.2"/>
+          <text x="874" y="483" font-size="13" font-weight="700" fill="var(--ink)">备份（必做）</text>
+          <text x="874" y="505" font-size="11.8" fill="var(--muted)">TEAM_COLLAB_DATA 的 store.json</text>
+          <text x="874" y="525" font-size="11.8" fill="var(--muted)">+ 桌面端项目数据 + 基线 zip 归档</text>
+
+          <!-- 连线：外部团队 → 门户 -->
+          <path d="M264 142 C 294 142, 300 155, 344 155" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+          <text x="292" y="134" font-size="10.5" font-weight="600" fill="var(--accent)">HTTP 8795</text>
+          <!-- 连线：外部 AI → 门户 -->
+          <path d="M264 296 C 296 296, 300 250, 344 235" stroke="var(--teal)" stroke-width="2" fill="none" marker-end="url(#arr-teal)"/>
+          <text x="270" y="276" font-size="10.5" font-weight="600" fill="var(--teal)">Bearer tck_</text>
+          <!-- 连线：内部 AI → 桌面端 -->
+          <path d="M264 452 C 294 452, 300 445, 344 440" stroke="var(--teal)" stroke-width="2" fill="none" marker-end="url(#arr-teal)"/>
+          <text x="270" y="440" font-size="10.5" font-weight="600" fill="var(--teal)">Bearer phb_</text>
+          <!-- 连线：管理员 → 桌面端本机 -->
+          <path d="M974 198 C 974 236, 980 260, 980 282" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+          <!-- 连线：管理员浏览器 → 门户 -->
+          <path d="M856 330 C 812 330, 800 300, 780 272" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+          <text x="806" y="356" font-size="10.5" font-weight="600" fill="var(--accent)">HTTP 8795</text>
+          <!-- 连线：桌面端 ↔ 门户（zip）已画在中轴 -->
+
+          <!-- 底部提醒 -->
+          <rect x="318" y="582" width="488" height="24" rx="8" fill="var(--panel)"/>
+          <text x="562" y="598" text-anchor="middle" font-size="10.8" fill="var(--muted)">所有访问只走公司内网：不要把 8795 / 17900 映射到公网</text>
+        </svg>
+      </div>
+      <div class="legend">
+        <span><i class="sw"></i>浏览器（网页门户 / 桌面端前台）</span>
+        <span><i class="sw api"></i>API：带 Bearer Key 的 HTTP 调用</span>
+        <span><i class="sw manual"></i>手工 zip：当前靠人导出、上传、下载</span>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="info-card">
+        <h3><span class="dot" style="background:var(--teal)"></span>链路 A · 门户（对外）</h3>
+        <p>外部团队浏览器 + 外部 AI 脚本，都落在 <code>team-collab</code> 上。</p>
+        <ul>
+          <li>人：<code>:8795</code> 网页登录（自己的门户账号）</li>
+          <li>AI / 脚本：<code>/api/v1/project/&lt;id&gt;/*</code> + <code>tck_</code> Key</li>
+          <li>启动时须 <code>TEAM_COLLAB_HOST=0.0.0.0</code>，否则仅本机可达</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3><span class="dot"></span>链路 B · 桌面端（对内）</h3>
+        <p>甲方内部脚本 / 容器 AI 定向调用本机桌面端。</p>
+        <ul>
+          <li>开关：团队模式 → 项目协同总开关 → 控制面 HTTP</li>
+          <li><code>/api/project-hub/*</code> + <code>phb_</code> 令牌</li>
+          <li>非回环监听必须带 <code>CODEX_HARNESS_HUB_ALLOW_PUBLIC=1</code></li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3><span class="dot" style="background:var(--amber)"></span>链路 C · 两边之间（手工）</h3>
+        <p>现在没有自动同步，靠「基线包 zip」在两边对账。</p>
+        <ul>
+          <li>桌面端「导出基线包」→ 门户「上传基线」</li>
+          <li>审核通过后 → 管理员重新发布新基线</li>
+          <li>两套账号体系不互通，需要各自创建</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ 02 网页门户 ════ -->
+  <section class="panel" data-panel="portal" role="tabpanel" hidden>
+    <div class="card pad">
+      <h2 class="sec">网页门户长什么样：同一扇门，两种视角</h2>
+      <p class="sec-sub">浏览器打开 <code class="mono">http://&lt;中心节点IP&gt;:8795</code>，首次进入是「初始化管理员」，之后用各自账号登录；门户按角色显示不同操作。</p>
+
+      <div class="portal-grid">
+        <div class="mock">
+          <div class="mock-head"><b>管理员视角</b><span>门户网页 · 全量后台</span></div>
+          <div class="mock-body">
+            <div class="mock-row t-amber"><span class="ico">项</span><span><b>项目</b> · 新建 / 看项目列表与基线版本</span><small>管理员</small></div>
+            <div class="mock-row t-amber"><span class="ico">基</span><span><b>基线包</b> · 上传桌面端导出的 zip / 发布新版本</span><small>管理员</small></div>
+            <div class="mock-row t-amber"><span class="ico">审</span><span><b>提交审核</b> · 通过 / 退回（退回必填意见）</span><small>管理员</small></div>
+            <div class="mock-row t-violet"><span class="ico">钥</span><span><b>API 接口</b> · 生成 Key、选模板/scope、到期、吊销</span><small>管理员</small></div>
+            <div class="mock-row t-violet"><span class="ico">记</span><span><b>记忆</b> · 确认团队提案（proposed → 主档）</span><small>管理员</small></div>
+            <div class="mock-row"><span class="ico">人</span><span><b>成员</b> · 建团队账号 / 管理员、重置密码</span><small>管理员</small></div>
+            <div class="mock-row t-teal"><span class="ico">录</span><span><b>开发记录 + 审计</b> · 只增不改，谁在何时做了什么</span><small>管理员</small></div>
+          </div>
+        </div>
+        <div class="mock">
+          <div class="mock-head"><b>团队视角</b><span>门户网页 · 只做交付</span></div>
+          <div class="mock-body">
+            <div class="mock-row t-teal"><span class="ico">项</span><span><b>项目列表</b> · 看说明、扩展点约定、最新基线版本</span><small>team</small></div>
+            <div class="mock-row t-teal"><span class="ico">下</span><span><b>下载基线包</b> · 拿到 zip 后在本地仓库拓展</span><small>team</small></div>
+            <div class="mock-row t-teal"><span class="ico">交</span><span><b>上传提交</b> · zip + 标题 + 说明</span><small>team</small></div>
+            <div class="mock-row t-teal"><span class="ico">果</span><span><b>我的提交</b> · 看审核结果与意见，可重交</span><small>team</small></div>
+            <div class="mock-row"><span class="ico">录</span><span><b>开发记录</b> · 追加本次改动说明（append-only）</span><small>team</small></div>
+            <div class="mock-row t-violet"><span class="ico">提</span><span><b>记忆提案</b> · 新约定先进入 proposed，待管理员确认</span><small>team</small></div>
+            <div class="mock-row"><span class="ico">权</span><span><b>权限边界</b>：不能审核、不能发 Key、看不到别家</span><small>当前 MVP</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lane t-admin" style="margin-top:16px">
+        <div class="lane-head"><b>管理员</b><small>网页 + 桌面端</small></div>
+        <div class="lane-steps">
+          <span class="step-chip"><span class="n">1</span>桌面端建项目 / 导出基线 zip</span>
+          <span class="step-chip"><span class="n">2</span>门户建项目（编号一致）· 上传基线</span>
+          <span class="step-chip"><span class="n">3</span>门户建团队账号 · 生成 tck_ Key（按需 scope）</span>
+          <span class="step-chip"><span class="n">4</span>审阅提交：通过 / 退回必填意见</span>
+          <span class="step-chip"><span class="n">5</span>确认记忆提案 · 发布新基线</span>
+        </div>
+      </div>
+      <div class="lane t-team">
+        <div class="lane-head"><b>外部团队</b><small>只登录门户</small></div>
+        <div class="lane-steps">
+          <span class="step-chip"><span class="n">1</span>登录门户（管理员分配的账号）</span>
+          <span class="step-chip"><span class="n">2</span>下载最新基线 zip</span>
+          <span class="step-chip"><span class="n">3</span>本地按 extensions.md 拓展</span>
+          <span class="step-chip"><span class="n">4</span>上传提交 zip + 说明</span>
+          <span class="step-chip"><span class="n">5</span>看结果 · 传开发记录 · 提记忆提案</span>
+        </div>
+      </div>
+      <div class="lane t-ai">
+        <div class="lane-head"><b>AI / 脚本</b><small>只带 Key 走 API</small></div>
+        <div class="lane-steps">
+          <span class="step-chip"><span class="n">1</span>读上下文 GET context</span>
+          <span class="step-chip"><span class="n">2</span>取基线 GET baseline</span>
+          <span class="step-chip"><span class="n">3</span>传记录 POST records</span>
+          <span class="step-chip"><span class="n">4</span>建提交 POST submissions</span>
+          <span class="step-chip"><span class="n">5</span>记忆提案 POST memory</span>
+        </div>
+      </div>
+
+      <div class="callout warn" style="margin-top:14px">
+        <span class="em">⚠</span>
+        <span><b>网页版不是桌面端的复刻。</b>门户只负责「发基线、收提交、审核、记录、记忆、发 Key」；对话、智能体、终端、内置浏览器都在桌面端。原先把桌面应用直接搬上网页的方案已经下线删除。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ 03 六步 ════ -->
+  <section class="panel" data-panel="steps" role="tabpanel" hidden>
+    <div class="card pad">
+      <h2 class="sec">在局域网里串起来：六步落地清单</h2>
+      <p class="sec-sub">按顺序执行即可。命令中的 <code class="mono">&lt;中心节点IP&gt;</code> 换成公司内网里那台常开电脑的固定 IP（不要照抄示例地址）。</p>
+      <div class="steps">
+
+        <div class="step-card">
+          <div class="step-no">1</div>
+          <div>
+            <h3>固定地址 + 放行端口</h3>
+            <p>给中心节点做路由器 DHCP 静态绑定；放行 TCP 8795（门户）与 17900（桌面端控制面）。</p>
+            <div class="codebox">
+              <button class="copy-btn" type="button">复制</button>
+              <pre>netsh advfirewall firewall add rule name="team-collab" dir=in action=allow protocol=TCP localport=8795
+netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protocol=TCP localport=17900</pre>
+            </div>
+            <p style="margin-top:7px">Linux（ufw）：<code>sudo ufw allow 8795/tcp</code>、<code>sudo ufw allow 17900/tcp</code>。只做内网放行，不映射公网。</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-no">2</div>
+          <div>
+            <h3>启动 team-collab 门户</h3>
+            <p>零依赖，Node ≥ 20 直接跑；数据目录指到仓库外并纳入备份。</p>
+            <div class="codebox">
+              <button class="copy-btn" type="button">复制</button>
+              <pre>TEAM_COLLAB_HOST=0.0.0.0 TEAM_COLLAB_PORT=8795 TEAM_COLLAB_DATA="D:/CodexTeamCollabData" node team-collab/server.mjs</pre>
+            </div>
+            <p style="margin-top:7px">先用 <code>http://&#60;中心节点IP&#62;:8795/api/status</code> 验证另一台设备可达；稳定后配 NSSM / systemd / 计划任务开机自启。</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-no">3</div>
+          <div>
+            <h3>桌面端开通团队模式 + 项目协同</h3>
+            <p>设置 → 登录与团队：开通<b>团队模式</b>；再到「项目协同」右上角打开<b>总开关</b>（个人模式下开关是灰的）。</p>
+            <p>然后「项目设置」建项目、成员、子系统；需要对外发基线时点「导出基线包」。</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-no">4</div>
+          <div>
+            <h3>开桌面端控制面 HTTP（给内部脚本/AI）</h3>
+            <p>「登录与团队 → 控制面 HTTP 服务」：监听地址填 <code>0.0.0.0</code>（或中心节点 IP），端口 17900，保存并应用。</p>
+            <div class="codebox">
+              <button class="copy-btn" type="button">复制</button>
+              <pre>CODEX_HARNESS_HUB_ALLOW_PUBLIC=1 npm start</pre>
+            </div>
+            <div class="callout warn" style="margin-top:7px">
+              <span class="em">⚠</span><span>非回环监听必须带 <code>CODEX_HARNESS_HUB_ALLOW_PUBLIC=1</code> 启动桌面端，否则服务拒绝启动。打包版需要在系统环境变量里加这个变量后重启应用。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-no">5</div>
+          <div>
+            <h3>账号、项目、基线对齐</h3>
+            <ul>
+              <li>门户首次访问 → 初始化管理员；成员页建团队账号（<code>team</code> 角色）。</li>
+              <li>桌面端 Hub 账号另建一套（两套体系暂不互通）。</li>
+              <li>门户建项目，<b>编号与桌面端一致</b>（如 <code>PRJ-01</code>），上传桌面端导出的 <code>PRJ-01-v1.0.zip</code>。</li>
+              <li>后续新基线同样手工上传为新版本。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-no">6</div>
+          <div>
+            <h3>发 Key、设权限、做验收</h3>
+            <p>门户 →「API 接口」生成 <code>tck_</code> Key：选模板或勾 6 项 scope，设到期天数，原 Key 只显示一次。</p>
+            <p>桌面端 →「项目设置」生成 <code>phb_</code> 令牌：选角色、厂家、scope、到期。</p>
+            <p>最后逐项跑通「验收清单」页，确认每条链路都真调通。</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ 04 权限与密钥 ════ -->
+  <section class="panel" data-panel="scopes" role="tabpanel" hidden>
+    <div class="card pad">
+      <h2 class="sec">两把钥匙，六项权限：谁能干什么由管理员决定</h2>
+      <p class="sec-sub">门户 API Key（<code class="mono">tck_</code>）与桌面端令牌（<code class="mono">phb_</code>）不是一回事，千万别混用。</p>
+
+      <div class="grid-2" style="margin-bottom:14px">
+        <div class="info-card">
+          <h3><span class="keypill">tck_</span> 门户 API Key</h3>
+          <p>管理员在门户「API 接口」生成，绑定单个项目，供外部团队 / AI / 脚本调用 <code>/api/v1/project/&lt;id&gt;/*</code>。</p>
+          <ul>
+            <li>原 Key 只在创建时显示一次；服务端只存 sha256</li>
+            <li>到期或吊销立即失效（401）；跨项目（403）</li>
+            <li>缺权限返回 403，并明确写出缺哪个 scope</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <h3><span class="keypill amber">phb_</span> 桌面端项目 API 令牌</h3>
+          <p>管理员在桌面端「项目设置」生成，供内部脚本 / 容器 AI 调 <code>/api/project-hub/*</code>（本机或局域网 17900）。</p>
+          <ul>
+            <li>创建时绑定角色（厂家成员 / 评审人等）、厂家、scope、到期</li>
+            <li>令牌身份不是系统管理员，按角色 + scope 双重收窄</li>
+            <li>总开关关闭或个人模式下接口一律 403</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>权限 scope</th><th>含义</th>
+              <th class="c">只读</th><th class="c">AI 拓展助手</th><th class="c">外部团队</th><th class="c">全部</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="scope">project.read</span></td><td>读项目状态 / 上下文 / 已确认记忆 / 提交状态</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+            <tr><td><span class="scope">submission.write</span></td><td>创建提交（代 AI / 团队）</td><td class="c no">—</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+            <tr><td><span class="scope">record.read</span></td><td>读开发记录</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+            <tr><td><span class="scope">record.write</span></td><td>上传开发记录（append-only）</td><td class="c no">—</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+            <tr><td><span class="scope">memory.write</span></td><td>提交记忆提案（固定 proposed）</td><td class="c no">—</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+            <tr><td><span class="scope">baseline.read</span></td><td>下载项目主体基线包</td><td class="c no">—</td><td class="c no">—</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-3" style="margin-top:14px">
+        <div class="callout"><span class="em">🛡</span><span><b>给外部团队</b>：用「外部团队」模板（含下载基线）。到期天数从紧（如 7~30 天）。</span></div>
+        <div class="callout"><span class="em">🤖</span><span><b>给 AI 问答</b>：用「只读」模板；不给 <code>baseline.read</code> 就拿不到整包主体。</span></div>
+        <div class="callout"><span class="em">🔑</span><span><b>泄露处理</b>：立刻在门户吊销旧 Key 并重新生成；Key 不进代码、不进日志、不进群聊。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ 05 日常数据流 ════ -->
+  <section class="panel" data-panel="flow" role="tabpanel" hidden>
+    <div class="card pad">
+      <h2 class="sec">日常怎么转起来：基线包的一圈循环</h2>
+      <p class="sec-sub">这一圈里，琥珀色虚框 = 当前需要人工搬运的步骤；真正落盘的只有门户的 store.json 与桌面端本地项目数据。</p>
+
+      <div class="cycle">
+        <div class="cy-node agent">
+          <span class="who">管理员 · 桌面端</span>
+          <b>① 建项目 / 维护主体</b>
+          <small>项目协同 → 项目设置，导出 <code class="mono">PRJ-xx-v1.0.zip</code></small>
+        </div>
+        <div class="cy-node manual">
+          <span class="who">手工 · zip</span>
+          <b>② 门户上传基线</b>
+          <small>建同编号项目 → 上传 zip + 版本 + 说明</small>
+        </div>
+        <div class="cy-node loop">
+          <span class="who">外部团队 · 网页</span>
+          <b>③ 下载基线</b>
+          <small>按 extensions.md 约定在本地拓展</small>
+        </div>
+        <div class="cy-node loop">
+          <span class="who">外部团队 · 网页</span>
+          <b>④ 上传提交</b>
+          <small>zip + 标题 + 说明；同时可传开发记录 / 记忆提案</small>
+        </div>
+        <div class="cy-node agent">
+          <span class="who">管理员 · 网页</span>
+          <b>⑤ 审核</b>
+          <small>通过 / 退回（退回必填意见）</small>
+        </div>
+        <div class="cy-node manual">
+          <span class="who">手工 · zip</span>
+          <b>⑥ 发布新基线</b>
+          <small>把通过的主体并入本地工作区，再导出 → 门户上传新版本</small>
+        </div>
+        <div class="cy-node loop">
+          <span class="who">AI / 脚本 · API</span>
+          <b>⑦ 随时接入</b>
+          <small><code class="mono">context</code> 读上下文，<code class="mono">records / submissions / memory</code> 写回</small>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px">
+        <div class="info-card">
+          <h3><span class="dot" style="background:var(--violet)"></span>数据落在哪</h3>
+          <ul>
+            <li><b>门户</b>：<code>TEAM_COLLAB_DATA/store.json</code>（含 base64 文件字节）</li>
+            <li><b>桌面端</b>：本机项目协同数据 + 项目工作区 <code>.codex-harness/project/</code></li>
+            <li><b>备份</b>：门户 store.json + 桌面端数据 + 基线 zip 各一份，放另一块盘</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <h3><span class="dot" style="background:var(--amber)"></span>现在不自动的三件事</h3>
+          <ul>
+            <li><b>基线要人搬</b>：桌面端导出 → 门户上传 → 团队下载，均手工</li>
+            <li><b>账号两套</b>：桌面端 Hub 与门户账号需各建一次</li>
+            <li><b>审核通过不自动合入基线</b>：需管理员手动并包后再发新版本</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout" style="margin-top:14px">
+        <span class="em">ℹ</span>
+        <span><b>下一步优先级：</b>① 桌面端「项目设置」加「团队协作服务器」地址 + <code>tck_</code> Key，做到一键推基线、拉提交与审核结果、同步记录与记忆；② 打通两套账号；③ 门户换数据库与对象存储并做项目级团队隔离；④ 接 Git 与 CI，审核通过自动发新基线。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════ 06 验收 · 排障 · 边界 ════ -->
+  <section class="panel" data-panel="check" role="tabpanel" hidden>
+    <div class="grid-2" style="align-items:start">
+      <div class="card pad">
+        <h2 class="sec">验收清单（逐条打勾）</h2>
+        <p class="sec-sub">点一下即勾选；建议拿另一台局域网设备真测一遍，而不是只看本机。</p>
+        <div class="checklist">
+          <label class="check-item"><input type="checkbox"><span>另一台设备能打开 <code>http://&#60;中心节点IP&#62;:8795</code> 并看到登录页</span></label>
+          <label class="check-item"><input type="checkbox"><span>管理员能登录门户、建项目、上传桌面端导出的基线 zip</span></label>
+          <label class="check-item"><input type="checkbox"><span>门户新建团队账号 → 该账号能下载基线包</span></label>
+          <label class="check-item"><input type="checkbox"><span>团队上传提交 → 管理员退回（必填意见）→ 团队能看到并重交</span></label>
+          <label class="check-item"><input type="checkbox"><span>管理员通过提交，门户可上传新版本基线</span></label>
+          <label class="check-item"><input type="checkbox"><span>用 <code>tck_</code> Key 调 <code>context</code> 成功；缺 scope 的 Key 调 <code>records</code> 返回 403 且明示缺哪项</span></label>
+          <label class="check-item"><input type="checkbox"><span>吊销该 Key 后再次调用返回 401</span></label>
+          <label class="check-item"><input type="checkbox"><span>门户能上传开发记录、提记忆提案，管理员能看到待确认</span></label>
+          <label class="check-item"><input type="checkbox"><span>桌面端控制面可达：<code>http://&#60;中心节点IP&#62;:17900/api/project-hub/state</code> 返回 401 或 200</span></label>
+          <label class="check-item"><input type="checkbox"><span>管理员 / <code>phb_</code> 令牌能调通 <code>/api/project-hub/state</code> 拿到项目快照</span></label>
+          <label class="check-item"><input type="checkbox"><span>桌面端「开发记录」页签可上传、可见</span></label>
+          <label class="check-item"><input type="checkbox"><span>重启桌面端后能力仍在；重启中心节点后门户自动恢复</span></label>
+        </div>
+      </div>
+
+      <div>
+        <div class="card pad" style="margin-bottom:14px">
+          <h2 class="sec">常见故障快查</h2>
+          <p class="sec-sub">先按症状对号入座，再回到六步核对该步的约束。</p>
+          <details class="faq" open>
+            <summary>本机能打开，另一台设备打不开</summary>
+            <div class="ans">门户启动时没设 <code>TEAM_COLLAB_HOST=0.0.0.0</code>（默认只监听回环）；或防火墙没放行 8795；或不在同一网段 / 路由器开了 AP 隔离。</div>
+          </details>
+          <details class="faq">
+            <summary>门户 8795 正常，桌面端 17900 连不上</summary>
+            <div class="ans">三种常见原因：控制面服务未启动；监听地址仍是 127.0.0.1；启动桌面端时没带 <code>CODEX_HARNESS_HUB_ALLOW_PUBLIC=1</code>。看设置里状态提示的具体原因。</div>
+          </details>
+          <details class="faq">
+            <summary>桌面端 /api/project-hub/* 全部 403</summary>
+            <div class="ans">项目协同总开关未开，或当前是个人模式（个人模式下开关不可开且恒按关闭处理）。先开通团队模式 → 再打开项目协同总开关。</div>
+          </details>
+          <details class="faq">
+            <summary>AI 调 API 返回 403 / 401</summary>
+            <div class="ans">403：Key 缺对应 scope、跨项目、或项目未开启；错误信息里会写明缺哪个 scope。401：Key 被吊销、已过期或拼写错误 —— 在门户重新生成并更新脚本环境变量。</div>
+          </details>
+          <details class="faq">
+            <summary>提交审核通过了，团队拿到的基线没变</summary>
+            <div class="ans">当前审核通过不会自动合入基线。管理员需把内容并入本地工作区后重新导出基线，在门户上传为新版本。</div>
+          </details>
+          <details class="faq">
+            <summary>桌面端看不到「开发记录」页签或权限化令牌弹窗</summary>
+            <div class="ans">桌面端运行的是打包产物：先在仓库执行 <code>npm run build</code>，再完全退出并重启桌面端。</div>
+          </details>
+          <details class="faq">
+            <summary>忘记门户管理员密码</summary>
+            <div class="ans">还有其他管理员：让其在门户成员页重置。只有一个管理员：停服务 → 备份 store.json → 参照 <code>team-collab/lib/auth.mjs</code> 的哈希格式离线重置密码字段 → 起服务。</div>
+          </details>
+        </div>
+
+        <div class="card pad">
+          <h2 class="sec">现在能用 / 现在还没有</h2>
+          <p class="sec-sub">把边界说清，避免误以为已经「全自动」。</p>
+          <div class="boundary-list">
+            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>门户登录、基线下载、提交审核、开发记录、记忆提案、Key 权限管理</span></div>
+            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>门户 API <code>/api/v1/project/&lt;id&gt;/*</code>，按 scope 逐接口校验</span></div>
+            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>桌面端项目协同、导出基线包、<code>phb_</code> 令牌化接口、开发记录页签</span></div>
+            <div class="bd ok"><span class="mark">✓</span><span><b>能用：</b>局域网内浏览器与 API 访问（仅可信内网，上线前加 HTTPS）</span></div>
+            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>桌面端 ↔ 门户自动同步（基线、记录、记忆均手工搬）</span></div>
+            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>两套账号互通（桌面端 Hub 与门户账号各自创建）</span></div>
+            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>审核通过自动合入基线、CI 校验、Git 分支</span></div>
+            <div class="bd"><span class="mark">✕</span><span><b>没有：</b>门户数据库/对象存储、项目级团队隔离、HTTPS 与限流</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>可视化指南 · 与 docs/TEAM-COLLAB-LAN.md（局域网串联操作手册）配套</span>
+    <span>桌面端 0.0.87 · team-collab 本地先行版</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  /* 标签切换 */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('nav.tabs button'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('section.panel'));
+  function select(name) {
+    tabs.forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === name)); });
+    panels.forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    try { history.replaceState(null, '', '#' + name); } catch (e) { /* ignore */ }
+  }
+  tabs.forEach(function (b) {
+    b.addEventListener('click', function () { select(b.dataset.tab); });
+    b.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var i = tabs.indexOf(b);
+      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus(); select(next.dataset.tab);
+    });
+  });
+  var initial = String(location.hash || '').replace(/^#/, '');
+  if (tabs.some(function (b) { return b.dataset.tab === initial; })) select(initial);
+
+  /* 复制命令 */
+  Array.prototype.forEach.call(document.querySelectorAll('.copy-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.parentElement.querySelector('pre');
+      var text = pre ? pre.textContent : '';
+      var done = function () { var old = btn.textContent; btn.textContent = '已复制'; setTimeout(function () { btn.textContent = old; }, 1400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else { fallback(text, done); }
+    });
+  });
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+    ta.remove();
+  }
+})();
+</script>
+</body>
+</html>
