@@ -55,6 +55,14 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  /* 12-29：主进程自动同步完成（或其它窗口同步）后广播 projecthub-sync ⇒ 本页自动刷新快照与日志。 */
+  useEffect(() => {
+    const off = window.codex?.onHarnessEvent?.((event) => {
+      const ev = event as { type?: string } | null;
+      if (ev?.type === "projecthub-sync") void refresh();
+    });
+    return () => { try { off?.(); } catch { /* 卸载竞态忽略 */ } };
+  }, [refresh]);
   useEffect(() => {
     if (!flash) return;
     const timer = window.setTimeout(() => setFlash(""), 2600);
@@ -66,11 +74,12 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
     if (okMessage) setBusy(okMessage);
     try {
       const res = (await promise) as OpResult;
+      /* 失败也可能带回按角色裁剪的新快照（如同步失败后日志/状态已落盘）⇒ 先刷新再报错。 */
+      if (res && res.state) {
+        setSnap(res.state);
+        setProjectId((cur) => (cur && res.state!.projects.some((p) => p.id === cur) ? cur : res.state!.projects[0]?.id ?? ""));
+      }
       if (res && res.ok) {
-        if (res.state) {
-          setSnap(res.state);
-          setProjectId((cur) => (cur && res.state!.projects.some((p) => p.id === cur) ? cur : res.state!.projects[0]?.id ?? ""));
-        }
         if (okMessage) { setFlash(okMessage); onNotice?.(okMessage); }
       } else {
         setError(String(res?.error ?? "操作失败"));

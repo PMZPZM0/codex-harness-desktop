@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 798,
+  "count": 802,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -7929,6 +7929,46 @@
       "invokeArgs": "input",
       "cast": null,
       "note": "12-29：项目协同——登记外部 PM 系统拉取/推送/人工对账结果"
+    },
+    {
+      "name": "projectHubSavePmConnector",
+      "channel": "projecthub:save-pm-connector",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——保存子系统外部 PM 连接器配置与令牌（令牌加密存 pm-secrets.json，不进快照）"
+    },
+    {
+      "name": "projectHubTestPmConnector",
+      "channel": "projecthub:test-pm-connector",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; result?: { message: string } }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——测试外部 PM 连接器连接与凭据（Bridge ping / Jira 身份校验）"
+    },
+    {
+      "name": "projectHubSyncSubsystem",
+      "channel": "projecthub:sync-subsystem",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——手动立即同步单个子系统的外部 PM（拉取/推送/双向，写同步日志与项目动态）"
+    },
+    {
+      "name": "projectHubSyncProject",
+      "channel": "projecthub:sync-project",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——手动批量同步项目内所有已配置连接器的子系统（厂家只同步本厂家）"
     },
     {
       "name": "projectHubRemoveEntity",

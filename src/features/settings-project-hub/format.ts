@@ -8,6 +8,7 @@ import {
   RISK_SEVERITY_LABELS,
   SUBMISSION_STATUS_LABELS,
   SUBSYSTEM_STATUS_LABELS,
+  SYNC_STATUS_LABELS,
 } from "../../lib/project-hub.mjs";
 
 export type Tone = "neutral" | "accent" | "green" | "amber" | "red" | "violet" | "cyan";
@@ -122,4 +123,5 @@ export const LABELS = {
   meetingStatus: MEETING_STATUS_LABELS,
   riskSeverity: RISK_SEVERITY_LABELS,
   knowledgeAuthority: KNOWLEDGE_AUTHORITY_LABELS,
+  syncStatus: SYNC_STATUS_LABELS,
 } as const;

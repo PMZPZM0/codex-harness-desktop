@@ -10,6 +10,10 @@ export {
   projectHubCreateDemo,
 } from "./project-hub-demo";
 export {
+  projectHubSavePmConnector, projectHubSyncProject, projectHubSyncSubsystem, projectHubTestPmConnector,
+  startProjectHubAutoSync,
+} from "./project-hub-sync";
+export {
   projectHubDecisionAction, projectHubDeleteProject, projectHubKnowledgeAction, projectHubMeetingAction,
   projectHubRemoveEntity, projectHubRemoveMember, projectHubSaveAction, projectHubSaveCompany,
   projectHubSaveDecision, projectHubSaveDeliverable, projectHubSaveKnowledge, projectHubSaveMeeting,

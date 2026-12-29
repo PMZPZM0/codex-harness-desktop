@@ -46,7 +46,7 @@ export const KNOWLEDGE_SCOPE_HINTS = Object.freeze({
   interface: "跨厂家接口约定：涉及多方可见，改动需甲方确认，不覆盖只追加/取代",
 });
 export const KNOWLEDGE_AUTHORITY_LABELS = Object.freeze({ proposed: "建议/待确认", confirmed: "已确认", authoritative: "权威口径", superseded: "已被替代" });
-export const SYNC_DIRECTIONS = Object.freeze({ pull: "拉取", push: "推送", manual: "人工对账" });
+export const SYNC_DIRECTIONS = Object.freeze({ both: "双向同步", pull: "拉取", push: "推送", manual: "人工对账" });
 export const SYNC_STATUS_LABELS = Object.freeze({ ok: "正常", warning: "有差异", error: "失败" });
 export const SYNC_MODE_LABELS = Object.freeze({ manual: "人工对账", api: "API 连接器", import: "文件导入" });
 

@@ -9,6 +9,7 @@ import {
 import { AppSelect } from "../../components/AppSelect";
 import { Field, PhubBadge, PhubEmpty, PhubModal } from "./PhubUi";
 import { companyName, fmtDateTime, subsystemTone } from "./format";
+import { PmSyncPanel } from "./PmSyncPanel";
 import type { PanelProps } from "./types";
 
 type CompanyForm = { id: string; name: string; shortName: string; kind: string; contact: string };
@@ -218,6 +219,8 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           </div>
         )}
       </section>
+
+      <PmSyncPanel snapshot={snapshot} projectId={project.id} run={run} busy={busy} />
 
       <section className="phub-card">
         <div className="phub-card-head">

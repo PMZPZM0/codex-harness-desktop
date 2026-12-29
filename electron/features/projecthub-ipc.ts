@@ -1,11 +1,12 @@
 /**
  * projecthub（域，12-29）—— 项目协同（甲方多厂家项目总控 / 提交审核 / 会议决议 / 记忆治理）。
  *
- * 通道（22 条）：
+ * 通道（26 条）：
  *   state / save-company / save-project / delete-project / save-member / remove-member
  *   save-subsystem / save-milestone / save-deliverable / save-submission / submission-action
  *   save-meeting / meeting-action / save-decision / decision-action / save-action / save-risk
  *   save-knowledge / knowledge-action / save-sync / remove-entity / create-demo
+ *   save-pm-connector / test-pm-connector / sync-subsystem / sync-project（12-29 外部 PM 自动双向同步）
  *
  * ⛔ 权限、状态机、记忆可见性全在主进程（src/lib/project-hub.mjs + electron/project-hub.ts）；
  *   渲染层传参只当输入，actor 一律从 hubBootState 取；返回的快照已按 actor 裁剪（看不到别家私有内容）。
@@ -34,7 +35,12 @@ import {
   projectHubSaveSubmission,
   projectHubSaveSubsystem,
   projectHubSaveSync,
+  projectHubSavePmConnector,
   projectHubSubmissionAction,
+  projectHubSyncProject,
+  projectHubSyncSubsystem,
+  projectHubTestPmConnector,
+  startProjectHubAutoSync,
 } from "../project-hub";
 
 const PROJECT_HUB_CHANNELS = [
@@ -60,6 +66,10 @@ const PROJECT_HUB_CHANNELS = [
   "projecthub:save-sync",
   "projecthub:remove-entity",
   "projecthub:create-demo",
+  "projecthub:save-pm-connector",
+  "projecthub:test-pm-connector",
+  "projecthub:sync-subsystem",
+  "projecthub:sync-project",
 ];
 
 type Bag = Record<string, unknown>;
@@ -100,6 +110,14 @@ export const projectHubFeature = defineFeature<null>({
       return projectHubRemoveEntity(String(bag.entityType ?? ""), String(bag.entityId ?? ""));
     });
     ipcHost.handle("projecthub:create-demo", () => projectHubCreateDemo());
+    /* 12-29 外部 PM 自动双向同步：连接器保存 / 测试连接 / 单子系统同步 / 项目批量同步。 */
+    ipcHost.handle("projecthub:save-pm-connector", (_event, input: unknown) => projectHubSavePmConnector(asInput(input)));
+    ipcHost.handle("projecthub:test-pm-connector", (_event, input: unknown) => projectHubTestPmConnector(asInput(input)));
+    ipcHost.handle("projecthub:sync-subsystem", (_event, input: unknown) => projectHubSyncSubsystem(asInput(input)));
+    ipcHost.handle("projecthub:sync-project", (_event, input: unknown) => projectHubSyncProject(asInput(input)));
+    /* 自动同步定时器跟域生命周期走（ctx.effect 是释放钩子，不是立即执行）。 */
+    const stopAutoSync = startProjectHubAutoSync();
+    ctx.effect(() => { stopAutoSync(); });
   },
   // 通道清单只用于静态检查（守卫核对 manifest / registry 覆盖；未在此处注册任何额外副作用）。
 });

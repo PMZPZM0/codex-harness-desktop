@@ -13,10 +13,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { app } from "electron";
 import { hubBootState } from "./hub/runtime-state";
-import { hubControlRoot } from "./hub/paths";
 import { publicUsers } from "./hub/store";
+import { projectHubStoreFile } from "./project-hub-paths";
+import { pmHasSecret } from "./project-hub-secrets";
 import type {
   ActionItem,
   ActivityEntry,
@@ -39,6 +39,7 @@ import type {
   Submission,
   SubmissionAttachment,
   Subsystem,
+  SyncLink,
   SyncLog,
 } from "../src/lib/project-hub.mjs";
 import {
@@ -83,7 +84,7 @@ export const uid = (prefix: string): string => `${prefix}_${randomUUID().slice(0
 export const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** 当前登录者（个人模式 = 本机管理员；团队模式 = 主进程记录的登录用户，⛔ 不信渲染层）。 */
-function currentActor(): Actor {
+export function currentActor(): Actor {
   const state = hubBootState();
   if (state.mode === "team") {
     if (!state.authenticated || !state.user) throw new Error("请先登录（团队模式下需要登录后使用项目协同）");
@@ -114,21 +115,16 @@ export function hubUserOptions(actor: Actor): HubUserOption[] {
 
 /* ── 存储路径与读写 ─────────────────────────────────────────────────────── */
 
-function storeRoot(): string {
-  const state = hubBootState();
-  return state.mode === "team" ? path.join(hubControlRoot(), "project-hub") : path.join(app.getPath("userData"), "project-hub");
-}
-
 /** 项目协同数据文件路径（设置页会展示给用户，便于备份/排障）。 */
 export function projectHubStorePath(): string {
-  return path.join(storeRoot(), "store.json");
+  return projectHubStoreFile();
 }
 
 function emptyStore(): ProjectHubStore {
   return {
     version: 1, updatedAt: Date.now(),
     companies: [], projects: [], submissions: [], meetings: [], decisions: [],
-    actions: [], risks: [], knowledge: [], syncLogs: [], activity: [],
+    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], activity: [],
   };
 }
 
@@ -152,6 +148,7 @@ function normalizeStore(raw: unknown): ProjectHubStore {
   base.risks = arr<Risk>(doc.risks);
   base.knowledge = arr<KnowledgeEntry>(doc.knowledge).map((k) => ({ ...k, tags: arr<string>(k.tags) }));
   base.syncLogs = arr<SyncLog>(doc.syncLogs);
+  base.syncLinks = arr<SyncLink>(doc.syncLinks);
   base.activity = arr<ActivityEntry>(doc.activity);
   return base;
 }
@@ -198,7 +195,8 @@ async function acquireLock(): Promise<() => Promise<void>> {
   throw new Error("项目协同数据正被其他窗口写入，请稍后重试");
 }
 
-async function withStore<T>(fn: (store: ProjectHubStore) => Promise<T> | T): Promise<T> {
+/** 在文件锁内读→改→原子落盘（同步引擎用它做锁内合并/回执；网络请求⛔不要放进回调）。 */
+export async function withStore<T>(fn: (store: ProjectHubStore) => Promise<T> | T): Promise<T> {
   const release = await acquireLock();
   try {
     const store = await loadStore();
@@ -220,9 +218,15 @@ function canSeeSubmission(project: Project, access: Access, actor: Actor, sub: S
   return Boolean(access.companyId) && company === access.companyId;
 }
 
-/** 按当前 actor 裁剪后的完整快照（厂家只看到自己公司的提交与 vendor 记忆）。 */
-function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot {
-  const projects = visibleProjects(store.projects, actor);
+/** 按当前 actor 裁剪后的完整快照（厂家只看到自己公司的提交、vendor 记忆与同步记录；连接器令牌只给 hasToken）。 */
+export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot {
+  const projects = visibleProjects(store.projects, actor).map((p) => ({
+    ...p,
+    subsystems: p.subsystems.map((sys) => ({
+      ...sys,
+      ...(sys.externalPm ? { externalPm: { ...sys.externalPm, hasToken: pmHasSecret(sys.id) } } : {}),
+    })),
+  }));
   const byId = new Map(projects.map((p) => [p.id, p]));
   const pids = new Set(projects.map((p) => p.id));
   const accessOf = (projectId: string): Access | null => {
@@ -242,6 +246,15 @@ function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot
     const sys = byId.get(log.projectId)?.subsystems.find((s) => s.id === log.subsystemId);
     return !sys || !access.companyId || sys.vendorCompanyId === access.companyId;
   });
+  /* 同步关联：按可见子系统裁剪（厂家只看到自己公司子系统的关联）。 */
+  const visibleSysIds = new Set<string>();
+  for (const p of projects) {
+    const acc = projectAccessOf(actor, p);
+    for (const sys of p.subsystems) {
+      if (!acc || !acc.isVendor || sys.vendorCompanyId === acc.companyId) visibleSysIds.add(sys.id);
+    }
+  }
+  const syncLinks = store.syncLinks.filter((l) => pids.has(l.projectId) && visibleSysIds.has(l.subsystemId));
   const state = hubBootState();
   return {
     ok: true,
@@ -259,6 +272,7 @@ function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot
     risks: store.risks.filter((r) => pids.has(r.projectId)),
     knowledge: store.knowledge.filter((k) => knowledgeVisibleTo(actor, byId.get(k.projectId) ?? null, k)),
     syncLogs,
+    syncLinks,
     activity: store.activity.filter((a) => pids.has(a.projectId)).slice(-300),
   };
 }
@@ -328,7 +342,7 @@ export function safeParticipants(raw: unknown): MeetingParticipant[] {
 
 /* ── 操作包装 ───────────────────────────────────────────────────────────── */
 
-export type OpResult = { ok: true; state: ProjectHubSnapshot; result?: unknown } | { ok: false; error: string };
+export type OpResult = { ok: true; state: ProjectHubSnapshot; result?: unknown } | { ok: false; error: string; state?: ProjectHubSnapshot };
 
 /** 写操作包装：锁内读→改→落盘，并返回按 actor 裁剪的新快照；异常收敛成 { ok:false, error }。 */
 export async function op<T = unknown>(fn: (ctx: { store: ProjectHubStore; actor: Actor }) => Promise<T> | T): Promise<OpResult> {
@@ -341,6 +355,11 @@ export async function op<T = unknown>(fn: (ctx: { store: ProjectHubStore; actor:
   } catch (error) {
     return { ok: false, error: errText(error) };
   }
+}
+
+/** 读原始 store（不加锁、只读快照；写入一律经 withStore 持锁）。自动同步调度用它挑到期子系统。 */
+export function readProjectHubStore(): Promise<ProjectHubStore> {
+  return loadStore();
 }
 
 /** 读取当前用户可见的项目协同快照（列表/详情/权限全在里面）。 */

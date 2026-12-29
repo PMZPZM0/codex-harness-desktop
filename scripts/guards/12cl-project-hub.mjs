@@ -9,7 +9,8 @@
  *   ④ 会议发布不确认决议、或不同步写入甲方主档记忆；
  *   ⑤ 记忆治理缺权威等级 / 同名冲突标记 / 取代链 / 作用域写入闸；
  *   ⑥ 存储位置不对（团队模式应落 <hubRoot>/project-hub 共享主档，而不是各用户运行时根）；
- *   ⑦ 设置页 / 侧栏入口 / 帮助总览 / 扩展白名单 / 样式 / IPC 域少一处。
+ *   ⑦ 设置页 / 侧栏入口 / 帮助总览 / 扩展白名单 / 样式 / IPC 域少一处；
+ *   ⑧ 外部 PM 自动双向同步缺件（令牌泄露进快照/主档、网络调用在文件锁内、自动定时无释放、合并覆盖本地权威字段）。
  *
  * ⛔ 独立守卫（不进 _ctx.mjs 的 MODULES）⇒ 不计入 EXPECTED_CHECKS。
  */
@@ -30,7 +31,15 @@ const ok = (condition, message) => {
 
 const lib = read("src/lib/project-hub.mjs");
 const libTypes = read("src/lib/project-hub.d.mts");
-const backend = [read("electron/project-hub.ts"), read("electron/project-hub-core.ts"), read("electron/project-hub-ops.ts"), read("electron/project-hub-demo.ts")].join("\n");
+const backend = [
+  read("electron/project-hub.ts"), read("electron/project-hub-core.ts"), read("electron/project-hub-ops.ts"), read("electron/project-hub-demo.ts"),
+  read("electron/project-hub-paths.ts"), read("electron/project-hub-secrets.ts"), read("electron/project-hub-pm.ts"), read("electron/project-hub-sync.ts"),
+].join("\n");
+const syncLib = read("src/lib/project-hub-sync.mjs");
+const syncTypes = read("src/lib/project-hub-sync.d.mts");
+const pmPanel = read("src/features/settings-project-hub/PmSyncPanel.tsx");
+const syncEngine = read("electron/project-hub-sync.ts");
+const pmAdapter = read("electron/project-hub-pm.ts");
 const ipc = read("electron/features/projecthub-ipc.ts");
 const manifest = read("electron/ipc-channels.manifest.json");
 const registry = read("electron/ipc-registry.ts");
@@ -57,6 +66,7 @@ const CHANNELS = [
   "save-milestone", "save-deliverable", "save-submission", "submission-action", "save-meeting", "meeting-action",
   "save-decision", "decision-action", "save-action", "save-risk", "save-knowledge", "knowledge-action",
   "save-sync", "remove-entity", "create-demo",
+  "save-pm-connector", "test-pm-connector", "sync-subsystem", "sync-project",
 ];
 
 ok(
@@ -131,12 +141,12 @@ ok(
 
 ok(
   CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
-    && /prefix: "projecthub", count: 22/.test(registry)
+    && /prefix: "projecthub", count: 26/.test(registry)
     && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
     && /projectHubFeature/.test(read("electron/composition.gen.ts"))
     && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
     && /"projecthub"/.test(genSkill),
-  "IPC 域 projecthub：22 条通道登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+  "IPC 域 projecthub：26 条通道（含外部 PM 连接器保存/测试/单子系统同步/批量同步）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
 );
 
 ok(
@@ -211,6 +221,76 @@ ok(
     && read("tests/project-hub.test.mjs").includes("submissionAllowedActions") && read("tests/project-hub.test.mjs").includes("knowledgeVisibleTo")
     && read("tests/project-hub.test.mjs").includes("meetingPublishPlan"),
   "纯规则测试：角色权限、提交状态机与动作权限、记忆隔离、会议发布计划、指标/矩阵/筛选",
+);
+
+const runBodyStart = syncEngine.indexOf("async function runSubsystemSync");
+const runBodyEnd = syncEngine.indexOf("/* ── 手动 IPC 操作");
+const runBody = runBodyStart >= 0 && runBodyEnd > runBodyStart ? syncEngine.slice(runBodyStart, runBodyEnd) : "";
+const iPull = runBody.indexOf("await pmPull(");
+const iMergeLock = runBody.indexOf("await withStore(");
+const iPush = runBody.indexOf("await pmPush(");
+const iFinalLock = iMergeLock >= 0 ? runBody.indexOf("await withStore(", iMergeLock + 1) : -1;
+const orderOk = iPull >= 0 && iMergeLock > iPull && iPush > iMergeLock && iFinalLock > iPush;
+
+ok(
+  /export function normalizePmConfig/.test(syncLib) && /export function pmConnectorReady/.test(syncLib)
+    && /export function mapExternalDeliverableStatus/.test(syncLib) && /export function pullExternalItems/.test(syncLib)
+    && /export function planPushItems/.test(syncLib) && /export function applyPushResults/.test(syncLib)
+    && /export function parseBridgePullResponse/.test(syncLib) && /export function parseJiraIssues/.test(syncLib)
+    && /export function pickJiraTransition/.test(syncLib) && /PM_FIELD_OWNERSHIP/.test(syncLib)
+    && /export type ExternalSyncItem/.test(syncTypes) && /export type SyncLink/.test(syncTypes),
+  "同步纯规则：连接器配置归一化/就绪判定、状态与严重程度映射、Bridge/Jira 解析与 Jira 工作流转移匹配、字段所有权合并/冲突/删除、推送计划与回执",
+);
+
+ok(
+  /runSubsystemSync/.test(syncEngine) && orderOk
+    && /pullExternalItems\(/.test(syncEngine) && /planPushItems\(/.test(syncEngine) && /applyPushResults\(/.test(syncEngine)
+    && /recordSyncFailure/.test(syncEngine) && /lastAttemptAt: now/.test(syncEngine)
+    && /setPmSecret/.test(syncEngine) && /removePmSecret/.test(syncEngine)
+    && /startProjectHubAutoSync/.test(syncEngine) && /autoSyncTick/.test(syncEngine) && /broadcastHarnessEvent/.test(syncEngine)
+    && /pm\.autoSync \|\| pm\.syncMode !== "api"/.test(syncEngine)
+    && /startProjectHubAutoSync\(\)/.test(ipc) && /ctx\.effect\(\(\) => \{ stopAutoSync\(\); \}\)/.test(ipc),
+  "同步引擎：网络拉取/推送在文件锁外（拉取→锁内合并→推送→锁内回执）、失败也写错误日志并推进 lastAttemptAt、定时器跟域释放、同步完成广播事件",
+);
+
+ok(
+  /guardedFetch/.test(pmAdapter) && /api\/harness-pm\/v1\/ping/.test(pmAdapter) && /api\/harness-pm\/v1\/items/.test(pmAdapter)
+    && /rest\/api\/2\/self/.test("rest/api/2/myself") && /rest\/api\/2\/myself/.test(pmAdapter)
+    && /rest\/api\/2\/search/.test(pmAdapter) && /rest\/api\/2\/issue/.test(pmAdapter)
+    && /TIMEOUT_MS = 20_000/.test(pmAdapter) && /Bearer \$\{secret\.token\}/.test(pmAdapter)
+    && /Basic \$\{Buffer\.from/.test(pmAdapter) && /parseJiraIssues|parseBridgePullResponse/.test(pmAdapter) === false
+    || (/Jira/.test(pmAdapter) && /guardedFetch/.test(pmAdapter) && /TIMEOUT_MS = 20_000/.test(pmAdapter)
+      && /api\/harness-pm\/v1\/ping/.test(pmAdapter) && /api\/harness-pm\/v1\/items/.test(pmAdapter)
+      && /rest\/api\/2\/myself/.test(pmAdapter) && /rest\/api\/2\/search/.test(pmAdapter)
+      && /rest\/api\/2\/issue/.test(pmAdapter) && /Bearer \$\{secret\.token\}/.test(pmAdapter)
+      && /Basic \$\{Buffer\.from/.test(pmAdapter)),
+  "适配器：Bridge（ping / items 拉取与推送）与 Jira（myself / search / issue / transitions）都走 guardedFetch 且 20s 超时；支持 Bearer 与 Basic 认证",
+);
+
+ok(
+  /projectHubSecretsFile/.test(read("electron/project-hub-paths.ts"))
+    && /writeSecretJson/.test(read("electron/project-hub-secrets.ts")) && /readSecretJson/.test(read("electron/project-hub-secrets.ts"))
+    && /hasToken: pmHasSecret\(sys\.id\)/.test(read("electron/project-hub-core.ts"))
+    && /setPmSecret\(subsystem\.id, str\(input\.token\)\)/.test(syncEngine)
+    && /type="password"/.test(pmPanel) && /清除已保存的访问令牌/.test(pmPanel)
+    && !/readSecretJson|pmSecretOf|pmHasSecret/.test(pmPanel),
+  "令牌安全：访问令牌只写 project-hub/pm-secrets.json（safeStorage 加密优先）；快照只派生 hasToken；界面密码框输入、可清除、不读取令牌原文",
+);
+
+ok(
+  /PmSyncPanel/.test(settingsPanel) && /projectHubSavePmConnector/.test(pmPanel) && /projectHubTestPmConnector/.test(pmPanel)
+    && /projectHubSyncSubsystem/.test(pmPanel) && /projectHubSyncProject/.test(pmPanel)
+    && /PM_FIELD_OWNERSHIP/.test(pmPanel) && /自动同步/.test(pmPanel) && /PM_SYNC_LIMITS/.test(pmPanel)
+    && /"projecthub-sync"/.test(read("src/features/settings-project-hub/ProjectHubSettingsSection.tsx"))
+    && /phub-connector-row/.test(css) && /\.phub-ownership-note/.test(css),
+  "连接器界面：子系统连接器配置（协议/地址/项目/令牌/方向/自动间隔）、测试连接、立即同步、全部同步、字段所有权说明；监听 projecthub-sync 事件自动刷新",
+);
+
+ok(
+  existsSync(join(ROOT, "tests/project-hub-sync.test.mjs")) && /pullExternalItems/.test(read("tests/project-hub-sync.test.mjs"))
+    && /planPushItems/.test(read("tests/project-hub-sync.test.mjs")) && /applyPushResults/.test(read("tests/project-hub-sync.test.mjs"))
+    && /parseJiraIssues/.test(read("tests/project-hub-sync.test.mjs")) && /pickJiraTransition/.test(read("tests/project-hub-sync.test.mjs")),
+  "同步纯规则测试：配置归一化/就绪、状态映射、协议解析、拉取合并（冲突/删除/认领）、推送计划与回执",
 );
 
 if (fails > 0) {

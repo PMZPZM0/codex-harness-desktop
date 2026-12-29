@@ -14,6 +14,8 @@ import {
   projectAccessOf, projectRoleMeta, submissionAllowedActions, submissionTransitionOf, validateProjectInput,
   validateSubmissionInput,
 } from "../src/lib/project-hub.mjs";
+import { normalizePmConfig } from "../src/lib/project-hub-sync.mjs";
+import { removePmSecret } from "./project-hub-secrets";
 import {
   arr, bool, errText, hubUserOptions, logActivity, op, recordSubmissionHistory, requireProject,
   safeAgenda, safeAttachments, safeParticipants, str, uid,
@@ -102,6 +104,7 @@ export async function projectHubDeleteProject(projectId: string): Promise<OpResu
     const { project, access } = requireProject(store, actor, projectId);
     if (!access.canManageProject) throw new Error("只有甲方项目负责人（或系统管理员）可以删除项目");
     const id = project.id;
+    for (const sys of project.subsystems) removePmSecret(sys.id);
     store.projects = store.projects.filter((p) => p.id !== id);
     store.submissions = store.submissions.filter((s) => s.projectId !== id);
     store.meetings = store.meetings.filter((m) => m.projectId !== id);
@@ -110,6 +113,7 @@ export async function projectHubDeleteProject(projectId: string): Promise<OpResu
     store.risks = store.risks.filter((r) => r.projectId !== id);
     store.knowledge = store.knowledge.filter((k) => k.projectId !== id);
     store.syncLogs = store.syncLogs.filter((l) => l.projectId !== id);
+    store.syncLinks = store.syncLinks.filter((l) => l.projectId !== id);
     store.activity = store.activity.filter((a) => a.projectId !== id);
     return { deleted: id };
   });
@@ -175,7 +179,7 @@ export async function projectHubRemoveMember(projectId: string, memberId: string
 
 /* ── 子系统 / 里程碑 / 交付物 / 风险 ─────────────────────────────────────── */
 
-function assertVendorScope(project: Project, access: Access, subsystemId: string | undefined): void {
+export function assertVendorScope(project: Project, access: Access, subsystemId: string | undefined): void {
   if (access.visibleAllVendorKnowledge || access.isObserver) return;
   const sys = project.subsystems.find((s) => s.id === subsystemId);
   if (!sys || !access.companyId || sys.vendorCompanyId !== access.companyId) {
@@ -200,15 +204,9 @@ export async function projectHubSaveSubsystem(input: Input): Promise<OpResult> {
     const vendorCompanyId = str(input?.vendorCompanyId) || existing?.vendorCompanyId || "";
     if (!name) throw new Error("子系统名称不能为空");
     if (!vendorCompanyId) throw new Error("请选择子系统承接厂家");
-    const pm = input?.externalPm && typeof input.externalPm === "object" ? input.externalPm as Record<string, unknown> : {};
-    const externalPm = {
-      systemName: str(pm.systemName).slice(0, 80),
-      url: str(pm.url).slice(0, 400),
-      externalProjectId: str(pm.externalProjectId).slice(0, 120),
-      syncMode: ["manual", "api", "import"].includes(str(pm.syncMode)) ? str(pm.syncMode) as "manual" | "api" | "import" : "manual" as const,
-      note: str(pm.note).slice(0, 1000),
-      ...(existing?.externalPm?.lastSyncAt ? { lastSyncAt: existing.externalPm.lastSyncAt } : {}),
-    };
+    /* 12-29：外部 PM 配置统一走 normalizePmConfig（保留连接器字段与运行状态，不丢 adapter/方向/定时）。 */
+    const pmRaw = input?.externalPm && typeof input.externalPm === "object" ? input.externalPm as Record<string, unknown> : {};
+    const externalPm = normalizePmConfig(pmRaw, existing?.externalPm) as Subsystem["externalPm"];
     const status = ["planned", "in_progress", "delivered", "accepted", "blocked"].includes(str(input?.status)) ? str(input.status) as Subsystem["status"] : existing?.status ?? "planned";
     if (existing) {
       Object.assign(existing, {
@@ -834,6 +832,8 @@ export async function projectHubRemoveEntity(entityType: string, entityId: strin
         throw new Error("该子系统下还有提交或交付物，请先迁移或清理后再删除");
       }
       project.subsystems = project.subsystems.filter((s) => s.id !== id);
+      removePmSecret(id);
+      store.syncLinks = store.syncLinks.filter((l) => l.subsystemId !== id);
       project.milestones.forEach((m) => { if (m.subsystemId === id) m.subsystemId = ""; });
       store.actions.forEach((a) => { if (a.projectId === project.id && a.subsystemId === id) a.subsystemId = ""; });
       store.risks.forEach((r) => { if (r.projectId === project.id && r.subsystemId === id) r.subsystemId = ""; });
@@ -859,6 +859,7 @@ export async function projectHubRemoveEntity(entityType: string, entityId: strin
       if (del) assertVendorScope(project, access, del.subsystemId);
       if (store.submissions.some((s) => s.projectId === project.id && s.deliverableId === id)) throw new Error("该交付物已有提交记录，不能删除（可改为关闭/调整状态）");
       project.deliverables = project.deliverables.filter((d) => d.id !== id);
+      store.syncLinks = store.syncLinks.filter((l) => !(l.type === "deliverable" && l.localId === id));
       logActivity(store, project.id, actor, "deliverable", `删除交付物「${del?.name ?? id}」`, { type: "deliverable", id });
       return { removed: id };
     }
@@ -907,6 +908,7 @@ export async function projectHubRemoveEntity(entityType: string, entityId: strin
       if (access.isObserver) throw new Error("观察员不能删除风险");
       if (risk.subsystemId) assertVendorScope(project, access, risk.subsystemId);
       store.risks = store.risks.filter((r) => r.id !== id);
+      store.syncLinks = store.syncLinks.filter((l) => !(l.type === "risk" && l.localId === id));
       logActivity(store, project.id, actor, "risk", `删除风险 ${risk.code}「${risk.title}」`, { type: "risk", id });
       return { removed: id };
     }

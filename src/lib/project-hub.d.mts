@@ -25,6 +25,23 @@ export type ExternalPmMapping = {
   syncMode?: "manual" | "api" | "import";
   note?: string;
   lastSyncAt?: number;
+  /* 12-29 自动双向同步连接器：协议 / 方向 / 定时 / 认证用户名（令牌存加密密钥文件，⛔ 不进库） */
+  adapter?: "bridge" | "jira";
+  direction?: "both" | "pull" | "push";
+  autoSync?: boolean;
+  intervalMin?: number;
+  username?: string;
+  /* 以下为快照派生 / 运行状态，不在配置表单里编辑 */
+  hasToken?: boolean;
+  lastAttemptAt?: number;
+  lastPullAt?: number;
+  lastPushAt?: number;
+  lastSyncStatus?: "ok" | "warning" | "error";
+  lastSyncError?: string;
+  lastSummary?: string;
+  /* 多窗口/多进程同步租约（主进程内部字段；过期 5 分钟自动可被接管） */
+  syncLeaseOwner?: string;
+  syncLeaseUntil?: number;
 };
 
 export type Subsystem = {
@@ -257,10 +274,26 @@ export type SyncLog = {
   subsystemId?: string;
   at: number;
   actorName?: string;
-  direction: "pull" | "push" | "manual";
+  direction: "pull" | "push" | "manual" | "both";
   summary: string;
   status: "ok" | "warning" | "error";
   detail?: string;
+  trigger?: "manual" | "auto";
+};
+
+/** 外部 PM 条目 ↔ 本地对象关联（同一子系统内按 externalId 对账，避免重复建档/覆盖）。 */
+export type SyncLink = {
+  id: string;
+  projectId: string;
+  subsystemId: string;
+  type: "milestone" | "deliverable" | "risk";
+  localId: string;
+  externalId: string;
+  externalUpdatedAt?: number;
+  localFingerprint?: string;
+  pushedStatus?: string;
+  origin?: "local" | "external";
+  lastSyncedAt: number;
 };
 
 export type ActivityEntry = {
@@ -290,6 +323,7 @@ export type ProjectHubStore = {
   risks: Risk[];
   knowledge: KnowledgeEntry[];
   syncLogs: SyncLog[];
+  syncLinks: SyncLink[];
   activity: ActivityEntry[];
 };
 
@@ -311,6 +345,7 @@ export type ProjectHubSnapshot = {
   risks: Risk[];
   knowledge: KnowledgeEntry[];
   syncLogs: SyncLog[];
+  syncLinks: SyncLink[];
   activity: ActivityEntry[];
 };
 

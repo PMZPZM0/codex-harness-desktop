@@ -1776,6 +1776,14 @@ interface Window {
     projectHubKnowledgeAction(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——登记外部 PM 系统拉取/推送/人工对账结果 */
     projectHubSaveSync(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同——保存子系统外部 PM 连接器配置与令牌（令牌加密存 pm-secrets.json，不进快照） */
+    projectHubSavePmConnector(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同——测试外部 PM 连接器连接与凭据（Bridge ping / Jira 身份校验） */
+    projectHubTestPmConnector(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; result?: { message: string } }>;
+    /* 12-29：项目协同——手动立即同步单个子系统的外部 PM（拉取/推送/双向，写同步日志与项目动态） */
+    projectHubSyncSubsystem(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同——手动批量同步项目内所有已配置连接器的子系统（厂家只同步本厂家） */
+    projectHubSyncProject(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——按类型删除条目（逐类鉴权；有引用的子系统/交付物拒绝删除） */
     projectHubRemoveEntity(input: { entityType?: string; entityId?: string }): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */
