@@ -135,6 +135,60 @@ xattr -dr com.apple.quarantine "/Applications/Codex Harness Desktop.app"
 
 > 基础运行时不再整体内置：小体积工具随包，大件（>50MB）在「开发工具」页按需下载（国内镜像优先、失败回落官方源）。缺必需工具时首启自动弹「环境体检」一键补齐。
 
+## 🌐 团队协作网页端（服务器部署 / 局域网）
+
+仓库自带一套**零依赖**的团队协作网页端 `team-collab/`（Node.js ≥ 20，不需要 `npm install`）：管理员和外部团队用浏览器登录，完成「基线下载 → 本地拓展 → 上传提交 → 审核 → 开发记录 / 记忆提案」，AI 与脚本通过管理员签发的 API Key 调项目接口。它与桌面端「项目协同」配套：桌面端管甲方 / 多厂家的项目主档、会议决议、记忆治理并导出基线包，网页端负责外部团队访问与审核；桌面端还提供控制面 HTTP（`/api/project-hub/*`）给内网脚本 / 容器智能体调用。
+
+### 本机试用（60 秒）
+
+```bash
+node team-collab/server.mjs
+# 浏览器打开 http://127.0.0.1:8795
+# 首次访问 → 初始化管理员 → 新建项目 → 上传桌面端「项目设置 → 导出基线包」得到的 zip
+# → 成员里建团队账号 → API 接口里生成 tck_ Key
+```
+
+### 局域网 / 服务器部署（三步）
+
+```bash
+# ① 中心节点（固定内网 IP，记作 <中心节点IP>）启动网页端：对外监听 0.0.0.0 + 固定数据目录
+TEAM_COLLAB_HOST=0.0.0.0 TEAM_COLLAB_PORT=8795 TEAM_COLLAB_DATA="D:/CodexTeamCollabData" node team-collab/server.mjs
+
+# ② 放行防火墙端口（只在可信内网放行，不要把端口直接映射到公网）
+netsh advfirewall firewall add rule name="team-collab" dir=in action=allow protocol=TCP localport=8795
+netsh advfirewall firewall add rule name="codex-hub" dir=in action=allow protocol=TCP localport=17900
+
+# ③ 另一台设备验证（返回 JSON 即网络通）
+curl http://<中心节点IP>:8795/api/status
+
+# ④ 自测（临时数据目录，不碰生产数据）
+node team-collab/scripts/smoke-test.mjs
+```
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `TEAM_COLLAB_HOST` | `127.0.0.1` | 服务器部署设 `0.0.0.0`（或指定内网网卡地址）才能被局域网访问 |
+| `TEAM_COLLAB_PORT` | `8795` | 网页端端口 |
+| `TEAM_COLLAB_DATA` | `team-collab/data` | 数据目录（存 `store.json`，生产请放仓库外并每日备份） |
+
+使用流程（桌面端 + 网页端配合）：
+
+1. **桌面端**：设置 → 登录与团队 → 开通**团队模式** → 回「项目协同」打开右上角**项目协同开关**（默认关闭）→ 项目设置里维护项目/厂家/成员，点「导出基线包」得到 `PRJ-xx-v1.0.zip`。
+2. **网页端管理员**：打开 `http://<中心节点IP>:8795` 初始化管理员 → 新建项目（编号与桌面端一致）→ 上传桌面端导出的基线 zip → 「成员」建团队账号 → 项目卡「可见团队」勾选可访问的团队（未勾选默认不可见）。
+3. **网页端「API 接口」**：按模板 / 自定义 scope 生成 `tck_` Key（6 项权限、可设到期、原 Key 只显示一次）；外部团队浏览器登录后只看到被分配的项目，下载基线、上传提交、看审核意见、传开发记录与记忆提案。
+4. **外部 AI / 脚本**：带 `Authorization: Bearer tck_...` 调 `http://<中心节点IP>:8795/api/v1/project/<项目id>/*`（`context` / `baseline` / `submissions` / `records` / `memory`）。
+5. **桌面端控制面 HTTP（可选，给内网脚本 / 容器）**：设置 → 登录与团队 → 控制面 HTTP 服务 → 监听 `0.0.0.0:17900`；非回环监听须以环境变量 `CODEX_HARNESS_HUB_ALLOW_PUBLIC=1` 启动桌面端，再在项目设置里生成 `phb_` 令牌调 `http://<中心节点IP>:17900/api/project-hub/*`（`tck_` 只对网页端有效，`phb_` 只对桌面端控制面有效，不要混用）。
+
+> ⚠️ 安全：两个端口只在内网放行，跨网 / 公网请走 VPN（WireGuard / Tailscale）或 Caddy / Nginx + HTTPS 反向代理；桌面端与网页端是**两套账号**、基线目前依赖**手工导出 / 上传**；审核通过不会自动合入基线，需重新导出新版本基线。门户生产数据记得每日备份 `TEAM_COLLAB_DATA/store.json`。
+
+**详细文档**（均在仓库内）：
+
+- [`team-collab/README.md`](team-collab/README.md) —— 网页端能力、角色流程、API 接口与 scope 表、当前边界
+- [`docs/TEAM-COLLAB-LAN.md`](docs/TEAM-COLLAB-LAN.md) —— 局域网串联完整操作手册（14 章：拓扑、防火墙、开机自启、验收、排障）
+- [`docs/TEAM-COLLAB-VISUAL-GUIDE.html`](docs/TEAM-COLLAB-VISUAL-GUIDE.html) —— 可视化指南（clone 后用浏览器直接打开，6 个标签页：拓扑 / 门户视角 / 落地六步 / 权限密钥 / 数据流 / 验收排障）
+- [`docs/PROJECT-HUB-REMOTE.md`](docs/PROJECT-HUB-REMOTE.md) —— 桌面端控制面 HTTP `/api/project-hub/*`、令牌鉴权与容器智能体接入
+- 应用内：设置 → 项目协同 → 右上角「使用说明」弹窗（服务器部署 / 局域网使用 / 账号与权限 / 安全与排障）
+
 ## 🛠 从源码构建
 
 ```bash
