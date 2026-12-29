@@ -10,7 +10,10 @@
 export const FEISHU_CARD_ELEMENT_STATUS = "status_md";
 export const FEISHU_CARD_ELEMENT_PROCESS = "process_md";
 export const FEISHU_CARD_ELEMENT_ANSWER = "answer_md";
+export const FEISHU_CARD_ELEMENT_ACTIONS = "actions_row";
 export const FEISHU_CARD_DISCLAIMER = "内容由 AI 生成，仅供参考";
+export const FEISHU_CARD_ACTION_STOP = "feishu_stop";
+export const FEISHU_CARD_ACTION_FEEDBACK = "feishu_feedback";
 export const FEISHU_CARD_PROCESS_CAP = 6000;
 export const FEISHU_CARD_ANSWER_CAP = 12000;
 
@@ -27,11 +30,12 @@ export function feishuCardProcessText(process) {
   return raw ? clipFeishuCardText(raw, FEISHU_CARD_PROCESS_CAP) : "（未开启思考 / 工具过程展示，或暂无过程）";
 }
 
-/** 卡片正文 markdown（流式中为空给省略号，收尾为空给说明）。 */
-export function feishuCardAnswerText(answer, { running = true } = {}) {
+/** 卡片正文 markdown（流式中为空给省略号，收尾为空给说明；手动停止给停止说明）。 */
+export function feishuCardAnswerText(answer, { running = true, stopped = false } = {}) {
   const raw = String(answer ?? "").trim();
   if (raw) return clipFeishuCardText(raw, FEISHU_CARD_ANSWER_CAP);
-  return running ? "…" : "（这一轮没有产出正文）";
+  if (running) return "…";
+  return stopped ? "（已手动停止生成，这一轮没有产出正文）" : "（这一轮没有产出正文）";
 }
 
 /** 耗时文案：不到 1 秒 / N 秒 / M 分 SS 秒。 */
@@ -45,11 +49,11 @@ export function feishuCardElapsedText(elapsedMs) {
   return `${min} 分 ${String(sec).padStart(2, "0")} 秒`;
 }
 
-/** 阶段 → 进行中的状态行文案（markdown）。 */
-export function feishuCardStatusText(phase, { running = true, elapsedMs = 0 } = {}) {
+/** 阶段 → 进行中的状态行文案（markdown）；stopped = 用户点「停止生成」中断。 */
+export function feishuCardStatusText(phase, { running = true, stopped = false, elapsedMs = 0 } = {}) {
   if (!running) {
     const used = feishuCardElapsedText(elapsedMs);
-    return `✅ **已完成** · 用时 ${used}`;
+    return stopped ? `⏹ **已停止生成** · 用时 ${used}` : `✅ **已完成** · 用时 ${used}`;
   }
   const p = String(phase ?? "thinking");
   if (p === "tools") return "🛠️ **正在调用工具…**";
@@ -79,8 +83,63 @@ export function feishuCardSummaryText(answer, { running = false } = {}) {
   return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw;
 }
 
+/** 卡片操作按钮行（JSON 2.0 `column_set`）：流式中含「停止生成」+ 反馈；收尾后只留反馈。
+ *  callback value 里带 threadId（卡片归属会话），点击回调据此找到正在跑的回合。 */
+export function feishuCardActionsRow({ threadId = "", running = true } = {}) {
+  const tid = String(threadId ?? "");
+  const columns = [];
+  if (running && tid) {
+    columns.push({
+      tag: "column",
+      width: "auto",
+      elements: [{
+        tag: "button",
+        element_id: "btn_stop",
+        type: "default",
+        size: "small",
+        text: { tag: "plain_text", content: "⏹ 停止生成" },
+        behaviors: [{ type: "callback", value: { action: FEISHU_CARD_ACTION_STOP, threadId: tid } }],
+      }],
+    });
+  }
+  columns.push(
+    {
+      tag: "column",
+      width: "auto",
+      elements: [{
+        tag: "button",
+        element_id: "btn_feedback_up",
+        type: "default",
+        size: "small",
+        text: { tag: "plain_text", content: "👍 有帮助" },
+        behaviors: [{ type: "callback", value: { action: FEISHU_CARD_ACTION_FEEDBACK, kind: "up", threadId: tid } }],
+      }],
+    },
+    {
+      tag: "column",
+      width: "auto",
+      elements: [{
+        tag: "button",
+        element_id: "btn_feedback_down",
+        type: "default",
+        size: "small",
+        text: { tag: "plain_text", content: "👎 没帮助" },
+        behaviors: [{ type: "callback", value: { action: FEISHU_CARD_ACTION_FEEDBACK, kind: "down", threadId: tid } }],
+      }],
+    },
+  );
+  return {
+    tag: "column_set",
+    element_id: FEISHU_CARD_ELEMENT_ACTIONS,
+    flex_mode: "none",
+    horizontal_spacing: "8px",
+    margin: "8px 0px 0px 0px",
+    columns,
+  };
+}
+
 /** 构建飞书流式卡片 JSON 2.0（streaming_mode=true，需应用具备 cardkit:card:write 权限）。 */
-export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
+export function buildFeishuStreamingCard({ title = "Codex Harness", threadId = "" } = {}) {
   return {
     schema: "2.0",
     config: {
@@ -130,6 +189,7 @@ export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
           margin: "8px 0px 0px 0px",
           text: { tag: "plain_text", content: FEISHU_CARD_DISCLAIMER, text_size: "notation", text_color: "grey" },
         },
+        feishuCardActionsRow({ threadId, running: true }),
       ],
     },
   };

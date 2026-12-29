@@ -12,7 +12,7 @@ import { app } from "electron";
    （12-29 实测：`Cannot read properties of undefined (reading 'Client')`；这也是飞书扫码授权后连不上的真因）。 */
 import * as lark from "@larksuiteoapi/node-sdk";
 import { guardedFetch } from "./net-guard";
-import { FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, FEISHU_CARD_ELEMENT_STATUS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
+import { FEISHU_CARD_ELEMENT_ACTIONS, FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, FEISHU_CARD_ELEMENT_STATUS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
 
 /** 凭据落点：**惰性**取 userData ——
  *  ⛔ 模块顶层求值会早于 main.ts 的 `app.setPath("userData")` ⇒ 拿到默认目录（路径静默漂移）。
@@ -28,10 +28,26 @@ function stateFile(): string {
 /** 飞书文本消息上限（超出必须留「已截断」标记，⛔ 不许静默砍尾 —— 钉钉/企微都有标记，这里漏了） */
 const FEISHU_TEXT_MAX = 4000;
 
+export type FeishuCardAction = {
+  /** behaviors callback value.action（feishu_stop / feishu_feedback） */
+  kind: string;
+  /** 卡片所属会话 threadId（建卡时写进按钮 value） */
+  threadId: string;
+  /** 附加值：反馈为 up / down */
+  kindDetail: string;
+  value: Record<string, unknown>;
+  operatorId: string;
+  messageId: string;
+  chatId: string;
+};
+export type FeishuCardActionReply = { toast?: { type: "success" | "info" | "warning" | "error"; content: string } };
+
 export type FeishuEvents = {
   onMessage: (message: { from: string; chatId: string; text: string; replyHint: string }) => void;
   /** 飞书语音消息：上层负责下载后 ASR，避免网关耦合语音模型。 */
   onAudio?: (message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }) => void;
+  /** 卡片按钮回调（card.action.trigger，长连接）：返回 toast 回显给点击者；3 秒内必须返回。 */
+  onCardAction?: (action: FeishuCardAction) => Promise<FeishuCardActionReply | void> | FeishuCardActionReply | void;
   log?: (level: "info" | "error", message: string) => void;
 };
 
@@ -139,6 +155,9 @@ export class FeishuGateway {
           this.log("error", `飞书消息处理异常：${error?.message ?? error}`);
         }
       },
+      /* 12-29 卡片按钮回调（卡片回传交互 card.action.trigger，长连接）：
+         点击「停止生成 / 👍 / 👎」都走这里；必须在 3 秒内返回（超时客户端报 200341）。 */
+      "card.action.trigger": (data: any) => this.handleCardActionEvent(data),
     });
     this.ws = new lark.WSClient({ appId: id, appSecret: secret, domain: lark.Domain.Feishu, loggerLevel: lark.LoggerLevel.warn });
     await this.ws.start({ eventDispatcher: dispatcher });
@@ -223,10 +242,45 @@ export class FeishuGateway {
     }
   }
 
-  /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id（业务错误显式抛出）。 */
-  async createStreamingCard(chatId: string, title?: string): Promise<string> {
+  /** 处理卡片按钮回调（card.action.trigger 的 data：EventDispatcher 已把 event 字段摊平）。
+   *  返回 `{ toast }` 回显给点击者；任何异常都兜成 error toast，绝不向上抛（否则客户端无反馈）。 */
+  async handleCardActionEvent(data: any): Promise<Record<string, unknown>> {
+    try {
+      const action = data?.action && typeof data.action === "object" ? data.action : {};
+      const value = this.cardActionValue(action.value);
+      const kind = String(value.action ?? "");
+      const operatorId = String(data?.operator?.open_id ?? "");
+      const messageId = String(data?.context?.open_message_id ?? data?.open_message_id ?? "");
+      const chatId = String(data?.context?.open_chat_id ?? data?.open_chat_id ?? "");
+      this.log("info", `收到飞书卡片交互（${kind || "未知动作"}，操作人 ${operatorId.slice(0, 12) || "未知"}）`);
+      const reply = await this.events.onCardAction?.({
+        kind, threadId: String(value.threadId ?? ""), kindDetail: String(value.kind ?? ""),
+        value, operatorId, messageId, chatId,
+      });
+      return reply?.toast ? { toast: reply.toast } : { toast: { type: "info", content: "已收到" } };
+    } catch (error: any) {
+      this.log("error", `飞书卡片交互处理异常：${error?.message ?? error}`);
+      return { toast: { type: "error", content: "操作失败，请稍后重试" } };
+    }
+  }
+
+  /** 卡片回调 value 归一：官方 SDK 只支持对象；兼容字符串化的 JSON 回传。 */
+  private cardActionValue(raw: unknown): Record<string, unknown> {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
+    if (typeof raw === "string" && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+      } catch { /* 非 JSON 字符串回传：无结构化动作 */ }
+    }
+    return {};
+  }
+
+  /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id（业务错误显式抛出）。
+   *  threadId 写进按钮回调 value：点「停止生成」时靠它找到正在跑的回合。 */
+  async createStreamingCard(chatId: string, title?: string, threadId?: string): Promise<string> {
     if (!this.client) throw new Error("飞书机器人未连接");
-    const cardJson = buildFeishuStreamingCard({ title: title || this.botName || "Codex Harness" });
+    const cardJson = buildFeishuStreamingCard({ title: title || this.botName || "Codex Harness", threadId: threadId || "" });
     const created: any = await this.client.cardkit.v1.card.create({ data: { type: "card_json", data: JSON.stringify(cardJson) } });
     if (Number(created?.code ?? 0) !== 0) {
       throw new Error(`创建飞书卡片失败（code ${created?.code}）：${created?.msg ?? "请确认应用已开通 cardkit:card:write 权限并发布版本"}`);
@@ -281,8 +335,18 @@ export class FeishuGateway {
     await apply({ streaming_mode: enabled }, sequence);
   }
 
-  /** 对外暴露卡片元素 id（sink 更新状态 / 过程 / 正文用，单源在 feishu-stream-card）。 */
-  cardElementIds() { return { status: FEISHU_CARD_ELEMENT_STATUS, process: FEISHU_CARD_ELEMENT_PROCESS, answer: FEISHU_CARD_ELEMENT_ANSWER }; }
+  /** CardKit：整组件替换（收尾把含「停止生成」的按钮行换成只留反馈按钮；sequence 严格递增）。 */
+  async updateCardElement(cardId: string, elementId: string, element: Record<string, unknown>, sequence: number): Promise<void> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.cardkit.v1.cardElement.update({
+      path: { card_id: cardId, element_id: elementId },
+      data: { element: JSON.stringify(element), sequence },
+    });
+    if (Number(res?.code ?? 0) !== 0) throw new Error(`更新飞书卡片组件失败（code ${res?.code}）：${res?.msg ?? ""}`);
+  }
+
+  /** 对外暴露卡片元素 id（sink 更新状态 / 过程 / 正文 / 按钮行用，单源在 feishu-stream-card）。 */
+  cardElementIds() { return { status: FEISHU_CARD_ELEMENT_STATUS, process: FEISHU_CARD_ELEMENT_PROCESS, answer: FEISHU_CARD_ELEMENT_ANSWER, actions: FEISHU_CARD_ELEMENT_ACTIONS }; }
 
   /** CardKit：流式中随阶段更新聊天列表预览摘要（不打开会话也看得出在做什么）；失败由调用方降级忽略。 */
   async updateCardSummary(cardId: string, summary: string, sequence: number): Promise<void> {

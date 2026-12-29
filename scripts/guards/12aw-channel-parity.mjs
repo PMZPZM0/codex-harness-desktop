@@ -247,11 +247,72 @@ if (missing.length) {
     ok(/private phase: BotStreamPhase = "thinking"/.test(botStream) && /this\.phase = "tools"/.test(botStream)
       && /this\.phase = "answering"/.test(botStream) && /phase: this\.phase,\s*\n\s*elapsedMs: Date\.now\(\) - this\.startedAt/.test(botStream),
       "⑭BotStreamSession 追踪阶段与耗时并随 replaceParts/finalizeParts 传给 sink");
-    ok(/feishuCardStatusText\(phase, \{ running, elapsedMs \}\)/.test(ig) && /updateCardText\(cardId, elements\.status/.test(ig)
+    ok(/feishuCardStatusText\(phase, \{ running, stopped, elapsedMs \}\)/.test(ig) && /updateCardText\(cardId, elements\.status/.test(ig)
       && /feishuCardPhaseSummary\(phase\)/.test(ig) && /updateCardSummary\(cardId, wantSummary, seq\)/.test(ig),
       "⑭sink 同步状态条 + 流式中阶段更新聊天列表摘要（失败降级忽略，收尾仍写最终摘要）");
     ok(/updateCardSummary\(cardId: string|async updateCardSummary\(cardId/.test(gwSrc) && /summary: \{ content: String\(summary/.test(gwSrc),
       "⑭飞书网关新增 updateCardSummary（card.settings 只改 summary.content）");
+  }
+  /* ⑮ 12-29 飞书卡片交互按钮（⏹ 停止生成 / 👍 有帮助 / 👎 没帮助）：
+     卡片 JSON 2.0 按钮 behaviors callback value 带 action + threadId；网关在 EventDispatcher 注册
+     card.action.trigger（长连接回调）并返回 toast；sink 收尾把按钮行替换成只留反馈。 */
+  {
+    const cardLib = stripComments(read("src/lib/feishu-stream-card.mjs"));
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    const botStream = stripComments(read("electron/bot-stream.ts"));
+    ok(/FEISHU_CARD_ELEMENT_ACTIONS = "actions_row"/.test(cardLib) && /export function feishuCardActionsRow/.test(cardLib)
+      && /FEISHU_CARD_ACTION_STOP = "feishu_stop"/.test(cardLib) && /FEISHU_CARD_ACTION_FEEDBACK = "feishu_feedback"/.test(cardLib)
+      && /type: "callback", value: \{ action: FEISHU_CARD_ACTION_STOP, threadId: tid \}/.test(cardLib)
+      && /kind: "up", threadId: tid/.test(cardLib) && /kind: "down", threadId: tid/.test(cardLib)
+      && /feishuCardActionsRow\(\{ threadId, running: true \}\)/.test(cardLib),
+      "⑮卡片 JSON 2.0：按钮行 actions_row = ⏹停止生成 + 👍/👎 反馈，behaviors callback value 带 action 与 threadId（SDK 只支持对象回传）");
+    ok(/"card\.action\.trigger": \(data: any\) => this\.handleCardActionEvent\(data\)/.test(gwSrc)
+      && /async handleCardActionEvent\(data: any\)/.test(gwSrc)
+      && /return reply\?\.toast \? \{ toast: reply\.toast \} : \{ toast: \{ type: "info", content: "已收到" \} \}/.test(gwSrc)
+      && /async updateCardElement\(cardId: string, elementId: string, element: Record<string, unknown>, sequence: number\)/.test(gwSrc)
+      && /cardkit\.v1\.cardElement\.update/.test(gwSrc)
+      && /buildFeishuStreamingCard\(\{ title: title \|\| this\.botName \|\| "Codex Harness", threadId: threadId \|\| "" \}\)/.test(gwSrc)
+      && /actions: FEISHU_CARD_ELEMENT_ACTIONS/.test(gwSrc),
+      "⑮飞书网关注册 card.action.trigger 长连接回调并返回 toast；建卡写入 threadId；新增 updateCardElement（CardKit 组件替换）");
+    ok(/function feishuStreamSink\(chatId: string, threadId: string\): BotStreamSink/.test(ig)
+      && /onCardAction: handleFeishuCardAction/.test(ig)
+      && /async function handleFeishuCardAction\(action: FeishuCardAction\): Promise<FeishuCardActionReply>/.test(ig)
+      && /botStreamSessions\.get\(threadId\)\?\.markStopRequested\(\)/.test(ig)
+      && /await interruptChannelTurn\(threadId, active\[0\]\)/.test(ig)
+      && /server\.request\("turn\/interrupt", \{ threadId, turnId \}\)/.test(ig)
+      && /feishu-feedback\.jsonl/.test(ig)
+      && /await swapActionsAfterFinish\(\)/.test(ig)
+      && /feishuCardActionsRow\(\{ threadId, running: false \}\)/.test(ig)
+      && /feishuGateway\.updateCardElement\(cardId, elements\.actions/.test(ig)
+      && /feishuStreamSink\(chatId, threadId\)/.test(ig)
+      && /feishuCardStatusText\(phase, \{ running, stopped, elapsedMs \}\)/.test(ig)
+      && /feishuCardAnswerText\(parts\.answer, \{ running, stopped \}\)/.test(ig),
+      "⑮飞书卡片交互链路：停止 → 标记流式会话 + turn/interrupt（带 turnId 重试）；反馈 → 落盘 JSONL；收尾把按钮行换成仅反馈");
+    ok(/markStopRequested\(\): void/.test(botStream) && /this\.stopRequested = true/.test(botStream)
+      && /this\.stopRequested && \(method === "turn\/interrupted" \|\| method === "turn\/aborted"\)/.test(botStream)
+      && /this\.endedByStop = true/.test(botStream) && /stopped: this\.endedByStop/.test(botStream)
+      && /已手动停止生成，以上是已产出的部分内容/.test(botStream),
+      "⑮BotStreamSession 手动停止：markStopRequested 后 turn/interrupted|aborted 走「已手动停止」文案与 stopped 状态（不再误报没有正常跑完）");
+    /* 运行时：卡片回调解析 value（对象/字符串 JSON 皆可）+ 回传 toast + 参数原样交给上层。 */
+    const { FeishuGateway } = require_(art("feishu-gateway.js"));
+    const seen = [];
+    const gwRuntime = new FeishuGateway({
+      onMessage: () => undefined,
+      log: () => undefined,
+      onCardAction: (action) => { seen.push(action); return { toast: { type: "success", content: "已停止生成" } }; },
+    });
+    const cbReply = await gwRuntime.handleCardActionEvent({
+      operator: { open_id: "ou_test" },
+      action: { value: { action: "feishu_stop", threadId: "thr_test" } },
+      context: { open_message_id: "om_test", open_chat_id: "oc_test" },
+    });
+    const cbReplyStr = await gwRuntime.handleCardActionEvent({ action: { value: JSON.stringify({ action: "feishu_feedback", kind: "down", threadId: "thr_test" }) } });
+    ok(cbReply?.toast?.content === "已停止生成" && seen[0]?.kind === "feishu_stop" && seen[0]?.threadId === "thr_test"
+      && seen[0]?.operatorId === "ou_test" && seen[0]?.chatId === "oc_test" && seen[0]?.messageId === "om_test"
+      && seen[1]?.kind === "feishu_feedback" && seen[1]?.kindDetail === "down"
+      && cbReplyStr?.toast?.content === "已停止生成",
+      "⑮网关卡片回调运行时：解析 operator/action.value/context，对象与字符串 JSON 回传皆可，返回值即 toast 响应");
   }
   globalThis.fetch = realFetch;
 }

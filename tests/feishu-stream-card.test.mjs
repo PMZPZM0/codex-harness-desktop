@@ -1,13 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  FEISHU_CARD_ACTION_FEEDBACK,
+  FEISHU_CARD_ACTION_STOP,
   FEISHU_CARD_ANSWER_CAP,
   FEISHU_CARD_DISCLAIMER,
+  FEISHU_CARD_ELEMENT_ACTIONS,
   FEISHU_CARD_ELEMENT_ANSWER,
   FEISHU_CARD_ELEMENT_PROCESS,
   FEISHU_CARD_ELEMENT_STATUS,
   buildFeishuStreamingCard,
   clipFeishuCardText,
+  feishuCardActionsRow,
   feishuCardAnswerText,
   feishuCardElapsedText,
   feishuCardPhaseSummary,
@@ -58,6 +62,37 @@ test("飞书卡片状态条：阶段文案与耗时（进行中 / 已完成）",
   assert.equal(feishuCardPhaseSummary("thinking"), "正在思考…");
   assert.equal(feishuCardPhaseSummary("tools"), "正在调用工具…");
   assert.equal(feishuCardPhaseSummary("answering"), "正在生成回复…");
+});
+
+test("飞书卡片操作行：流式中含「停止生成」+ 反馈按钮，回调 value 带 action/threadId；收尾后只留反馈", () => {
+  const card = buildFeishuStreamingCard({ title: "我的机器人", threadId: "thr_abc" });
+  const row = card.body.elements.find((el) => el.tag === "column_set");
+  assert.ok(row, "按钮行必须是 column_set");
+  assert.equal(row.element_id, FEISHU_CARD_ELEMENT_ACTIONS);
+  const buttons = row.columns.flatMap((col) => col.elements);
+  assert.deepEqual(buttons.map((b) => b.element_id), ["btn_stop", "btn_feedback_up", "btn_feedback_down"]);
+  const stop = buttons[0];
+  assert.deepEqual(stop.behaviors[0], { type: "callback", value: { action: FEISHU_CARD_ACTION_STOP, threadId: "thr_abc" } });
+  const up = buttons[1];
+  const down = buttons[2];
+  assert.deepEqual(up.behaviors[0].value, { action: FEISHU_CARD_ACTION_FEEDBACK, kind: "up", threadId: "thr_abc" });
+  assert.deepEqual(down.behaviors[0].value, { action: FEISHU_CARD_ACTION_FEEDBACK, kind: "down", threadId: "thr_abc" });
+  // 没带 threadId（未知会话）不给停止键：点了也找不到回合
+  const noThread = buildFeishuStreamingCard({ title: "x" });
+  const noThreadButtons = noThread.body.elements.find((el) => el.tag === "column_set").columns.flatMap((col) => col.elements);
+  assert.ok(!noThreadButtons.some((b) => b.element_id === "btn_stop"));
+  // 收尾后按钮行只留反馈
+  const finished = feishuCardActionsRow({ threadId: "thr_abc", running: false });
+  const finishedIds = finished.columns.flatMap((col) => col.elements).map((b) => b.element_id);
+  assert.deepEqual(finishedIds, ["btn_feedback_up", "btn_feedback_down"]);
+  assert.ok(finished.columns.flatMap((col) => col.elements).every((b) => b.behaviors[0].type === "callback" && typeof b.behaviors[0].value === "object"));
+});
+
+test("飞书卡片手动停止：状态条与空正文文案区分「已完成 / 已停止」", () => {
+  assert.equal(feishuCardStatusText("answering", { running: false, stopped: true, elapsedMs: 3200 }), "⏹ **已停止生成** · 用时 3 秒");
+  assert.equal(feishuCardStatusText("answering", { running: false, stopped: false, elapsedMs: 3200 }), "✅ **已完成** · 用时 3 秒");
+  assert.match(feishuCardAnswerText("", { running: false, stopped: true }), /已手动停止生成/);
+  assert.doesNotMatch(feishuCardAnswerText("", { running: false, stopped: false }), /已手动停止/);
 });
 
 test("飞书卡片摘要：流式中为「正在思考…」，收尾改写为单行正文摘要（避免列表一直卡生成中）", () => {

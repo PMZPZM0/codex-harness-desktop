@@ -19,17 +19,17 @@ import { spawn } from "node:child_process";
 import { app } from "electron";
 import { plainTextForChannel } from "../channel-text";
 import { DingtalkGateway } from "../im-gateway/dingtalk-gateway";
-import { FeishuGateway } from "../feishu-gateway";
+import { type FeishuCardAction, type FeishuCardActionReply, FeishuGateway } from "../feishu-gateway";
 import { QqGateway } from "../qq-gateway";
 import { TelegramGateway } from "../im-gateway/telegram-gateway";
 import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
 import { type BotStreamBudget, BotStreamSession, type BotStreamParts, type BotStreamSink } from "../bot-stream";
-import { feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
+import { FEISHU_CARD_ACTION_FEEDBACK, FEISHU_CARD_ACTION_STOP, feishuCardActionsRow, feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
 import { handleChannelMessage, handleTelegramMessage } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
-import { channelLogs } from "../runtime-refs";
+import { channelLogs, engineActiveTurnIds, server } from "../runtime-refs";
 import { channelBot, voiceService } from "../main";
 // ── 微信机器人：收消息 → Codex → 回复发回微信 ───────────────────
 let weixinGateway: WeixinGateway | null = null;
@@ -92,13 +92,14 @@ function stopWeixinTyping(threadId: string) {
  *  硬配额 —— 进度一开就把正文的份占掉。所以这里**只暴露 send**：bot-stream 的 finish() 会落到
  *  `send(最终正文)`，一条干净答复到位（理由与判据见守卫【38】与 12av）。
  *  转换与微信一致：发送前统一过 plainTextForChannel（这三家也是纯文本消息类型）。 */
-function feishuStreamSink(chatId: string): BotStreamSink {
+function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
   /* 12-29 飞书新版流式回复（卡片 JSON 2.0 + CardKit，对齐豆包工作伙伴/AI 智能体样式）：
-     · 顶行状态条 `status_md`：正在思考 → 正在调用工具 → 正在生成回复 → 已完成 · 用时 N 秒；
+     · 顶行状态条 `status_md`：正在思考 → 正在调用工具 → 正在生成回复 → 已完成/已停止 · 用时 N 秒；
      · 过程（思考/工具）进折叠面板 `process_panel`（默认收起）；
      · 正文进 `answer_md`，由飞书客户端打字机渲染；
-     · 底部免责声明（卡片 JSON 自带）；聊天列表预览（summary）随阶段更新、收尾改写正文摘要；
-     · 卡片创建/更新失败（如应用没开 cardkit:card:write 权限）→ 自动降级为原来的一条纯文本正文。
+     · 底部免责声明 + 按钮行 `actions_row`（⏹ 停止生成 + 👍 有帮助 / 👎 没帮助，回调 value 带 threadId）；
+     · 聊天列表预览（summary）随阶段更新、收尾改写正文摘要；收尾把按钮行的停止键换成仅反馈按钮；
+     · 卡片创建/更新失败（如应用没开 cardkit:card:write 权限）→ 自动降级为原来的纯文本正文。
      ⛔ sequence 必须严格递增；收尾必须把 streaming_mode 关掉 + 写最终摘要（否则列表一直显示生成中/旧摘要）。 */
   let cardId = "";
   let seq = 0;
@@ -115,7 +116,7 @@ function feishuStreamSink(chatId: string): BotStreamSink {
     if (cardId) return true;
     if (failed) return false;
     try {
-      cardId = await feishuGateway.createStreamingCard(chatId);
+      cardId = await feishuGateway.createStreamingCard(chatId, undefined, threadId);
       return true;
     } catch (error) {
       failed = true;
@@ -128,9 +129,10 @@ function feishuStreamSink(chatId: string): BotStreamSink {
     try {
       const phase = parts.phase ?? "thinking";
       const elapsedMs = Number(parts.elapsedMs ?? 0);
-      const nextStatus = feishuCardStatusText(phase, { running, elapsedMs });
+      const stopped = Boolean(parts.stopped);
+      const nextStatus = feishuCardStatusText(phase, { running, stopped, elapsedMs });
       const nextProcess = feishuCardProcessText(parts.process);
-      const nextAnswer = feishuCardAnswerText(parts.answer, { running });
+      const nextAnswer = feishuCardAnswerText(parts.answer, { running, stopped });
       if (nextStatus !== lastStatus) {
         seq += 1;
         await feishuGateway.updateCardText(cardId, elements.status, nextStatus, seq);
@@ -177,7 +179,20 @@ function feishuStreamSink(chatId: string): BotStreamSink {
       sink.onError?.("关闭飞书卡片流式状态", error);
     }
   };
-  const summaryOf = (parts: { process?: string; answer?: string }) => feishuCardSummaryText(parts.answer || parts.process || "", { running: false });
+  const swapActionsAfterFinish = async () => {
+    if (!cardId) return;
+    try {
+      seq += 1;
+      await feishuGateway.updateCardElement(cardId, elements.actions, feishuCardActionsRow({ threadId, running: false }), seq);
+    } catch (error) {
+      /* 只影响「停止生成」按钮是否还在：流式已关、正文已定稿，失败不阻塞收尾。 */
+      sink.onError?.("收尾更新飞书卡片按钮（忽略）", error);
+    }
+  };
+  const summaryOf = (parts: { process?: string; answer?: string; stopped?: boolean }) => {
+    const text = feishuCardSummaryText(parts.answer || parts.process || "", { running: false });
+    return parts.stopped && !String(parts.answer || parts.process || "").trim() ? "已停止生成" : text;
+  };
   sink = {
     replaceParts: (parts) => sync(parts, true),
     finalizeParts: async (parts) => {
@@ -197,7 +212,8 @@ function feishuStreamSink(chatId: string): BotStreamSink {
         return;
       }
       await closeStreaming(summary);
-      channelLog("info", `feishu 流式卡片已收尾（${String(parts.answer || "").length} 字）`);
+      await swapActionsAfterFinish();
+      channelLog("info", `feishu 流式卡片已收尾（${String(parts.answer || "").length} 字${parts.stopped ? "，已手动停止" : ""}）`);
     },
     send: (full) => sendPlain(full),
   };
@@ -290,7 +306,7 @@ function botStreamPlanFor(threadId: string): { sink: BotStreamSink; budget: BotS
     if (channelBotBindings[channel]?.threadId !== threadId) continue;
     const chatId = channelThreadChat.get(threadId);
     if (!chatId) continue;
-    if (channel === "feishu") return { sink: withStreamErrorLog("feishu", feishuStreamSink(chatId)), budget: FEISHU_STREAM_BUDGET };
+    if (channel === "feishu") return { sink: withStreamErrorLog("feishu", feishuStreamSink(chatId, threadId)), budget: FEISHU_STREAM_BUDGET };
     if (channel === "dingtalk") return { sink: withStreamErrorLog("dingtalk", dingtalkStreamSink(chatId)), budget: DINGTALK_STREAM_BUDGET };
     if (qqReplyContexts.has(chatId)) return { sink: withStreamErrorLog("qq", qqStreamSink(chatId)), budget: QQ_STREAM_BUDGET };
   }
@@ -378,10 +394,59 @@ function persistChannelLog(level: "info" | "error", message: string) {
   } catch { /* 日志落盘失败不影响主流程 */ }
 }
 
+/** 停止渠道回合（飞书卡片「停止生成」用）：与桌面端 interruptThread 同口径 ——
+ *  引擎要求带 turnId，报「expected active turn id X but found Y」时按 Y 重试一次。 */
+async function interruptChannelTurn(threadId: string, turnId: string): Promise<void> {
+  try {
+    await server.request("turn/interrupt", { threadId, turnId });
+  } catch (error: any) {
+    const found = String(error?.message ?? "").match(/but found ([0-9a-f-]{8,64})/i);
+    if (!found) throw error;
+    await server.request("turn/interrupt", { threadId, turnId: found[1] });
+  }
+}
+
+/** 飞书卡片反馈落盘（append-only JSONL，data 目录；失败不影响点击回显）。 */
+async function recordFeishuFeedback(entry: { threadId: string; kind: "up" | "down"; operatorId: string; messageId: string }): Promise<void> {
+  try {
+    const file = path.join(app.getPath("userData"), "feishu-feedback.jsonl");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.appendFile(file, `${JSON.stringify({ ...entry, at: Date.now() })}\n`, "utf8");
+  } catch { /* 反馈落盘失败不影响交互 */ }
+}
+
+/** 飞书卡片按钮回调分发（card.action.trigger，长连接）：停止生成 / 👍 / 👎。
+ *  ⛔ 必须在 3 秒内返回 toast（超时飞书客户端报 200341）；停止请求本身很快，失败也只回 toast 不抛。 */
+async function handleFeishuCardAction(action: FeishuCardAction): Promise<FeishuCardActionReply> {
+  if (action.kind === FEISHU_CARD_ACTION_STOP) {
+    const threadId = action.threadId;
+    if (!threadId) return { toast: { type: "warning", content: "这张卡片没有关联会话，无法停止" } };
+    const active = [...engineActiveTurnIds.entries()].find(([, owner]) => owner === threadId);
+    if (!active) return { toast: { type: "info", content: "当前没有正在生成的回复" } };
+    /* 先标记再中断：turn/interrupted 回来时流式会话据此走「已手动停止」文案与状态条。 */
+    botStreamSessions.get(threadId)?.markStopRequested();
+    try {
+      await interruptChannelTurn(threadId, active[0]);
+      channelLog("info", `飞书卡片点击「停止生成」（操作人 ${action.operatorId.slice(0, 12) || "未知"}）`);
+      return { toast: { type: "success", content: "已停止生成" } };
+    } catch (error: any) {
+      return { toast: { type: "error", content: `停止失败：${String(error?.message ?? error).slice(0, 60)}` } };
+    }
+  }
+  if (action.kind === FEISHU_CARD_ACTION_FEEDBACK) {
+    const kind = action.kindDetail === "down" ? "down" : "up";
+    await recordFeishuFeedback({ threadId: action.threadId, kind, operatorId: action.operatorId, messageId: action.messageId });
+    channelLog("info", `飞书卡片反馈：${kind === "up" ? "👍 有帮助" : "👎 没帮助"}（操作人 ${action.operatorId.slice(0, 12) || "未知"}）`);
+    return { toast: { type: "success", content: kind === "up" ? "感谢反馈 👍" : "已记录，我们会继续改进" } };
+  }
+  return { toast: { type: "info", content: "已收到" } };
+}
+
 const feishuGateway = new FeishuGateway({
   onMessage: (message) => void handleChannelMessage("feishu", message.from, message.chatId, message.text),
   // 语音消息：下载原始 opus → ffmpeg 归一 16k wav → ASR 转写 → 按普通文本走会话管线
   onAudio: (message) => void handleChannelAudioMessage(message),
+  onCardAction: handleFeishuCardAction,
   log: channelLog,
 });
 

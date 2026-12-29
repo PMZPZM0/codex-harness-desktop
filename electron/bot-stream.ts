@@ -44,9 +44,10 @@ export function writeBotStreamSettings(file: string, settings: BotStreamSettings
 }
 
 /** 结构化内容：process = 思考 / 工具过程，answer = 正式正文（飞书卡片分别放进折叠面板与正文区）。
- *  phase / elapsedMs 供飞书卡片状态行（正在思考 / 调用工具 / 生成回复 → 已完成·用时）与摘要预览用。 */
+ *  phase / elapsedMs 供飞书卡片状态行（正在思考 / 调用工具 / 生成回复 → 已完成·用时）与摘要预览用；
+ *  stopped = 用户从卡片点了「停止生成」，收尾走「已停止」而非「没有正常跑完」。 */
 export type BotStreamPhase = "thinking" | "tools" | "answering";
-export type BotStreamParts = { process: string; answer: string; phase?: BotStreamPhase; elapsedMs?: number };
+export type BotStreamParts = { process: string; answer: string; phase?: BotStreamPhase; elapsedMs?: number; stopped?: boolean };
 
 export type BotStreamSink = {
   /** append 语义：向当前气泡增量发送新文本（state=1）；连续失败会被置空停用 */
@@ -112,6 +113,8 @@ export class BotStreamSession {
   private finished = false;
   private readonly startedAt = Date.now();
   private phase: BotStreamPhase = "thinking";
+  private stopRequested = false;
+  private endedByStop = false;
   // ⛔ 每条消息一个**新** client_id（append 每次新 id、收尾也是新 id）。
   //  **不要**改回整个回合共用一个 id：服务端按 client_id **去重**——同一 id 连发只有第一条落地，
   //  后续（含 state=2 收尾）被**静默丢弃**（HTTP 200、无 ret 错误、日志无失败）。
@@ -127,6 +130,12 @@ export class BotStreamSession {
     private readonly settings: BotStreamSettings,
     private readonly budget: BotStreamBudget = DEFAULT_BOT_STREAM_BUDGET,
   ) {}
+
+  /** 用户点「停止生成」时标记：被中断的回合收尾走「已手动停止」提示，不再写「没有正常跑完」。 */
+  markStopRequested(): void {
+    if (this.finished) return;
+    this.stopRequested = true;
+  }
 
   handle(method: string, params: any) {
     if (this.finished) return;
@@ -215,8 +224,13 @@ export class BotStreamSession {
            finished 永远不被置位 ⇒ 流式气泡停在「进行中」、收尾补发（state=2 / finalize）不发
            —— 微信用户看到的就是回复到一半再无下文（用户反馈截图正是它）。 */
         if (method !== "turn/completed") {
-          const reason = String(p?.turn?.error?.message ?? "").trim();
-          this.compose(`\n\n⚠️（这个回合没有正常跑完${reason ? `：${reason}` : `，结束于 ${method}`} —— 以上是已产生的部分内容。）`, "answer");
+          if (this.stopRequested && (method === "turn/interrupted" || method === "turn/aborted")) {
+            this.endedByStop = true;
+            this.compose("\n\n（已手动停止生成，以上是已产出的部分内容。）", "answer");
+          } else {
+            const reason = String(p?.turn?.error?.message ?? "").trim();
+            this.compose(`\n\n⚠️（这个回合没有正常跑完${reason ? `：${reason}` : `，结束于 ${method}`} —— 以上是已产生的部分内容。）`, "answer");
+          }
         }
         this.finished = true;
         void this.finish(p).catch(() => undefined);
@@ -293,8 +307,9 @@ export class BotStreamSession {
       answer: this.answerText,
       phase: this.phase,
       elapsedMs: Date.now() - this.startedAt,
+      stopped: this.endedByStop,
     };
-    const key = this.sink.replaceParts ? `${parts.process}\u0000${parts.answer}` : full;
+    const key = this.sink.replaceParts ? `${parts.phase ?? ""}\u0000${parts.process}\u0000${parts.answer}` : full;
     if (!key.trim() || key === this.lastReplaceText) return;
     this.lastReplaceAt = Date.now();
     const sink = this.sink;
@@ -339,6 +354,7 @@ export class BotStreamSession {
           answer: String(finalText || this.answerText || errorText).trim(),
           phase: this.phase,
           elapsedMs: Date.now() - this.startedAt,
+          stopped: this.endedByStop,
         };
         if (!full && !parts.answer && !parts.process) return;
         await this.pendingReplace;
