@@ -8,6 +8,7 @@
  */
 import { isCompactionItem } from "../../../../lib/compaction-item.mjs";
 import { markDelegateThread, unmarkDelegateThread } from "../../../../lib/team-runtime.mjs";
+import { bindThreadAgent } from "../../../../lib/task-agent-store.mjs";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 /** 引擎警告气泡同文去重（09-28）：initialize 与各 session 恢复会对同一 configWarning 各推一次。 */
@@ -635,6 +636,16 @@ bag.batchSetSkillEnabled = batchSetSkillEnabled as typeof bag.batchSetSkillEnabl
         //    不是包了 channel 的 MessageEvent —— 09-15 验收实测踩过这个坑（badge 一直不出现）。
         void bag.refreshDelegateRecords();
         void bag.refreshThreads();
+      }
+      if (event.type === "channel-thread-agent") {
+        /* 渠道会话归属（12-29）：飞书/微信等机器人在主进程建的会话，渲染层 thread-agent-map 里
+           没有归属 ⇒ 选中对应自定义智能体时侧栏按归属过滤会把它藏掉（用户反馈「飞书的会话这里看不见」）。
+           主进程在建会话/启动时广播归属，这里补写绑定并立即刷新侧栏（运行中也能点进去看实时过程）。 */
+        const payload = event as { threadId?: unknown; agentId?: unknown };
+        const tid = String(payload.threadId ?? "");
+        const agentId = String(payload.agentId ?? "");
+        if (tid && agentId.startsWith("agent:")) bindThreadAgent(tid, { kind: "agent", id: agentId });
+        bag.scheduleSidebarRefresh();
       }
       if (event.type === "cli-agents-changed") {
         // CLI 智能体增删/装卸（10-30）：目录里的 installed 会变 → 重拉调度目录，

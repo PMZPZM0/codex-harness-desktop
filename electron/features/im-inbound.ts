@@ -19,6 +19,30 @@ import { botPairing } from "../main";
 import { ensureProjectAgentsMd } from "../project-conventions";
 import { isTurnEndMethod } from "../turn-end";
 import { channelBotAgentInputPrefix, resolveChannelBotAgent } from "../agent-bots";
+import { broadcastHarnessEvent } from "./window-bus";
+
+/** 渠道会话归属广播：把「渠道机器人绑定的自定义智能体」告诉渲染层。
+ *  ⛔ 为什么必须广播：渲染层的侧栏按 active agent 过滤会话（thread-agent-map 存在 localStorage）；
+ *  渠道会话是主进程 thread/start 建的，渲染层从没做过绑定 ⇒ 用户选中该智能体时侧栏把渠道会话
+ *  藏掉（用户反馈「飞书的会话这里看不见」）。只广播 `agent:<预设id>`（default / 伙伴成员不绑定）。 */
+function broadcastChannelThreadAgent(channel: string, threadId: string, agentId: string): void {
+  const id = String(agentId ?? "").trim();
+  if (!threadId || !id.startsWith("agent:")) return;
+  try {
+    broadcastHarnessEvent({ type: "channel-thread-agent", channel, threadId, agentId: id, at: Date.now() } as any);
+  } catch { /* 窗口未就绪：下一条消息再广播 */ }
+}
+
+/** 启动 / 窗口重载时把已绑定渠道会话的智能体归属重播给渲染层（存量会话不必等下一条消息才归位）。 */
+export async function broadcastChannelThreadAgents(): Promise<void> {
+  try { await loadBotBindings(); } catch { return; }
+  for (const channel of ["wechat", "telegram", "feishu", "dingtalk", "qq"] as const) {
+    const threadId = String(channelBotBindings[channel]?.threadId ?? "");
+    if (!threadId) continue;
+    const route = await resolveChannelBotAgent(channel).catch(() => null);
+    if (route?.agentId) broadcastChannelThreadAgent(channel, threadId, route.agentId);
+  }
+}
 
 /** 渠道回合的权限口径（11-05）：机器人可以绑定**已有桌面会话**，而那个会话可能建在
  *  workspace-write / read-only 沙箱下 —— 只按线程继承的话，QQ/微信发过去的指令能聊不能做
@@ -225,10 +249,12 @@ export async function handleWeixinMessage(message: { from: string; text: string;
         /* 换会话后的第一条消息：带上上一段的最近摘要（⛔ 只消费一次，之后不再注入）。 */
     const handoff = createdNew ? takeChannelHandoff("wechat") : "";
     /* 12-26：渠道归属机器人 → 所属智能体的人设隐藏指令（默认智能体/无归属返回空串，与迁移前一致）。 */
-    const agentPrefix = channelBotAgentInputPrefix(await resolveChannelBotAgent("wechat").catch(() => null));
+    const routeWx = await resolveChannelBotAgent("wechat").catch(() => null);
+    const agentPrefix = channelBotAgentInputPrefix(routeWx);
     const inputText = `${agentPrefix}${handoff ? `${handoff}\n\n[微信用户] ${message.text}` : `[微信用户] ${message.text}`}`;
     rememberChannelTurn(threadId, inputText, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputText, text_elements: [] }], model: model.model, effort: "high" });
+    broadcastChannelThreadAgent("wechat", threadId, routeWx?.agentId ?? "default");
   } catch (error: any) {
     // ⛔ 起回合失败必须把结束监听摘掉：留着它，下次这一会话在**桌面端**跑完，
     //    答复会被推到微信那个人的聊天框里（内容外泄，11-04 审查）
@@ -285,10 +311,12 @@ export async function handleTelegramMessage(message: { from: string; chatId: num
     stopTurnWatch = onTurnDone(threadId, (text) => telegramGateway.sendText(chatId, text).catch((error: any) => channelLog("error", `telegram 回信失败：${error?.message ?? error}`)));
     channelLog("info", `telegram 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
         const handoffTg = createdNewTg ? takeChannelHandoff("telegram") : "";
-    const agentPrefixTg = channelBotAgentInputPrefix(await resolveChannelBotAgent("telegram").catch(() => null));
+    const routeTg = await resolveChannelBotAgent("telegram").catch(() => null);
+    const agentPrefixTg = channelBotAgentInputPrefix(routeTg);
     const inputTg = `${agentPrefixTg}${handoffTg ? `${handoffTg}\n\n${message.text}` : message.text}`;
     rememberChannelTurn(threadId, inputTg, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputTg, text_elements: [] }], model: model.model, effort: "high" });
+    broadcastChannelThreadAgent("telegram", threadId, routeTg?.agentId ?? "default");
   } catch (error: any) {
     stopTurnWatch?.(); // ⛔ 起回合失败必须摘掉结束监听（否则下次该会话在桌面端跑完，答复被推到 Telegram）
     channelLog("error", `telegram 处理失败：${error?.message ?? error}`);
@@ -367,10 +395,12 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
     channelLog("info", `${channel} 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
     stopTurnWatch = onTurnDone(threadId, (text) => void reply(text));
         const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
-    const agentPrefixCh = channelBotAgentInputPrefix(await resolveChannelBotAgent(channel).catch(() => null));
+    const routeCh = await resolveChannelBotAgent(channel).catch(() => null);
+    const agentPrefixCh = channelBotAgentInputPrefix(routeCh);
     const inputCh = `${agentPrefixCh}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
     rememberChannelTurn(threadId, inputCh, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputCh, text_elements: [] }], model: model.model, effort: "high" });
+    broadcastChannelThreadAgent(channel, threadId, routeCh?.agentId ?? "default");
   } catch (error: any) {
     // ⛔ 起回合失败必须摘掉结束监听：留着它，下次这一会话在**桌面端**跑完，答复会被推给渠道
     //    （11-04 审查抓出的内容外泄路径；QQ 那次「回合没跑完监听永远挂着」是同族问题）

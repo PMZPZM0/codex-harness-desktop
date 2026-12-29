@@ -47,7 +47,7 @@ import { readAppSettingsSync, saveAppSettings } from "../app-settings";
 import { applyNetworkProxyRuntime } from "../network-proxy";
 import { startHubHttpServer, stopHubHttpServer } from "../hub/http-server";
 import { backupTurnIfEnabled as backupTurnIfEnabledImpl, normalizeBackupDir } from "./change-backup";
-import { broadcastCodexEvent, broadcastHarnessEvent } from "./window-bus";
+import { broadcastCodexEvent, broadcastHarnessEvent, onPrimaryWindowLoaded } from "./window-bus";
 import { handleRoleMemoryToolCall } from "../role-memory-tool";
 import { handleOpenfilmToolCall } from "../openfilm/tools";
 import { handleMcpToolCall } from "../mcp-bridge";
@@ -107,6 +107,7 @@ let botStreamPlanFor!: any;
 let botStreamFile!: any;
 let startWeixinTyping!: any;
 let captureBuffers!: any;
+let broadcastChannelThreadAgents!: any;
 
 /**
  * 回合 id 的**宽容取法**（与 boot 内 engineActiveTurnIds 那处同一口径，:359）：
@@ -381,6 +382,7 @@ export function bindBoot(deps: Record<string, any>) {
   botStreamPlanFor = deps.botStreamPlanFor;
   botStreamFile = deps.botStreamFile;
   startWeixinTyping = deps.startWeixinTyping;
+  broadcastChannelThreadAgents = deps.broadcastChannelThreadAgents;
   captureBuffers = deps.captureBuffers;
   threadCwd = deps.threadCwd;
   remoteEventForwarders = deps.remoteEventForwarders;
@@ -799,6 +801,16 @@ export async function bootApp() {
   markBoot("pre-create-window");
   createWindow();
   markBoot("window-created");
+  /* 12-29：渠道会话（飞书/微信等由主进程建）在渲染层 thread-agent-map 里没有归属 ⇒ 选中自定义智能体时
+     侧栏按归属过滤会把它们藏掉。窗口每次加载完把已有渠道绑定的智能体归属重播一次（存量会话也归位）。 */
+  try {
+    onPrimaryWindowLoaded(() => {
+      void broadcastChannelThreadAgents?.();
+      /* 渲染层订阅 onHarnessEvent 的 effect 晚于 did-finish-load 时首播会丢：2s 后再广播一次兜底（幂等）。 */
+      const retry = setTimeout(() => { void broadcastChannelThreadAgents?.(); }, 2000);
+      retry.unref?.();
+    });
+  } catch { /* 注册失败不影响启动 */ }
   /* 桌面宠物：上次是开着的话恢复出来（设置里 enabled=true）。
      ⛔ 必须排在 createWindow 之后 —— 浮窗是 alwaysOnTop，先建它会被主窗口盖住、
      用户以为"没生效"；而且拿不到主窗口的屏位做默认定位。失败一律降级，不阻断启动链。 */

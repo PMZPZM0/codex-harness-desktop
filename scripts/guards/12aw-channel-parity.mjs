@@ -194,6 +194,27 @@ if (missing.length) {
       && qrMod.feishuQrSnapshot().state === "idle",
       "⑪扫码模块产物可加载：feishuQrStart / feishuQrSnapshot / feishuQrCancel 齐备且初始 idle");
   }
+  /* ⑫ 12-29 渠道会话归属（用户反馈「飞书里的会话桌面端看不见」）：
+     渠道机器人在主进程 thread/start 建的会话，渲染层 thread-agent-map（localStorage）里没有归属
+     ⇒ 选中该机器人所属自定义智能体时，侧栏按归属过滤把它整条藏掉。
+     ⇒ 主进程在建会话（turn/start 后）与窗口每次加载时广播 { type:"channel-thread-agent", threadId, agentId }；
+       渲染层 onHarnessEvent 收到后 bindThreadAgent + 立即刷新侧栏。 */
+  {
+    const inb = read("electron/features/im-inbound.ts");
+    const bootSrc = read("electron/features/boot.ts");
+    const seg = read("src/features/app-state/parts/part05/01-seg.tsx");
+    ok(/broadcastHarnessEvent\(\{ type: "channel-thread-agent"/.test(inb)
+      && /export async function broadcastChannelThreadAgents/.test(inb)
+      && (inb.match(/broadcastChannelThreadAgent\(/g) || []).length >= 4,
+      "⑫主进程渠道会话创建后广播智能体归属（微信 / Telegram / 飞书·钉钉·QQ 三条入站链路 + 启动重播函数）");
+    ok(/onPrimaryWindowLoaded\(\(\) => \{/.test(bootSrc)
+      && /broadcastChannelThreadAgents\?\.\(\)/.test(bootSrc)
+      && /broadcastChannelThreadAgents = deps\.broadcastChannelThreadAgents/.test(bootSrc),
+      "⑫窗口每次加载完重播已有渠道会话归属（存量飞书会话不用等下一条消息才归到智能体名下）");
+    ok(/event\.type === "channel-thread-agent"/.test(seg) && /bindThreadAgent\(tid, \{ kind: "agent", id: agentId \}\)/.test(seg)
+      && /bag\.scheduleSidebarRefresh\(\);/.test(seg),
+      "⑫渲染层收到归属广播即 bindThreadAgent 并刷新侧栏（选中该自定义智能体时渠道会话可见、运行中可点进去看实时过程）");
+  }
   globalThis.fetch = realFetch;
 }
 

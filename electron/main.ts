@@ -78,7 +78,7 @@ import { showMainWindow } from "./features/window-factory";
 import { runDelegatedTask } from "./features/delegation";
 import { createPopoutWindow, createTeamPopoutWindow, createWindow } from "./features/window-factory";
 import { dispatchRpcCall, ensureDispatchHttp } from "./features/dispatch-rpc";
-import { handleChannelMessage, handleTelegramMessage, handleWeixinMessage } from "./features/im-inbound";
+import { broadcastChannelThreadAgents, handleChannelMessage, handleTelegramMessage, handleWeixinMessage } from "./features/im-inbound";
 import { collectSessionProviderIds } from "./features/provider-sessions";
 import { botStreamPlanFor, botStreamSessions, botsFile, channelBotBindings, channelLog, channelThreadChat, dingtalkGateway, feishuGateway, loadBotBindings, persistChannelLog, qqGateway, qqReplyContexts, setWeixinGateway, startWeixinTyping, stopWeixinTyping, telegramBindings, telegramGateway, wecomWebhookGateway, weixinBindings, weixinGateway, writeBotBindings } from "./features/im-gateways";
 import { EVENT_FILTER_ENABLED, eventThreadId, filterForRenderer, rendererDroppedEventCount } from "./features/renderer-fuse";
@@ -1501,7 +1501,7 @@ app.on("activate", () => {
 // ── 依赖注入给 features/boot.ts（必须在所有顶层声明之后调用：它按值取这些单例）──
 bindBoot({
   codexHome, loadDeletedThreads, deletedThreadIds, responsesBridge, userSkillsDir, refreshSkillDiscipline, readCustomModel, server, placeholderPngResponse, createWindow, filterForRenderer, channelBot, voiceService, syncEngineWatchdog, eventThreadId, purgeDeletedThread, threadRuntimeStore, teamRunStore, delegateRegistry, dispatchProbes, stableKey, engineActiveTurnIds, botStreamSessions, stopWeixinTyping, botStreamPlanFor, botStreamFile, startWeixinTyping, captureBuffers, threadCwd, remoteEventForwarders, internalThreads, workspaceMemoryEnabled, memoryStore, memoryLayers, distillSummarize, resolveLiveProxy, connectorEnv, readConnectors, migrateLegacyRolloutHome, healRolloutLineage, readCustomModels, ensureDispatchHttp, writeModelCatalogToml, devInstructionsInput, ensureDispatchToken, applyMemoryMode, scheduler, remote,
-  DISPATCH_FIXED_PORT, mcpOverrideEnabled, readMcpOverrides, escapeToml, applyCustomModel, readMemoryMode, autoInstallGitIfNeeded, healReservedProviderConfig, handleWeixinMessage, channelLogs, persistChannelLog, telegramGateway, feishuGateway, dingtalkGateway, qqGateway, wecomWebhookGateway, readChannelBot,
+  DISPATCH_FIXED_PORT, mcpOverrideEnabled, readMcpOverrides, escapeToml, applyCustomModel, readMemoryMode, autoInstallGitIfNeeded, healReservedProviderConfig, handleWeixinMessage, channelLogs, persistChannelLog, telegramGateway, feishuGateway, dingtalkGateway, qqGateway, wecomWebhookGateway, readChannelBot, broadcastChannelThreadAgents,
   setWeixinGateway,
   // dispatchToken 是 let 且运行时才赋值 ⇒ 必须给 getter（按值 bind 会拿到旧值）
   getDispatchToken: () => dispatchToken,
