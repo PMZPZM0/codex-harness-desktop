@@ -82,6 +82,13 @@ function submissionLine(s: Submission, project: Project): string {
 
 function projectStatusText(res: Resolved, args: Record<string, unknown>): string {
   const { project, access, store, actor } = res;
+  /* 厂家视角：进度/子系统/里程碑/交付物/风险/待办只列本厂家可见范围（与快照同一裁剪口径）。 */
+  const ownSysIds = access.isVendor ? new Set(project.subsystems.filter((s) => s.vendorCompanyId === access.companyId).map((s) => s.id)) : null;
+  const visibleSubsystems = ownSysIds ? project.subsystems.filter((s) => ownSysIds.has(s.id)) : project.subsystems;
+  const visibleMilestones = ownSysIds ? project.milestones.filter((m) => !m.subsystemId || ownSysIds.has(m.subsystemId)) : project.milestones;
+  const visibleDeliverables = ownSysIds ? project.deliverables.filter((d) => Boolean(d.subsystemId && ownSysIds.has(d.subsystemId))) : project.deliverables;
+  const visibleRisks = ownSysIds ? store.risks.filter((r) => r.projectId === project.id && r.status !== "closed" && (!r.subsystemId || ownSysIds.has(r.subsystemId))) : store.risks.filter((r) => r.projectId === project.id && r.status !== "closed");
+  const visibleActions = ownSysIds ? store.actions.filter((a) => a.projectId === project.id && (a.status === "open" || a.status === "in_progress") && (!a.subsystemId || ownSysIds.has(a.subsystemId))) : store.actions.filter((a) => a.projectId === project.id && (a.status === "open" || a.status === "in_progress"));
   const lines: string[] = [];
   lines.push(`项目：${project.name}（${project.code}，id: ${project.id}）｜我的角色：${access.roleLabel}｜工作区：${projectWorkspaceOf(project)}`);
   lines.push(`提交文件目录：${projectFilesRootOf(project)}/submissions/{drafts,pending,baselined}/<编号>/（附 submission.md 与附件）`);
@@ -121,12 +128,12 @@ function projectStatusText(res: Resolved, args: Record<string, unknown>): string
   }
 
   lines.push("");
-  lines.push(`【子系统 ${project.subsystems.length} 个】`);
-  for (const sys of project.subsystems.slice(0, 12)) lines.push(`- ${sys.name}${sys.code ? `（${sys.code}）` : ""} id:${sys.id} 状态:${sys.status}`);
-  lines.push(`【里程碑 ${project.milestones.length}】${project.milestones.slice(0, 8).map((m) => `${m.name}(${m.status}${m.dueDate ? ` ${m.dueDate}` : ""})`).join("；")}`);
-  lines.push(`【交付物 ${project.deliverables.length}】未验收：${project.deliverables.filter((d) => d.status !== "accepted").slice(0, 8).map((d) => `${d.name}(${d.status})`).join("；") || "无"}`);
-  const risks = store.risks.filter((r) => r.projectId === project.id && r.status !== "closed");
-  const actions = store.actions.filter((a) => a.projectId === project.id && (a.status === "open" || a.status === "in_progress"));
+  lines.push(`【子系统 ${visibleSubsystems.length} 个${ownSysIds ? "（本厂家）" : ""}】`);
+  for (const sys of visibleSubsystems.slice(0, 12)) lines.push(`- ${sys.name}${sys.code ? `（${sys.code}）` : ""} id:${sys.id} 状态:${sys.status}`);
+  lines.push(`【里程碑 ${visibleMilestones.length}】${visibleMilestones.slice(0, 8).map((m) => `${m.name}(${m.status}${m.dueDate ? ` ${m.dueDate}` : ""})`).join("；")}`);
+  lines.push(`【交付物 ${visibleDeliverables.length}】未验收：${visibleDeliverables.filter((d) => d.status !== "accepted").slice(0, 8).map((d) => `${d.name}(${d.status})`).join("；") || "无"}`);
+  const risks = visibleRisks;
+  const actions = visibleActions;
   lines.push(`【未关闭风险 ${risks.length}】${risks.slice(0, 6).map((r) => `${r.title}(${r.severity}/${r.status})`).join("；") || "无"}`);
   lines.push(`【未完成待办 ${actions.length}】${actions.slice(0, 6).map((a) => `${a.title}(${a.status}${a.dueDate ? ` ${a.dueDate}` : ""})`).join("；") || "无"}`);
 
@@ -144,7 +151,9 @@ function toolStatus(res: Resolved, args: Record<string, unknown>): ToolResult {
 }
 
 async function toolSubmit(res: Resolved, args: Record<string, unknown>): Promise<ToolResult> {
-  const { project, store } = res;
+  const { project, access } = res;
+  /* 厂家只能向本厂家子系统提交（与 ops assertVendorScope 同口径，提前在可选列表里收窄）。 */
+  const availableSubsystems = access.isVendor ? project.subsystems.filter((s) => s.vendorCompanyId === access.companyId) : project.subsystems;
   const files = strList(args.files);
   const refId = argStr(args.submissionId);
   let existing: Submission | null = null;
@@ -154,15 +163,17 @@ async function toolSubmit(res: Resolved, args: Record<string, unknown>): Promise
   }
   let subsystemId = "";
   if (argStr(args.subsystem)) {
-    const sys = findSubsystem(project, args.subsystem);
-    if (!sys) return { ok: false, error: `找不到子系统「${argStr(args.subsystem)}」。可用：${project.subsystems.map((s) => `${s.name}(id:${s.id}${s.code ? `, ${s.code}` : ""})`).join("；") || "（无）"}` };
+    const given = argStr(args.subsystem).toLowerCase();
+    const sys = availableSubsystems.find((s) => [s.id, s.code, s.name].some((v) => String(v ?? "").toLowerCase() === given))
+      ?? availableSubsystems.find((s) => String(s.name ?? "").toLowerCase().includes(given));
+    if (!sys) return { ok: false, error: `找不到子系统「${argStr(args.subsystem)}」。可用：${availableSubsystems.map((s) => `${s.name}(id:${s.id}${s.code ? `, ${s.code}` : ""})`).join("；") || "（无）"}` };
     subsystemId = sys.id;
   } else if (existing) {
     subsystemId = existing.subsystemId;
-  } else if (project.subsystems.length === 1) {
-    subsystemId = project.subsystems[0].id;
+  } else if (availableSubsystems.length === 1) {
+    subsystemId = availableSubsystems[0].id;
   } else {
-    return { ok: false, error: `请指定子系统（subsystem）。可用：${project.subsystems.map((s) => `${s.name}(id:${s.id}${s.code ? `, ${s.code}` : ""})`).join("；") || "（无）"}` };
+    return { ok: false, error: `请指定子系统（subsystem）。可用：${availableSubsystems.map((s) => `${s.name}(id:${s.id}${s.code ? `, ${s.code}` : ""})`).join("；") || "（无）"}` };
   }
   const title = argStr(args.title) || existing?.title || "";
   if (!title) return { ok: false, error: "请填写提交标题 title" };

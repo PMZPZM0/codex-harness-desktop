@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Briefcase, CheckCircle2, FolderPlus, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
-import { PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
+import { PROJECT_ROLES, PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { AppSelect } from "../../components/AppSelect";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
@@ -17,7 +17,7 @@ import { PlanPanel } from "./PlanPanel";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { SubmissionsPanel } from "./SubmissionsPanel";
 import { Field, PhubBadge, PhubModal } from "./PhubUi";
-import { PROJECT_TABS, type TabsId } from "./tabs";
+import { PROJECT_TABS, visibleTabsFor, type TabsId } from "./tabs";
 import type { OpResult, RunAction } from "./types";
 
 export type ProjectHubSettingsSectionProps = {
@@ -99,6 +99,14 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
 
   const project = useMemo(() => snap?.projects.find((p) => p.id === projectId) ?? null, [snap, projectId]);
   const access = project && snap ? projectAccessOf(snap.actor, project) : null;
+  const allowedTabs = visibleTabsFor(access);
+  const allowedTabKey = allowedTabs.join(",");
+  useEffect(() => {
+    if (access && tab !== "overview" && !visibleTabsFor(access).includes(tab)) setTab("overview");
+  }, [access, allowedTabKey, tab]);
+  const tabItems = PROJECT_TABS.filter((t) => allowedTabs.includes(t.id));
+  const roleHint = PROJECT_ROLES.find((r) => r.id === access?.role)?.hint ?? "";
+  const isHubAdmin = snap?.actor.isHubAdmin === true;
   const companies = snap?.companies ?? [];
   const clientCompanies = companies.filter((c) => c.kind === "client");
   const otherCompanies = companies.filter((c) => c.kind !== "client");
@@ -185,8 +193,8 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
             <b>与团队模式联动</b>
             <p>
               {snap.hubMode === "team"
-                ? `当前为团队模式（${snap.teamMode === "isolated" ? "用户名独立文件" : "共享智能体"}）：项目主档落在团队共享目录，成员绑定 Hub 登录账号后按项目角色（甲方负责人/评审人、厂家项目经理/成员、观察员）生效，开关只有系统管理员可以修改。`
-                : "当前为个人模式：项目主档落在本机目录、免登录。开启团队模式后，项目主档自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作，开关由管理员统一控制。"}
+                ? `当前为团队模式（${snap.teamMode === "isolated" ? "用户名独立文件 · 每个成员独立运行时/容器" : "共享智能体"}）：项目主数据落在团队共享目录，成员绑定 Hub 登录账号后按项目角色（甲方负责人/评审人、厂家项目经理/成员、观察员）裁剪页签与数据；开关只有系统管理员可以修改。多人多厂家项目协作推荐使用「用户名独立文件」工作方式。`
+                : "当前为个人模式：项目主档落在本机目录、免登录。开启团队模式后，项目主数据自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作；多人/独立容器协作推荐选「用户名独立文件」。"}
             </p>
             {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」设置团队模式</button> : null}
           </div>
@@ -211,15 +219,24 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
           ) : <span className="phub-muted">还没有项目</span>}
         </div>
         <div className="phub-topbar-right">
-          <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button>
-          <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button>
+          {isHubAdmin ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button> : null}
+          {isHubAdmin ? <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button> : null}
           <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
         </div>
       </div> : null}
 
+      {enabled && project && access ? (
+        <p className="phub-access-note">
+          <b>当前可见范围</b>：{access.roleLabel}{roleHint ? ` — ${roleHint}` : ""}
+          {access.isVendor ? "；已按本厂家裁剪：仅本厂家子系统/交付物/提交/风险/待办与私有记忆，别家私有内容不可见" : ""}
+          {!allowedTabs.includes("settings") ? "；项目设置与成员/令牌等管理由甲方负责人维护，已对你隐藏" : ""}。
+        </p>
+      ) : null}
+
       {enabled && snap && snap.hubMode === "team" ? (
         <p className="phub-mode-note">
-          团队模式：项目主档、提交、会议与知识按当前登录身份判定权限（{snap.actor.name}{snap.actor.isHubAdmin ? " · 管理员" : ""}）；厂家成员只看到本厂家提交与厂家私有记忆，看不到别家私有内容。数据文件：<code>{snap.storePath}</code>
+          团队模式（{snap.teamMode === "isolated" ? "用户名独立文件 · 独立运行时/容器" : "共享智能体"}）：项目主数据共享、界面与数据按项目角色与厂家裁剪（{snap.actor.name}{snap.actor.isHubAdmin ? " · 管理员" : ""}）；项目主档/提交/会议按当前登录身份判定权限。
+          {snap.storePath ? <> 数据文件：<code>{snap.storePath}</code></> : null}
           {onOpenTeamPage ? <button type="button" className="phub-link-btn" onClick={onOpenTeamPage}>登录与团队</button> : null}
         </p>
       ) : null}
@@ -231,10 +248,14 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
           <div className="phub-empty-icon"><Briefcase size={24} /></div>
           <h3>还没有项目</h3>
           <p>先新增甲方/厂家单位，再建一个甲方项目，把厂家系统与成员拉进来。<br />想先看效果，可以直接载入示例项目：智慧园区一体化平台（甲方的城投集团 + 三家厂家、各状态提交、会议决议、风险、记忆冲突与外部系统同步记录）。</p>
-          <div className="phub-empty-actions">
-            <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><FolderPlus size={14} />新建项目</button>
-            <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={14} />载入示例项目</button>
-          </div>
+          {isHubAdmin ? (
+            <div className="phub-empty-actions">
+              <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><FolderPlus size={14} />新建项目</button>
+              <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={14} />载入示例项目</button>
+            </div>
+          ) : (
+            <p className="phub-muted">团队模式下项目由系统管理员创建；被加入项目后可按项目角色查看与操作对应内容。</p>
+          )}
           <div className="phub-empty-tips">
             <span><b>谁提交了什么</b>：提交带编号/版本/作者/历史</span>
             <span><b>待审核 → 审核中 → 通过/退回 → 入基线</b>：状态机与评审意见留痕</span>
@@ -244,8 +265,8 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
         </div>
       ) : (
         <>
-          <div className="phub-tabs" role="tablist" aria-label="项目协同页签">
-            {PROJECT_TABS.map((item) => (
+          <div className="phub-tabs" role="tablist" aria-label="项目协同页签" data-count={tabItems.length}>
+            {tabItems.map((item) => (
               <button type="button" key={item.id} role="tab" aria-selected={tab === item.id} className={`phub-tab${tab === item.id ? " active" : ""}`} title={item.hint} onClick={() => setTab(item.id)}>
                 {item.label}
               </button>
@@ -256,7 +277,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
           {tab === "plan" ? <PlanPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
           {tab === "meetings" ? <MeetingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
           {tab === "knowledge" ? <KnowledgePanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
-          {tab === "settings" ? <ProjectSettingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
+          {tab === "settings" && allowedTabs.includes("settings") ? <ProjectSettingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
         </>
       )}
 

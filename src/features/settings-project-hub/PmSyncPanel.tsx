@@ -1,7 +1,7 @@
 /** 外部 PM 连接器面板（12-29）：按子系统配置 协议/地址/令牌/方向/自动同步间隔，支持测试连接、立即同步、全部同步。 */
 import { useState } from "react";
 import { KeyRound, PlugZap, RefreshCw, Settings2, Zap } from "lucide-react";
-import type { ProjectHubSnapshot, Subsystem } from "../../lib/project-hub.mjs";
+import { projectAccessOf, type ProjectHubSnapshot, type Subsystem } from "../../lib/project-hub.mjs";
 import { companyName, fmtDateTime, LABELS } from "./format";
 import { AppSelect } from "../../components/AppSelect";
 import { Field, PhubBadge, PhubEmpty, PhubModal } from "./PhubUi";
@@ -38,8 +38,10 @@ export function PmSyncPanel({ snapshot, projectId, run, busy }: Props) {
   const [form, setForm] = useState<ConnectorForm | null>(null);
   const [modalError, setModalError] = useState("");
   const [notice, setNotice] = useState("");
-  if (!project) return null;
-  const subsystems = project.subsystems;
+  const access = project ? projectAccessOf(snapshot.actor, project) : null;
+  /* 连接器仅甲方负责人/厂家项目经理可见；厂家只看到本厂家子系统。 */
+  if (!project || !access || !access.canManageSchedule) return null;
+  const subsystems = access.isVendor ? project.subsystems.filter((s) => s.vendorCompanyId === access.companyId) : project.subsystems;
   const activeBusy = Boolean(busy);
   const hasTokenOf = (s: Subsystem) => Boolean(s.externalPm?.hasToken);
   const configuredCount = subsystems.filter((s) => Boolean(s.externalPm?.adapter)).length;
@@ -116,7 +118,7 @@ export function PmSyncPanel({ snapshot, projectId, run, busy }: Props) {
         <span className="phub-head-actions">
           {configuredCount > 0 ? (
             <button type="button" className="secondary-setting" disabled={activeBusy} onClick={() => void syncAll()}>
-              <Zap size={12} />全部立即同步
+              <Zap size={12} />{access.isVendor ? "同步本厂家" : "全部立即同步"}
             </button>
           ) : null}
         </span>

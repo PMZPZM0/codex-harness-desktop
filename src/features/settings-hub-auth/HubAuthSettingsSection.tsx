@@ -261,7 +261,7 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                   <span className="hubsec-mode-icon"><Users size={15} /></span>
                   <span className="hubsec-mode-copy">
                     <b>共享智能体{isTeam && status.teamMode === "shared" && <em>当前</em>}</b>
-                    <small>所有成员共享同一套智能体能力与配置（模型、技能、插件、工作区数据），账户各自独立、操作有审计。</small>
+                    <small>所有成员共享同一套智能体能力与配置（模型、技能、插件、工作区数据），账户各自独立、操作有审计；项目协同仍按项目角色裁剪页签与数据。</small>
                   </span>
                   <span className="hubsec-mode-check" aria-hidden><Check size={12} /></span>
                 </button>
@@ -276,7 +276,7 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                   <span className="hubsec-mode-icon"><FolderLock size={15} /></span>
                   <span className="hubsec-mode-copy">
                     <b>用户名独立文件{isTeam && status.teamMode === "isolated" && <em>当前</em>}</b>
-                    <small>每个用户名一个独立运行时目录，文件 / 配置 / 工作数据互不可见；跨用户访问会在文件通道被拒绝并记入审计。</small>
+                    <small>每个用户名一个独立运行时目录（可对应独立容器），文件 / 配置 / 工作数据互不可见，跨用户访问被拒绝并记审计；多人项目协同推荐用这个：项目主数据在团队共享目录、按项目角色与厂家裁剪可见范围。</small>
                   </span>
                   <span className="hubsec-mode-check" aria-hidden><Check size={12} /></span>
                 </button>

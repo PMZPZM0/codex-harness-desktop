@@ -9,3 +9,10 @@ export const PROJECT_TABS: Array<{ id: TabsId; label: string; hint: string }> = 
   { id: "knowledge", label: "记忆治理", hint: "主档 / 厂家私有 / 接口共享区" },
   { id: "settings", label: "项目设置", hint: "成员权限、子厂家、外部系统映射" },
 ];
+
+/** 按项目角色返回可见页签：项目设置仅甲方负责人/管理员和厂家项目经理（厂家仅本厂家子系统）可见；其余成员隐藏管理页签。 */
+export function visibleTabsFor(access: { canManageProject?: boolean; role?: string } | null): TabsId[] {
+  const base: TabsId[] = ["overview", "submissions", "plan", "meetings", "knowledge"];
+  const canSettings = Boolean(access && (access.canManageProject || access.role === "vendor_pm"));
+  return canSettings ? [...base, "settings"] : base;
+}

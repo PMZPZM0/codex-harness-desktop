@@ -33,6 +33,12 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
   const companies = snapshot.companies;
   if (!project || !access) return <PhubEmpty title="请先选择项目" hint="项目设置需要先创建或选中项目。" />;
   const canManage = access.canManageProject;
+  /* 项目设置按角色分档：甲方负责人/管理员全量；厂家项目经理只看到本厂家子系统与连接器；其它角色无权进入。 */
+  const vendorSettings = !canManage && access.role === "vendor_pm";
+  if (!canManage && !vendorSettings) {
+    return <PhubEmpty title="无权查看项目设置" hint="项目设置仅甲方项目负责人、系统管理员与厂家项目经理（仅本厂家子系统）可见；其他成员请从对应页签查看有权限的内容。" />;
+  }
+  const visibleSubsystems = vendorSettings ? project.subsystems.filter((s) => s.vendorCompanyId === access.companyId) : project.subsystems;
   const vendors = companies.filter((c) => c.kind === "vendor" || c.kind === "other");
   const syncLogs = snapshot.syncLogs.filter((l) => l.projectId === project.id).slice().sort((a, b) => b.at - a.at).slice(0, 20);
 
@@ -137,6 +143,15 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
 
   return (
     <div className="phub-panel phub-settings">
+      {!canManage ? (
+        <section className="phub-card">
+          <div className="phub-card-head">
+            <FolderCog size={15} /><strong>厂家设置（本厂家）</strong>
+            <span className="phub-head-meta">{access.companyId ? companyName(companies, access.companyId) : access.roleLabel}</span>
+          </div>
+          <p className="phub-muted">项目主档、参与单位、成员与权限、API 令牌与其它厂家子系统由甲方项目负责人管理；这里只显示你所在厂家的子系统与外部 PM 连接器，别家内容不可见。</p>
+        </section>
+      ) : (
       <section className="phub-card">
         <div className="phub-card-head">
           <FolderCog size={15} /><strong>项目主档</strong>
@@ -158,7 +173,9 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           </div>
         </div>
       </section>
+      )}
 
+      {canManage ? (<>
       <section className="phub-card">
         <div className="phub-card-head">
           <Building2 size={15} /><strong>参与单位</strong><span className="phub-head-meta">甲方 / 厂家 / 监理</span>
@@ -208,18 +225,19 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           {PROJECT_ROLES.map((role) => <span key={role.id} title={role.hint}><b>{role.label}</b>：{role.hint}</span>)}
         </div>
       </section>
+      </>) : null}
 
       <section className="phub-card">
         <div className="phub-card-head">
-          <FolderCog size={15} /><strong>子系统与外部 PM 系统</strong><span className="phub-head-meta">{project.subsystems.length} 个</span>
+          <FolderCog size={15} /><strong>子系统与外部 PM 系统</strong><span className="phub-head-meta">{visibleSubsystems.length} 个</span>
           {canManage ? <button type="button" className="secondary-setting phub-head-btn" onClick={() => openSys()}><Plus size={12} />新增子系统</button> : null}
         </div>
-        {project.subsystems.length === 0 ? <PhubEmpty title="还没有子系统" hint="每个厂家承接的子系统建档（含外部 PM 系统名称/地址/外部项目 ID/同步方式），提交审核、里程碑与交付物都归属子系统。" /> : (
+        {visibleSubsystems.length === 0 ? <PhubEmpty title={vendorSettings ? "本厂家还没有子系统" : "还没有子系统"} hint={vendorSettings ? "子系统由甲方项目负责人建档后，你才能在这里维护本厂家的子系统与外部 PM 连接器。" : "每个厂家承接的子系统建档（含外部 PM 系统名称/地址/外部项目 ID/同步方式），提交审核、里程碑与交付物都归属子系统。"} /> : (
           <div className="phub-table-wrap">
             <table className="phub-table">
               <thead><tr><th>子系统</th><th>承接厂家</th><th>负责人</th><th>状态</th><th>外部 PM 系统映射</th><th style={{ width: 64 }}>操作</th></tr></thead>
               <tbody>
-                {project.subsystems.map((s) => (
+                {visibleSubsystems.map((s) => (
                   <tr key={s.id}>
                     <td><strong>{s.name}</strong><small>{s.code || "—"} · {s.description || "无描述"}</small></td>
                     <td>{companyName(companies, s.vendorCompanyId)}</td>
@@ -232,7 +250,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
                     </td>
                     <td>
                       <div className="phub-row-actions">
-                        {canManage ? <button type="button" className="phub-icon-btn" title="编辑子系统" onClick={() => openSys(s)}><Pencil size={12} /></button> : null}
+                        {canManage || (vendorSettings && access.canManageSchedule) ? <button type="button" className="phub-icon-btn" title="编辑子系统" onClick={() => openSys(s)}><Pencil size={12} /></button> : null}
                         {canManage ? <button type="button" className="phub-icon-btn is-danger" title="删除子系统" onClick={() => void removeSys(s)}><Trash2 size={12} /></button> : null}
                       </div>
                     </td>
@@ -244,6 +262,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
         )}
       </section>
 
+      {canManage ? (
       <section className="phub-card">
         <div className="phub-card-head">
           <KeyRound size={15} /><strong>项目 API 令牌（容器 / 远程智能体）</strong>
@@ -271,13 +290,14 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           </div>
         )}
       </section>
+      ) : null}
 
       <PmSyncPanel snapshot={snapshot} projectId={project.id} run={run} busy={busy} />
 
       <section className="phub-card">
         <div className="phub-card-head">
           <RefreshCw size={15} /><strong>外部系统同步 / 对账记录</strong><span className="phub-head-meta">字段所有权：甲方主档管里程碑/接口/验收；厂家系统管内部任务</span>
-          {access.canManageSchedule ? <button type="button" className="secondary-setting phub-head-btn" onClick={() => { setError(""); setSyncForm({ subsystemId: project.subsystems[0]?.id ?? "", direction: "manual", status: "ok", summary: "", detail: "" }); }}><CloudSync size={12} />登记同步</button> : null}
+          {access.canManageSchedule && visibleSubsystems.length > 0 ? <button type="button" className="secondary-setting phub-head-btn" onClick={() => { setError(""); setSyncForm({ subsystemId: visibleSubsystems[0]?.id ?? "", direction: "manual", status: "ok", summary: "", detail: "" }); }}><CloudSync size={12} />登记同步</button> : null}
         </div>
         {syncLogs.length === 0 ? <PhubEmpty title="还没有同步记录" hint="记录每次从厂家 PM 系统拉取/推送/人工对账的结果，差异会留痕并可在总览和会议上追踪。" /> : (
           <div className="phub-sync-list">
@@ -285,7 +305,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
               <div className="phub-sync-row" key={log.id}>
                 <PhubBadge tone={log.status === "ok" ? "green" : log.status === "warning" ? "amber" : "red"}>{SYNC_STATUS_LABELS[log.status] ?? log.status}</PhubBadge>
                 <div className="phub-sync-main">
-                  <strong>{project.subsystems.find((s) => s.id === log.subsystemId)?.name ?? "—"} · {log.summary}</strong>
+                  <strong>{visibleSubsystems.find((s) => s.id === log.subsystemId)?.name ?? "—"} · {log.summary}</strong>
                   <small>{fmtDateTime(log.at)} · {log.actorName || "—"} · {SYNC_DIRECTIONS[log.direction] ?? log.direction}{log.detail ? ` · ${log.detail}` : ""}</small>
                 </div>
               </div>
@@ -369,7 +389,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
         <PhubModal title="登记外部系统同步 / 对账" busy={Boolean(busy)} onClose={() => setSyncForm(null)} footer={<><button type="button" className="secondary-setting" onClick={() => setSyncForm(null)}>取消</button><button type="button" className="primary-setting" onClick={() => void saveSync()}>保存记录</button></>}>
           {error ? <div className="phub-error">{error}</div> : null}
           <div className="phub-form-grid">
-            <Field label="子系统（必填）"><AppSelect value={syncForm.subsystemId} onChange={(v) => setSyncForm({ ...syncForm, subsystemId: v })} ariaLabel="子系统" options={project.subsystems.map((s) => ({ value: s.id, label: s.name }))} /></Field>
+            <Field label="子系统（必填）"><AppSelect value={syncForm.subsystemId} onChange={(v) => setSyncForm({ ...syncForm, subsystemId: v })} ariaLabel="子系统" options={visibleSubsystems.map((s) => ({ value: s.id, label: s.name }))} /></Field>
             <Field label="方向"><AppSelect value={syncForm.direction} onChange={(v) => setSyncForm({ ...syncForm, direction: v })} ariaLabel="同步方向" options={Object.entries(SYNC_DIRECTIONS).map(([value, label]) => ({ value, label }))} /></Field>
             <Field label="结果"><AppSelect value={syncForm.status} onChange={(v) => setSyncForm({ ...syncForm, status: v })} ariaLabel="同步结果" options={Object.entries(SYNC_STATUS_LABELS).map(([value, label]) => ({ value, label }))} /></Field>
             <Field label="摘要（必填）" wide><input className="phub-input" value={syncForm.summary} onChange={(e) => setSyncForm({ ...syncForm, summary: e.target.value })} placeholder="例如：从厂家 PM 系统拉取里程碑与交付物状态" /></Field>

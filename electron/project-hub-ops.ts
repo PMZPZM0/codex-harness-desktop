@@ -81,6 +81,9 @@ export async function projectHubSaveCompany(input: Input): Promise<OpResult> {
         && store.projects.some((p) => projectAccessOf(actor, p)?.canManageProject && (p.clientCompanyId === existing.id || p.subsystems.some((sys) => sys.vendorCompanyId === existing.id)));
       if (!manages) throw new Error("只有系统管理员或该单位相关项目的甲方负责人可以修改单位信息");
     }
+    if (!existing && !actor.isHubAdmin && !store.projects.some((p) => projectAccessOf(actor, p)?.canManageProject)) {
+      throw new Error("只有系统管理员或甲方项目负责人可以新增参与单位");
+    }
     if (existing) {
       existing.name = name.slice(0, 120);
       existing.shortName = str(input?.shortName).slice(0, 40);
@@ -119,6 +122,7 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
   return op(({ store, actor }) => {
     const id = str(input?.id);
     if (!id) {
+      if (!actor.isHubAdmin) throw new Error("只有系统管理员可以新建项目（项目内配置由甲方项目负责人维护）");
       const error = validateProjectInput(input);
       if (error) throw new Error(error);
       const projectId = uid("prj");

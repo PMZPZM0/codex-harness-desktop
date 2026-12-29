@@ -236,19 +236,42 @@ export function canSeeSubmission(project: Project, access: Access, actor: Actor,
 
 /** 按当前 actor 裁剪后的完整快照（厂家只看到自己公司的提交、vendor 记忆与同步记录；连接器令牌只给 hasToken）。 */
 export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubSnapshot {
-  const projects = visibleProjects(store.projects, actor).map((p) => ({
-    ...p,
-    subsystems: p.subsystems.map((sys) => ({
-      ...sys,
-      ...(sys.externalPm ? { externalPm: { ...sys.externalPm, hasToken: pmHasSecret(sys.id) } } : {}),
-    })),
-  }));
+  const visible = visibleProjects(store.projects, actor);
+  /* 管理类信息（Hub 账户列表、管理路径、API 令牌、成员绑定账号/邮箱）只给系统管理员或某项目的甲方负责人。 */
+  const canManageAnything = actor.isHubAdmin || visible.some((p) => projectAccessOf(actor, p)?.canManageProject);
+  const projects = visible.map((p) => {
+    const acc = projectAccessOf(actor, p);
+    const canManageMembers = Boolean(acc?.canManageMembers || acc?.canManageProject);
+    /* 厂家视角：只保留本厂家子系统的外部 PM 配置、交付物/里程碑/风险/待办；别家子系统只在协作场景保留名称。 */
+    const vendorOwn = acc?.isVendor ? new Set(p.subsystems.filter((sys) => sys.vendorCompanyId === acc.companyId).map((sys) => sys.id)) : null;
+    return {
+      ...p,
+      subsystems: p.subsystems.map((sys) => {
+        if (sys.externalPm && (!vendorOwn || vendorOwn.has(sys.id))) return { ...sys, externalPm: { ...sys.externalPm, hasToken: pmHasSecret(sys.id) } };
+        if (sys.externalPm) {
+          const { externalPm: _pm, ...rest } = sys;
+          return rest;
+        }
+        return sys;
+      }),
+      deliverables: vendorOwn ? p.deliverables.filter((d) => Boolean(d.subsystemId && vendorOwn.has(d.subsystemId))) : p.deliverables,
+      milestones: vendorOwn ? p.milestones.filter((m) => !m.subsystemId || vendorOwn.has(m.subsystemId)) : p.milestones,
+      members: canManageMembers ? p.members : p.members.map((m) => ({ ...m, userId: "", email: "" })),
+    };
+  });
   const byId = new Map(projects.map((p) => [p.id, p]));
   const pids = new Set(projects.map((p) => p.id));
   const accessOf = (projectId: string): Access | null => {
     const project = byId.get(projectId);
     return project ? projectAccessOf(actor, project) : null;
   };
+  const scopedByVendor = <T extends { projectId: string; subsystemId?: string }>(rows: T[]): T[] => rows.filter((row) => {
+    if (!pids.has(row.projectId)) return false;
+    const acc = accessOf(row.projectId);
+    if (!acc || !acc.isVendor) return true;
+    if (!row.subsystemId) return true;
+    return Boolean(byId.get(row.projectId)?.subsystems.some((sys) => sys.id === row.subsystemId && sys.vendorCompanyId === acc.companyId));
+  });
   const submissions = store.submissions.filter((s) => pids.has(s.projectId) && (() => {
     const project = byId.get(s.projectId);
     const access = project ? projectAccessOf(actor, project) : null;
@@ -278,21 +301,31 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
     actor,
     hubMode: state.mode,
     teamMode: state.teamMode,
-    hubUsers: hubUserOptions(actor),
-    storePath: projectHubStorePath(),
+    hubUsers: canManageAnything ? hubUserOptions(actor) : [],
+    storePath: canManageAnything ? projectHubStorePath() : "",
     companies: store.companies,
     projects,
     submissions,
     meetings: store.meetings.filter((m) => pids.has(m.projectId)),
     decisions: store.decisions.filter((d) => pids.has(d.projectId)),
-    actions: store.actions.filter((a) => pids.has(a.projectId)),
-    risks: store.risks.filter((r) => pids.has(r.projectId)),
+    actions: scopedByVendor(store.actions),
+    risks: scopedByVendor(store.risks),
     knowledge: store.knowledge.filter((k) => knowledgeVisibleTo(actor, byId.get(k.projectId) ?? null, k)),
     syncLogs,
     syncLinks,
-    /* 项目 API 令牌：只给可见项目、公开字段（⛔ hash 永不出主进程）。 */
-    projectTokens: store.apiTokens.filter((t) => pids.has(t.projectId)).map(({ hash: _hash, ...rest }) => rest),
-    activity: store.activity.filter((a) => pids.has(a.projectId)).slice(-300),
+    /* 项目 API 令牌：只给有权管理该项目成员的角色、公开字段（⛔ hash 永不出主进程）。 */
+    projectTokens: store.apiTokens.filter((t) => {
+      const p = byId.get(t.projectId);
+      const acc = p ? projectAccessOf(actor, p) : null;
+      return Boolean(p && acc?.canManageMembers);
+    }).map(({ hash: _hash, ...rest }) => rest),
+    /* 最近动态：厂家只看到本厂家与甲方产生的动态，别家内部活动不外泄。 */
+    activity: store.activity.filter((a) => pids.has(a.projectId) && (() => {
+      const acc = accessOf(a.projectId);
+      if (!acc || !acc.isVendor) return true;
+      const cid = str(a.actorCompanyId);
+      return !cid || cid === acc.companyId || cid === str(byId.get(a.projectId)?.clientCompanyId);
+    })()).slice(-300),
   };
 }
 

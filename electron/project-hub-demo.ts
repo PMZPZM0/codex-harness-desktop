@@ -15,6 +15,7 @@ import { ensureProjectLayout } from "./project-hub-workspace";
 /** 生成一个多厂家甲方项目示例（含提交各状态、会议决议、待办、风险、三作用域记忆与外部系统映射）。 */
 export async function projectHubCreateDemo(): Promise<OpResult> {
   return op(({ store, actor }) => {
+    if (!actor.isHubAdmin) throw new Error("只有系统管理员可以载入示例项目");
     const stamp = Date.now();
     const day = (offset: number) => new Date(stamp + offset * 86400000).toISOString().slice(0, 10);
     const client = { id: uid("co"), name: "甲方的城投集团", shortName: "城投", kind: "client" as const, contact: "信息中心", createdAt: stamp };

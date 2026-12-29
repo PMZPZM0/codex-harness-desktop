@@ -79,7 +79,7 @@
 .phub-empty-tips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: left; }
 .phub-empty-tips b { color: var(--text); }
 
-.phub-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2); }
+.phub-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2); }
 .phub-tab {
   border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500;
   padding: 7px 6px; border-radius: 8px; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -347,7 +347,6 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 }
 @container phub (max-width: 560px) {
   .phub-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .phub-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .phub-form-grid { grid-template-columns: 1fr; }
   .phub-meeting-grid, .phub-company-grid, .phub-knowledge-rules, .phub-empty-tips, .phub-role-hints { grid-template-columns: 1fr; }
   .phub-topbar-right { flex: 1 1 100%; justify-content: flex-end; }
@@ -415,3 +414,7 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
   .phub-onboard-steps { grid-template-columns: 1fr; }
   .phub-onboard-head { flex-direction: column; }
 }
+
+/* ── 12-29：团队多角色可见范围提示 ── */
+.phub-access-note { margin: 0; padding: 8px 11px; border: 1px dashed var(--line-soft); border-radius: 10px; font-size: 11.5px; color: var(--muted); line-height: 1.6; background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.phub-access-note b { color: var(--text); font-weight: 600; }

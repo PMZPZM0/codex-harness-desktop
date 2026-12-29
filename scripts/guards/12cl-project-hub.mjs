@@ -370,7 +370,7 @@ ok(
   /phb_\$\{crypto\.randomBytes\(24\)\.toString\("hex"\)\}/.test(backend) && /sha256/.test(backend)
     && /export async function projectHubCreateToken/.test(backend) && /export async function projectHubRevokeToken/.test(backend)
     && /export async function resolveProjectTokenActor/.test(backend) && /buildAccess\(tokenRole/.test(lib)
-    && /projectRole: hit\.role/.test(backend) && /projectTokens: store\.apiTokens/.test(backend) && /hash: _hash/.test(backend)
+    && /projectRole: hit\.role/.test(backend) && /projectTokens: store\.apiTokens\.filter/.test(backend) && /hash: _hash/.test(backend)
     && /projectHubCreateToken/.test(settingsPanel) && /projectHubRevokeToken/.test(settingsPanel)
     && /令牌已创建（只显示这一次）/.test(settingsPanel) && /phub-token-box/.test(css)
     && /handleProjectHubHttpRequest/.test(projectHttp) && /authenticateHubRequest/.test(projectHttp)
@@ -413,11 +413,43 @@ ok(
     && /\.phub-project-picker/.test(css) && /margin-left: auto/.test(css)
     && /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css)
     && /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css)
-    && /\.phub-tabs \{ display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css)
+    && /\.phub-tabs \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(76px, 1fr\)\)/.test(css)
     && /phub-project-picker/.test(page) && /phub-onboard/.test(dashboard)
     && /phub-onboard-steps/.test(dashboard) && /\.phub-onboard-note/.test(css)
     && /isBlank/.test(dashboard),
   "布局优化：项目协同页容器查询（设置面板宽度驱动，不靠视口 media query）；顶栏项目选择器固定宽度 + 操作右对齐换行；页签 6 等分；KPI 默认 3×2（宽容器 900px 展开 6 列）；总览卡片窄容器单列；空项目显示四步引导而非全 0 指标 + 空卡片",
+);
+
+const hubAuthUi = read("src/features/settings-hub-auth/HubAuthSettingsSection.tsx");
+const tabsSrc = read("src/features/settings-project-hub/tabs.ts");
+const agentSrc = read("electron/project-hub-agent.ts");
+
+ok(
+  /export function visibleTabsFor/.test(tabsSrc) && /role === "vendor_pm"/.test(tabsSrc)
+    && /visibleTabsFor\(access\)/.test(page) && /tabItems\.map/.test(page)
+    && /isHubAdmin \? <button/.test(page)
+    && /isHubAdmin \? \(/.test(page) && /data-count=\{tabItems\.length\}/.test(page)
+    && /项目设置与成员\/令牌等管理由甲方负责人维护，已对你隐藏/.test(page)
+    && /当前可见范围/.test(page) && /\.phub-access-note/.test(css)
+    && (/多人项目协同推荐/.test(hubAuthUi)),
+  "团队多角色入口：项目设置页签按角色显示（负责人/管理员/厂家项目经理；其余隐藏并自动回到总览）；新建项目/载入示例仅管理员可见，非管理员空态提示联系管理员；顶栏下方展示当前角色可见范围说明",
+);
+
+ok(
+  /canManageAnything/.test(read("electron/project-hub-core.ts"))
+    && /hubUsers: canManageAnything \? hubUserOptions\(actor\) : \[\]/.test(read("electron/project-hub-core.ts"))
+    && /storePath: canManageAnything \? projectHubStorePath\(\) : ""/.test(read("electron/project-hub-core.ts"))
+    && /scopedByVendor/.test(read("electron/project-hub-core.ts"))
+    && /externalPm: _pm/.test(read("electron/project-hub-core.ts"))
+    && /只有系统管理员可以新建项目/.test(read("electron/project-hub-ops.ts"))
+    && /只有系统管理员可以载入示例项目/.test(backend)
+    && /只有系统管理员或甲方项目负责人可以新增参与单位/.test(read("electron/project-hub-ops.ts"))
+    && /vendorSettings/.test(settingsPanel) && /无权查看项目设置/.test(settingsPanel)
+    && /visibleSubsystems/.test(settingsPanel)
+    && /!access\.canManageSchedule\) return null/.test(pmPanel) && /access\.isVendor \? project\.subsystems\.filter/.test(pmPanel)
+    && /matrixAll.filter/.test(dashboard) && /本厂家子系统交付矩阵/.test(dashboard)
+    && /ownSysIds/.test(agentSrc) && /visibleSubmissionsInProject/.test(agentSrc),
+  "团队数据与设置隔离：快照按角色裁剪（Hub 账户/存储路径/API 令牌/成员绑定账号邮箱/其它厂家外部 PM 与交付物/里程碑/风险/待办/动态）；管理操作后端兜底（新建项目/示例/新增单位仅管理员或负责人）；项目设置分档（厂家项目经理仅本厂家子系统与连接器，其余无权）；连接器面板按厂家裁剪；总览矩阵与项目工具输出按厂家裁剪",
 );
 
 if (fails > 0) {

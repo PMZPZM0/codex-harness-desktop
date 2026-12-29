@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
-import { projectMetrics, subsystemMatrix } from "../../lib/project-hub.mjs";
+import { projectAccessOf, projectMetrics, subsystemMatrix } from "../../lib/project-hub.mjs";
 import { PhubBadge, PhubBar, PhubEmpty } from "./PhubUi";
 import {
   authorityTone, companyName, dateMs, fmtDateTime, isOverdue, LABELS, severityTone, subsystemTone,
@@ -25,8 +25,13 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
   const risks = snapshot.risks.filter((r) => r.projectId === project.id);
   const meets = snapshot.meetings.filter((m) => m.projectId === project.id);
   const dels = project.deliverables;
+  const access = projectAccessOf(snapshot.actor, project);
   const metrics = projectMetrics(project, snapshot.submissions, snapshot.actions, snapshot.decisions, snapshot.risks, snapshot.meetings, dels);
-  const matrix = subsystemMatrix(project, snapshot.submissions, snapshot.actions, snapshot.risks, dels);
+  const matrixAll = subsystemMatrix(project, snapshot.submissions, snapshot.actions, snapshot.risks, dels);
+  /* 厂家视角只看本厂家子系统矩阵（快照已按本厂家裁剪交付物/提交/风险）。 */
+  const matrix = access?.isVendor
+    ? matrixAll.filter((row) => project.subsystems.some((sys) => sys.id === row.id && sys.vendorCompanyId === access.companyId))
+    : matrixAll;
   const knowledge = snapshot.knowledge.filter((k) => k.projectId === project.id);
   const conflicts = knowledge.filter((k) => k.conflictOf && k.authority !== "superseded").length;
   const activity = snapshot.activity.filter((a) => a.projectId === project.id).slice(-12).reverse();
@@ -43,10 +48,13 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
   ].slice(0, 8);
 
   if (isBlank) {
+    const canOpenSettings = Boolean(access && (access.canManageProject || access.role === "vendor_pm"));
     const steps: Array<{ icon: ReactNode; title: string; desc: string; tab: TabsId; cta: string }> = [
-      { icon: <Settings2 size={15} />, title: "1 · 项目设置", desc: "添加参与单位、成员与项目角色、子系统（厂家承接范围）；需要时可在项目设置里接入外部 PM 系统。", tab: "settings", cta: "去项目设置" },
-      { icon: <CalendarClock size={15} />, title: "2 · 计划与交付", desc: "建立里程碑与交付物（含验收标准），登记风险与责任人，总览会按时间线展示。", tab: "plan", cta: "去添加计划" },
-      { icon: <FileText size={15} />, title: "3 · 提交审核", desc: "厂家提交交付物 → 待审核 → 审核中 → 通过/退回 → 入基线，每次提交带编号、版本与流转历史。", tab: "submissions", cta: "打开提交看板" },
+      canOpenSettings
+        ? { icon: <Settings2 size={15} />, title: "1 · 项目设置", desc: "添加参与单位、成员与项目角色、子系统（厂家承接范围）；需要时可在项目设置里接入外部 PM 系统。", tab: "settings", cta: access?.role === "vendor_pm" ? "去维护本厂家子系统" : "去项目设置" }
+        : { icon: <Settings2 size={15} />, title: "1 · 项目配置", desc: "参与单位、成员与权限、子系统由甲方项目负责人配置；你被加入项目后按项目角色看到对应页签与数据。", tab: "overview", cta: "" },
+      { icon: <CalendarClock size={15} />, title: "2 · 计划与交付", desc: access?.isVendor ? "查看本厂家子系统相关的里程碑、交付物与风险；需要时登记风险或更新状态。" : "建立里程碑与交付物（含验收标准），登记风险与责任人，总览会按时间线展示。", tab: "plan", cta: "打开计划与交付" },
+      { icon: <FileText size={15} />, title: "3 · 提交审核", desc: access?.isObserver ? "只读查看提交记录；当前角色不可新建或评审提交。" : "厂家提交交付物 → 待审核 → 审核中 → 通过/退回 → 入基线，每次提交带编号、版本与流转历史。", tab: "submissions", cta: "打开提交看板" },
       { icon: <GitCommitHorizontal size={15} />, title: "4 · 会议与记忆", desc: "发布会议纪要自动确认决议并写入甲方主档；主档 / 厂家私有 / 接口共享三作用域记忆避免口径冲突。", tab: "meetings", cta: "会议与决议" },
     ];
     return (
@@ -66,12 +74,13 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
                 <strong>{step.title}</strong>
               </div>
               <p>{step.desc}</p>
-              <button type="button" className="phub-mini-btn" onClick={() => onNavigate(step.tab)}>{step.cta}<ArrowRight size={11} /></button>
+              {step.cta ? <button type="button" className="phub-mini-btn" onClick={() => onNavigate(step.tab)}>{step.cta}<ArrowRight size={11} /></button> : null}
             </section>
           ))}
         </div>
         <p className="phub-onboard-note">
           智能体协作：打开项目协同开关后，默认 Codex 与 CLI 智能体在项目工作区内会自动获得项目上下文与 project_* 工具；工作伙伴群可在群设置里绑定本项目。
+          {access?.isVendor ? " 当前为厂家视角：仅本厂家子系统、交付物、提交、风险/待办与私有记忆可见。" : ""}
         </p>
       </div>
     );
@@ -146,7 +155,7 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
 
         <section className="phub-card">
           <div className="phub-card-head">
-            <Layers size={15} /><strong>子系统交付矩阵</strong>
+            <Layers size={15} /><strong>{access?.isVendor ? "本厂家子系统交付矩阵" : "子系统交付矩阵"}</strong>
             <span className="phub-head-meta">{matrix.length} 个子系统</span>
           </div>
           {matrix.length === 0 ? (
