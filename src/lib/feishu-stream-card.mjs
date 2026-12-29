@@ -42,7 +42,8 @@ function cleanToolLine(text, cap) {
   return String(text ?? "").replace(/\s+/g, " ").replace(/`/g, "'").trim().slice(0, cap);
 }
 
-/** 折叠面板里的「工具调用」块（结构化步骤，一步一行：状态 + 工具名 + 关键参数；失败附输出摘要）。
+/** 折叠面板里的「工具调用」块（结构化步骤，一步一行：状态 + 工具名 + 关键参数；失败附输出摘要，
+ *  运行中的命令附输出尾行，流式中随命令输出实时刷新）。
  *  steps 由 BotStreamSession 逐条累积（running → done / failed），流式中随步骤实时更新。 */
 export function feishuCardToolsText(tools) {
   const list = Array.isArray(tools) ? tools.filter((step) => step && typeof step === "object") : [];
@@ -52,7 +53,8 @@ export function feishuCardToolsText(tools) {
     const status = step.status === "failed" ? "⚠️ 失败" : step.status === "running" ? "⏳ 进行中" : "✅ 完成";
     const label = cleanToolLine(step.label, 40) || "工具";
     const detail = cleanToolLine(step.detail, 110);
-    const output = step.status === "failed" ? cleanToolLine(step.output, 70) : "";
+    const tailLine = String(step.output ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).pop() ?? "";
+    const output = step.status === "failed" ? cleanToolLine(step.output, 70) : step.status === "running" ? cleanToolLine(tailLine, 60) : "";
     return `${index + 1}. ${status} **${label}**${detail ? ` · \`${detail}\`` : ""}${output ? ` · 输出：\`${output}\`` : ""}`;
   });
   const more = list.length > shown.length ? `\n…另有 ${list.length - shown.length} 步未展开` : "";
@@ -79,8 +81,9 @@ export function feishuCardElapsedText(elapsedMs) {
   return `${min} 分 ${String(sec).padStart(2, "0")} 秒`;
 }
 
-/** 阶段 → 进行中的状态行文案（markdown）；stopped = 用户点「停止生成」中断。 */
-export function feishuCardStatusText(phase, { running = true, stopped = false, elapsedMs = 0 } = {}) {
+/** 阶段 → 进行中的状态行文案（markdown）；stopped = 用户点「停止生成」中断。
+ *  process 非空且正在思考时，在状态行下附最新一行思考摘要（大折叠默认收起时也能实时看到思考推进）。 */
+export function feishuCardStatusText(phase, { running = true, stopped = false, elapsedMs = 0, process = "" } = {}) {
   if (!running) {
     const used = feishuCardElapsedText(elapsedMs);
     return stopped ? `⏹ **已停止生成** · 用时 ${used}` : `✅ **已完成** · 用时 ${used}`;
@@ -88,7 +91,10 @@ export function feishuCardStatusText(phase, { running = true, stopped = false, e
   const p = String(phase ?? "thinking");
   if (p === "tools") return "🛠️ **正在调用工具…**";
   if (p === "answering") return "✍️ **正在生成回复…**";
-  return "⏳ **正在思考…**";
+  const tail = String(process ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).pop() ?? "";
+  if (!tail) return "⏳ **正在思考…**";
+  const clipped = tail.length > 80 ? `…${tail.slice(-80)}` : tail;
+  return `⏳ **正在思考…**\n> ${clipped}`;
 }
 
 /** 阶段 → 聊天列表预览摘要（流式中）：不打开会话也看得出在做什么。 */
@@ -191,9 +197,42 @@ export function buildFeishuFollowupElements({ threadId = "", suggestions = [] } 
   ];
 }
 
-/** 构建飞书流式卡片 JSON 2.0（streaming_mode=true，需应用具备 cardkit:card:write 权限）。 */
-export function buildFeishuStreamingCard({ title = "Codex Harness", threadId = "" } = {}) {
-  return {
+/** 任务完成后给回复消息加的飞书表情回应候选（emoji_type 取自飞书官方表情表）。
+ *  默认 / 简单任务固定 DONE；任务越复杂候选越丰富（DONE 仍占两份，保证大概率是 DONE）。 */
+export const FEISHU_DONE_REACTIONS = {
+  easy: ["DONE"],
+  normal: ["DONE", "DONE", "THUMBSUP", "SMILE", "OK"],
+  hard: ["DONE", "DONE", "MUSCLE", "APPLAUSE", "HEART", "FIREWORKS", "PARTY"],
+};
+
+/** 任务难度分级（easy / normal / hard）：按工具步数、思考长度、答复长度与耗时综合打分。
+ *  只用于挑完成表情，不参与任何业务判定。 */
+export function feishuCardDifficulty(parts = {}) {
+  const tools = Array.isArray(parts?.tools) ? parts.tools.length : 0;
+  const processLen = String(parts?.process ?? "").length;
+  const answerLen = String(parts?.answer ?? "").length;
+  const elapsedMs = Math.max(0, Number(parts?.elapsedMs ?? 0) || 0);
+  const score = tools * 1.5 + Math.min(processLen, 2000) / 800 + Math.min(answerLen, 4000) / 1500 + elapsedMs / 30_000;
+  if (tools === 0 && elapsedMs < 15_000 && processLen < 500) return "easy";
+  if (tools >= 4 || elapsedMs >= 60_000 || score >= 6) return "hard";
+  return "normal";
+}
+
+/** 按任务难度随机挑一个飞书完成表情：简单任务恒为 DONE；一般/困难任务按候选池随机（含 DONE）。
+ *  random 可注入（测试用），取值越界安全收敛到 [0,1)。 */
+export function pickFeishuDoneReaction(parts = {}, random = Math.random) {
+  const difficulty = feishuCardDifficulty(parts);
+  const pool = FEISHU_DONE_REACTIONS[difficulty] ?? FEISHU_DONE_REACTIONS.easy;
+  const raw = typeof random === "function" ? Number(random()) : 0;
+  const ratio = Number.isFinite(raw) ? Math.min(0.999999, Math.max(0, raw)) : 0;
+  return pool[Math.floor(ratio * pool.length)] ?? "DONE";
+}
+
+/** 构建飞书流式卡片 JSON 2.0（streaming_mode=true，需应用具备 cardkit:card:write 权限）。
+ *  ⛔ 不传 title 时不带 header（用户要求消息卡片顶部不显示「Codex Harness」等标题）；
+ *     ⛔ 过程大折叠保持默认折叠（用户令），实时思考摘要在状态行里同步。 */
+export function buildFeishuStreamingCard({ title = "", threadId = "" } = {}) {
+  const card = {
     schema: "2.0",
     config: {
       streaming_mode: true,
@@ -205,10 +244,6 @@ export function buildFeishuStreamingCard({ title = "Codex Harness", threadId = "
       summary: { content: feishuCardSummaryText("", { running: true }) },
       update_multi: true,
       width_mode: "fill",
-    },
-    header: {
-      template: "blue",
-      title: { tag: "plain_text", content: String(title || "Codex Harness").slice(0, 40) },
     },
     body: {
       elements: [
@@ -247,4 +282,9 @@ export function buildFeishuStreamingCard({ title = "Codex Harness", threadId = "
       ],
     },
   };
+  const heading = String(title ?? "").trim();
+  if (heading) {
+    card.header = { template: "blue", title: { tag: "plain_text", content: heading.slice(0, 40) } };
+  }
+  return card;
 }

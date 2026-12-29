@@ -302,10 +302,11 @@ export class FeishuGateway {
   }
 
   /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id 与消息 id（业务错误显式抛出）。
+   *  ⛔ 不传 title 时卡片不带顶部标题栏（用户要求消息上方不显示「Codex Harness」）。
    *  threadId 写进按钮回调 value：点「停止生成 / 追问建议」时靠它找到正在跑的会话。 */
   async createStreamingCard(chatId: string, title?: string, threadId?: string): Promise<{ cardId: string; messageId: string }> {
     if (!this.client) throw new Error("飞书机器人未连接");
-    const cardJson = buildFeishuStreamingCard({ title: title || this.botName || "Codex Harness", threadId: threadId || "" });
+    const cardJson = buildFeishuStreamingCard({ title: title || "", threadId: threadId || "" });
     const created: any = await this.client.cardkit.v1.card.create({ data: { type: "card_json", data: JSON.stringify(cardJson) } });
     if (Number(created?.code ?? 0) !== 0) {
       throw new Error(`创建飞书卡片失败（code ${created?.code}）：${created?.msg ?? "请确认应用已开通 cardkit:card:write 权限并发布版本"}`);

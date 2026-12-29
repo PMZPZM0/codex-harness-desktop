@@ -26,7 +26,7 @@ import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
 import { type BotStreamBudget, BotStreamSession, type BotStreamParts, type BotStreamSink } from "../bot-stream";
-import { FEISHU_CARD_ACTION_FEEDBACK, FEISHU_CARD_ACTION_FOLLOWUP, FEISHU_CARD_ACTION_STOP, buildFeishuFollowupElements, feishuCardActionsRow, feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText, feishuCardToolsText } from "../../src/lib/feishu-stream-card.mjs";
+import { FEISHU_CARD_ACTION_FEEDBACK, FEISHU_CARD_ACTION_FOLLOWUP, FEISHU_CARD_ACTION_STOP, buildFeishuFollowupElements, feishuCardActionsRow, feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText, feishuCardToolsText, pickFeishuDoneReaction } from "../../src/lib/feishu-stream-card.mjs";
 import { extractFollowups } from "../../src/lib/followup-suggestions.mjs";
 import { handleChannelMessage, handleTelegramMessage, startChannelFollowupTurn } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
@@ -53,7 +53,7 @@ const TELEGRAM_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 40, flushIntervalM
 //    ② 钉钉群 webhook 只能发新消息且限 20 条/分钟、QQ 被动回复每条消息上限 4 次 ⇒ 进度一开就吃掉
 //    正文的配额；③ 用户 11-04 对照截图点名「桌面整齐、QQ 好乱」——纯文本渠道堆进度气泡本身就是乱源。
 //    过程可见性留在桌面端（那边有完整实时视图）。
-const FEISHU_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 700, minChars: 60 };
+const FEISHU_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 350, minChars: 60 };
 const DINGTALK_STREAM_BUDGET: BotStreamBudget = { maxFlushes: 0, flushIntervalMs: 5000, minChars: 60 };
 // 官方硬限制：被动消息**每条用户消息最多回复 4 次**（且 msg_seq 必须递增）。
 // ⇒ QQ 关掉中间进度（maxFlushes 0，sink 也不提供 append），一条正文到位；微信/Telegram 没这个配额，不用照抄。
@@ -106,7 +106,7 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
   let replyMessageId = "";
   let seq = 0;
   let failed = false;
-  let okReacted = false;
+  let doneReacted = false;
   let lastStatus = feishuCardStatusText("thinking", { running: true });
   let lastProcess = feishuCardProcessText("");
   let lastTools = feishuCardToolsText([]);
@@ -115,15 +115,17 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
   let summaryUpdateDeferred = false; // 摘要中途更新失败不再反复试；收尾关流式时仍会写最终摘要
   let sink: BotStreamSink;
   const elements = feishuGateway.cardElementIds();
-  /* 结束在回复消息下加一个 OK 表情回应（一张卡片/一条消息只加一次；失败只记日志不影响回复）。 */
-  const reactOk = async (messageId?: string) => {
+  /* 结束在回复消息下加一个完成表情（按任务难度挑：简单任务恒 DONE，复杂任务从飞书表情池随机，DONE 占比最高；
+     一张卡片/一条消息只加一次；失败只记日志不影响回复）。 */
+  const reactDone = async (messageId?: string, parts?: Partial<BotStreamParts>) => {
     const target = String(messageId ?? replyMessageId ?? "");
-    if (!target || okReacted) return;
-    okReacted = true;
+    if (!target || doneReacted) return;
+    doneReacted = true;
+    const emoji = pickFeishuDoneReaction(parts ?? {});
     try {
-      await feishuGateway.addReaction(target, "OK");
+      await feishuGateway.addReaction(target, emoji);
     } catch (error) {
-      sink.onError?.("添加 OK 表情回应（忽略）", error);
+      sink.onError?.(`添加完成表情回应 ${emoji}（忽略）`, error);
     }
   };
   /* 纯文本降级：剥掉末尾 ```followups 围栏；有追问建议就附成纯文字列表（无按钮可点时也有内容）。 */
@@ -133,9 +135,9 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
     if (!parsed.suggestions.length) return body;
     return `${body}\n\n💡 你可以继续问：\n${parsed.suggestions.map((item, index) => `${index + 1}. ${item}`).join("\n")}`;
   };
-  const sendPlain = async (full: string): Promise<void> => {
+  const sendPlain = async (full: string, parts?: Partial<BotStreamParts>): Promise<void> => {
     const messageId = await feishuGateway.sendMessage(chatId, plainTextForChannel(plainBody(full)));
-    await reactOk(messageId);
+    await reactDone(messageId, parts ?? { answer: full });
   };
   const ensureCard = async (): Promise<boolean> => {
     if (cardId) return true;
@@ -157,7 +159,7 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
       const phase = parts.phase ?? "thinking";
       const elapsedMs = Number(parts.elapsedMs ?? 0);
       const stopped = Boolean(parts.stopped);
-      const nextStatus = feishuCardStatusText(phase, { running, stopped, elapsedMs });
+      const nextStatus = feishuCardStatusText(phase, { running, stopped, elapsedMs, process: parts.process });
       const nextProcess = feishuCardProcessText(parts.process);
       const nextTools = feishuCardToolsText(parts.tools ?? []);
       const nextAnswer = feishuCardAnswerText(parts.answer, { running, stopped });
@@ -248,21 +250,21 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
         /* 卡片中途更新失败：先关掉流式模式（否则客户端聊天列表一直显示「生成中...」），再补发纯文本。 */
         if (cardId) await closeStreaming(summary);
         const fallback = String(parts.answer || parts.process || "").trim();
-        if (fallback) await sendPlain(fallback);
+        if (fallback) await sendPlain(fallback, parts);
         return;
       }
       const ok = await sync(parts, false);
       if (!ok) {
         await closeStreaming(summary);
         const fallback = String(parts.answer || parts.process || "").trim();
-        if (fallback) await sendPlain(fallback);
+        if (fallback) await sendPlain(fallback, parts);
         return;
       }
       await closeStreaming(summary);
       await swapActionsAfterFinish();
       const parsed = extractFollowups(String(parts.answer ?? ""));
       if (parsed.suggestions.length) await addFollowupButtons(parsed.suggestions);
-      await reactOk();
+      await reactDone(undefined, parts);
       channelLog("info", `feishu 流式卡片已收尾（${String(parts.answer || "").length} 字${parts.stopped ? "，已手动停止" : ""}${parsed.suggestions.length ? `，追问建议 ${parsed.suggestions.length} 条` : ""}）`);
     },
     send: (full) => sendPlain(full),

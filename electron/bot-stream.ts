@@ -169,7 +169,11 @@ export class BotStreamSession {
     private readonly sink: BotStreamSink,
     private readonly settings: BotStreamSettings,
     private readonly budget: BotStreamBudget = DEFAULT_BOT_STREAM_BUDGET,
-  ) {}
+  ) {
+    /* 回合一开始就先刷一次（飞书卡片立刻建出来显示「正在思考…」）——
+       否则要等第一段文本/工具事件才建卡，长思考期间飞书侧一片空白、像是一下才跑完。 */
+    this.scheduleFlush();
+  }
 
   /** 用户点「停止生成」时标记：被中断的回合收尾走「已手动停止」提示，不再写「没有正常跑完」。 */
   markStopRequested(): void {
@@ -182,12 +186,14 @@ export class BotStreamSession {
     const p = params ?? {};
     switch (method) {
       case "item/reasoning/summaryTextDelta":
+      case "item/reasoning/summaryPartAdded":
       case "item/reasoning/textDelta": {
         if (!this.settings.thinking) return;
         this.phase = "thinking";
         if (p.itemId) this.reasoningSeen.add(String(p.itemId));
         this.openThinking();
-        this.compose(String(p.delta ?? ""));
+        // 引擎这条事件两种字段都出现过（delta / text），取有值的那一个（与桌面端同口径）
+        this.compose(String(p.delta ?? p.text ?? p.part?.text ?? ""));
         break;
       }
       case "item/agentMessage/delta": {
@@ -204,8 +210,17 @@ export class BotStreamSession {
       case "item/started": {
         const item = p.item ?? {};
         if (this.inCommand && item.type !== "commandExecution") { this.inCommand = false; this.compose("\n", "tools"); }
+        /* 思考块开始：立刻切回「正在思考」并刷一次（即使供应商不流式发思考摘要，
+           状态条也会马上从「调用工具」切回「思考」，飞书侧看得出还在推进）。 */
+        if (item.type === "reasoning") {
+          if (!this.settings.thinking) return;
+          this.phase = "thinking";
+          this.openThinking();
+          this.scheduleFlush();
+          return;
+        }
         if (!this.settings.tools) return;
-        if (item.type === "reasoning" || item.type === "agentMessage" || item.type === "userMessage") return;
+        if (item.type === "agentMessage" || item.type === "userMessage") return;
         const spec = toolSpecOf(item);
         if (!spec) return;
         this.phase = "tools";
@@ -253,7 +268,13 @@ export class BotStreamSession {
         // 思考只发 summary 快照、没有 delta 的模型：完成时补发摘要
         if (item.type === "reasoning" && this.settings.thinking && item.id && !this.reasoningSeen.has(String(item.id))) {
           const summary = reasoningItemText(item);
-          if (summary) { this.phase = "thinking"; this.openThinking(); this.compose(summary); this.closeThinking(); }
+          if (summary) {
+            this.phase = "thinking";
+            this.openThinking();
+            // 多段思考之间留空行（否则前后两段摘要会粘成一行）
+            this.compose(`${this.processText.trim() ? "\n\n" : ""}${summary}`);
+            this.closeThinking();
+          }
         }
         // 工具步骤收尾：按 exitCode / status 落成 done / failed，并补上权威输出
         const doneTool = this.completeToolStep(item);
@@ -352,8 +373,8 @@ export class BotStreamSession {
       this.flushTimer = setTimeout(() => { this.flushTimer = null; void this.flushAppend(); }, wait);
     } else if (this.sink.replace || this.sink.replaceParts) {
       if (this.replaceTimer) return;
-      /* 结构化卡片（飞书）用预算里的间隔（700ms）上屏更顺；Telegram 沿用 1600ms 防编辑频控。 */
-      const interval = Math.max(400, Math.min(REPLACE_EDIT_INTERVAL_MS, this.budget.flushIntervalMs || REPLACE_EDIT_INTERVAL_MS));
+      /* 结构化卡片（飞书）用预算里的间隔（350ms）上屏更顺；Telegram 沿用 1600ms 防编辑频控。 */
+      const interval = Math.max(300, Math.min(REPLACE_EDIT_INTERVAL_MS, this.budget.flushIntervalMs || REPLACE_EDIT_INTERVAL_MS));
       const wait = Math.max(0, interval - (Date.now() - this.lastReplaceAt));
       this.replaceTimer = setTimeout(() => { this.replaceTimer = null; void this.doReplace(); }, wait);
     }

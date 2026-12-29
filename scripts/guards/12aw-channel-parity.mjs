@@ -248,7 +248,7 @@ if (missing.length) {
     ok(/private phase: BotStreamPhase = "thinking"/.test(botStream) && /this\.phase = "tools"/.test(botStream)
       && /this\.phase = "answering"/.test(botStream) && /phase: this\.phase,\s*\n\s*elapsedMs: Date\.now\(\) - this\.startedAt/.test(botStream),
       "⑭BotStreamSession 追踪阶段与耗时并随 replaceParts/finalizeParts 传给 sink");
-    ok(/feishuCardStatusText\(phase, \{ running, stopped, elapsedMs \}\)/.test(ig) && /updateCardText\(cardId, elements\.status/.test(ig)
+    ok(/feishuCardStatusText\(phase, \{ running, stopped, elapsedMs, process: parts\.process \}\)/.test(ig) && /updateCardText\(cardId, elements\.status/.test(ig)
       && /feishuCardPhaseSummary\(phase\)/.test(ig) && /updateCardSummary\(cardId, wantSummary, seq\)/.test(ig),
       "⑭sink 同步状态条 + 流式中阶段更新聊天列表摘要（失败降级忽略，收尾仍写最终摘要）");
     ok(/updateCardSummary\(cardId: string|async updateCardSummary\(cardId/.test(gwSrc) && /summary: \{ content: String\(summary/.test(gwSrc),
@@ -273,7 +273,7 @@ if (missing.length) {
       && /return reply\?\.toast \? \{ toast: reply\.toast \} : \{ toast: \{ type: "info", content: "已收到" \} \}/.test(gwSrc)
       && /async updateCardElement\(cardId: string, elementId: string, element: Record<string, unknown>, sequence: number\)/.test(gwSrc)
       && /cardkit\.v1\.cardElement\.update/.test(gwSrc)
-      && /buildFeishuStreamingCard\(\{ title: title \|\| this\.botName \|\| "Codex Harness", threadId: threadId \|\| "" \}\)/.test(gwSrc)
+      && /buildFeishuStreamingCard\(\{ title: title \|\| "", threadId: threadId \|\| "" \}\)/.test(gwSrc)
       && /actions: FEISHU_CARD_ELEMENT_ACTIONS/.test(gwSrc),
       "⑮飞书网关注册 card.action.trigger 长连接回调并返回 toast；建卡写入 threadId；新增 updateCardElement（CardKit 组件替换）");
     ok(/function feishuStreamSink\(chatId: string, threadId: string\): BotStreamSink/.test(ig)
@@ -287,7 +287,7 @@ if (missing.length) {
       && /feishuCardActionsRow\(\{ threadId, running: false \}\)/.test(ig)
       && /feishuGateway\.updateCardElement\(cardId, elements\.actions/.test(ig)
       && /feishuStreamSink\(chatId, threadId\)/.test(ig)
-      && /feishuCardStatusText\(phase, \{ running, stopped, elapsedMs \}\)/.test(ig)
+      && /feishuCardStatusText\(phase, \{ running, stopped, elapsedMs, process: parts\.process \}\)/.test(ig)
       && /feishuCardAnswerText\(parts\.answer, \{ running, stopped \}\)/.test(ig),
       "⑮飞书卡片交互链路：停止 → 标记流式会话 + turn/interrupt（带 turnId 重试）；反馈 → 落盘 JSONL；收尾把按钮行换成仅反馈");
     ok(/markStopRequested\(\): void/.test(botStream) && /this\.stopRequested = true/.test(botStream)
@@ -372,13 +372,13 @@ if (missing.length) {
       && /export async function startChannelFollowupTurn/.test(inbound)
       && /engineActiveTurnIds\.values\(\)\]\.includes\(threadId\)/.test(inbound),
       "⑰渠道入站：用户消息加 Typing 表情、回合结束/失败移除；飞书回合注入追问契约；新增 startChannelFollowupTurn（同会话起新回合）");
-    ok(/addReaction\(target, "OK"\)/.test(ig) && /const reactOk = async/.test(ig)
+    ok(/addReaction\(target, emoji\)/.test(ig) && /const reactDone = async/.test(ig) && /pickFeishuDoneReaction\(parts \?\? \{\}\)/.test(ig)
       && /FEISHU_CARD_ACTION_FOLLOWUP/.test(ig) && /startChannelFollowupTurn\(action\.threadId, question, action\.chatId\)/.test(ig)
       && /createCardElements\(cardId, followupElements, seq, elements\.actions\)/.test(ig)
       && /extractFollowups\(String\(parts\.answer/.test(ig)
       && /plainBody/.test(ig) && /message\.text, message\.messageId/.test(ig)
       && /followupHandled\.has\(followupKey\)/.test(ig),
-      "⑰sink/回调：结束给卡片或纯文本回复加 OK 表情；追问围栏解析成卡片按钮（纯文本降级附建议列表）；重复点击去重");
+      "⑰sink/回调：结束按任务难度随机加完成表情（简单恒 DONE，复杂池随机）；追问围栏解析成卡片按钮（纯文本降级附建议列表）；重复点击去重");
     const { FeishuGateway } = require_(art("feishu-gateway.js"));
     const calls = [];
     const gwRuntime = new FeishuGateway({ onMessage: () => undefined, log: () => undefined });
@@ -407,6 +407,27 @@ if (missing.length) {
       && calls.some((c) => c[0] === "reactDel" && c[1] === "om_user" && c[2] === "rx_1")
       && calls.some((c) => c[0] === "elementCreate" && c[1] === "insert_before" && c[2] === "actions_row" && c[3] === 9),
       "⑰网关运行时：Typing 表情添加/删除、OK 表情、追问按钮 insert_before 在 actions_row 之前");
+  }
+  /* ⑱ 12-29 飞书三改：思考实时同步（默认折叠仍可见状态行摘要）/ 去掉卡片顶部 Codex Harness 标题 / 完成表情 DONE 按难度随机。 */
+  {
+    const cardLib = stripComments(read("src/lib/feishu-stream-card.mjs"));
+    const botStream = stripComments(read("electron/bot-stream.ts"));
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    ok(/expanded: false/.test(cardLib) && /export function feishuCardStatusText\(phase, \{ running = true, stopped = false, elapsedMs = 0, process = "" \} = \{\}\)/.test(cardLib)
+      && /split\(\/\\r\?\\n\/\)[\s\S]{0,160}\.pop\(\)/.test(cardLib) && /⏳ \*\*正在思考…\*\*\\n> /.test(cardLib),
+      "⑱过程大折叠保持默认折叠（用户令）；思考中状态行附最新一行思考摘要，实时推进可见");
+    ok(!/Codex Harness/.test(cardLib) && /title = ""/.test(cardLib) && /const heading = String\(title \?\? ""\)\.trim\(\)/.test(cardLib)
+      && /buildFeishuStreamingCard\(\{ title: title \|\| "", threadId: threadId \|\| "" \}\)/.test(gwSrc),
+      "⑱卡片不传 title 时不带 header（消息上方不再显示 Codex Harness）");
+    ok(/FEISHU_DONE_REACTIONS = \{/.test(cardLib) && /easy: \["DONE"\]/.test(cardLib)
+      && /export function feishuCardDifficulty/.test(cardLib) && /export function pickFeishuDoneReaction/.test(cardLib)
+      && /pickFeishuDoneReaction\(parts \?\? \{\}\)/.test(ig) && /reactDone\(undefined, parts\)/.test(ig),
+      "⑱完成表情改为 pickFeishuDoneReaction：简单任务恒 DONE，一般/困难按飞书表情池随机（DONE 占比最高）");
+    ok(/case "item\/reasoning\/summaryPartAdded"/.test(botStream) && /p\.delta \?\? p\.text \?\? p\.part\?\.text/.test(botStream)
+      && /if \(item\.type === "reasoning"\) \{[\s\S]{0,200}this\.phase = "thinking";/.test(botStream)
+      && /flushIntervalMs: 350/.test(ig) && /this\.scheduleFlush\(\);\s*\n\s*\}\s*\n\s*markStopRequested\(\): void/.test(botStream),
+      "⑱思考实时同步：构造即刷建卡（开工就有「正在思考」）、补齐 summaryPartAdded/text 字段、reasoning started 切阶段、350ms 节流");
   }
   globalThis.fetch = realFetch;
 }

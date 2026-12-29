@@ -11,17 +11,20 @@ import {
   FEISHU_CARD_ELEMENT_PROCESS,
   FEISHU_CARD_ELEMENT_STATUS,
   FEISHU_CARD_ELEMENT_TOOLS,
+  FEISHU_DONE_REACTIONS,
   buildFeishuFollowupElements,
   buildFeishuStreamingCard,
   clipFeishuCardText,
   feishuCardActionsRow,
   feishuCardAnswerText,
+  feishuCardDifficulty,
   feishuCardElapsedText,
   feishuCardPhaseSummary,
   feishuCardProcessText,
   feishuCardStatusText,
   feishuCardSummaryText,
   feishuCardToolsText,
+  pickFeishuDoneReaction,
 } from "../src/lib/feishu-stream-card.mjs";
 
 test("飞书流式卡片 JSON 2.0：状态条 + 过程大折叠 + 正文流式 + 免责声明 + streaming_mode", () => {
@@ -31,9 +34,13 @@ test("飞书流式卡片 JSON 2.0：状态条 + 过程大折叠 + 正文流式 +
   assert.equal(card.config.update_multi, true);
   assert.equal(card.config.width_mode, "fill");
   assert.equal(card.header.title.content, "我的机器人");
+  // 不传 title 时完全不渲染顶部标题栏（消息上方不出现「Codex Harness」）
+  const untitled = buildFeishuStreamingCard({});
+  assert.equal(untitled.header, undefined);
+  assert.ok(!JSON.stringify(untitled).includes("Codex Harness"));
   const panel = card.body.elements.find((el) => el.tag === "collapsible_panel");
   assert.ok(panel, "过程必须是 collapsible_panel");
-  assert.equal(panel.expanded, false);
+  assert.equal(panel.expanded, false, "过程大折叠必须默认折叠（用户令），实时思考摘要在状态行同步");
   assert.equal(panel.header.title.content, "**深度思考与执行过程**");
   assert.equal(panel.elements[0].element_id, FEISHU_CARD_ELEMENT_PROCESS);
   const status = card.body.elements.find((el) => el.element_id === FEISHU_CARD_ELEMENT_STATUS);
@@ -79,6 +86,9 @@ test("飞书卡片工具调用：结构化步骤（编号 + 状态 + 工具名 +
   // 反引号与换行清理：不让工具参数把 markdown 弄乱
   const clean = feishuCardToolsText([{ id: "x", label: "执行命令", detail: "echo `a`\nb", status: "done" }]);
   assert.match(clean, /`echo 'a' b`/);
+  // 运行中的命令附输出尾行（命令输出增量到达时卡片实时刷新）
+  const live = feishuCardToolsText([{ id: "r", label: "执行命令", detail: "node work.mjs", status: "running", output: "第一行\n最后一行输出\n" }]);
+  assert.match(live, /⏳ 进行中 \*\*执行命令\*\* · `node work\.mjs` · 输出：`最后一行输出`/);
   // 超上限的步骤折叠为「另有 N 步」
   const many = Array.from({ length: 26 }, (_, i) => ({ id: `s${i}`, label: "工具", detail: "", status: "done" }));
   assert.match(feishuCardToolsText(many), /另有 2 步未展开/);
@@ -94,6 +104,12 @@ test("飞书卡片状态条：阶段文案与耗时（进行中 / 已完成）",
   assert.equal(feishuCardPhaseSummary("thinking"), "正在思考…");
   assert.equal(feishuCardPhaseSummary("tools"), "正在调用工具…");
   assert.equal(feishuCardPhaseSummary("answering"), "正在生成回复…");
+  // 思考中：状态行附最新一行思考摘要（大折叠收起时也看得到实时推进）
+  assert.equal(feishuCardStatusText("thinking", { running: true, process: "" }), "⏳ **正在思考…**");
+  assert.equal(feishuCardStatusText("thinking", { running: true, process: "第一段\n正在分析数据" }), "⏳ **正在思考…**\n> 正在分析数据");
+  const longTail = feishuCardStatusText("thinking", { running: true, process: "思".repeat(120) });
+  assert.ok(longTail.startsWith("⏳ **正在思考…**\n> …") && longTail.length <= 100);
+  assert.equal(feishuCardStatusText("tools", { running: true, process: "分析" }), "🛠️ **正在调用工具…**");
 });
 
 test("飞书卡片操作行：流式中含「停止生成」+ 反馈按钮，回调 value 带 action/threadId；收尾后只留反馈", () => {
@@ -145,6 +161,26 @@ test("飞书卡片追问建议：围栏从正文剥离、收尾按钮带 feishu_
   assert.ok(buttons.every((b) => b.tag === "button" && b.width === "fill" && b.behaviors[0].value.question.length <= 40));
   assert.deepEqual(buildFeishuFollowupElements({ threadId: "", suggestions: ["x"] }), []);
   assert.deepEqual(buildFeishuFollowupElements({ threadId: "thr_1", suggestions: [] }), []);
+});
+
+test("飞书完成表情：默认 DONE，按任务难度随机挑官方表情（简单恒 DONE）", () => {
+  assert.deepEqual(FEISHU_DONE_REACTIONS.easy, ["DONE"]);
+  assert.equal(feishuCardDifficulty({ answer: "你好", elapsedMs: 1200 }), "easy");
+  assert.equal(pickFeishuDoneReaction({ answer: "你好", elapsedMs: 1200 }, () => 0.99), "DONE");
+  assert.equal(feishuCardDifficulty({ tools: [{}, {}], answer: "x".repeat(400), elapsedMs: 20_000 }), "normal");
+  assert.equal(feishuCardDifficulty({ tools: [{}, {}, {}, {}], elapsedMs: 10_000 }), "hard");
+  assert.equal(feishuCardDifficulty({ elapsedMs: 90_000 }), "hard");
+  // 一般 / 困难池：DONE 占比最高（0 永远命中 DONE），靠后随机值命中其它表情
+  assert.equal(pickFeishuDoneReaction({ tools: [{}, {}], answer: "x".repeat(400), elapsedMs: 20_000 }, () => 0), "DONE");
+  assert.equal(pickFeishuDoneReaction({ tools: [{}, {}, {}, {}], elapsedMs: 10_000 }, () => 0.999), "PARTY");
+  // 越界 / 非法随机值安全收敛
+  assert.equal(pickFeishuDoneReaction({ tools: [{}, {}, {}, {}] }, () => 5), "PARTY");
+  assert.equal(pickFeishuDoneReaction({ tools: [{}, {}, {}, {}] }, () => Number.NaN), "DONE");
+  // 所有候选都必须是飞书官方支持的表情键（拼错会被 231001 拒）
+  const known = new Set(["DONE", "THUMBSUP", "SMILE", "OK", "MUSCLE", "APPLAUSE", "HEART", "FIREWORKS", "PARTY"]);
+  for (const pool of Object.values(FEISHU_DONE_REACTIONS)) {
+    for (const emoji of pool) assert.ok(known.has(emoji), `未知表情键：${emoji}`);
+  }
 });
 
 test("飞书卡片摘要：流式中为「正在思考…」，收尾改写为单行正文摘要（避免列表一直卡生成中）", () => {
