@@ -96,7 +96,7 @@ export function AgentTeamBotsSection({ teams, botCtx, presetAgentIds, presetName
                             {botChannelLabel(bot.channel) || "未选渠道"} · {botConnectionLabel(state)}
                           </span>
                         );
-                      }) : <span className="agent-preset-tag">未连接机器人</span>}
+                      }) : <span className="agent-bot-empty">未连接机器人</span>}
                     </div>
                   </div>
                   <button

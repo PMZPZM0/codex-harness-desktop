@@ -84,7 +84,7 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   /** 卡片上的机器人状态 chips：未连接机器人 / 每个已配置机器人的渠道 + 连接状态。 */
   const renderBotChips = (agentId: string) => {
     const list = botsOf(agentId);
-    if (!list.length) return <span className="agent-preset-tag">未连接机器人</span>;
+    if (!list.length) return <span className="agent-bot-empty">未连接机器人</span>;
     return list.map((bot) => {
       const state = botConnectionStateOf(bot, allBots, channelOnline);
       return (
@@ -144,24 +144,26 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
       <div className="agent-preset-list">
         {botCtx ? (
           <div className="agent-preset-card is-builtin" data-agent-id={BUILTIN_AGENT_ID}>
-            <CodexAvatar size={40} />
-            <div className="agent-preset-card-main">
-              <div className="agent-preset-card-head">
+            <div className="agent-preset-card-top">
+              <CodexAvatar size={40} />
+              <div className="agent-preset-card-title">
                 <strong>{BUILTIN_AGENT_NAME}</strong>
                 <span className="agent-preset-tag">内置</span>
               </div>
+              <div className="agent-preset-card-actions">
+                <button
+                  type="button"
+                  className="secondary-setting is-bot-action"
+                  title="为内置默认智能体配置机器人连接"
+                  onClick={() => setBotAgent({ id: BUILTIN_AGENT_ID, name: BUILTIN_AGENT_NAME, builtin: true })}
+                >
+                  <Link2 size={12} />机器人连接
+                </button>
+              </div>
+            </div>
+            <div className="agent-preset-card-body">
               <div className="agent-preset-card-bots">{renderBotChips(BUILTIN_AGENT_ID)}</div>
               <p className="agent-preset-card-desc">内置默认智能体；迁移前已连接的机器人（未指定智能体的旧配置）都归到这里，原配置与数据原样保留。</p>
-            </div>
-            <div className="agent-preset-card-actions">
-              <button
-                type="button"
-                className="secondary-setting"
-                title="为内置默认智能体配置机器人连接"
-                onClick={() => setBotAgent({ id: BUILTIN_AGENT_ID, name: BUILTIN_AGENT_NAME, builtin: true })}
-              >
-                <Link2 size={12} />机器人连接
-              </button>
             </div>
           </div>
         ) : null}
@@ -171,32 +173,32 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
           const engineText = agentPresetEngineLabel(item.engine, snapshot.cliAgents);
           return (
             <div className="agent-preset-card" key={item.id} data-agent-id={item.id}>
-              <AgentPresetAvatar agent={item} experts={snapshot.experts} size={40} />
-              <div className="agent-preset-card-main">
-                <div className="agent-preset-card-head">
+              <div className="agent-preset-card-top">
+                <AgentPresetAvatar agent={item} experts={snapshot.experts} size={40} />
+                <div className="agent-preset-card-title">
                   <strong title={item.name}>{item.name}</strong>
-                </div>
-                <div className="agent-preset-card-meta">
                   <span className="agent-preset-tag is-type">{AGENT_PRESET_TYPE_LABELS[item.type]}</span>
                   <span className="agent-preset-tag">{engineText}</span>
                   {!avail.ok ? <span className="agent-preset-tag is-warn">{avail.reason}</span> : null}
                 </div>
+                <div className="agent-preset-card-actions">
+                  {botCtx ? (
+                    <button
+                      type="button"
+                      className="secondary-setting is-bot-action"
+                      title={`为「${item.name}」配置机器人连接`}
+                      onClick={() => setBotAgent({ id: item.id, name: item.name, engineLabel: engineText, engineIsCli: item.engine !== "codex" })}
+                    >
+                      <Link2 size={12} />机器人连接
+                    </button>
+                  ) : null}
+                  <button type="button" className="secondary-setting" title="编辑这个智能体" onClick={() => setEditor({ mode: "edit", item })}><PencilLine size={12} />编辑</button>
+                  <button type="button" className="secondary-setting is-danger" title="删除这个智能体" disabled={busy} onClick={() => setRemoving(item)}><Trash2 size={12} />删除</button>
+                </div>
+              </div>
+              <div className="agent-preset-card-body">
                 {botCtx ? <div className="agent-preset-card-bots">{renderBotChips(item.id)}</div> : null}
                 {item.description ? <p className="agent-preset-card-desc" title={item.description}>{item.description}</p> : null}
-              </div>
-              <div className="agent-preset-card-actions">
-                {botCtx ? (
-                  <button
-                    type="button"
-                    className="secondary-setting"
-                    title={`为「${item.name}」配置机器人连接`}
-                    onClick={() => setBotAgent({ id: item.id, name: item.name, engineLabel: engineText, engineIsCli: item.engine !== "codex" })}
-                  >
-                    <Link2 size={12} />机器人连接
-                  </button>
-                ) : null}
-                <button type="button" className="secondary-setting" title="编辑这个智能体" onClick={() => setEditor({ mode: "edit", item })}><PencilLine size={12} />编辑</button>
-                <button type="button" className="secondary-setting" title="删除这个智能体" disabled={busy} onClick={() => setRemoving(item)}><Trash2 size={12} />删除</button>
               </div>
             </div>
           );
