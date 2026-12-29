@@ -43,8 +43,10 @@ export function writeBotStreamSettings(file: string, settings: BotStreamSettings
   }, null, 2), "utf8");
 }
 
-/** 结构化内容：process = 思考 / 工具过程，answer = 正式正文（飞书卡片分别放进折叠面板与正文区）。 */
-export type BotStreamParts = { process: string; answer: string };
+/** 结构化内容：process = 思考 / 工具过程，answer = 正式正文（飞书卡片分别放进折叠面板与正文区）。
+ *  phase / elapsedMs 供飞书卡片状态行（正在思考 / 调用工具 / 生成回复 → 已完成·用时）与摘要预览用。 */
+export type BotStreamPhase = "thinking" | "tools" | "answering";
+export type BotStreamParts = { process: string; answer: string; phase?: BotStreamPhase; elapsedMs?: number };
 
 export type BotStreamSink = {
   /** append 语义：向当前气泡增量发送新文本（state=1）；连续失败会被置空停用 */
@@ -108,6 +110,8 @@ export class BotStreamSession {
   private bodyByItem = new Map<string, number>();
   private bodyLen = 0;
   private finished = false;
+  private readonly startedAt = Date.now();
+  private phase: BotStreamPhase = "thinking";
   // ⛔ 每条消息一个**新** client_id（append 每次新 id、收尾也是新 id）。
   //  **不要**改回整个回合共用一个 id：服务端按 client_id **去重**——同一 id 连发只有第一条落地，
   //  后续（含 state=2 收尾）被**静默丢弃**（HTTP 200、无 ret 错误、日志无失败）。
@@ -131,6 +135,7 @@ export class BotStreamSession {
       case "item/reasoning/summaryTextDelta":
       case "item/reasoning/textDelta": {
         if (!this.settings.thinking) return;
+        this.phase = "thinking";
         if (p.itemId) this.reasoningSeen.add(String(p.itemId));
         this.openThinking();
         this.compose(String(p.delta ?? ""));
@@ -140,6 +145,7 @@ export class BotStreamSession {
         this.closeThinking();
         const delta = String(p.delta ?? "");
         if (!delta) return;
+        this.phase = "answering";
         const id = String(p.itemId ?? "");
         this.bodyByItem.set(id, (this.bodyByItem.get(id) ?? 0) + delta.length);
         this.bodyLen += delta.length;
@@ -151,6 +157,7 @@ export class BotStreamSession {
         if (this.inCommand && item.type !== "commandExecution") { this.inCommand = false; this.compose("\n"); }
         if (!this.settings.tools) return;
         if (item.type === "reasoning" || item.type === "agentMessage" || item.type === "userMessage") return;
+        this.phase = "tools";
         this.closeThinking();
         if (item.type === "commandExecution") {
           this.inCommand = true;
@@ -170,6 +177,7 @@ export class BotStreamSession {
         if (this.commandChars >= COMMAND_OUTPUT_CAP) return;
         const chunk = String(p.delta ?? "").slice(0, COMMAND_OUTPUT_CAP - this.commandChars);
         if (!chunk) return;
+        this.phase = "tools";
         this.commandChars += chunk.length;
         this.compose(chunk);
         break;
@@ -179,7 +187,7 @@ export class BotStreamSession {
         // 思考只发 summary 快照、没有 delta 的模型：完成时补发摘要
         if (item.type === "reasoning" && this.settings.thinking && item.id && !this.reasoningSeen.has(String(item.id))) {
           const summary = reasoningItemText(item);
-          if (summary) { this.openThinking(); this.compose(summary); this.closeThinking(); }
+          if (summary) { this.phase = "thinking"; this.openThinking(); this.compose(summary); this.closeThinking(); }
         }
         if (item.type === "commandExecution" && this.inCommand) {
           this.inCommand = false;
@@ -191,6 +199,7 @@ export class BotStreamSession {
           const sent = this.bodyByItem.get(id) ?? 0;
           if (item.text.length > sent) {
             const missing = item.text.slice(sent);
+            this.phase = "answering";
             this.bodyByItem.set(id, item.text.length);
             this.bodyLen += missing.length;
             this.compose(missing, "answer");
@@ -279,7 +288,12 @@ export class BotStreamSession {
   private async doReplace() {
     if (this.finished || (!this.sink.replace && !this.sink.replaceParts)) return;
     const full = this.composed;
-    const parts: BotStreamParts = { process: this.processText.trim(), answer: this.answerText };
+    const parts: BotStreamParts = {
+      process: this.processText.trim(),
+      answer: this.answerText,
+      phase: this.phase,
+      elapsedMs: Date.now() - this.startedAt,
+    };
     const key = this.sink.replaceParts ? `${parts.process}\u0000${parts.answer}` : full;
     if (!key.trim() || key === this.lastReplaceText) return;
     this.lastReplaceAt = Date.now();
@@ -323,6 +337,8 @@ export class BotStreamSession {
         const parts: BotStreamParts = {
           process: this.processText.trim(),
           answer: String(finalText || this.answerText || errorText).trim(),
+          phase: this.phase,
+          elapsedMs: Date.now() - this.startedAt,
         };
         if (!full && !parts.answer && !parts.process) return;
         await this.pendingReplace;

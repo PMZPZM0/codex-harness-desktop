@@ -1,11 +1,16 @@
 /**
- * 飞书流式回复卡片（卡片 JSON 2.0 + CardKit 流式更新，12-28）：
+ * 飞书流式回复卡片（卡片 JSON 2.0 + CardKit 流式更新，12-29 升级版，对齐豆包工作伙伴/AI 智能体回复效果）：
+ *   · 顶行状态条 `status_md`：⏳ 正在思考… → 🛠️ 正在调用工具… → ✍️ 正在生成回复… → ✅ 已完成 · 用时 N 秒；
  *   · 过程（思考 / 工具）收进折叠面板 `collapsible_panel`（默认收起 = 大折叠）；
  *   · 正文 markdown 单独流式打字机输出（`answer_md`）；
- *   · 只做纯函数拼装与截断，API 调用在 electron/feishu-gateway.ts。
+ *   · 底部免责声明（内容由 AI 生成，仅供参考）；
+ *   · 聊天列表预览摘要（summary）随阶段更新，收尾改写为正文摘要。
+ * 只做纯函数拼装与截断，API 调用在 electron/feishu-gateway.ts。
  */
+export const FEISHU_CARD_ELEMENT_STATUS = "status_md";
 export const FEISHU_CARD_ELEMENT_PROCESS = "process_md";
 export const FEISHU_CARD_ELEMENT_ANSWER = "answer_md";
+export const FEISHU_CARD_DISCLAIMER = "内容由 AI 生成，仅供参考";
 export const FEISHU_CARD_PROCESS_CAP = 6000;
 export const FEISHU_CARD_ANSWER_CAP = 12000;
 
@@ -29,9 +34,40 @@ export function feishuCardAnswerText(answer, { running = true } = {}) {
   return running ? "…" : "（这一轮没有产出正文）";
 }
 
+/** 耗时文案：不到 1 秒 / N 秒 / M 分 SS 秒。 */
+export function feishuCardElapsedText(elapsedMs) {
+  const ms = Math.max(0, Number(elapsedMs) || 0);
+  if (ms < 1000) return "不到 1 秒";
+  const totalSec = Math.round(ms / 1000);
+  if (totalSec < 60) return `${totalSec} 秒`;
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min} 分 ${String(sec).padStart(2, "0")} 秒`;
+}
+
+/** 阶段 → 进行中的状态行文案（markdown）。 */
+export function feishuCardStatusText(phase, { running = true, elapsedMs = 0 } = {}) {
+  if (!running) {
+    const used = feishuCardElapsedText(elapsedMs);
+    return `✅ **已完成** · 用时 ${used}`;
+  }
+  const p = String(phase ?? "thinking");
+  if (p === "tools") return "🛠️ **正在调用工具…**";
+  if (p === "answering") return "✍️ **正在生成回复…**";
+  return "⏳ **正在思考…**";
+}
+
+/** 阶段 → 聊天列表预览摘要（流式中）：不打开会话也看得出在做什么。 */
+export function feishuCardPhaseSummary(phase) {
+  const p = String(phase ?? "thinking");
+  if (p === "tools") return "正在调用工具…";
+  if (p === "answering") return "正在生成回复…";
+  return "正在思考…";
+}
+
 /** 卡片摘要（聊天列表 / 通知预览用）：压成单行并去掉常见 Markdown 记号，截断 80 字。
- *  ⛔ 收尾必须改写成实际回复摘要：卡片创建时写死的「正在生成回复…」不改，飞书聊天列表会永远卡在
- *   「正在生成回复…」（12-29 用户截图实测：正文已回复完，会话列表预览仍显示该文案）。 */
+ *  ⛔ 收尾必须改写成实际回复摘要：卡片创建时写死的「正在思考…」不改，飞书聊天列表会永远卡在
+ *   「正在思考…」（12-29 用户截图实测：正文已回复完，会话列表预览仍显示该文案）。 */
 export function feishuCardSummaryText(answer, { running = false } = {}) {
   const raw = String(answer ?? "")
     .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?/g, ""))
@@ -39,7 +75,7 @@ export function feishuCardSummaryText(answer, { running = false } = {}) {
     .replace(/[*_~`]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!raw) return running ? "正在生成回复…" : "已回复";
+  if (!raw) return running ? feishuCardPhaseSummary("thinking") : "已回复";
   return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw;
 }
 
@@ -65,12 +101,17 @@ export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
     body: {
       elements: [
         {
+          tag: "markdown",
+          element_id: FEISHU_CARD_ELEMENT_STATUS,
+          content: feishuCardStatusText("thinking", { running: true }),
+        },
+        {
           tag: "collapsible_panel",
           element_id: "process_panel",
           expanded: false,
           background_color: "grey",
           header: {
-            title: { tag: "markdown", content: "**思考与执行过程**" },
+            title: { tag: "markdown", content: "**深度思考与执行过程**" },
             vertical_align: "center",
             icon: { tag: "standard_icon", token: "down-small-ccm_outlined", size: "16px 16px" },
             icon_position: "right",
@@ -84,6 +125,11 @@ export function buildFeishuStreamingCard({ title = "Codex Harness" } = {}) {
           ],
         },
         { tag: "markdown", element_id: FEISHU_CARD_ELEMENT_ANSWER, content: "…" },
+        {
+          tag: "div",
+          margin: "8px 0px 0px 0px",
+          text: { tag: "plain_text", content: FEISHU_CARD_DISCLAIMER, text_size: "notation", text_color: "grey" },
+        },
       ],
     },
   };

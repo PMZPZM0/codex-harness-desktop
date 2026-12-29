@@ -25,8 +25,8 @@ import { TelegramGateway } from "../im-gateway/telegram-gateway";
 import { WecomWebhookGateway } from "../im-gateway/wecom-webhook-gateway";
 import { WeixinGateway } from "../weixin-gateway";
 import { resolveFfmpegPath, toolsRoot } from "../toolchain";
-import { type BotStreamBudget, BotStreamSession, type BotStreamSink } from "../bot-stream";
-import { feishuCardAnswerText, feishuCardProcessText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
+import { type BotStreamBudget, BotStreamSession, type BotStreamParts, type BotStreamSink } from "../bot-stream";
+import { feishuCardAnswerText, feishuCardPhaseSummary, feishuCardProcessText, feishuCardStatusText, feishuCardSummaryText } from "../../src/lib/feishu-stream-card.mjs";
 import { handleChannelMessage, handleTelegramMessage } from "./im-inbound";
 import { sendToWindow } from "./window-bus";
 import { channelLogs } from "../runtime-refs";
@@ -93,16 +93,21 @@ function stopWeixinTyping(threadId: string) {
  *  `send(最终正文)`，一条干净答复到位（理由与判据见守卫【38】与 12av）。
  *  转换与微信一致：发送前统一过 plainTextForChannel（这三家也是纯文本消息类型）。 */
 function feishuStreamSink(chatId: string): BotStreamSink {
-  /* 12-28 飞书新版流式回复（卡片 JSON 2.0 + CardKit）：
-     · 过程（思考/工具）进卡片折叠面板 `process_panel`（默认收起）；
+  /* 12-29 飞书新版流式回复（卡片 JSON 2.0 + CardKit，对齐豆包工作伙伴/AI 智能体样式）：
+     · 顶行状态条 `status_md`：正在思考 → 正在调用工具 → 正在生成回复 → 已完成 · 用时 N 秒；
+     · 过程（思考/工具）进折叠面板 `process_panel`（默认收起）；
      · 正文进 `answer_md`，由飞书客户端打字机渲染；
+     · 底部免责声明（卡片 JSON 自带）；聊天列表预览（summary）随阶段更新、收尾改写正文摘要；
      · 卡片创建/更新失败（如应用没开 cardkit:card:write 权限）→ 自动降级为原来的一条纯文本正文。
-     ⛔ sequence 必须严格递增；收尾必须把 streaming_mode 关掉（否则聊天列表一直显示「生成中...」）。 */
+     ⛔ sequence 必须严格递增；收尾必须把 streaming_mode 关掉 + 写最终摘要（否则列表一直显示生成中/旧摘要）。 */
   let cardId = "";
   let seq = 0;
   let failed = false;
-  let lastProcess = "";
-  let lastAnswer = "";
+  let lastStatus = feishuCardStatusText("thinking", { running: true });
+  let lastProcess = feishuCardProcessText("");
+  let lastAnswer = "…";
+  let lastSummary = feishuCardPhaseSummary("thinking");
+  let summaryUpdateDeferred = false; // 摘要中途更新失败不再反复试；收尾关流式时仍会写最终摘要
   let sink: BotStreamSink;
   const elements = feishuGateway.cardElementIds();
   const sendPlain = (full: string) => feishuGateway.sendMessage(chatId, plainTextForChannel(full));
@@ -118,11 +123,19 @@ function feishuStreamSink(chatId: string): BotStreamSink {
       return false;
     }
   };
-  const sync = async (process: string, answer: string, running: boolean): Promise<boolean> => {
+  const sync = async (parts: BotStreamParts, running: boolean): Promise<boolean> => {
     if (!(await ensureCard())) return false;
     try {
-      const nextProcess = feishuCardProcessText(process);
-      const nextAnswer = feishuCardAnswerText(answer, { running });
+      const phase = parts.phase ?? "thinking";
+      const elapsedMs = Number(parts.elapsedMs ?? 0);
+      const nextStatus = feishuCardStatusText(phase, { running, elapsedMs });
+      const nextProcess = feishuCardProcessText(parts.process);
+      const nextAnswer = feishuCardAnswerText(parts.answer, { running });
+      if (nextStatus !== lastStatus) {
+        seq += 1;
+        await feishuGateway.updateCardText(cardId, elements.status, nextStatus, seq);
+        lastStatus = nextStatus;
+      }
       if (nextProcess !== lastProcess) {
         seq += 1;
         await feishuGateway.updateCardText(cardId, elements.process, nextProcess, seq);
@@ -132,6 +145,20 @@ function feishuStreamSink(chatId: string): BotStreamSink {
         seq += 1;
         await feishuGateway.updateCardText(cardId, elements.answer, nextAnswer, seq);
         lastAnswer = nextAnswer;
+      }
+      /* 流式中同步聊天列表预览（正在思考 / 调用工具 / 生成回复）：不打开会话也看得出在做什么。 */
+      if (running && !summaryUpdateDeferred) {
+        const wantSummary = feishuCardPhaseSummary(phase);
+        if (wantSummary !== lastSummary) {
+          try {
+            seq += 1;
+            await feishuGateway.updateCardSummary(cardId, wantSummary, seq);
+            lastSummary = wantSummary;
+          } catch (error) {
+            summaryUpdateDeferred = true;
+            sink.onError?.("更新飞书卡片摘要（忽略，收尾仍会写最终摘要）", error);
+          }
+        }
       }
       return true;
     } catch (error) {
@@ -146,13 +173,13 @@ function feishuStreamSink(chatId: string): BotStreamSink {
       seq += 1;
       await feishuGateway.setCardStreaming(cardId, false, seq, summary);
     } catch (error) {
-      /* ⛔ 不再静默吞掉：关闭流式/写摘要失败会让飞书聊天列表一直停在「正在生成回复…」，必须留痕。 */
+      /* ⛔ 不再静默吞掉：关闭流式/写摘要失败会让飞书聊天列表一直停在「正在思考…」，必须留痕。 */
       sink.onError?.("关闭飞书卡片流式状态", error);
     }
   };
   const summaryOf = (parts: { process?: string; answer?: string }) => feishuCardSummaryText(parts.answer || parts.process || "", { running: false });
   sink = {
-    replaceParts: (parts) => sync(parts.process, parts.answer, true),
+    replaceParts: (parts) => sync(parts, true),
     finalizeParts: async (parts) => {
       const summary = summaryOf(parts);
       if (failed || !cardId) {
@@ -162,7 +189,7 @@ function feishuStreamSink(chatId: string): BotStreamSink {
         if (fallback) await sendPlain(fallback);
         return;
       }
-      const ok = await sync(parts.process, parts.answer, false);
+      const ok = await sync(parts, false);
       if (!ok) {
         await closeStreaming(summary);
         const fallback = String(parts.answer || parts.process || "").trim();

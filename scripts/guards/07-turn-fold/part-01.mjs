@@ -960,7 +960,8 @@ export async function run() {
       /* 12-28 飞书新版流式：卡片 JSON 2.0（CardKit）—— 过程进折叠面板、正文打字机，失败降级为一条纯文本正文。 */
       {
         const at = mainSrc.indexOf("function feishuStreamSink(");
-        const body = mainSrc.slice(at, at + 4200);
+        /* 12-29：飞书卡片 sink 增加状态条/摘要同步后函数体 ~4.3KB，原 4200 定长切片会切掉 send 声明 ⇒ 放宽到 12000。 */
+        const body = mainSrc.slice(at, at + 12000);
         const end = body.indexOf("\n}\nfunction dingtalkStreamSink");
         const scoped = end > 0 ? body.slice(0, end) : body;
         const cardLib = readFileSync(join(ROOT, "src/lib/feishu-stream-card.mjs"), "utf8");

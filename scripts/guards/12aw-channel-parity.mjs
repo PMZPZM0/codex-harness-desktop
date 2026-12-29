@@ -232,6 +232,27 @@ if (missing.length) {
       "⑬CardKit settings 同时更新 streaming_mode + summary，合并被拒时拆开重试（先关流式，再单改摘要）");
     void gwOut;
   }
+  /* ⑭ 12-29 飞书卡片升级为「豆包工作伙伴 / AI 智能体」同款回复效果：
+     顶部阶段状态条（思考→工具→生成→已完成·用时）+ 底部免责声明 + 聊天列表摘要随阶段更新；
+     状态由 BotStreamSession 的 phase / elapsedMs 驱动。 */
+  {
+    const cardLib = read("src/lib/feishu-stream-card.mjs");
+    const botStream = stripComments(read("electron/bot-stream.ts"));
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    ok(/FEISHU_CARD_ELEMENT_STATUS = "status_md"/.test(cardLib) && /FEISHU_CARD_DISCLAIMER = "内容由 AI 生成，仅供参考"/.test(cardLib)
+      && /export function feishuCardStatusText/.test(cardLib) && /export function feishuCardPhaseSummary/.test(cardLib)
+      && /export function feishuCardElapsedText/.test(cardLib) && /element_id: FEISHU_CARD_ELEMENT_STATUS/.test(cardLib),
+      "⑭卡片新增 status_md 状态条、免责声明 div、阶段文案/耗时/摘要纯函数");
+    ok(/private phase: BotStreamPhase = "thinking"/.test(botStream) && /this\.phase = "tools"/.test(botStream)
+      && /this\.phase = "answering"/.test(botStream) && /phase: this\.phase,\s*\n\s*elapsedMs: Date\.now\(\) - this\.startedAt/.test(botStream),
+      "⑭BotStreamSession 追踪阶段与耗时并随 replaceParts/finalizeParts 传给 sink");
+    ok(/feishuCardStatusText\(phase, \{ running, elapsedMs \}\)/.test(ig) && /updateCardText\(cardId, elements\.status/.test(ig)
+      && /feishuCardPhaseSummary\(phase\)/.test(ig) && /updateCardSummary\(cardId, wantSummary, seq\)/.test(ig),
+      "⑭sink 同步状态条 + 流式中阶段更新聊天列表摘要（失败降级忽略，收尾仍写最终摘要）");
+    ok(/updateCardSummary\(cardId: string|async updateCardSummary\(cardId/.test(gwSrc) && /summary: \{ content: String\(summary/.test(gwSrc),
+      "⑭飞书网关新增 updateCardSummary（card.settings 只改 summary.content）");
+  }
   globalThis.fetch = realFetch;
 }
 
