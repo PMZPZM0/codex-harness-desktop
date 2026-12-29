@@ -14,7 +14,9 @@ import { botStreamSessions, channelBotBindings, channelLog, channelThreadChat, d
 import { describeTurnError } from "../turn-error-text";
 import { readChannelBot } from "../main/04-connector-config";
 import { readCustomModel } from "../main/01-model-catalog";
-import { server } from "../runtime-refs";
+import { engineActiveTurnIds, server } from "../runtime-refs";
+import { followupSuggestionsInstruction } from "../../src/lib/followup-suggestions-contract.mjs";
+import { formatInlineNotice } from "../../src/lib/inline-notices.mjs";
 import { botPairing } from "../main";
 import { ensureProjectAgentsMd } from "../project-conventions";
 import { isTurnEndMethod } from "../turn-end";
@@ -150,7 +152,7 @@ async function recoverOverflow(threadId: string, raw: unknown, send: (text: stri
   }
 }
 
-function onTurnDone(threadId: string, send: (text: string) => void, opts: { retried?: boolean } = {}): () => void {
+function onTurnDone(threadId: string, send: (text: string) => void, opts: { retried?: boolean; onEnd?: () => void } = {}): () => void {
   let armed = true;
   const dispose = () => {
     if (!armed) return;
@@ -168,6 +170,7 @@ function onTurnDone(threadId: string, send: (text: string) => void, opts: { retr
       }
     }
     dispose();
+    try { opts.onEnd?.(); } catch { /* 收尾钩子失败不影响正文投递 */ }
     if (botStreamSessions.has(threadId)) return; // 流式会话负责最终回复
     const ok = event.method === "turn/completed";
     const finalText = [...(event.params?.turn?.items ?? [])].reverse().find((item: any) => item.type === "agentMessage")?.text ?? "";
@@ -323,8 +326,9 @@ export async function handleTelegramMessage(message: { from: string; chatId: num
     telegramGateway.sendText(message.chatId, `处理失败：${error.message}`).catch(() => undefined);
   }
 }
-/** 处理飞书/钉钉/QQ 的入站消息：按渠道取网关、统一纯文本排版后回信（三个渠道共用一套流程）。 */
-export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string) {
+/** 处理飞书/钉钉/QQ 的入站消息：按渠道取网关、统一纯文本排版后回信（三个渠道共用一套流程）。
+ *  sourceMessageId = 入站消息自身的 message_id（飞书用来给用户消息加 ⌨️ Typing 表情回应）。 */
+export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string, sourceMessageId?: string) {
   const prefix = { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[channel];
   const gateway = { feishu: feishuGateway, dingtalk: dingtalkGateway, qq: qqGateway }[channel];
   const reply = async (content: string) => {
@@ -359,9 +363,28 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
     return;
   }
   let stopTurnWatch: (() => void) | null = null;
+  /* 飞书：处理中在用户这条消息下加 ⌨️ Typing 表情，回合结束（或失败）移除。 */
+  let feishuTyping: { messageId: string; reactionId: string } | null = null;
+  const clearFeishuTyping = () => {
+    const current = feishuTyping;
+    feishuTyping = null;
+    if (!current) return;
+    void feishuGateway.removeReaction(current.messageId, current.reactionId).catch((error: any) => {
+      channelLog("error", `feishu 移除敲键盘表情失败：${error?.message ?? error}`);
+    });
+  };
+  if (channel === "feishu" && sourceMessageId) {
+    try {
+      const reactionId = await feishuGateway.addReaction(sourceMessageId, "Typing");
+      if (reactionId) feishuTyping = { messageId: sourceMessageId, reactionId };
+    } catch (error: any) {
+      /* 没开表情权限等只记一行日志，不影响正常回复 */
+      channelLog("error", `feishu 添加敲键盘表情失败：${error?.message ?? error}`);
+    }
+  }
   try {
     const model = await readCustomModel();
-    if (!model) { await reply("请先在应用里配置模型。"); return; }
+    if (!model) { clearFeishuTyping(); await reply("请先在应用里配置模型。"); return; }
     let threadId = weixinBindings.get(prefix + from) ?? "";
     await loadBotBindings();
     threadId = (channelBotBindings[channel]?.threadId ?? "") || threadId;
@@ -393,18 +416,46 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
     channelThreadChat.set(threadId, chatId);
     // 「进会话了但没有回复」与「没进会话」是两种毛病 ⇒ 交接这一步必须有行可查
     channelLog("info", `${channel} 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
-    stopTurnWatch = onTurnDone(threadId, (text) => void reply(text));
-        const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
+    stopTurnWatch = onTurnDone(threadId, (text) => void reply(text), { onEnd: clearFeishuTyping });
+    /* 飞书：追问建议契约随本轮提示词下发（与桌面端同一份，模型在答复末尾输出 ```followups 围栏，
+       卡片收尾解析成可点击的追问按钮）；其他渠道不注入，避免围栏出现在纯文本回复里。 */
+    const followupPrefix = channel === "feishu" ? formatInlineNotice(followupSuggestionsInstruction()) : "";
+    const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
     const routeCh = await resolveChannelBotAgent(channel).catch(() => null);
     const agentPrefixCh = channelBotAgentInputPrefix(routeCh);
-    const inputCh = `${agentPrefixCh}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
+    const inputCh = `${agentPrefixCh}${followupPrefix}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
     rememberChannelTurn(threadId, inputCh, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: inputCh, text_elements: [] }], model: model.model, effort: "high" });
     broadcastChannelThreadAgent(channel, threadId, routeCh?.agentId ?? "default");
   } catch (error: any) {
     // ⛔ 起回合失败必须摘掉结束监听：留着它，下次这一会话在**桌面端**跑完，答复会被推给渠道
     //    （11-04 审查抓出的内容外泄路径；QQ 那次「回合没跑完监听永远挂着」是同族问题）
+    clearFeishuTyping();
     stopTurnWatch?.();
     void reply(`处理失败：${error.message}`);
+  }
+}
+
+/** 飞书卡片「继续追问」按钮：把建议当作一条新的用户消息，为同一会话发起新回合。
+ *  ⛔ 与入站消息同样的权限口径（CHANNEL_TURN_OVERRIDE + 归属机器人智能体前缀）；
+ *  已有回合在跑时拒绝（并发 turn/start 会互相打断）。 */
+export async function startChannelFollowupTurn(threadId: string, question: string, chatId?: string): Promise<{ ok: boolean; error?: string }> {
+  threadId = String(threadId ?? "").trim();
+  const q = String(question ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!threadId || !q) return { ok: false, error: "追问内容为空" };
+  if ([...engineActiveTurnIds.values()].includes(threadId)) return { ok: false, error: "上一轮还在进行中，稍后再点追问" };
+  try {
+    const model = await readCustomModel();
+    if (!model) return { ok: false, error: "还没有配置模型" };
+    if (chatId) channelThreadChat.set(threadId, chatId);
+    const route = await resolveChannelBotAgent("feishu").catch(() => null);
+    const input = `${channelBotAgentInputPrefix(route)}${formatInlineNotice(followupSuggestionsInstruction())}${q}`;
+    rememberChannelTurn(threadId, input, model.model);
+    await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: input, text_elements: [] }], model: model.model, effort: "high" });
+    broadcastChannelThreadAgent("feishu", threadId, route?.agentId ?? "default");
+    return { ok: true };
+  } catch (error: any) {
+    channelLog("error", `feishu 追问建议发起回合失败：${error?.message ?? error}`);
+    return { ok: false, error: String(error?.message ?? error).slice(0, 80) };
   }
 }

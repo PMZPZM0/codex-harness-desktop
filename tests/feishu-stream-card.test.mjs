@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   FEISHU_CARD_ACTION_FEEDBACK,
+  FEISHU_CARD_ACTION_FOLLOWUP,
   FEISHU_CARD_ACTION_STOP,
   FEISHU_CARD_ANSWER_CAP,
   FEISHU_CARD_DISCLAIMER,
@@ -10,6 +11,7 @@ import {
   FEISHU_CARD_ELEMENT_PROCESS,
   FEISHU_CARD_ELEMENT_STATUS,
   FEISHU_CARD_ELEMENT_TOOLS,
+  buildFeishuFollowupElements,
   buildFeishuStreamingCard,
   clipFeishuCardText,
   feishuCardActionsRow,
@@ -123,6 +125,26 @@ test("飞书卡片手动停止：状态条与空正文文案区分「已完成 /
   assert.equal(feishuCardStatusText("answering", { running: false, stopped: false, elapsedMs: 3200 }), "✅ **已完成** · 用时 3 秒");
   assert.match(feishuCardAnswerText("", { running: false, stopped: true }), /已手动停止生成/);
   assert.doesNotMatch(feishuCardAnswerText("", { running: false, stopped: false }), /已手动停止/);
+});
+
+test("飞书卡片追问建议：围栏从正文剥离、收尾按钮带 feishu_followup 回调（最多 3 个）", () => {
+  const raw = "杭州明天多云。\n\n```followups\n[\"看后天天气\", \"需要带伞吗\", \"和昨天比呢\", \"第四条\" ]\n```";
+  assert.equal(feishuCardAnswerText(raw, { running: false }), "杭州明天多云。");
+  // 流式中未闭合的围栏尾巴也不许漏进正文
+  assert.equal(feishuCardAnswerText("正在查…\n```followups\n[\"还没闭合\"", { running: true }), "正在查…");
+  const els = buildFeishuFollowupElements({ threadId: "thr_1", suggestions: ["看后天天气", "需要带伞吗", "和昨天比呢", "第四条"] });
+  assert.equal(els[0].tag, "markdown");
+  assert.match(els[0].content, /继续追问/);
+  const buttons = els.slice(1);
+  assert.equal(buttons.length, 3, "最多 3 个追问按钮");
+  assert.equal(buttons[0].element_id, "btn_followup_1");
+  assert.deepEqual(buttons[0].behaviors[0], {
+    type: "callback",
+    value: { action: FEISHU_CARD_ACTION_FOLLOWUP, threadId: "thr_1", question: "看后天天气" },
+  });
+  assert.ok(buttons.every((b) => b.tag === "button" && b.width === "fill" && b.behaviors[0].value.question.length <= 40));
+  assert.deepEqual(buildFeishuFollowupElements({ threadId: "", suggestions: ["x"] }), []);
+  assert.deepEqual(buildFeishuFollowupElements({ threadId: "thr_1", suggestions: [] }), []);
 });
 
 test("飞书卡片摘要：流式中为「正在思考…」，收尾改写为单行正文摘要（避免列表一直卡生成中）", () => {

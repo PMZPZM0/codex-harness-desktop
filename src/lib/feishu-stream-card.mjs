@@ -7,6 +7,8 @@
  *   · 聊天列表预览摘要（summary）随阶段更新，收尾改写为正文摘要。
  * 只做纯函数拼装与截断，API 调用在 electron/feishu-gateway.ts。
  */
+import { extractFollowups } from "./followup-suggestions.mjs";
+
 export const FEISHU_CARD_ELEMENT_STATUS = "status_md";
 export const FEISHU_CARD_ELEMENT_PROCESS = "process_md";
 export const FEISHU_CARD_ELEMENT_TOOLS = "tools_md";
@@ -15,6 +17,8 @@ export const FEISHU_CARD_ELEMENT_ACTIONS = "actions_row";
 export const FEISHU_CARD_DISCLAIMER = "内容由 AI 生成，仅供参考";
 export const FEISHU_CARD_ACTION_STOP = "feishu_stop";
 export const FEISHU_CARD_ACTION_FEEDBACK = "feishu_feedback";
+export const FEISHU_CARD_ACTION_FOLLOWUP = "feishu_followup";
+export const FEISHU_CARD_FOLLOWUP_MAX = 3;
 export const FEISHU_CARD_PROCESS_CAP = 6000;
 export const FEISHU_CARD_TOOL_STEPS_CAP = 24;
 export const FEISHU_CARD_ANSWER_CAP = 12000;
@@ -55,9 +59,10 @@ export function feishuCardToolsText(tools) {
   return `**🛠 工具调用（${list.length} 步）**\n${lines.join("\n")}${more}`;
 }
 
-/** 卡片正文 markdown（流式中为空给省略号，收尾为空给说明；手动停止给停止说明）。 */
+/** 卡片正文 markdown（流式中为空给省略号，收尾为空给说明；手动停止给停止说明）。
+ *  ⛔ 必须剥掉末尾 ```followups 围栏（未闭合的半截也剥）：追问建议另行渲染成卡片按钮，不能漏进正文。 */
 export function feishuCardAnswerText(answer, { running = true, stopped = false } = {}) {
-  const raw = String(answer ?? "").trim();
+  const raw = String(extractFollowups(String(answer ?? "")).text ?? "").trim();
   if (raw) return clipFeishuCardText(raw, FEISHU_CARD_ANSWER_CAP);
   if (running) return "…";
   return stopped ? "（已手动停止生成，这一轮没有产出正文）" : "（这一轮没有产出正文）";
@@ -161,6 +166,29 @@ export function feishuCardActionsRow({ threadId = "", running = true } = {}) {
     margin: "8px 0px 0px 0px",
     columns,
   };
+}
+
+/** 卡片收尾追加的「继续追问」元素（插在按钮行之前）：标题 markdown + 最多 3 个按钮，
+ *  点击回调 `feishu_followup`（value 带 threadId 与 question）→ 作为下一条用户消息发起新回合。 */
+export function buildFeishuFollowupElements({ threadId = "", suggestions = [] } = {}) {
+  const tid = String(threadId ?? "");
+  const list = (Array.isArray(suggestions) ? suggestions : [])
+    .map((item) => String(item ?? "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .slice(0, FEISHU_CARD_FOLLOWUP_MAX);
+  if (!list.length || !tid) return [];
+  return [
+    { tag: "markdown", content: "**💡 继续追问**" },
+    ...list.map((question, index) => ({
+      tag: "button",
+      element_id: `btn_followup_${index + 1}`,
+      type: "default",
+      width: "fill",
+      size: "small",
+      text: { tag: "plain_text", content: question.slice(0, 40) },
+      behaviors: [{ type: "callback", value: { action: FEISHU_CARD_ACTION_FOLLOWUP, threadId: tid, question } }],
+    })),
+  ];
 }
 
 /** 构建飞书流式卡片 JSON 2.0（streaming_mode=true，需应用具备 cardkit:card:write 权限）。 */

@@ -116,7 +116,7 @@ if (missing.length) {
   const disposed = (inbCode.match(/stopTurnWatch\?\.\(\);/g) || []).length;
   ok(disposed >= 3,
     `⑥起回合失败必须摘掉结束监听，三个入站处理都要（实测 ${disposed} 处）—— 留着它，下次该会话在桌面端跑完，答复会被推给渠道用户`);
-  ok(/function onTurnDone\([\s\S]{0,80}?\): \(\) => void \{/.test(inbCode) && /setTimeout\(dispose, 30 \* 60_000\)/.test(inbCode),
+  ok(/function onTurnDone\([\s\S]{0,240}?\): \(\) => void \{/.test(inbCode) && /setTimeout\(dispose, 30 \* 60_000\)/.test(inbCode),
     "⑥onTurnDone 返回 dispose + 30 分钟 TTL 兜底（结束事件形态不对时不能永久挂着）");
   const gwCode = stripComments(read("electron/features/im-gateways.ts"));
   ok(/weixinThreadChat\.get\(threadId\)/.test(gwCode) && /const wxInitiator/.test(gwCode),
@@ -224,7 +224,8 @@ if (missing.length) {
     const ig = stripComments(read("electron/features/im-gateways.ts"));
     ok(/export function feishuCardSummaryText/.test(cardLib) && /summary: \{ content: feishuCardSummaryText\("", \{ running: true \}\) \}/.test(cardLib),
       "⑬飞书卡片摘要纯函数：流式中「正在生成回复…」，收尾转单行正文摘要（80 字截断）");
-    ok(/setCardStreaming\(cardId, false, seq, summary\)/.test(ig) && /feishuCardSummaryText\(parts\.answer \|\| parts\.process/.test(ig)
+    ok(/setCardStreaming\(cardId, false, seq, summary\)/.test(ig) && /feishuCardSummaryText\(basis, \{ running: false \}\)/.test(ig)
+      && /const cleanAnswer = extractFollowups\(String\(parts\.answer/.test(ig)
       && /关闭飞书卡片流式状态/.test(ig),
       "⑬飞书收尾关闭流式时带上正文摘要，关闭失败不再静默吞掉（留 channel-log）");
     ok(/summary: \{ content: summaryText \}/.test(gwSrc) && /apply\(\{ streaming_mode: enabled \}, sequence\)/.test(gwSrc)
@@ -344,6 +345,68 @@ if (missing.length) {
       && /else if \(part === "process"\) this\.processText \+= text/.test(botStream)
       && /compose\([^\n]*"tools"\)/.test(botStream),
       "⑯思考与工具文本分流：思考进 processText（卡片思考块），工具行/命令输出只进旧 composed（非卡片渠道）");
+  }
+  /* ⑰ 12-29 飞书表情回应 + 追问建议接入：
+     处理中在用户消息下加 ⌨️ Typing 表情（回合结束/失败移除）；回复结束后在机器人回复消息下加 OK 表情；
+     追问建议（```followups 围栏）在卡片里收成「继续追问」按钮，点击即作为下一问发起新回合。 */
+  {
+    const cardLib = stripComments(read("src/lib/feishu-stream-card.mjs"));
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    const ig = stripComments(read("electron/features/im-gateways.ts"));
+    const inbound = stripComments(read("electron/features/im-inbound.ts"));
+    ok(/FEISHU_CARD_ACTION_FOLLOWUP = "feishu_followup"/.test(cardLib) && /export function buildFeishuFollowupElements/.test(cardLib)
+      && /extractFollowups\(String\(answer/.test(cardLib) && /insert_before/.test(gwSrc),
+      "⑰追问建议纯函数：正文剥离 followups 围栏；buildFeishuFollowupElements 产出标题 + 最多 3 个回调按钮");
+    ok(/async addReaction\(messageId: string, emojiType: string\): Promise<string>/.test(gwSrc)
+      && /async removeReaction\(messageId: string, reactionId: string\): Promise<void>/.test(gwSrc)
+      && /messageReaction\.create/.test(gwSrc) && /messageReaction\.delete/.test(gwSrc)
+      && /async createCardElements\(cardId: string, elements: Record<string, unknown>\[\], sequence: number, targetElementId\?: string\)/.test(gwSrc)
+      && /cardkit\.v1\.cardElement\.create/.test(gwSrc)
+      && /createStreamingCard\(chatId: string, title\?: string, threadId\?: string\): Promise<\{ cardId: string; messageId: string \}>/.test(gwSrc)
+      && /replyHint: chatId, messageId \}\)/.test(gwSrc),
+      "⑰飞书网关：addReaction/removeReaction（敲键盘 Typing / OK）、createCardElements（插 Continue-ask 按钮）、建卡返回 cardId+messageId");
+    ok(/sourceMessageId\?: string/.test(inbound) && /addReaction\(sourceMessageId, "Typing"\)/.test(inbound)
+      && /removeReaction\(current\.messageId, current\.reactionId\)/.test(inbound)
+      && /onEnd: clearFeishuTyping/.test(inbound) && /clearFeishuTyping\(\);/.test(inbound)
+      && /followupSuggestionsInstruction\(\)/.test(inbound) && /formatInlineNotice/.test(inbound)
+      && /export async function startChannelFollowupTurn/.test(inbound)
+      && /engineActiveTurnIds\.values\(\)\]\.includes\(threadId\)/.test(inbound),
+      "⑰渠道入站：用户消息加 Typing 表情、回合结束/失败移除；飞书回合注入追问契约；新增 startChannelFollowupTurn（同会话起新回合）");
+    ok(/addReaction\(target, "OK"\)/.test(ig) && /const reactOk = async/.test(ig)
+      && /FEISHU_CARD_ACTION_FOLLOWUP/.test(ig) && /startChannelFollowupTurn\(action\.threadId, question, action\.chatId\)/.test(ig)
+      && /createCardElements\(cardId, followupElements, seq, elements\.actions\)/.test(ig)
+      && /extractFollowups\(String\(parts\.answer/.test(ig)
+      && /plainBody/.test(ig) && /message\.text, message\.messageId/.test(ig)
+      && /followupHandled\.has\(followupKey\)/.test(ig),
+      "⑰sink/回调：结束给卡片或纯文本回复加 OK 表情；追问围栏解析成卡片按钮（纯文本降级附建议列表）；重复点击去重");
+    const { FeishuGateway } = require_(art("feishu-gateway.js"));
+    const calls = [];
+    const gwRuntime = new FeishuGateway({ onMessage: () => undefined, log: () => undefined });
+    gwRuntime["client"] = {
+      cardkit: { v1: {
+        card: { create: async () => ({ code: 0, data: { card_id: "card_r1" } }) },
+        cardElement: { create: async (arg) => { calls.push(["elementCreate", arg.data.type, arg.data.target_element_id, arg.data.sequence]); return { code: 0 }; } },
+      } },
+      im: {
+        message: { create: async () => ({ code: 0, data: { message_id: "om_r1" } }) },
+        messageReaction: {
+          create: async (arg) => { calls.push(["reactAdd", arg.path.message_id, arg.data.reaction_type.emoji_type]); return { code: 0, data: { reaction_id: "rx_1" } }; },
+          delete: async (arg) => { calls.push(["reactDel", arg.path.message_id, arg.path.reaction_id]); return { code: 0 }; },
+        },
+      },
+    };
+    const createdCard = await gwRuntime.createStreamingCard("oc_x", "t", "thr_1");
+    const sentPlainId = await gwRuntime.sendMessage("oc_x", "hi");
+    const reactionId = await gwRuntime.addReaction("om_user", "Typing");
+    await gwRuntime.removeReaction("om_user", reactionId);
+    await gwRuntime.createCardElements("card_r1", [{ tag: "button" }], 9, "actions_row");
+    ok(createdCard?.cardId === "card_1" || createdCard?.cardId === "card_r1" ? createdCard.messageId === "om_r1" : false,
+      "⑰建卡返回 { cardId, messageId }");
+    ok(sentPlainId === "om_r1" && reactionId === "rx_1"
+      && calls.some((c) => c[0] === "reactAdd" && c[1] === "om_user" && c[2] === "Typing")
+      && calls.some((c) => c[0] === "reactDel" && c[1] === "om_user" && c[2] === "rx_1")
+      && calls.some((c) => c[0] === "elementCreate" && c[1] === "insert_before" && c[2] === "actions_row" && c[3] === 9),
+      "⑰网关运行时：Typing 表情添加/删除、OK 表情、追问按钮 insert_before 在 actions_row 之前");
   }
   globalThis.fetch = realFetch;
 }

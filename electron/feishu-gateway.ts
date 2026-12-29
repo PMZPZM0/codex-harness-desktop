@@ -43,7 +43,7 @@ export type FeishuCardAction = {
 export type FeishuCardActionReply = { toast?: { type: "success" | "info" | "warning" | "error"; content: string } };
 
 export type FeishuEvents = {
-  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string }) => void;
+  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string; messageId: string }) => void;
   /** 飞书语音消息：上层负责下载后 ASR，避免网关耦合语音模型。 */
   onAudio?: (message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }) => void;
   /** 卡片按钮回调（card.action.trigger，长连接）：返回 toast 回显给点击者；3 秒内必须返回。 */
@@ -150,7 +150,7 @@ export class FeishuGateway {
             return;
           }
           this.log("info", `收到 飞书消息（聊天 ${chatId.slice(0, 8)}…，${text.length} 字）`);
-          this.events.onMessage({ from, chatId, text, replyHint: chatId });
+          this.events.onMessage({ from, chatId, text, replyHint: chatId, messageId });
         } catch (error: any) {
           this.log("error", `飞书消息处理异常：${error?.message ?? error}`);
         }
@@ -224,8 +224,8 @@ export class FeishuGateway {
     return file;
   }
 
-  /** 回复消息：reply 参数给 received_message_id（群内回复）/ 否则 chatId 直发 */
-  async sendMessage(chatId: string, text: string, receivedMessageId?: string): Promise<void> {
+  /** 回复消息：reply 参数给 received_message_id（群内回复）/ 否则 chatId 直发。返回消息 id（加表情回应用）。 */
+  async sendMessage(chatId: string, text: string, receivedMessageId?: string): Promise<string> {
     if (!this.client) throw new Error("飞书机器人未连接");
     const clipped = text.length > FEISHU_TEXT_MAX ? `${text.slice(0, FEISHU_TEXT_MAX)}\n\n…（内容过长已截断）` : text;
     const content = JSON.stringify({ text: clipped });
@@ -239,6 +239,31 @@ export class FeishuGateway {
     const code = Number(sent?.code ?? 0);
     if (code !== 0) {
       throw new Error(`飞书发送失败（code ${code}）：${sent?.msg ?? JSON.stringify(sent).slice(0, 120)}（无权限请在 open.feishu.cn 申请 im:message 并发布可用版本）`);
+    }
+    return String(sent?.data?.message_id ?? "");
+  }
+
+  /** 给消息加表情回应（如 Typing 敲键盘 / OK）；返回 reaction_id（移除时用）。需 im:message.reactions:write_only。 */
+  async addReaction(messageId: string, emojiType: string): Promise<string> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.im.messageReaction.create({
+      path: { message_id: messageId },
+      data: { reaction_type: { emoji_type: emojiType } },
+    });
+    if (Number(res?.code ?? 0) !== 0) {
+      throw new Error(`添加飞书表情回应失败（code ${res?.code}）：${res?.msg ?? ""}（检查应用是否开通 im:message.reactions:write_only 并发布版本）`);
+    }
+    return String(res?.data?.reaction_id ?? "");
+  }
+
+  /** 移除自己加的表情回应（只能删机器人自己加的；消息被撤回等失败由调用方记日志忽略）。 */
+  async removeReaction(messageId: string, reactionId: string): Promise<void> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.im.messageReaction.delete({
+      path: { message_id: messageId, reaction_id: reactionId },
+    });
+    if (Number(res?.code ?? 0) !== 0) {
+      throw new Error(`移除飞书表情回应失败（code ${res?.code}）：${res?.msg ?? ""}`);
     }
   }
 
@@ -276,9 +301,9 @@ export class FeishuGateway {
     return {};
   }
 
-  /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id（业务错误显式抛出）。
-   *  threadId 写进按钮回调 value：点「停止生成」时靠它找到正在跑的回合。 */
-  async createStreamingCard(chatId: string, title?: string, threadId?: string): Promise<string> {
+  /** 流式回复卡片：创建卡片实体（JSON 2.0）并发送到聊天；返回 card_id 与消息 id（业务错误显式抛出）。
+   *  threadId 写进按钮回调 value：点「停止生成 / 追问建议」时靠它找到正在跑的会话。 */
+  async createStreamingCard(chatId: string, title?: string, threadId?: string): Promise<{ cardId: string; messageId: string }> {
     if (!this.client) throw new Error("飞书机器人未连接");
     const cardJson = buildFeishuStreamingCard({ title: title || this.botName || "Codex Harness", threadId: threadId || "" });
     const created: any = await this.client.cardkit.v1.card.create({ data: { type: "card_json", data: JSON.stringify(cardJson) } });
@@ -294,7 +319,7 @@ export class FeishuGateway {
     if (Number(sent?.code ?? 0) !== 0) {
       throw new Error(`发送飞书卡片失败（code ${sent?.code}）：${sent?.msg ?? "请检查 im:message 权限"}`);
     }
-    return cardId;
+    return { cardId, messageId: String(sent?.data?.message_id ?? "") };
   }
 
   /** CardKit：更新卡片内 markdown 元素（全量文本，客户端自动打字机渲染；sequence 严格递增）。 */
@@ -343,6 +368,18 @@ export class FeishuGateway {
       data: { element: JSON.stringify(element), sequence },
     });
     if (Number(res?.code ?? 0) !== 0) throw new Error(`更新飞书卡片组件失败（code ${res?.code}）：${res?.msg ?? ""}`);
+  }
+
+  /** CardKit：新增组件（收尾把「继续追问」按钮插在按钮行之前：insert_before + target_element_id）。 */
+  async createCardElements(cardId: string, elements: Record<string, unknown>[], sequence: number, targetElementId?: string): Promise<void> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const res: any = await this.client.cardkit.v1.cardElement.create({
+      path: { card_id: cardId },
+      data: targetElementId
+        ? { type: "insert_before", target_element_id: targetElementId, elements: JSON.stringify(elements), sequence }
+        : { type: "append", elements: JSON.stringify(elements), sequence },
+    });
+    if (Number(res?.code ?? 0) !== 0) throw new Error(`新增飞书卡片组件失败（code ${res?.code}）：${res?.msg ?? ""}`);
   }
 
   /** 对外暴露卡片元素 id（sink 更新状态 / 思考 / 工具 / 正文 / 按钮行用，单源在 feishu-stream-card）。 */
