@@ -478,6 +478,22 @@ ok(
   "团队数据与设置隔离：快照按角色裁剪（Hub 账户/存储路径/API 令牌/成员绑定账号邮箱/其它厂家外部 PM 与交付物/里程碑/风险/待办/动态）；管理操作后端兜底（新建项目/示例/新增单位仅管理员或负责人）；项目设置分档（厂家项目经理仅本厂家子系统与连接器，其余无权）；连接器面板按厂家裁剪；总览矩阵与项目工具输出按厂家裁剪",
 );
 
+/* 12-29 用户令：项目协同页加详细弹窗使用说明 —— 服务器部署 + 局域网用法都要讲清。 */
+const guideSrc = read("src/features/settings-project-hub/ProjectHubUsageGuide.tsx");
+ok(
+  /ProjectHubUsageGuide/.test(page) && /guideOpen/.test(page) && /使用说明/.test(page)
+    && /onClick=\{\(\) => setGuideOpen\(true\)\}/.test(page) && /<ProjectHubUsageGuide onClose=\{\(\) => setGuideOpen\(false\)\} \/>/.test(page)
+    && /export function ProjectHubUsageGuide/.test(guideSrc) && /PhubModal/.test(guideSrc)
+    && /label: "服务器部署"/.test(guideSrc) && /label: "局域网使用"/.test(guideSrc)
+    && /label: "账号与权限"/.test(guideSrc) && /label: "安全与排障"/.test(guideSrc)
+    && /TEAM_COLLAB_HOST=0\.0\.0\.0/.test(guideSrc) && /TEAM_COLLAB_PORT=8795/.test(guideSrc) && /TEAM_COLLAB_DATA/.test(guideSrc)
+    && /CODEX_HARNESS_HUB_ALLOW_PUBLIC=1/.test(guideSrc) && /17900/.test(guideSrc)
+    && /tck_/.test(guideSrc) && /phb_/.test(guideSrc) && /中心节点IP/.test(guideSrc)
+    && /phub-guide-tabs/.test(guideSrc) && /phub-guide-table/.test(css) && /phub-guide-tabs/.test(css)
+    && /phub-guide-foot-note/.test(css) && /phub-guide-section/.test(css),
+  "项目协同使用说明弹窗：启用条常驻「使用说明」入口（关闭/个人模式也可查看）+ 禁用态内链接；四页签覆盖服务器部署 / 局域网使用 / 账号与权限 / 安全与排障，含门户启动命令、控制面 HTTP 环境变量、tck_/phb_ 区别与排障表（地址一律占位符）",
+);
+
 if (fails > 0) {
   console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
   process.exit(1);

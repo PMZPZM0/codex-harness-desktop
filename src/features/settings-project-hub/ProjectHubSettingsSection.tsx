@@ -4,7 +4,7 @@
  * 界面：项目切换 + 总览仪表盘 + 提交审核看板 + 计划与交付 + 会议/决议/待办 + 记忆治理 + 项目设置。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Briefcase, CheckCircle2, FolderPlus, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { BookOpen, Briefcase, CheckCircle2, FolderPlus, LoaderCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
 import { PROJECT_ROLES, PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
@@ -16,6 +16,7 @@ import { KnowledgePanel } from "./KnowledgePanel";
 import { MeetingsPanel } from "./MeetingsPanel";
 import { PlanPanel } from "./PlanPanel";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
+import { ProjectHubUsageGuide } from "./ProjectHubUsageGuide";
 import { SubmissionsPanel } from "./SubmissionsPanel";
 import { Field, PhubBadge, PhubModal } from "./PhubUi";
 import { PROJECT_TABS, visibleTabsFor, type TabsId } from "./tabs";
@@ -40,6 +41,8 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
   const [projectForm, setProjectForm] = useState<{ name: string; code: string; clientCompanyId: string; startDate: string; targetDate: string; description: string; workspace: string } | null>(null);
   const [newClientName, setNewClientName] = useState("");
   const [formError, setFormError] = useState("");
+  /* 12-29 用户令：项目协同页加详细弹窗使用说明（服务器部署 / 局域网用法）。 */
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -175,7 +178,9 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
             <strong>项目协同开关</strong>
             <small>{!teamReady ? "需先开通团队模式才能开启（当前为个人模式）" : enabled ? "已开启：项目上下文/工具、审批收件箱与外部 PM 自动同步生效" : "默认关闭：不影响正常对话；需要时再打开"}</small>
           </div>
-          <ToggleSwitch
+          <div className="phub-enable-actions">
+            <button type="button" className="secondary-setting phub-guide-trigger" onClick={() => setGuideOpen(true)}><BookOpen size={13} />使用说明</button>
+            <ToggleSwitch
             checked={enabled}
             disabled={Boolean(busy) || !snap.actor.isHubAdmin || !teamReady}
             label="项目协同开关"
@@ -185,7 +190,8 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
                 ? "只有系统管理员可以开关项目协同"
                 : enabled ? "关闭后不再向智能体注入项目上下文与工具" : "开启后项目协同参与智能体协作与审批通知"}
             onChange={(next) => void toggleEnabled(next)}
-          />
+            />
+          </div>
         </div>
       ) : null}
 
@@ -204,6 +210,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
                 : "当前为个人模式：项目协同的团队项目开关不可开启。请先开通团队模式（推荐选「用户名独立文件」以支持多人/独立容器协作），再回来开启开关；开通后项目主数据自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作。"}
             </p>
             {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」开通团队模式</button> : null}
+            <button type="button" className="phub-link-btn" onClick={() => setGuideOpen(true)}>查看详细使用说明（服务器部署 / 局域网用法）</button>
           </div>
         </div>
       ) : null}
@@ -288,6 +295,8 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
           {tab === "settings" && allowedTabs.includes("settings") ? <ProjectSettingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
         </>
       )}
+
+      {guideOpen ? <ProjectHubUsageGuide onClose={() => setGuideOpen(false)} /> : null}
 
       {projectForm ? (
         <PhubModal
