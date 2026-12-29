@@ -291,8 +291,9 @@ const preload = read("electron/preload.ts");
     const wcSrc = read("src/components/WindowControls.tsx");
     const reRead = wcSrc.indexOf('const now = el.dataset.os || "";');
     const observe = wcSrc.indexOf("observer.observe(el");
-    ok(reRead > 0 && observe > reRead && /if \(now\) \{ setOs\(now\); return; \}/.test(wcSrc),
-      "窗口钮在挂 MutationObserver **之前**重读 data-os（否则「App 的 effect 先写、本组件后挂」这条竞态会让按钮永久消失）");
+    ok(reRead > 0 && observe > reRead && /if \(now\) \{ setOs\(now\); return; \}/.test(wcSrc)
+      && /bridgeOs/.test(wcSrc),
+      "窗口钮在挂 MutationObserver **之前**重读 data-os（否则「App 的 effect 先写、本组件后挂」这条竞态会让按钮永久消失）；登录门禁无 data-os 时回退 preload 的 codex.platform（12-29 修复）");
   }
   /* ⛔⛔ 10-31 用户「这里还有空白诶条，还挺多的」：右栏内容左缘 22px（面板 10 + 各页 12）、
      标签条 18px ⇒ 贴分隔线一条空白竖条。归零规则**必须待在 pages 层**（58 那个文件）：

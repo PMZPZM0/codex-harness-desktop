@@ -20,7 +20,15 @@ export function WindowControls() {
      晚于首帧 ⇒ 这里若直接读 dataset 渲染，首帧拿到空串就 return null，而之后**没有任何东西保证
      会再渲染一次**（实测：靠别的 setState 撞上才显示，删掉那些就永久不出现）。
      ⇒ 用 state + MutationObserver 盯属性写入（一次性，写完即断开）。 */
-  const [os, setOs] = useState(() => (typeof document === "undefined" ? "" : document.documentElement.dataset.os || ""));
+  /* 12-29：首帧取值加平台桥回退 —— HubAuthGate 登录门禁不挂载 App（没人写 data-os），
+     只靠 data-os 会让 os 永远为空 ⇒ 三钮整个 return null（登录页右上角空白）。 */
+  const [os, setOs] = useState(() => {
+    if (typeof document === "undefined") return "";
+    const fromDom = document.documentElement.dataset.os || "";
+    if (fromDom) return fromDom;
+    const fromBridge = (window as unknown as { codex?: { platform?: string } }).codex?.platform;
+    return typeof fromBridge === "string" ? fromBridge : "";
+  });
   useEffect(() => {
     if (os) return;
     const el = document.documentElement;
@@ -32,6 +40,9 @@ export function WindowControls() {
        这一次重读把「同一批 effect 里已被别人写掉」这个窗口关掉；之后的写入仍由观察器负责。 */
     const now = el.dataset.os || "";
     if (now) { setOs(now); return; }
+    /* 12-29：App 没挂载（登录门禁）时没人写 data-os ⇒ 回退 preload 暴露的平台（sandboxed preload 的 process.platform）。 */
+    const bridgeOs = (window as unknown as { codex?: { platform?: string } }).codex?.platform;
+    if (bridgeOs) { setOs(bridgeOs); return; }
     const observer = new MutationObserver(() => {
       const next = el.dataset.os || "";
       if (next) { setOs(next); observer.disconnect(); }
