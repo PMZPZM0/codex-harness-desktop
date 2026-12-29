@@ -7,7 +7,10 @@ import { app } from "electron";
 // 用户在 open.feishu.cn 建「企业自建应用」→ 开启机器人能力 + im:message 权限 →
 // 拿 App ID / App Secret 填入即连；群里 @机器人 或私聊发消息都会推到本进程。
 // 凭据持久化 userData/feishu-account.json，重启自动恢复长连接。
-import lark from "@larksuiteoapi/node-sdk";
+/* ⛔ 必须命名空间导入（⛔ 不能 `import lark from ...`）：SDK 的 CJS 出口置了 __esModule 且**没有 default**
+   ⇒ TS 的 __importDefault 会原样返回模块、`lark` 变 undefined，运行时 new lark.Client / WSClient 全炸
+   （12-29 实测：`Cannot read properties of undefined (reading 'Client')`；这也是飞书扫码授权后连不上的真因）。 */
+import * as lark from "@larksuiteoapi/node-sdk";
 import { guardedFetch } from "./net-guard";
 import { FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
 
@@ -266,7 +269,7 @@ export class FeishuGateway {
   async resume(): Promise<boolean> {
     try {
       const raw = readSecretJson<any>(stateFile());
-      if (raw.appId && raw.appSecret) {
+      if (raw && raw.appId && raw.appSecret) {
         await this.connect(String(raw.appId), String(raw.appSecret));
         return true;
       }

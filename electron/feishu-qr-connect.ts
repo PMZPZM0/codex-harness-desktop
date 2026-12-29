@@ -1,36 +1,30 @@
 /**
- * 飞书扫码连接（Device Authorization Flow，复刻 ZCode）：
- * 用户扫二维码 → 飞书自动创建应用并授权 → 回传 client_id/client_secret → 走正常连接链路。
- * 用户全程零手工配置（无需去开放平台手动建应用）。
+ * 飞书扫码连接（一键创建应用 · Device Authorization Flow）。
  *
- * 协议（自 ZCode 主 bundle 反编译核对）：
- * - 端点：国内 https://accounts.feishu.cn，海外 lark https://accounts.larksuite.com
- *   （轮询发现授权账号属 lark 域时自动切域继续轮询）
- * - POST /oauth/v1/app/registration，x-www-form-urlencoded：
- *     { action: "init" }                              → { supported_auth_methods }
- *     { action: "begin", archetype: "PersonalAgent",
- *       auth_method: "client_secret",
- *       request_user_info: "open_id" }                → { device_code, verification_uri_complete,
- *                                                       user_code?, expire_in?, interval? }
- *     { action: "poll", device_code }                 → pending / slow_down / access_denied /
- *                                                       expired_token / 成功 { client_id, client_secret,
- *                                                       user_info: { open_id, tenant_brand } }
- * - 成功后凭据走标准链路：tenant_access_token + WebSocket 长连接。
+ * 12-29 重写：改用官方 SDK 的 `lark.registerApp`（@larksuiteoapi/node-sdk ≥ 1.61，现装 1.78），
+ * 不再手写 registration 协议。原手写实现的缺陷（审查/实测发现）：
+ *   · RFC 8628 的 pending / slow_down / access_denied / expired_token 都是 **HTTP 400 + JSON error**，
+ *     原来 `!res.ok` 直接 throw 被循环 catch 吞掉 ⇒ 过期不刷新、拒绝不提示、界面无限等待；
+ *   · `expires_in` 误写成 `expire_in`（一直落 600s 兜底）；
+ *   · 轮询异常全部静默重试，用户看不到任何失败原因。
+ * 官方实现处理了 400 响应、nonce/device_code、Lark 国际版自动切域、间隔递增、过期与拒绝。
+ *
+ * 本模块只做「快照 + 取消 + 自动刷新 + 回调 connect」的外壳；状态机仍由 scope 内 snapshot 暴露给界面轮询。
  */
-import { guardedFetch } from "./net-guard";
-
-const ACCOUNTS_FEISHU = "https://accounts.feishu.cn";
-const ACCOUNTS_LARK = "https://accounts.larksuite.com";
-const REGISTRATION_PATH = "/oauth/v1/app/registration";
-const UA = "node-sdk/zcode";
+/* ⛔ 具名导入（同 feishu-gateway：SDK CJS 标了 __esModule 但无 default，默认导入会得到 undefined）。 */
+import { registerApp } from "@larksuiteoapi/node-sdk";
 
 export type FeishuQrState = "idle" | "waiting" | "connected" | "failed";
 export type FeishuQrSnapshot = {
   state: FeishuQrState;
-  /** 二维码 SVG（主进程渲染，内容为 verification_uri_complete） */
+  /** 二维码 SVG（主进程渲染，内容为官方 verification_uri_complete） */
   qr?: string;
   /** 展示用用户码（用户也可手动打开链接输入） */
   userCode?: string;
+  /** 授权链接（界面可提供「浏览器打开」兜底） */
+  url?: string;
+  /** 当前阶段提示（申请中 / 等待扫码 / 已过期自动刷新 / 切域…），给用户实时反馈 */
+  hint?: string;
   /** 连接成功后的应用名 */
   name?: string;
   error?: string;
@@ -38,183 +32,121 @@ export type FeishuQrSnapshot = {
 
 type ConnectFn = (appId: string, appSecret: string) => Promise<{ name?: string }>;
 
-let stopFn: (() => void) | null = null;
 let abortController: AbortController | null = null;
+/** 运行序号：取消/重开时递增，旧循环的异步回调据此丢弃结果 */
+let runSeq = 0;
 let snapshot: FeishuQrSnapshot = { state: "idle" };
-/** 二维码刷新序号：防止旧 URL 的 SVG 异步生成完覆盖新码 */
-let qrSeq = 0;
 
 /** 飞书扫码连接的当前快照（二维码状态 / 是否已连上），给界面轮询用。 */
 export function feishuQrSnapshot(): FeishuQrSnapshot {
   return snapshot;
 }
 
-async function postRegistration(domain: string, params: Record<string, string>): Promise<any> {
-  const res = await guardedFetch(`${domain}${REGISTRATION_PATH}`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(params).toString(),
-    signal: AbortSignal.timeout(10_000),
-  }, { timeoutMs: 10_000 });
-  if (!res.ok) throw new Error(`飞书注册接口 HTTP ${res.status}`);
-  return res.json();
-}
-
-function accountsBase(domain: string): string {
-  return domain === "lark" ? ACCOUNTS_LARK : ACCOUNTS_FEISHU;
-}
-
-/** begin：发起设备授权，返回设备码与二维码链接 */
-async function beginRegistration(domain: string): Promise<{ deviceCode: string; qrUrl: string; userCode: string; interval: number; expiresAt: number }> {
-  const init = await postRegistration(accountsBase(domain), { action: "init" });
-  if (!(init.supported_auth_methods ?? []).includes("client_secret")) {
-    throw new Error("当前飞书环境不支持 client_secret 注册，请改用手动填 AppID/Secret");
-  }
-  const begin = await postRegistration(accountsBase(domain), {
-    action: "begin",
-    archetype: "PersonalAgent",
-    auth_method: "client_secret",
-    request_user_info: "open_id",
-  });
-  if (!begin.device_code || !begin.verification_uri_complete) {
-    throw new Error("飞书未返回设备码，请稍后重试");
-  }
-  // 追加来源参数（对齐官方 SDK 约定）
-  const url = new URL(begin.verification_uri_complete);
-  url.searchParams.set("from", "sdk");
-  url.searchParams.set("source", UA);
-  url.searchParams.set("tp", "sdk");
-  const interval = begin.interval ?? 5;
-  return {
-    deviceCode: begin.device_code,
-    qrUrl: url.toString(),
-    userCode: begin.user_code ?? "",
-    interval,
-    expiresAt: Date.now() + (begin.expire_in ?? 600) * 1000,
-  };
-}
-
-/** poll 单次：解析授权状态机（含 feishu→lark 自动切域） */
-async function pollOnce(domain: string, deviceCode: string): Promise<{ status: "pending" | "success" | "access_denied" | "expired" | "error" | "switch"; interval?: number; domain?: string; pollDomain?: string; appId?: string; appSecret?: string; appName?: string; openId?: string; message?: string }> {
-  const json = await postRegistration(accountsBase(domain), { action: "poll", device_code: deviceCode });
-  const brand = json.user_info?.tenant_brand ?? domain;
-  if (json.user_info?.tenant_brand === "lark" && domain !== "lark") {
-    return { status: "switch", domain: "lark", pollDomain: "lark" };
-  }
-  if (json.client_id && json.client_secret) {
-    const appName = json.app_name?.trim() || json.client_name?.trim() || json.name?.trim() || json.app?.app_name?.trim() || json.app?.name?.trim() || undefined;
-    return { status: "success", appId: String(json.client_id), appSecret: String(json.client_secret), domain: brand, appName, openId: json.user_info?.open_id };
-  }
-  if (!json.error || json.error === "authorization_pending") return { status: "pending", interval: 5, domain: brand };
-  if (json.error === "slow_down") return { status: "pending", interval: 10, domain: brand };
-  if (json.error === "access_denied") return { status: "access_denied", domain: brand };
-  if (json.error === "expired_token") return { status: "expired", domain: brand };
-  return { status: "error", message: `${json.error}: ${json.error_description ?? "unknown"}`, domain: brand };
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(() => resolve(), ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      resolve();
-    }, { once: true });
-  });
-}
-
-/** 中止扫码轮询；waiting 态回 idle，已成功/失败的结果保留供查询 */
+/** 中止扫码轮询；waiting 态回 idle，已成功/失败的结果保留供查询。 */
 export function feishuQrCancel(): void {
-  qrSeq++;
+  runSeq += 1;
   try {
-    stopFn?.();
     abortController?.abort();
   } catch {
     /* 清理失败不影响主流程 */
   }
-  stopFn = null;
   abortController = null;
   if (snapshot.state === "waiting") snapshot = { state: "idle" };
 }
 
-/** 启动扫码流程。connect/qrSvg 由调用方注入（main.ts 接飞书网关与 qrcode 渲染）。
- * 授权过期自动重新出码，直到扫码成功或主动取消。首码渲染完成后才返回。 */
+/** 从授权链接里取 user_code 展示（拿不到就空串）。 */
+function userCodeOf(url: string): string {
+  try {
+    return new URL(url).searchParams.get("user_code") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** 把 SDK / 网络异常转成人话；终态才调用（abort 与过期刷新不在此列）。 */
+function explainError(error: unknown): string {
+  const err = (error ?? {}) as { code?: string; description?: string; message?: string };
+  if (err.code === "access_denied") return "你在飞书里拒绝了授权，请重试";
+  if (err.code === "abort") return "已取消扫码";
+  const text = String(err.description || err.message || "").trim();
+  if (text && /timeout|network|ECONN|ENOTFOUND|socket/i.test(text)) return "无法连接飞书（网络或代理问题），请检查网络后重试，或改用手动填写 App ID/Secret";
+  return text || "飞书扫码授权失败，请重试或改用手动填写 App ID/Secret";
+}
+
+/** 启动扫码流程。connect / qrSvg 由调用方注入（main.ts 接飞书网关与 qrcode 渲染）。
+ *  二维码过期（SDK 抛 expired_token）会自动重新出码，直到扫码成功、失败或主动取消。 */
 export async function feishuQrStart(
   connect: ConnectFn,
   qrSvg: (text: string) => Promise<string>,
 ): Promise<FeishuQrSnapshot> {
   feishuQrCancel();
-  qrSeq = 0;
-  snapshot = { state: "waiting" };
-  abortController = new AbortController();
-  const signal = abortController.signal;
+  const myRun = runSeq;
+  snapshot = { state: "waiting", hint: "正在向飞书申请二维码…" };
+  const controller = new AbortController();
+  abortController = controller;
+  const signal = controller.signal;
 
-  const finish = () => {
-    stopFn?.();
-    stopFn = null;
-    abortController = null;
-  };
-  const fail = (message: string) => {
-    if (snapshot.state === "waiting") snapshot = { state: "failed", error: message };
-    finish();
-  };
-  const emitQr = async (url: string) => {
-    const my = ++qrSeq;
-    try {
-      const svg = await qrSvg(url);
-      if (my === qrSeq && snapshot.state === "waiting") snapshot = { ...snapshot, qr: svg };
-    } catch {
-      if (my === qrSeq && snapshot.state === "waiting") snapshot = { ...snapshot, error: "二维码渲染失败，请重试" };
-    }
-  };
-
-  stopFn = () => abortController?.abort();
   void (async () => {
-    let domain = "feishu";
-    try {
-      while (!signal.aborted) {
-        // begin：出码（过期重来）
-        let session: Awaited<ReturnType<typeof beginRegistration>>;
+    for (;;) {
+      if (signal.aborted || myRun !== runSeq) return;
+      try {
+        const result = await registerApp({
+          signal,
+          source: "codex-harness",
+          onQRCodeReady: (info) => {
+            if (signal.aborted || myRun !== runSeq) return;
+            const url = String(info?.url ?? "");
+            snapshot = {
+              state: "waiting",
+              url,
+              userCode: userCodeOf(url),
+              hint: "等待手机飞书扫码授权（扫码后在手机上确认创建应用）",
+            };
+            void qrSvg(url)
+              .then((svg) => {
+                if (!signal.aborted && myRun === runSeq && snapshot.state === "waiting") snapshot = { ...snapshot, qr: svg };
+              })
+              .catch(() => {
+                if (!signal.aborted && myRun === runSeq && snapshot.state === "waiting") snapshot = { ...snapshot, error: "二维码渲染失败，请重试" };
+              });
+          },
+          onStatusChange: (info) => {
+            if (signal.aborted || myRun !== runSeq || snapshot.state !== "waiting") return;
+            if (info.status === "slow_down") snapshot = { ...snapshot, hint: "等待手机飞书扫码授权…（飞书要求降低轮询频率）" };
+            else if (info.status === "domain_switched") snapshot = { ...snapshot, hint: "检测到 Lark 国际版账号，已切换域名继续等待授权…" };
+            else snapshot = { ...snapshot, hint: "等待手机飞书扫码授权…" };
+          },
+        });
+        if (signal.aborted || myRun !== runSeq) return;
+        const clientId = String((result as { client_id?: string })?.client_id ?? "");
+        const clientSecret = String((result as { client_secret?: string })?.client_secret ?? "");
+        if (!clientId || !clientSecret) {
+          snapshot = { state: "failed", error: "飞书未返回应用凭据，请重试" };
+          return;
+        }
         try {
-          session = await beginRegistration(domain);
-        } catch (error: any) {
-          fail(error?.message ?? "发起飞书授权失败，请检查网络");
-          return;
+          const connected = await connect(clientId, clientSecret);
+          if (signal.aborted || myRun !== runSeq) return;
+          snapshot = { state: "connected", name: connected?.name || "飞书机器人" };
+        } catch (error) {
+          if (signal.aborted || myRun !== runSeq) return;
+          snapshot = { state: "failed", error: error instanceof Error ? error.message : "凭据已拿到但连接失败，请重试" };
         }
-        await emitQr(session.qrUrl);
-        if (snapshot.state === "failed") { finish(); return; }
-        // poll：等授权
-        let pollDomain = domain;
-        for (;;) {
-          if (signal.aborted) { finish(); return; }
-          if (Date.now() > session.expiresAt) break; // 过期 → 重出码
-          let result: Awaited<ReturnType<typeof pollOnce>>;
-          try {
-            result = await pollOnce(pollDomain, session.deviceCode);
-          } catch {
-            await sleep(session.interval * 1000, signal);
-            continue;
-          }
-          if (result.status === "switch") { pollDomain = result.pollDomain ?? "lark"; await sleep(2000, signal); continue; }
-          if (result.status === "pending") { await sleep((result.interval ?? 5) * 1000, signal); continue; }
-          if (result.status === "expired") break; // 重出码
-          if (result.status === "access_denied") { fail("你在飞书里拒绝了授权，请重试"); return; }
-          if (result.status === "error") { fail(result.message ?? "飞书授权失败"); return; }
-          // success：拿凭据连 bot
-          try {
-            const result2 = await connect(result.appId!, result.appSecret!);
-            snapshot = { state: "connected", name: result2?.name ?? result.appName ?? "飞书机器人" };
-          } catch (error: any) {
-            fail(error?.message ?? "凭据有效但连接失败，请重试");
-            return;
-          }
-          finish();
-          return;
+        return;
+      } catch (error) {
+        if (signal.aborted || myRun !== runSeq) return;
+        const code = (error as { code?: string })?.code;
+        if (code === "abort") return;
+        if (code === "expired_token") {
+          /* 二维码过期：自动重新出码继续等（界面会看到新 QR 替换旧码） */
+          snapshot = { state: "waiting", hint: "二维码已过期，正在重新生成…" };
+          continue;
         }
+        snapshot = { state: "failed", error: explainError(error) };
+        return;
       }
-    } catch (error: any) {
-      fail(error?.message ?? "飞书扫码流程异常");
     }
   })();
+
   return snapshot;
 }

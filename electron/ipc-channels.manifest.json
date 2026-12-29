@@ -2579,7 +2579,7 @@
       "channel": "feishu:qr-start",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ state: string; qr?: string; userCode?: string; name?: string; error?: string }>",
+      "returns": "Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>",
       "cast": null,
       "note": null
     },
@@ -2588,7 +2588,7 @@
       "channel": "feishu:qr-status",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ state: string; qr?: string; userCode?: string; name?: string; error?: string }>",
+      "returns": "Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>",
       "cast": null,
       "note": null
     },

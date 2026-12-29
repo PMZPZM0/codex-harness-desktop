@@ -16,7 +16,7 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
   const [qqQrMode, setQqQrMode] = useState(false); // QQ 扫码连接模式：出码等扫，成功即连
   const [qqQr, setQqQr] = useState<{ state: string; qr?: string; name?: string; error?: string } | null>(null);
   const [feishuQrMode, setFeishuQrMode] = useState(false); // 飞书扫码连接模式（Device Flow：扫码=自动建应用并授权）
-  const [feishuQr, setFeishuQr] = useState<{ state: string; qr?: string; userCode?: string; name?: string; error?: string } | null>(null);
+  const [feishuQr, setFeishuQr] = useState<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string } | null>(null);
   const isWeixin = bot.channel === "wechat";
   const isTelegram = bot.channel === "telegram";
   const isFeishu = bot.channel === "feishu";
@@ -159,25 +159,33 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
   // 用户零手工配置（无需去开放平台手动建应用）。
   async function startFeishuQrConnect() {
     setWxStatus("");
+    setFeishuQr({ state: "waiting", hint: "正在向飞书申请二维码…" });
     try {
       const snapshot = await window.codex.feishuQrStart();
       if (snapshot.state === "failed") { setWxStatus(snapshot.error || "获取二维码失败，请重试"); setFeishuQrMode(false); return; }
       setFeishuQr(snapshot);
       window.clearInterval(timerRef.current);
       timerRef.current = window.setInterval(async () => {
-        const status = await window.codex.feishuQrStatus();
-        setFeishuQr(status);
-        if (status.state === "connected") {
-          window.clearInterval(timerRef.current);
-          setFeishuQrMode(false);
-          setPhase("bound");
-          setWxStatus("");
-          onBound(status.name ?? "飞书机器人");
-        } else if (status.state === "failed") {
-          window.clearInterval(timerRef.current);
-          setWxStatus(status.error || "扫码连接失败，请重试或改用手动输入");
-          setFeishuQrMode(false);
-        }
+        try {
+          const status = await window.codex.feishuQrStatus();
+          setFeishuQr(status);
+          if (status.state === "connected") {
+            window.clearInterval(timerRef.current);
+            setFeishuQrMode(false);
+            setPhase("bound");
+            setWxStatus("");
+            onBound(status.name ?? "飞书机器人");
+          } else if (status.state === "failed") {
+            window.clearInterval(timerRef.current);
+            setWxStatus(status.error || "扫码连接失败，请重试或改用手动输入");
+            setFeishuQrMode(false);
+          } else if (status.state === "idle") {
+            /* 主进程流程被中止/失效：别让界面空转在「等待扫码」 */
+            window.clearInterval(timerRef.current);
+            setFeishuQrMode(false);
+            setWxStatus("扫码流程已结束，请重新点击「扫码连接」");
+          }
+        } catch { /* 单次轮询失败继续，下个 tick 重试 */ }
       }, 1500);
     } catch (error: any) {
       setWxStatus("获取二维码失败：" + (error?.message ?? "请检查网络后重试"));
@@ -261,8 +269,12 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
                   : <div className="remote-qr-box">{feishuQr?.qr ? <div dangerouslySetInnerHTML={{ __html: feishuQr.qr }} /> : <span className="bind-spinner" />}</div>}
                 <div className="bot-bind-state">
                   <span className="bot-bind-state-title"><span className="bind-spinner" />等待飞书扫码授权</span>
+                  <span>{feishuQr?.error || feishuQr?.hint || "正在向飞书申请二维码…"}</span>
                   <span>用手机飞书「扫一扫」扫描二维码并确认授权（飞书会自动创建机器人应用，无需手动去开放平台配置）</span>
                   {feishuQr?.userCode && <span>展示码：{feishuQr.userCode}</span>}
+                  {feishuQr?.url && (
+                    <span>扫不出来？<button type="button" className="hub-auth-link" onClick={() => { if (feishuQr?.url) void window.codex.openExternal(feishuQr.url).catch(() => undefined); }}>在浏览器打开授权链接</button>（或把链接复制到手机飞书打开）</span>
+                  )}
                   <span>授权成功后凭据自动回传并连接；二维码过期会自动刷新</span>
                   <button className="remote-mini-btn" onClick={exitFeishuQrMode}>取消扫码</button>
                 </div>

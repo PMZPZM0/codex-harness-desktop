@@ -926,8 +926,8 @@ interface Window {
     feishuConnect(appId: string, appSecret: string): Promise<{ ok: boolean; name?: string; error?: string }>;
     feishuLogout(): Promise<{ ok: boolean }>;
     feishuQrCancel(): Promise<{ ok: boolean }>;
-    feishuQrStart(): Promise<{ state: string; qr?: string; userCode?: string; name?: string; error?: string }>;
-    feishuQrStatus(): Promise<{ state: string; qr?: string; userCode?: string; name?: string; error?: string }>;
+    feishuQrStart(): Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>;
+    feishuQrStatus(): Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>;
     /* 10-30 Filee 转换：spawn filee-cli.exe convert … --json（参数数组不进 shell）；exit 0=无失败 1=有文件失败（report.failed 给明细）2=参数错 3=无内容 */
     fileeConvert(input: { inputs: string[]; to: string; outputDir?: string; quality?: number; overwrite?: boolean; recursive?: boolean; keepDates?: boolean; timeoutMs?: number }): Promise<{ ok: boolean; code: number; report: { preset?: string; target?: string; converted?: number; skipped?: number; failed?: number; files?: { source?: string; state?: string; outputs?: string[]; error?: string }[] } | null; error: string; raw: string }>;
     /* 10-30 Filee 文件转换（KnifeLemon/Filee，MIT）状态：是否安装 / 版本号（--version 缓存 60s）/ 开源声明（仓库与官网地址单一真相源在主进程，前端零字面量 —— 10-31 补审查修正） */

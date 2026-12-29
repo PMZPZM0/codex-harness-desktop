@@ -169,6 +169,31 @@ if (missing.length) {
     ok(/function rememberChannelTurn/.test(inb) && /lastChannelTurn\.size >= 200/.test(inb),
       "渠道原消息缓存有上限 200（⛔ 每条存完整入站正文，不封顶就是长期内存泄漏）");
   }
+  /* ⑪ 12-29 飞书扫码/连接修复根因：
+     · @larksuiteoapi/node-sdk 是 CJS + `__esModule: true` 但**没有 default 导出** ⇒ TS 的 __importDefault 原样返回模块、
+       `import lark from` 得到 undefined，运行时 `new lark.Client / WSClient` 直接 TypeError
+       （症状：手动填 AppID/Secret 没反应；扫码授权成功拿到凭据后连接也失败）。
+     · 扫码改走官方 registerApp：原手写 /oauth/v1/app/registration 把 RFC 8628 的 400 状态（authorization_pending、
+       slow_down、access_denied、expired_token）全当异常吞掉 ⇒ 过期不刷新、拒绝不提示、界面无限等待。 */
+  {
+    const sdk = require_("@larksuiteoapi/node-sdk");
+    ok(sdk.__esModule === true && !("default" in sdk) && typeof sdk.registerApp === "function" && typeof sdk.Client === "function",
+      "⑪飞书 SDK 无 default 导出（实测 __esModule=true、hasDefault=false）—— `import lark from` 拿到的是 undefined");
+    const gwSrc = stripComments(read("electron/feishu-gateway.ts"));
+    const qrSrc = stripComments(read("electron/feishu-qr-connect.ts"));
+    const gwOut = read("dist-electron/feishu-gateway.js");
+    const qrOut = read("dist-electron/feishu-qr-connect.js");
+    ok(/import \* as lark from "@larksuiteoapi\/node-sdk"/.test(gwSrc) && !/import lark from "@larksuiteoapi\/node-sdk"/.test(gwSrc)
+      && /__importStar\(require\("@larksuiteoapi\/node-sdk"\)\)/.test(gwOut) && !/__importDefault\(require\("@larksuiteoapi\/node-sdk"\)\)/.test(gwOut),
+      "⑪飞书网关命名空间导入 SDK（源码 + 产物双判；⛔ 默认导入 ⇒ lark=undefined ⇒ 连接必炸）");
+    ok(/import \{ registerApp \} from "@larksuiteoapi\/node-sdk"/.test(qrSrc) && /registerApp\(\{/.test(qrSrc)
+      && !/oauth\/v1\/app\/registration/.test(qrSrc) && /node_sdk_1\.registerApp/.test(qrOut),
+      "⑪飞书扫码改用官方 registerApp（不再手写 registration 协议；400 状态不再被吞 ⇒ 过期自动重刷、拒绝有提示）");
+    const qrMod = require_(art("feishu-qr-connect.js"));
+    ok(typeof qrMod.feishuQrStart === "function" && typeof qrMod.feishuQrSnapshot === "function" && typeof qrMod.feishuQrCancel === "function"
+      && qrMod.feishuQrSnapshot().state === "idle",
+      "⑪扫码模块产物可加载：feishuQrStart / feishuQrSnapshot / feishuQrCancel 齐备且初始 idle");
+  }
   globalThis.fetch = realFetch;
 }
 
