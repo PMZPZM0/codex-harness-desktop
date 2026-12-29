@@ -197,12 +197,14 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
         <div className="phub-topbar-left">
           {snap && snap.projects.length > 0 ? (
             <>
-              <AppSelect
-                value={projectId}
-                onChange={(value) => { setProjectId(value); setTab("overview"); }}
-                ariaLabel="切换项目"
-                options={snap.projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
-              />
+              <span className="phub-project-picker">
+                <AppSelect
+                  value={projectId}
+                  onChange={(value) => { setProjectId(value); setTab("overview"); }}
+                  ariaLabel="切换项目"
+                  options={snap.projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
+                />
+              </span>
               {project ? <PhubBadge tone={project.status === "active" ? "green" : "amber"}>{PROJECT_STATUS_LABELS[project.status] ?? project.status}</PhubBadge> : null}
               {access ? <span className="phub-role-chip" title={access.roleLabel}>我的角色：{access.roleLabel}{access.isAdmin ? " · 系统管理员" : ""}</span> : null}
             </>

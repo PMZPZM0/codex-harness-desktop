@@ -1,7 +1,8 @@
 /** 项目总览仪表盘：健康度、里程碑时间线、子系统交付矩阵、待办/风险、最近动态。 */
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, CircleDot, Clock3, GitCommitHorizontal, Layers, ListChecks, ShieldAlert, Users,
+  AlertTriangle, ArrowRight, Briefcase, CalendarClock, CheckCircle2, CircleDot, Clock3, FileText, GitCommitHorizontal, Layers, ListChecks, Settings2, ShieldAlert, Users,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
 import { projectMetrics, subsystemMatrix } from "../../lib/project-hub.mjs";
 import { PhubBadge, PhubBar, PhubEmpty } from "./PhubUi";
@@ -34,10 +35,47 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
   const targetMs = dateMs(project.targetDate) || Math.max(...project.milestones.map((m) => dateMs(m.dueDate)).filter(Boolean), startMs + 86400000 * 30);
   const span = Math.max(86400000, targetMs - startMs);
   const milestones = [...project.milestones].sort((a, b) => dateMs(a.dueDate) - dateMs(b.dueDate));
+  const isBlank = milestones.length === 0 && matrix.length === 0 && subs.length === 0
+    && meets.length === 0 && risks.length === 0 && knowledge.length === 0 && dels.length === 0;
   const upcoming = [
     ...acts.filter((a) => ["open", "in_progress"].includes(a.status)).map((a) => ({ id: `a-${a.id}`, title: `${a.code} ${a.title}`, owner: a.ownerName || "未指派", date: a.dueDate, kind: "待办", tone: isOverdue(a.dueDate) ? "red" : "amber" })),
     ...meets.filter((m) => ["planned", "in_progress", "minutes_pending"].includes(m.status)).map((m) => ({ id: `m-${m.id}`, title: `${m.code} ${m.title}`, owner: m.organizerName || "—", date: m.startsAt, kind: m.status === "minutes_pending" ? "纪要待确认" : "会议", tone: m.status === "minutes_pending" ? "amber" : "cyan" })),
   ].slice(0, 8);
+
+  if (isBlank) {
+    const steps: Array<{ icon: ReactNode; title: string; desc: string; tab: TabsId; cta: string }> = [
+      { icon: <Settings2 size={15} />, title: "1 · 项目设置", desc: "添加参与单位、成员与项目角色、子系统（厂家承接范围）；需要时可在项目设置里接入外部 PM 系统。", tab: "settings", cta: "去项目设置" },
+      { icon: <CalendarClock size={15} />, title: "2 · 计划与交付", desc: "建立里程碑与交付物（含验收标准），登记风险与责任人，总览会按时间线展示。", tab: "plan", cta: "去添加计划" },
+      { icon: <FileText size={15} />, title: "3 · 提交审核", desc: "厂家提交交付物 → 待审核 → 审核中 → 通过/退回 → 入基线，每次提交带编号、版本与流转历史。", tab: "submissions", cta: "打开提交看板" },
+      { icon: <GitCommitHorizontal size={15} />, title: "4 · 会议与记忆", desc: "发布会议纪要自动确认决议并写入甲方主档；主档 / 厂家私有 / 接口共享三作用域记忆避免口径冲突。", tab: "meetings", cta: "会议与决议" },
+    ];
+    return (
+      <div className="phub-onboard">
+        <div className="phub-onboard-head">
+          <div className="phub-empty-icon"><Briefcase size={22} /></div>
+          <div>
+            <h3>{project.code} · {project.name} 还没有开始搭建</h3>
+            <p>按下面 4 步补全项目主档，数据会自动汇总到总览；想先看完整效果，也可以载入示例项目对比。</p>
+          </div>
+        </div>
+        <div className="phub-onboard-steps">
+          {steps.map((step) => (
+            <section className="phub-onboard-step" key={step.title}>
+              <div className="phub-onboard-step-head">
+                <span className="phub-onboard-step-icon">{step.icon}</span>
+                <strong>{step.title}</strong>
+              </div>
+              <p>{step.desc}</p>
+              <button type="button" className="phub-mini-btn" onClick={() => onNavigate(step.tab)}>{step.cta}<ArrowRight size={11} /></button>
+            </section>
+          ))}
+        </div>
+        <p className="phub-onboard-note">
+          智能体协作：打开项目协同开关后，默认 Codex 与 CLI 智能体在项目工作区内会自动获得项目上下文与 project_* 工具；工作伙伴群可在群设置里绑定本项目。
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="phub-dashboard">

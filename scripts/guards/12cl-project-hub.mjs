@@ -408,6 +408,18 @@ ok(
   "审查修复守卫：项目工具与上下文按提交可见性过滤（厂家互不可见）；总开关关闭不写收件箱审批通知；项目令牌厂家必须承接子系统；工作区阶段迁移同步重写附件路径、禁复制项目协同目录、同名同大小覆盖更新；AGENTS 块随开关切换清缓存；非管理员开关禁用",
 );
 
+ok(
+  /container-type: inline-size/.test(css) && /@container phub/.test(css)
+    && /\.phub-project-picker/.test(css) && /margin-left: auto/.test(css)
+    && /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css)
+    && /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css)
+    && /\.phub-tabs \{ display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/.test(css)
+    && /phub-project-picker/.test(page) && /phub-onboard/.test(dashboard)
+    && /phub-onboard-steps/.test(dashboard) && /\.phub-onboard-note/.test(css)
+    && /isBlank/.test(dashboard),
+  "布局优化：项目协同页容器查询（设置面板宽度驱动，不靠视口 media query）；顶栏项目选择器固定宽度 + 操作右对齐换行；页签 6 等分；KPI 默认 3×2（宽容器 900px 展开 6 列）；总览卡片窄容器单列；空项目显示四步引导而非全 0 指标 + 空卡片",
+);
+
 if (fails > 0) {
   console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
   process.exit(1);

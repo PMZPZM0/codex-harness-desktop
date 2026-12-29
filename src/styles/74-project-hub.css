@@ -1,13 +1,17 @@
 /* ── 设置 · 项目协同（12-29）：甲方多厂家项目总控 / 提交审核 / 会议决议 / 记忆治理 ── */
-.phub-page { justify-content: flex-start; gap: 12px; }
+.phub-page { justify-content: flex-start; gap: 12px; container-type: inline-size; container-name: phub; }
 .phub-page .spin { animation: phub-spin 1s linear infinite; }
 @keyframes phub-spin { to { transform: rotate(360deg); } }
 
 .phub-topbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
   padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel);
 }
-.phub-topbar-left, .phub-topbar-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.phub-topbar-left { flex: 1 1 420px; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; row-gap: 6px; }
+.phub-topbar-right { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.phub-project-picker { flex: 0 1 230px; width: 230px; max-width: 100%; min-width: 150px; display: block; }
+.phub-project-picker .app-select-trigger { width: 100%; }
+.phub-topbar-right .secondary-setting, .phub-topbar-right .primary-setting { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .phub-role-chip {
   font-size: 11px; color: var(--muted); padding: 3px 8px; border-radius: 999px;
   background: var(--panel-2); border: 1px solid var(--line-soft);
@@ -75,10 +79,10 @@
 .phub-empty-tips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: left; }
 .phub-empty-tips b { color: var(--text); }
 
-.phub-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2); }
+.phub-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2); }
 .phub-tab {
   border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500;
-  padding: 7px 13px; border-radius: 8px; cursor: pointer;
+  padding: 7px 6px; border-radius: 8px; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .phub-tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .phub-tab.active { color: var(--text); background: var(--panel); border-color: var(--line-soft); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); font-weight: 600; }
@@ -111,7 +115,8 @@
 
 /* 仪表盘 */
 .phub-dashboard { display: flex; flex-direction: column; gap: 11px; }
-.phub-kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; }
+/* 设置面板通常只有 ~600px 宽：默认 3 列 × 2 行；宽容器再展开 6 列（@container 见下方）。 */
+.phub-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .phub-kpi {
   text-align: left; font: inherit; display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; cursor: default;
   border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); color: var(--text); min-width: 0;
@@ -119,12 +124,13 @@
 button.phub-kpi { cursor: pointer; }
 button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
 .phub-kpi.is-primary { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, var(--panel)), var(--panel)); border-color: color-mix(in srgb, var(--accent) 25%, var(--line-soft)); }
-.phub-kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); }
-.phub-kpi-num { font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.phub-kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
+.phub-kpi-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phub-kpi-head svg { flex: none; }
+.phub-kpi-num { font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
 .phub-kpi-num small { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 2px; }
 .phub-kpi > small { font-size: 10.5px; color: var(--faint); line-height: 1.45; }
-.phub-dash-two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 11px; align-items: start; }
-.phub-dash-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; align-items: start; }
+.phub-dash-two, .phub-dash-three { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; align-items: stretch; }
 .phub-quick-links { display: flex; gap: 7px; flex-wrap: wrap; }
 
 .phub-gantt { display: flex; flex-direction: column; gap: 8px; }
@@ -325,16 +331,26 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 .phub-sync-main strong { display: block; font-size: 11.5px; font-weight: 550; }
 .phub-sync-main small { display: block; font-size: 10.5px; color: var(--faint); line-height: 1.5; }
 
-@media (max-width: 1020px) {
-  .phub-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .phub-dash-two, .phub-dash-three { grid-template-columns: 1fr; }
+/* 容器查询：设置面板宽度随窗口变化，但 media query 看的是视口 ⇒ 用 .phub-page 容器宽度驱动布局。 */
+@container phub (max-width: 860px) {
   .phub-meeting-grid, .phub-company-grid, .phub-knowledge-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .phub-risk-grid { grid-template-columns: 1fr; }
 }
-@media (max-width: 640px) {
+@container phub (min-width: 760px) {
+  .phub-dash-two { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
+@container phub (min-width: 780px) {
+  .phub-dash-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container phub (min-width: 900px) {
+  .phub-kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@container phub (max-width: 560px) {
   .phub-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .phub-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .phub-form-grid { grid-template-columns: 1fr; }
   .phub-meeting-grid, .phub-company-grid, .phub-knowledge-rules, .phub-empty-tips, .phub-role-hints { grid-template-columns: 1fr; }
+  .phub-topbar-right { flex: 1 1 100%; justify-content: flex-end; }
   .phub-gantt-row { grid-template-columns: 110px 1fr; }
   .phub-gantt-row > .phub-badge { grid-column: 2; justify-self: start; }
 }
@@ -362,8 +378,8 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 }
 
 /* ── 12-29：项目协同总开关（默认关闭）+ 小组件联动 ── */
-.phub-enable-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 8px 11px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel); }
-.phub-enable-info { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; min-width: 0; }
+.phub-enable-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 9px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); }
+.phub-enable-info { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; min-width: 0; }
 .phub-enable-info strong { font-size: 12px; font-weight: 600; color: var(--text); }
 .phub-enable-info small { font-size: 10.5px; color: var(--muted); }
 .phub-disabled-hero { border: 1px dashed var(--line-soft); border-radius: 14px; padding: 28px 20px; display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; background: var(--panel); }
@@ -374,9 +390,28 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 .phub-team-link p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.65; }
 .phub-link-btn { margin-left: 8px; border: none; background: transparent; color: var(--accent, #2563eb); font-size: 11.5px; cursor: pointer; text-decoration: underline; padding: 0; }
 .phub-project-summary code { word-break: break-all; font-size: 10.5px; }
-@media (max-width: 640px) { .phub-enable-info { display: none; } .phub-enable-bar { justify-content: flex-end; } }
+@container phub (max-width: 420px) { .phub-enable-info small { display: none; } }
 
 /* ── 12-29：项目 API 令牌 ── */
 .phub-token-box { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); }
 .phub-token-box code { flex: 1; min-width: 0; font-size: 11px; word-break: break-all; user-select: all; }
 .phub-table tr.is-revoked { opacity: .58; }
+
+/* ── 12-29 空项目引导（替代一堆全 0 指标 + 空卡片，避免乱糟糟） ── */
+.phub-onboard { border: 1px solid var(--line-soft); border-radius: 14px; background: var(--panel); padding: 16px; display: flex; flex-direction: column; gap: 13px; }
+.phub-onboard-head { display: flex; align-items: flex-start; gap: 12px; }
+.phub-onboard-head > div:last-child { min-width: 0; }
+.phub-onboard-head h3 { margin: 2px 0 4px; font-size: 15px; font-weight: 650; color: var(--text); }
+.phub-onboard-head p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.phub-onboard-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.phub-onboard-step { border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2); padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.phub-onboard-step-head { display: flex; align-items: center; gap: 7px; }
+.phub-onboard-step-icon { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); }
+.phub-onboard-step-head strong { font-size: 12.5px; color: var(--text); }
+.phub-onboard-step p { margin: 0; flex: 1; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.phub-onboard-step .phub-mini-btn { align-self: flex-start; margin-top: 2px; }
+.phub-onboard-note { margin: 0; padding-top: 10px; border-top: 1px dashed var(--line-soft); font-size: 11px; color: var(--faint); line-height: 1.6; }
+@container phub (max-width: 560px) {
+  .phub-onboard-steps { grid-template-columns: 1fr; }
+  .phub-onboard-head { flex-direction: column; }
+}
