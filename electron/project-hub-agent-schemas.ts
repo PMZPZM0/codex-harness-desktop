@@ -2,9 +2,9 @@
  * 项目协同 · 给模型的项目工具 schema（12-29；只放 schema，执行端在 project-hub-agent.ts）。
  * 走宿主统一能力网关 harness_tools（Codex/被委派会话）与 CLI 原生 MCP（dispatchMcpTools 自动带出）。
  */
-export const PROJECT_AGENT_TOOL_NAMES = ["project_status", "project_submit", "project_submission_action", "project_knowledge"] as const;
+export const PROJECT_AGENT_TOOL_NAMES = ["project_status", "project_submit", "project_submission_action", "project_knowledge", "project_timeline"] as const;
 
-/** 4 个项目协作工具定义（MCP 形状）。 */
+/** 5 个项目协作工具定义（MCP 形状）。 */
 export function projectAgentToolSchemas(): Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> {
   return [
     {
@@ -80,6 +80,37 @@ export function projectAgentToolSchemas(): Array<{ name: string; description: st
           evidence: { type: "string", description: "save：来源/证据（文件、提交号、会议号等）" },
           tags: { type: "array", items: { type: "string" }, description: "save：标签" },
           authority: { type: "string", enum: ["proposed", "confirmed", "authoritative"], description: "save：权威等级（受角色限制）" },
+        },
+      },
+    },
+    {
+      name: "project_timeline",
+      description:
+        "个人项目可视化看板（时间轴）维护与查看：把 Git 提交与开发时间线合并成按天/按开发者的统一时间线。"
+        + "action=view 查看当前项目时间线（Git 提交 + 开发记录 + 时间线事件 + 需审查项；项目未关联本地 Git 仓库时只返回开发时间线并提示「暂无 Git 提交记录」）；"
+        + "action=add_event 记录一条已归类的事件（category/title/developer/day/detail/ref，可用 id 更正旧事件）；"
+        + "action=set_summary 更新某天（或某天某开发者）的每日摘要（summary 传空串清除）；"
+        + "action=mark_review 同步审查标记（targetType=commit/event/submission/devRecord，targetId 为提交 hash / 事件 id / 提交 id / 开发记录 id，status=needs_review/reviewed/ignored/none）。"
+        + "由 AI 持续维护时间轴：每次完成开发、提交或评审后，归类事件、刷新当日摘要并把需要代码审查的提交/变更标成 needs_review；"
+        + "看板与工具共用同一份数据，观察员只读、令牌需 record.write 权限。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["view", "add_event", "set_summary", "mark_review"], description: "view=查看；add_event=记录已归类事件；set_summary=更新每日摘要；mark_review=同步审查标记" },
+          projectId: { type: "string", description: "可选：项目 id（缺省按当前会话工作目录匹配）" },
+          id: { type: "string", description: "add_event：可选，传已有事件 id 表示更正该事件" },
+          day: { type: "string", description: "YYYY-MM-DD（add_event 缺省今天；set_summary 必填）" },
+          at: { type: "number", description: "可选：事件时间戳（毫秒）" },
+          developer: { type: "string", description: "add_event：归属开发者（缺省当前操作者）；set_summary：可选，填了表示该开发者的个人摘要，省略=全天摘要" },
+          category: { type: "string", enum: ["feature", "fix", "refactor", "docs", "test", "chore", "review", "other"], description: "add_event：事件分类" },
+          title: { type: "string", description: "add_event：事件标题（必填）" },
+          detail: { type: "string", description: "add_event：事件详情" },
+          ref: { type: "string", description: "add_event：关联提交 hash / 编号 / 记录 id" },
+          summary: { type: "string", description: "set_summary：每日摘要正文（空串=清除）" },
+          targetType: { type: "string", enum: ["commit", "event", "submission", "devRecord"], description: "mark_review：标记对象类型" },
+          targetId: { type: "string", description: "mark_review：标记对象 id（提交 hash / 事件 id / 提交 id / 开发记录 id）" },
+          status: { type: "string", enum: ["needs_review", "reviewed", "ignored", "none"], description: "mark_review：审查状态（none=移除标记）" },
+          note: { type: "string", description: "mark_review：备注 / 审查意见" },
         },
       },
     },

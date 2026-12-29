@@ -44,6 +44,9 @@ import type {
   Subsystem,
   SyncLink,
   SyncLog,
+  TimelineEvent,
+  TimelineReviewMark,
+  TimelineSummary,
 } from "../src/lib/project-hub.mjs";
 import {
   ACTION_STATUS_LABELS,
@@ -137,7 +140,7 @@ function emptyStore(): ProjectHubStore {
   return {
     version: 1, updatedAt: Date.now(),
     companies: [], projects: [], submissions: [], meetings: [], decisions: [],
-    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], apiTokens: [], devRecords: [], prefs: { enabled: false }, activity: [],
+    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], apiTokens: [], devRecords: [], timelineEvents: [], timelineSummaries: [], reviewMarks: [], prefs: { enabled: false }, activity: [],
   };
 }
 
@@ -170,6 +173,35 @@ function normalizeStore(raw: unknown): ProjectHubStore {
     title: str(r.title).slice(0, 160),
     content: str(r.content).slice(0, 20000),
     source: r.source === "api" || r.source === "team" ? r.source : "desktop",
+  }));
+  base.timelineEvents = arr<TimelineEvent>(doc.timelineEvents).map((e) => ({
+    ...e,
+    id: str(e.id) || uid("tle"),
+    day: str(e.day).slice(0, 10),
+    developer: str(e.developer).slice(0, 80),
+    category: str(e.category) || "other",
+    title: str(e.title).slice(0, 200),
+    detail: str(e.detail).slice(0, 2000),
+    ref: str(e.ref).slice(0, 200),
+    source: e.source === "tool" || e.source === "user" ? e.source : "ai",
+  }));
+  base.timelineSummaries = arr<TimelineSummary>(doc.timelineSummaries).map((s) => ({
+    id: str(s.id) || uid("tls"),
+    projectId: str(s.projectId),
+    day: str(s.day).slice(0, 10),
+    ...(str(s.developer) ? { developer: str(s.developer).slice(0, 80) } : {}),
+    summary: str(s.summary).slice(0, 2000),
+    updatedBy: str(s.updatedBy).slice(0, 80),
+    updatedAt: Number(s.updatedAt) || 0,
+  }));
+  base.reviewMarks = arr<TimelineReviewMark>(doc.reviewMarks).filter((m) => m && str(m.projectId) && str(m.targetId)).map((m) => ({
+    projectId: str(m.projectId),
+    targetType: (["commit", "event", "submission", "devRecord"].includes(str(m.targetType)) ? m.targetType : "commit") as TimelineReviewMark["targetType"],
+    targetId: str(m.targetId).slice(0, 200),
+    status: (["needs_review", "reviewed", "ignored"].includes(str(m.status)) ? m.status : "needs_review") as TimelineReviewMark["status"],
+    note: str(m.note).slice(0, 500),
+    updatedBy: str(m.updatedBy).slice(0, 80),
+    updatedAt: Number(m.updatedAt) || 0,
   }));
   base.prefs = { enabled: doc.prefs?.enabled === true };
   base.activity = arr<ActivityEntry>(doc.activity);
@@ -340,6 +372,10 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
       if (company) return company === acc.companyId || company === str(project?.clientCompanyId) || (r.subsystemId ? own.has(r.subsystemId) : false);
       return r.subsystemId ? own.has(r.subsystemId) : false;
     })()),
+    /* 个人看板时间线（12-30）：事件 / 每日摘要 / 审查标记（按可见项目裁剪）。 */
+    timelineEvents: store.timelineEvents.filter((e) => pids.has(e.projectId)),
+    timelineSummaries: store.timelineSummaries.filter((s) => pids.has(s.projectId)),
+    reviewMarks: store.reviewMarks.filter((m) => pids.has(m.projectId)),
     /* 最近动态：厂家只看到本厂家与甲方产生的动态，别家内部活动不外泄。 */
     activity: store.activity.filter((a) => pids.has(a.projectId) && (() => {
       const acc = accessOf(a.projectId);

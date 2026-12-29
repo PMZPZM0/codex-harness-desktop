@@ -193,6 +193,9 @@ export async function projectHubDeleteProject(projectId: string): Promise<OpResu
     store.syncLogs = store.syncLogs.filter((l) => l.projectId !== id);
     store.syncLinks = store.syncLinks.filter((l) => l.projectId !== id);
     store.devRecords = store.devRecords.filter((r) => r.projectId !== id);
+    store.timelineEvents = store.timelineEvents.filter((e) => e.projectId !== id);
+    store.timelineSummaries = store.timelineSummaries.filter((s) => s.projectId !== id);
+    store.reviewMarks = store.reviewMarks.filter((m) => m.projectId !== id);
     store.activity = store.activity.filter((a) => a.projectId !== id);
     return { deleted: id };
   });

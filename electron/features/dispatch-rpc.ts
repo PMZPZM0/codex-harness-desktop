@@ -80,10 +80,10 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     if (!callerThreadId) return { ok: false, error: "安全校验失败：引擎事件里找不到这次调用" };
   }
 
-  /* 12-29 项目协同工具（project_status / project_submit / project_submission_action / project_knowledge）：
+  /* 12-29 项目协同工具（project_status / project_submit / project_submission_action / project_knowledge / project_timeline）：
      Codex（harness_tools 网关）与 CLI（原生 MCP / harness-tool 垫片）共用同一执行端；
      身份 = 主进程登录者（或 HTTP actor 上下文/项目令牌），权限仍走项目 RBAC。 */
-  if (["project_status", "project_submit", "project_submission_action", "project_knowledge"].includes(String(name ?? ""))) {
+  if (["project_status", "project_submit", "project_submission_action", "project_knowledge", "project_timeline"].includes(String(name ?? ""))) {
     const { runProjectAgentTool } = await import("../project-hub-agent");
     return runProjectAgentTool({
       name: String(name),

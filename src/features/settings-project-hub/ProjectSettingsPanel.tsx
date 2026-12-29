@@ -383,7 +383,9 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
             <Field label="项目工作区目录" wide hint="绝对路径（项目文件与提交文件落在 <工作区>/.codex-harness/project/；留空保持当前/默认目录）">
               <input className="phub-input" value={projForm.workspace} onChange={(e) => setProjForm({ ...projForm, workspace: e.target.value })} placeholder="例如 D://Projects//智慧园区" />
             </Field>
-            <Field label="项目主体来源（仓库地址 / 基线来源，可选）"><input className="phub-input" value={projForm.repo} onChange={(e) => setProjForm({ ...projForm, repo: e.target.value })} placeholder="例如 https://git.example.com/team/project-base.git" /></Field>
+            <Field label="项目主体来源（仓库地址 / 本地仓库路径 / 基线来源，可选）" hint="关联 Git 仓库后「个人看板」会读取本地提交（本地路径直接填；远程地址请把克隆目录作为项目工作区）。未关联时看板只展示开发时间线并提示「暂无 Git 提交记录」">
+              <input className="phub-input" value={projForm.repo} onChange={(e) => setProjForm({ ...projForm, repo: e.target.value })} placeholder="例如 D://Projects//app 或 https://git.example.com/team/project-base.git" />
+            </Field>
             <Field label="基线版本（导出基线包用）"><input className="phub-input" value={projForm.baselineVersion} onChange={(e) => setProjForm({ ...projForm, baselineVersion: e.target.value })} placeholder="例如 v1.0" /></Field>
             <Field label="扩展点与接口约定（给外部团队 / AI 看）" wide hint="在哪里扩展、哪些接口可改、哪些目录禁止改；会写入基线包 extensions.md 与 manifest">
               <textarea className="phub-input phub-textarea" rows={4} value={projForm.extensions} onChange={(e) => setProjForm({ ...projForm, extensions: e.target.value })} placeholder="例如：扩展只在 extensions/ 下新增模块；公共接口只允许新增字段；禁止修改 core/ 目录…" />

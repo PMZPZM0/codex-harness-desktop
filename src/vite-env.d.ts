@@ -1748,6 +1748,7 @@ interface Window {
     agentBackupDelete(input?: { id?: string }): Promise<{ ok: boolean; error?: string }>;
     /* 12-29：项目协同——读取当前用户可见的项目快照（已按角色/厂家裁剪；团队模式共享项目主档） */
     projectHubState(): Promise<unknown>;
+    projectHubTimeline(input: { projectId?: string }): Promise<{ ok: boolean; timeline?: unknown; error?: string }>;
     /* 12-29：项目协同——新建/修改参与单位（甲方/厂家/监理） */
     projectHubSaveCompany(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——新建/修改项目主档（创建人自动成为甲方项目负责人） */

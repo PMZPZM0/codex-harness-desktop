@@ -132,3 +132,14 @@
 - 各厂家本地 AI 记忆与项目协同主档目前是两个模块：本项目记忆治理台账独立落盘，尚未自动注入到引擎长期记忆；后续可从已确认主档条目生成注入段/导出。
 - 团队模式共享/独立两种工作方式的隔离仍是 Local 运行时级（非容器）；互不信任厂家需独立系统账号/容器。
 - 消息通知未单做站内推送；操作即时反映在快照与总览动态/审计里，可接现有机器人渠道扩展。
+
+## 个人项目可视化看板（12-30）
+
+- 入口：项目协同页签 **「个人看板」**（`settings-project-hub/MyBoardPanel.tsx`，页签 id `myboard`）。切换项目后按当前项目动态刷新（在个人看板页切换项目会留在看板并按新项目重新拉取）。
+- 数据源：`projecthub:timeline`（`electron/project-hub-timeline.ts` + 纯规则层 `src/lib/project-timeline.mjs`）。
+  - **已关联 Git 仓库**（`Project.repo` 填本地路径，或项目工作区里存在 `.git`）：用自带 `git` 读取 `git log`（最近 200 条，含作者/日期/主题/引用/改动文件），合并开发时间线（开发记录 + AI 时间线事件 + 待审提交）成**统一时间线**；按天与开发者汇总当天完成的工作与提交内容，并突出标记需要代码审查的提交/变更。
+  - **未关联 / 读不到 / 无提交**：只展示开发时间线，并显示 **「暂无 Git 提交记录」** 提示（附关联方式说明）。
+- 审查标记：默认启发式（修复类 / 回滚、敏感路径 auth/security/.env/migration/依赖锁/CI、改动文件 ≥6、WIP/TODO/HOTFIX、提交信息显式要求审查、待审核提交）；可用审查标记覆写为 `needs_review` / `reviewed` / `ignored`（看板高亮需审查项）。
+- AI 持续维护时间轴（引擎 `harness_tools` 与 CLI MCP 共用同一执行端）：
+  - 工具 **`project_timeline`**：`action=view`（查看时间线）、`add_event`（归类事件：分类/标题/开发者/日期/详情/关联 ref，可传 id 更正）、`set_summary`（更新某天或某天某开发者的每日摘要，空串清除）、`mark_review`（`targetType=commit/event/submission/devRecord` + `targetId` + `status=needs_review/reviewed/ignored/none`）。
+  - 数据落 `store.json` 的 `timelineEvents` / `timelineSummaries` / `reviewMarks`（随快照按可见项目裁剪；删除项目级联清理；观察员只读；令牌需 `record.write`）。AI 每日摘要优先于自动兜底汇总展示（分别标「AI 每日摘要 / 自动汇总」）。

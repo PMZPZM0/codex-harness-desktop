@@ -22,3 +22,10 @@ export {
   projectHubSaveSubmission, projectHubSaveSubsystem, projectHubSaveSync, projectHubSubmissionAction,
 } from "./project-hub-ops";
 export { projectHubSaveDevRecord, projectHubExportBaseline } from "./project-hub-collab";
+export {
+  projectHubReadTimeline,
+  projectHubTimelineMarkReview,
+  projectHubTimelineSetSummary,
+  projectHubTimelineUpsertEvent,
+  runProjectTimelineTool,
+} from "./project-hub-timeline";

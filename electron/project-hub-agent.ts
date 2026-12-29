@@ -9,6 +9,7 @@ import { canSeeSubmission, currentActor, errText, readProjectHubStore, str, type
 import { knowledgeVisibleTo, projectAccessOf, visibleProjects } from "../src/lib/project-hub.mjs";
 import type { Project, ProjectHubStore, Submission, Subsystem } from "../src/lib/project-hub.mjs";
 import { projectHubSaveKnowledge, projectHubSaveSubmission, projectHubSubmissionAction } from "./project-hub";
+import { runProjectTimelineTool } from "./project-hub-timeline";
 import { findProjectByCwd } from "./project-hub-context";
 import { isProjectHubEnabledSync } from "./project-hub-prefs";
 import { ensureProjectLayout, projectFilesRootOf, projectWorkspaceOf } from "./project-hub-workspace";
@@ -317,6 +318,7 @@ export async function runProjectAgentTool(input: {
     if (name === "project_status") return toolStatus(resolved, args);
     if (name === "project_submit") return await toolSubmit(resolved, args);
     if (name === "project_knowledge") return await toolKnowledge(resolved, args);
+    if (name === "project_timeline") return await runProjectTimelineTool({ project: resolved.project, args });
     return { ok: false, error: `未知的项目协同工具：${name}` };
   } catch (error) {
     return { ok: false, error: `项目协同工具执行失败：${errText(error).slice(0, 300)}` };

@@ -486,3 +486,88 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
   .phub-guide-modes { grid-template-columns: 1fr; }
   .phub-enable-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
+
+/* ── 12-30 个人项目可视化看板（Git 提交 + 开发时间线统一时间线 / 审查标记） ── */
+.phub-board .phub-head-btn { margin-left: 0; }
+.phub-board-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.phub-board-stats > span {
+  display: inline-flex; align-items: baseline; gap: 4px; font-size: 11px; color: var(--muted);
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-soft); background: var(--panel-2);
+}
+.phub-board-stats b { font-size: 13px; color: var(--text); }
+.phub-board-stats > span.is-review { border-color: color-mix(in srgb, var(--amber) 45%, var(--line-soft)); background: color-mix(in srgb, var(--amber) 12%, transparent); color: color-mix(in srgb, var(--amber) 80%, var(--text)); }
+.phub-board-stats > span.is-review b { color: inherit; }
+
+.phub-board-nogit {
+  display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 10px; padding: 9px 11px;
+  border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--amber) 45%, var(--line-soft));
+  background: color-mix(in srgb, var(--amber) 8%, transparent); color: var(--muted); font-size: 11.5px;
+}
+.phub-board-nogit > svg { flex: none; margin-top: 2px; color: color-mix(in srgb, var(--amber) 80%, var(--text)); }
+.phub-board-nogit > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.phub-board-nogit b { color: var(--text); font-size: 12.5px; }
+.phub-board-nogit small { color: var(--faint); font-size: 11px; line-height: 1.5; }
+
+.phub-board-review {
+  margin: 6px 0 10px; padding: 9px 11px; border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--amber) 38%, var(--line-soft));
+  background: color-mix(in srgb, var(--amber) 6%, var(--panel));
+}
+.phub-board-subhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text); margin-bottom: 6px; }
+.phub-board-subhead > svg { color: color-mix(in srgb, var(--amber) 80%, var(--text)); }
+.phub-board-subhead .phub-muted { font-weight: 400; font-size: 10.5px; }
+.phub-review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.phub-review-list li {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--amber) 30%, var(--line-soft)); background: var(--panel); font-size: 11.5px;
+}
+.phub-review-list li.is-needed { border-left: 3px solid var(--amber); }
+.phub-review-list b { color: var(--text); font-weight: 600; }
+.phub-review-list code { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.phub-review-meta { color: var(--faint); font-size: 10.5px; }
+.phub-review-reason { color: color-mix(in srgb, var(--amber) 75%, var(--muted)); font-size: 10.5px; flex: 1 1 180px; min-width: 0; }
+
+.phub-review-kind {
+  flex: none; font-size: 10px; padding: 1px 6px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-soft); background: var(--panel-2); color: var(--muted);
+}
+
+.phub-board-days { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.phub-board-day { border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.phub-board-day-head {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 8px 11px;
+  background: var(--panel-2); border-bottom: 1px solid var(--line-soft);
+}
+.phub-board-day-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.phub-day-summary { flex: 1 1 240px; min-width: 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.phub-board-day-meta { font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+
+.phub-board-dev { padding: 8px 11px 9px; border-bottom: 1px dashed var(--line-soft); }
+.phub-board-dev:last-child { border-bottom: 0; }
+.phub-board-dev-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+.phub-board-dev-name { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text); }
+.phub-board-dev-summary { flex: 1 1 220px; min-width: 0; font-size: 11px; line-height: 1.55; color: var(--muted); }
+
+.phub-board-items { list-style: none; margin: 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 4px; }
+.phub-board-item {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid transparent; font-size: 11.5px; line-height: 1.55;
+}
+.phub-board-item.is-review {
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--line-soft));
+  border-left: 3px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 7%, var(--panel));
+}
+.phub-board-cat { font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+.phub-board-title { color: var(--text); font-weight: 600; min-width: 0; }
+.phub-board-ref { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.phub-board-files { flex: 1 1 100%; font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phub-board-detail { flex: 1 1 100%; font-size: 11px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.phub-board-at { margin-left: auto; font-size: 10px; color: var(--faint); white-space: nowrap; }
+
+.phub-review-flag { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.phub-review-flag.is-needed { color: color-mix(in srgb, var(--amber) 82%, var(--text)); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line-soft)); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.phub-review-flag.is-done { color: color-mix(in srgb, var(--green) 78%, var(--text)); border: 1px solid color-mix(in srgb, var(--green) 35%, var(--line-soft)); background: color-mix(in srgb, var(--green) 9%, transparent); }
+.phub-review-flag.is-skip { color: var(--faint); border: 1px solid var(--line-soft); background: var(--panel-2); }
+.phub-board-foot { margin: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--faint); }
+.phub-board-foot code { font-family: var(--mono); font-size: 10px; color: var(--muted); }

@@ -348,6 +348,47 @@ export type ProjectApiToken = {
 };
 export type PublicProjectToken = Omit<ProjectApiToken, "hash">;
 
+/** 个人项目看板 · 时间线事件（AI / 工具维护：事件归类；append-only 语义 + 可按 id 更正）。 */
+export type TimelineEvent = {
+  id: string;
+  projectId: string;
+  /** YYYY-MM-DD（本地日；按天分组的唯一口径）。 */
+  day: string;
+  at: number;
+  developer: string;
+  /** feature / fix / refactor / docs / test / chore / review / other。 */
+  category: string;
+  title: string;
+  detail?: string;
+  /** 关联线索（提交 hash / 提交编号 / 记录 id 等，可选）。 */
+  ref?: string;
+  source: "ai" | "tool" | "user";
+  createdAt: number;
+  updatedAt?: number;
+};
+
+/** 个人项目看板 · 每日摘要（developer 省略/空串 = 全天摘要；AI 持续维护）。 */
+export type TimelineSummary = {
+  id: string;
+  projectId: string;
+  day: string;
+  developer?: string;
+  summary: string;
+  updatedBy?: string;
+  updatedAt: number;
+};
+
+/** 个人项目看板 · 审查标记（targetType：commit / event / submission / devRecord）。 */
+export type TimelineReviewMark = {
+  projectId: string;
+  targetType: "commit" | "event" | "submission" | "devRecord";
+  targetId: string;
+  status: "needs_review" | "reviewed" | "ignored";
+  note?: string;
+  updatedBy?: string;
+  updatedAt: number;
+};
+
 /** 开发记录（append-only，只增不改；开发过程中上传到项目主档）。 */
 export type DevRecord = {
   id: string;
@@ -380,6 +421,10 @@ export type ProjectHubStore = {
   apiTokens: ProjectApiToken[];
   /** 开发记录（append-only；只增不改不删）。 */
   devRecords: DevRecord[];
+  /** 个人看板时间线：AI / 工具维护的事件（归类）、每日摘要与审查标记（12-30）。 */
+  timelineEvents: TimelineEvent[];
+  timelineSummaries: TimelineSummary[];
+  reviewMarks: TimelineReviewMark[];
   /** 全局开关（默认关闭：开启后才向智能体注入项目上下文/工具、写收件箱审批通知）。 */
   prefs: { enabled: boolean };
   activity: ActivityEntry[];
@@ -409,6 +454,10 @@ export type ProjectHubSnapshot = {
   /** 项目 API 令牌（只给可见项目、公开字段；⛔ 不含 hash）。 */
   projectTokens: PublicProjectToken[];
   devRecords: DevRecord[];
+  /** 个人看板：AI 维护的时间线事件 / 每日摘要 / 审查标记（按可见项目裁剪）。 */
+  timelineEvents: TimelineEvent[];
+  timelineSummaries: TimelineSummary[];
+  reviewMarks: TimelineReviewMark[];
   activity: ActivityEntry[];
 };
 

@@ -78,7 +78,7 @@ export function ensureProjectLayout(project: Project): string {
     "",
     "## 智能体协作方式",
     "- 默认 Codex 会话（cwd 在本项目工作区内）会通过 AGENTS.md 自动看到项目上下文；CLI 会话会在提示词开头收到项目上下文块。",
-    "- 可用工具（harness_tools 网关或 CLI 原生 MCP）：`project_status` 查看项目/角色/待审核；`project_submit` 存草稿或提交审核（可传 `files` 复制附件）；`project_submission_action` 开始审核/通过/退回/重提/入基线/变更；`project_knowledge` 查/写项目记忆。",
+    "- 可用工具（harness_tools 网关或 CLI 原生 MCP）：`project_status` 查看项目/角色/待审核；`project_submit` 存草稿或提交审核（可传 `files` 复制附件）；`project_submission_action` 开始审核/通过/退回/重提/入基线/变更；`project_knowledge` 查/写项目记忆；`project_timeline` 查看并维护个人看板时间轴（事件归类 / 每日摘要 / 审查标记）。",
     "- 权限与桌面界面一致（项目级 RBAC 在主进程校验）：厂家只能操作本厂家子系统，甲方评审人才能通过/退回，甲方负责人才能入基线。",
     "",
   ].join("\n");

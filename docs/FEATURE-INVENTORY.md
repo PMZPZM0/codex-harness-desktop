@@ -48,7 +48,7 @@
 | 收件箱（本机异步沟通 / 审批通知 / 邮件分类 / 配套邮箱工具 mailbox_* / 使用教程弹窗） | `inbox` | `inbox-ipc`、`inbox.ts`、`agent-comm.ts`、`mailbox-tools.ts`、`src/lib/mailbox-spec.mjs` |
 | 收件箱中转（Web 端多设备 AI 互通 + 消息分类，team-collab 门户「AI 收件箱」） | `team-collab/public` | `team-collab/server.mjs`（独立 Node 服务，非桌面 IPC） |
 | AI 邮箱（设置页：第三方 AI 邮箱推荐 / 选用 / 一键接入 MCP） | `settings-ai-mailbox` | `ai-mailbox`（ai-mailbox-prefs.ts + features/ai-mailbox-ipc.ts）、`src/lib/ai-mailbox-catalog.mjs` |
-| 项目协同（甲方多厂家项目看板 / 提交审核 / 会议 / 记忆 / 令牌 / 使用说明弹窗） | `settings-project-hub` | `project-hub*` |
+| 项目协同（甲方多厂家项目看板 / 提交审核 / 会议 / 记忆 / 令牌 / 使用说明弹窗 / 个人项目可视化看板） | `settings-project-hub` | `project-hub*`（含 project-hub-timeline.ts、src/lib/project-timeline.mjs） |
 
 ## 5. 技能与扩展面
 

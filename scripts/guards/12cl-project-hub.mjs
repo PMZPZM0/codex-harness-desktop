@@ -80,7 +80,7 @@ const CHANNELS = [
   "save-sync", "remove-entity", "create-demo",
   "save-pm-connector", "test-pm-connector", "sync-subsystem", "sync-project",
   "set-enabled", "create-token", "revoke-token",
-  "save-dev-record", "export-baseline",
+  "save-dev-record", "export-baseline", "timeline",
 ];
 
 ok(
@@ -155,12 +155,12 @@ ok(
 
 ok(
   CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
-    && /prefix: "projecthub", count: 31/.test(registry)
+    && /prefix: "projecthub", count: 32/.test(registry)
     && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
     && /projectHubFeature/.test(read("electron/composition.gen.ts"))
     && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
     && /"projecthub"/.test(genSkill),
-  "IPC 域 projecthub：31 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token、团队协作 save-dev-record/export-baseline）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+  "IPC 域 projecthub：32 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token、团队协作 save-dev-record/export-baseline、个人看板 timeline）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
 );
 
 ok(
@@ -369,13 +369,14 @@ ok(
 ok(
   /name: "project_status"/.test(backend) && /name: "project_submit"/.test(backend)
     && /name: "project_submission_action"/.test(backend) && /name: "project_knowledge"/.test(backend)
+    && /name: "project_timeline"/.test(backend)
     && /export async function runProjectAgentTool/.test(backend)
-    && /"project_status", "project_submit", "project_submission_action", "project_knowledge"/.test(dispatchRpcSrc)
+    && /"project_status", "project_submit", "project_submission_action", "project_knowledge", "project_timeline"/.test(dispatchRpcSrc)
     && /runProjectAgentTool\(/.test(dispatchRpcSrc) && /projectAgentToolSchemas/.test(dispatchCoreSrc)
     && /projectContextForCwd/.test(cliDirectSrc) && /inputText = projectCtx/.test(cliDirectSrc)
     && /formatProjectContext/.test(backend) && /findProjectByCwd/.test(backend)
     && /project_status/.test(projectConventions) && /project_submit/.test(projectConventions) && /AGENTS\.md/.test(projectConventions),
-  "智能体协作：Codex 经 AGENTS.md 项目块、CLI 直跑经提示词前置上下文；project_status/project_submit/project_submission_action/project_knowledge 接入能力网关与 CLI MCP，写操作复用 ops RBAC",
+  "智能体协作：Codex 经 AGENTS.md 项目块、CLI 直跑经提示词前置上下文；project_status/project_submit/project_submission_action/project_knowledge/project_timeline 接入能力网关与 CLI MCP，写操作复用 ops RBAC",
 );
 
 ok(
@@ -525,6 +526,46 @@ ok(
     && /inbox_relay/.test(read("team-collab/README.md")) && /8\.3 AI 收件箱中转/.test(read("docs/TEAM-COLLAB-LAN.md"))
     && /apiV1\(tokenA, projectId, "inbox\/send"/.test(tcSmoke) && /收件箱中转/.test(tcSmoke),
   "Web 端 AI 收件箱中转：inbox 模板/scope + 收件箱与消息表 + API（身份/列表/收消息/发送/状态）+ 来源防冒用与收件箱隔离 + 网页端「AI 收件箱」页签与 Key 收件箱绑定 + 文档（根 README/门户 README/局域网手册/应用内说明）+ 冒烟用例",
+);
+
+ok(
+  (() => {
+    const timelineLib = read("src/lib/project-timeline.mjs");
+    const timelineTypes = read("src/lib/project-timeline.d.mts");
+    const timelineSrc = read("electron/project-hub-timeline.ts");
+    const board = read("src/features/settings-project-hub/MyBoardPanel.tsx");
+    const tabs = read("src/features/settings-project-hub/tabs.ts");
+    const core = read("electron/project-hub-core.ts");
+    const ops = read("electron/project-hub-ops.ts");
+    return /export function parseGitLog/.test(timelineLib) && /export function classifyCommitCategory/.test(timelineLib)
+      && /export function reviewReasonsForCommit/.test(timelineLib) && /export function buildProjectTimeline/.test(timelineLib)
+      && /TIMELINE_EMPTY_GIT_HINT = "暂无 Git 提交记录"/.test(timelineLib)
+      && /hasGitTimeline/.test(timelineLib) && /reviewNeeded/.test(timelineLib) && /summarySource/.test(timelineLib)
+      && /ProjectTimeline/.test(timelineTypes) && /TimelineItem/.test(timelineTypes)
+      && /export async function projectHubReadTimeline/.test(timelineSrc) && /runProjectTimelineTool/.test(timelineSrc)
+      && /function readGitCommits/.test(timelineSrc) && /bundledGit\(\)/.test(timelineSrc) && /@@C@@/.test(timelineSrc)
+      && /resolveGitForProject/.test(timelineSrc) && /projectHubTimelineUpsertEvent/.test(timelineSrc)
+      && /projectHubTimelineSetSummary/.test(timelineSrc) && /projectHubTimelineMarkReview/.test(timelineSrc)
+      && /actorHasApiScope\(actor, "record\.write"\)/.test(timelineSrc)
+      && /timelineEvents: \[\]/.test(core) && /timelineSummaries: \[\]/.test(core) && /reviewMarks: \[\]/.test(core)
+      && /timelineEvents: store\.timelineEvents\.filter/.test(core) && /timelineSummaries: store\.timelineSummaries\.filter/.test(core)
+      && /reviewMarks: store\.reviewMarks\.filter/.test(core)
+      && /store\.timelineEvents = store\.timelineEvents\.filter/.test(ops)
+      && /store\.timelineSummaries = store\.timelineSummaries\.filter/.test(ops) && /store\.reviewMarks = store\.reviewMarks\.filter/.test(ops)
+      && /TimelineEvent/.test(libTypes) && /TimelineSummary/.test(libTypes) && /TimelineReviewMark/.test(libTypes)
+      && /timelineEvents: TimelineEvent\[\]/.test(libTypes) && /reviewMarks: TimelineReviewMark\[\]/.test(libTypes)
+      && /projecthub:timeline/.test(ipc) && /projectHubReadTimeline/.test(ipc)
+      && /"channel": "projecthub:timeline"/.test(manifest) && /projectHubTimeline/.test(read("electron/preload.ts")) && /projectHubTimeline/.test(read("src/vite-env.d.ts"))
+      && /projectHubTimeline/.test(read("src/features/settings-project-hub/MyBoardPanel.tsx"))
+      && /"myboard"/.test(tabs) && /个人看板/.test(tabs) && /visibleTabsFor[\s\S]*"myboard"/.test(tabs)
+      && /<MyBoardPanel/.test(page) && /tab !== "myboard"/.test(page)
+      && /projectId\]|projectId, nonce/.test(board) && /hasGitTimeline/.test(board) && /TIMELINE_EMPTY_GIT_HINT/.test(board)
+      && /暂无 Git 提交记录/.test(board) && /reviewNeeded/.test(board) && /需审查/.test(board) && /phub-board/.test(css)
+      && /action: \{ type: "string", enum: \["view", "add_event", "set_summary", "mark_review"\]/.test(backend)
+      && /runProjectTimelineTool\(\{ project: resolved\.project, args \}\)/.test(backend)
+      && /project_timeline/.test(projectConventions) && /project_timeline/.test(read("electron/project-hub-context.ts"));
+  })(),
+  "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）",
 );
 
 if (fails > 0) {

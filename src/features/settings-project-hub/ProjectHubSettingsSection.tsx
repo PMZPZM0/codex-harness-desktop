@@ -14,6 +14,7 @@ import { DashboardPanel } from "./Dashboard";
 import { DevRecordsPanel } from "./DevRecordsPanel";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { MeetingsPanel } from "./MeetingsPanel";
+import { MyBoardPanel } from "./MyBoardPanel";
 import { PlanPanel } from "./PlanPanel";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { ProjectHubUsageGuide } from "./ProjectHubUsageGuide";
@@ -222,7 +223,11 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
               <span className="phub-project-picker">
                 <AppSelect
                   value={projectId}
-                  onChange={(value) => { setProjectId(value); setTab("overview"); }}
+                  onChange={(value) => {
+                    setProjectId(value);
+                    /* 12-30 个人看板：切换项目后就地按新项目刷新看板数据（其余页签维持先回总览的旧行为）。 */
+                    if (tab !== "myboard") setTab("overview");
+                  }}
                   ariaLabel="切换项目"
                   options={snap.projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
                 />
@@ -287,6 +292,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
             ))}
           </div>
           {tab === "overview" ? <DashboardPanel snapshot={snap} projectId={projectId} onNavigate={setTab} /> : null}
+          {tab === "myboard" ? <MyBoardPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
           {tab === "submissions" ? <SubmissionsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} /> : null}
           {tab === "plan" ? <PlanPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}
           {tab === "meetings" ? <MeetingsPanel snapshot={snap} projectId={projectId} run={run} busy={busy} openAppConfirm={openAppConfirm} /> : null}

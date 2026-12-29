@@ -1328,6 +1328,7 @@ contextBridge.exposeInMainWorld("codex", {
   agentBackupDelete: (input?: { id?: string }) => __ipc("agentbackup:delete", 0, [input]),
   /* 12-29：项目协同——读取当前用户可见的项目快照（已按角色/厂家裁剪；团队模式共享项目主档） */
   projectHubState: () => __ipc("projecthub:state", 0, []),
+  projectHubTimeline: (input: unknown) => __ipc("projecthub:timeline", 1, [input]),
   /* 12-29：项目协同——新建/修改参与单位（甲方/厂家/监理） */
   projectHubSaveCompany: (input?: Record<string, unknown>) => __ipc("projecthub:save-company", 0, [input]),
   /* 12-29：项目协同——新建/修改项目主档（创建人自动成为甲方项目负责人） */

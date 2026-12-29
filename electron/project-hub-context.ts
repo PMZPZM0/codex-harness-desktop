@@ -54,8 +54,9 @@ export function formatProjectContext(input: ProjectContextInput): string {
     `项目工作区：${workspace}`,
     `项目文件/提交目录：${filesRoot}（submissions/drafts 草稿与退回、submissions/pending 待审核、submissions/baselined 已入基线；每条提交目录含 submission.md + 附件）`,
     `当前工作面：待审核 ${input.pendingReview} 条${input.isReviewer ? "（你可评审）" : ""}；我的草稿/退回 ${input.myDrafts} 条`,
-    "可用工具（harness_tools 网关 / CLI 原生 MCP）：project_status（看项目/角色/待审核/详情）、project_submit（存草稿或提交审核，files 传工作区内路径）、project_submission_action（开始审核/通过/退回/重提/入基线/变更）、project_knowledge（查/写项目记忆）。",
+    "可用工具（harness_tools 网关 / CLI 原生 MCP）：project_status（看项目/角色/待审核/详情）、project_submit（存草稿或提交审核，files 传工作区内路径）、project_submission_action（开始审核/通过/退回/重提/入基线/变更）、project_knowledge（查/写项目记忆）、project_timeline（个人看板时间轴：view 查看，add_event / set_summary / mark_review 维护事件归类、每日摘要与审查标记）。",
     "协作约定：先调 project_status 确认项目 id、你的角色与子系统；交付文件写在工作区内再提交；⛔ 权限由主进程按项目角色校验，被拒绝时如实转述，不要绕过或伪造他人操作。",
+    "个人看板维护（AI 持续维护时间轴）：每次完成开发 / 提交 / 评审后，调 project_timeline：add_event 归类事件（feature/fix/refactor/docs/test/chore/review/other + 标题/开发者/日期），set_summary 刷新当日（或某开发者）每日摘要，mark_review 把需要代码审查的提交/变更标为 needs_review（已审完标 reviewed / ignored）。看板按天与开发者汇总、与工具同一份数据。",
   ].join("\n");
 }
 

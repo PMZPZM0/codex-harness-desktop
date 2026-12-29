@@ -81,8 +81,9 @@ function ensureProjectHubAgentsBlock(cwd: string): void {
       "",
       `- 当前目录属于项目「${project.name}」（${project.code}，项目 id：${project.id}）。项目工作区：${project.workspace}`,
       `- 项目主档与提交文件：${filesRoot}/（submissions/drafts 草稿与退回、submissions/pending 待审核、submissions/baselined 已入基线；每条提交有 submission.md + 附件；project.json / README.md 说明结构）。`,
-      "- 可用工具（经 harness_tools 能力网关）：`project_status`（先调它看项目/你的角色/待审核与可做动作）、`project_submit`（保存草稿或提交审核，files 传工作区内路径）、`project_submission_action`（开始审核/通过/退回/重提/入基线/变更）、`project_knowledge`（查/写项目记忆）。",
+      "- 可用工具（经 harness_tools 能力网关）：`project_status`（先调它看项目/你的角色/待审核与可做动作）、`project_submit`（保存草稿或提交审核，files 传工作区内路径）、`project_submission_action`（开始审核/通过/退回/重提/入基线/变更）、`project_knowledge`（查/写项目记忆）、`project_timeline`（个人看板时间轴：view 查看按天/按开发者的 Git 提交与开发时间线，add_event / set_summary / mark_review 归类事件、更新每日摘要、同步审查标记）。",
       "- 协作流程：在项目工作区内写交付文件 → project_submit（submit=true 直接送审）；评审人用 project_submission_action 审核；甲方负责人入基线。⛔ 权限由主进程按项目角色校验，被拒绝时如实转述，不要绕过。",
+      "- 个人看板（AI 持续维护时间轴）：开发/提交/评审完成后调 `project_timeline`：add_event 归类事件、set_summary 更新当日摘要、mark_review 同步审查标记（needs_review / reviewed / ignored），保持个人看板与时间线一致。",
       PROJECT_HUB_MARK_END,
     ].join("\n");
     const current = fs.existsSync(agentsPath) ? fs.readFileSync(agentsPath, "utf8") : "";
