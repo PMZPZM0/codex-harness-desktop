@@ -279,6 +279,8 @@ export function createGroup(input) {
     /* 项目地址（群的工作目录）：派活时作为子会话的 cwd —— 决定伙伴在哪个仓库里干活。
        ⛔ 空串 = 跟随应用默认目录（不编一个路径出来）。 */
     workspace: String(input?.workspace ?? "").trim(),
+    /* 12-29：绑定的项目协同项目 id（绑定后群工作区=项目工作区，成员拿到项目上下文与 project_* 工具）。 */
+    projectId: String(input?.projectId ?? "").trim(),
     /* 群记忆条目：带 type + origin 的结论/约定（见 normalizeMemoryNote） */
     memoryNotes,
     files,

@@ -106,6 +106,12 @@ function authenticate(req: HubHttpRequest): AuthContext {
   return { ok: true, token, via: bearer ? "bearer" : "cookie", user: { ...pub, role: pub.role, enabled: pub.enabled } };
 }
 
+/** 供项目协同 HTTP 路由复用同一套会话鉴权（Bearer / Cookie + CSRF 校验；⛔ 不另写一份）。 */
+export function authenticateHubRequest(req: HubHttpRequest): { ok: true; user: PublicHubUser } | { ok: false; response: HubHttpResponse } {
+  const ctx = authenticate(req);
+  return ctx.ok ? { ok: true, user: ctx.user } : { ok: false, response: ctx.response };
+}
+
 function requireAdmin(ctx: AuthContext): HubHttpResponse | null {
   if (!ctx.ok) return ctx.response;
   const denied = adminDeniedReason(ctx.user);

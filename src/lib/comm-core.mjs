@@ -24,7 +24,7 @@
 export const COMM_TOOL_NAME = "agent_message";
 
 /** 收件箱通道（展示顺序固定）。 */
-export const COMM_CHANNELS = ["tool", "outbox", "hub", "partner", "cli", "scheduler", "manual"];
+export const COMM_CHANNELS = ["tool", "outbox", "hub", "partner", "cli", "scheduler", "projecthub", "manual"];
 
 /** 通道中文标签（收件箱 chip / 通知 / 唤醒正文共用）。 */
 export const COMM_CHANNEL_LABELS = {
@@ -34,6 +34,7 @@ export const COMM_CHANNEL_LABELS = {
   partner: "工作伙伴",
   cli: "CLI 智能体",
   scheduler: "定时任务",
+  projecthub: "项目协同",
   manual: "手动",
 };
 

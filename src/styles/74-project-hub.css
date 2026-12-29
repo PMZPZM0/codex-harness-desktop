@@ -360,3 +360,23 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
   .phub-connector-row { flex-direction: column; }
   .phub-connector-actions { justify-content: flex-start; }
 }
+
+/* ── 12-29：项目协同总开关（默认关闭）+ 小组件联动 ── */
+.phub-enable-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 8px 11px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel); }
+.phub-enable-info { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; min-width: 0; }
+.phub-enable-info strong { font-size: 12px; font-weight: 600; color: var(--text); }
+.phub-enable-info small { font-size: 10.5px; color: var(--muted); }
+.phub-disabled-hero { border: 1px dashed var(--line-soft); border-radius: 14px; padding: 28px 20px; display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; background: var(--panel); }
+.phub-disabled-hero h3 { margin: 0; font-size: 15px; color: var(--text); }
+.phub-disabled-hero > p { margin: 0; max-width: 620px; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.phub-team-link { margin-top: 6px; max-width: 660px; padding: 11px 13px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel); display: flex; flex-direction: column; gap: 7px; align-items: center; }
+.phub-team-link b { font-size: 12px; color: var(--text); }
+.phub-team-link p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.65; }
+.phub-link-btn { margin-left: 8px; border: none; background: transparent; color: var(--accent, #2563eb); font-size: 11.5px; cursor: pointer; text-decoration: underline; padding: 0; }
+.phub-project-summary code { word-break: break-all; font-size: 10.5px; }
+@media (max-width: 640px) { .phub-enable-info { display: none; } .phub-enable-bar { justify-content: flex-end; } }
+
+/* ── 12-29：项目 API 令牌 ── */
+.phub-token-box { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); }
+.phub-token-box code { flex: 1; min-width: 0; font-size: 11px; word-break: break-all; user-select: all; }
+.phub-table tr.is-revoked { opacity: .58; }

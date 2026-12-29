@@ -49,6 +49,10 @@ export function normalizeInboxMessage(input, now = Date.now()) {
     taskId: text(src.taskId, 100) || "",
     runId: text(src.runId, 100) || "",
     scheduledTaskId: text(src.scheduledTaskId, 100) || "",
+    /* 12-29：项目协同审批联动（收件箱里区分「智能体沟通」与「待审批」：审批用独立图标/颜色 + 跳转项目协同）。 */
+    projectId: text(src.projectId, 100) || "",
+    submissionId: text(src.submissionId, 100) || "",
+    approval: src.approval === true || String(src.approval ?? "") === "true" || String(src.approval ?? "") === "1",
     wake: src.wake === true || String(src.wake ?? "") === "true" || String(src.wake ?? "") === "1",
     wokenAt: src.wokenAt && Number.isFinite(Number(src.wokenAt)) ? Number(src.wokenAt) : null,
     wakeMethod: text(src.wakeMethod, 20),

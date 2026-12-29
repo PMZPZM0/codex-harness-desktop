@@ -113,6 +113,8 @@ type Props = {
   onSetRules: (text: string) => Promise<{ ok: boolean; error?: string }>;
   /** 项目地址（群的工作目录） */
   onSetWorkspace: (workspace: string) => Promise<{ ok: boolean; error?: string }>;
+  /** 12-29：绑定项目协同项目（空串=解绑）。 */
+  onSetProject?: (projectId: string) => Promise<{ ok: boolean; error?: string }>;
   onSetFiles: (files: TeamFile[]) => Promise<{ ok: boolean; error?: string }>;
   /** 清空聊天记录（只清群日志；伙伴的子会话不动） */
   onClearMessages?: () => Promise<{ ok: boolean; error?: string; cleared?: number }>;
@@ -251,7 +253,7 @@ function TeamQuoteBlock({ quote, nameOf, faceOfId, mentionCandidates, mentionPar
  *  ⛔ 11-09 加部件时把原来的注释挤开了，守卫【295】会盯「导出函数必须有中文文档注释」，别再挪。 */
 export function TeamGroupView({
   app, botCtx, allGroups, group, rows, issues, busy, notice, limit,
-  onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles,
+  onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetProject, onSetFiles,
   onDeleteGroup, onClearMessages, onRename, onSend,
   onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule,
   onStopPartner, onStopAll, threadsOfMember, live, replyMode, messageForm, onOpenModelSettings, onOpenThread, goneThreads, onSetAvatar, onRenameMember, onSetMessageLayout, onSetReplyMode, onSetMessageForm, dialogFlow, onSetDialogFlow,
@@ -1599,6 +1601,7 @@ export function TeamGroupView({
             onSetMemory={onSetMemory}
             onSetRules={onSetRules}
             onSetWorkspace={onSetWorkspace}
+            onSetProject={onSetProject}
             onSetFiles={onSetFiles}
             onClearMessages={onClearMessages}
             onDeleteGroup={onDeleteGroup}

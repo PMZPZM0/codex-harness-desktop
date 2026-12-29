@@ -595,6 +595,8 @@ contextBridge.exposeInMainWorld("codex", {
   harnessTeamSetSchedule: (groupId: string, list: unknown) => __ipc("harness-team:set-schedule", 2, [groupId, list]),
   /* 团队模式：群项目地址（派活时作为子会话 cwd） */
   harnessTeamSetWorkspace: (groupId: string, workspace: string) => __ipc("harness-team:set-workspace", 2, [groupId, workspace]),
+  /* 12-29：工作伙伴群绑定项目协同项目（绑定后群工作区=项目工作区；成员派活带项目上下文与 project_* 工具） */
+  harnessTeamSetProject: (groupId: string, projectId: string) => __ipc("harness-team:set-project", 2, [groupId, projectId]),
   /* 团队模式：停止某个伙伴当前这一回合 */
   harnessTeamStop: (input: Record<string, unknown>) => __ipc("harness-team:stop", 1, [input]),
   /* 群聊伙伴会话台账（只读）：侧栏给这些普通会话打「伙伴」标签 */
@@ -1364,6 +1366,12 @@ contextBridge.exposeInMainWorld("codex", {
   projectHubSyncSubsystem: (input?: Record<string, unknown>) => __ipc("projecthub:sync-subsystem", 0, [input]),
   /* 12-29：项目协同——手动批量同步项目内所有已配置连接器的子系统（厂家只同步本厂家） */
   projectHubSyncProject: (input?: Record<string, unknown>) => __ipc("projecthub:sync-project", 0, [input]),
+  /* 12-29：项目协同总开关（默认关闭：开启后才注入项目上下文/工具与收件箱审批通知；仅系统管理员） */
+  projectHubSetEnabled: (enabled: boolean) => __ipc("projecthub:set-enabled", 1, [enabled]),
+  /* 12-29：项目协同——创建项目 API 令牌（容器/远程智能体；原值只返回一次，落盘只存 hash） */
+  projectHubCreateToken: (input?: Record<string, unknown>) => __ipc("projecthub:create-token", 0, [input]),
+  /* 12-29：项目协同——吊销项目 API 令牌（立即失效） */
+  projectHubRevokeToken: (input?: Record<string, unknown>) => __ipc("projecthub:revoke-token", 0, [input]),
   /* 12-29：项目协同——按类型删除条目（逐类鉴权；有引用的子系统/交付物拒绝删除） */
   projectHubRemoveEntity: (input: { entityType?: string; entityId?: string }) => __ipc("projecthub:remove-entity", 1, [input]),
   /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */

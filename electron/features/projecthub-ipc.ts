@@ -1,7 +1,7 @@
 /**
  * projecthub（域，12-29）—— 项目协同（甲方多厂家项目总控 / 提交审核 / 会议决议 / 记忆治理）。
  *
- * 通道（26 条）：
+ * 通道（29 条）：
  *   state / save-company / save-project / delete-project / save-member / remove-member
  *   save-subsystem / save-milestone / save-deliverable / save-submission / submission-action
  *   save-meeting / meeting-action / save-decision / decision-action / save-action / save-risk
@@ -36,6 +36,9 @@ import {
   projectHubSaveSubsystem,
   projectHubSaveSync,
   projectHubSavePmConnector,
+  projectHubSetEnabled,
+  projectHubCreateToken,
+  projectHubRevokeToken,
   projectHubSubmissionAction,
   projectHubSyncProject,
   projectHubSyncSubsystem,
@@ -70,6 +73,9 @@ const PROJECT_HUB_CHANNELS = [
   "projecthub:test-pm-connector",
   "projecthub:sync-subsystem",
   "projecthub:sync-project",
+  "projecthub:set-enabled",
+  "projecthub:create-token",
+  "projecthub:revoke-token",
 ];
 
 type Bag = Record<string, unknown>;
@@ -115,6 +121,9 @@ export const projectHubFeature = defineFeature<null>({
     ipcHost.handle("projecthub:test-pm-connector", (_event, input: unknown) => projectHubTestPmConnector(asInput(input)));
     ipcHost.handle("projecthub:sync-subsystem", (_event, input: unknown) => projectHubSyncSubsystem(asInput(input)));
     ipcHost.handle("projecthub:sync-project", (_event, input: unknown) => projectHubSyncProject(asInput(input)));
+    ipcHost.handle("projecthub:set-enabled", (_event, enabled: unknown) => projectHubSetEnabled(enabled === true));
+    ipcHost.handle("projecthub:create-token", (_event, input: unknown) => projectHubCreateToken(asInput(input)));
+    ipcHost.handle("projecthub:revoke-token", (_event, input: unknown) => projectHubRevokeToken(asInput(input)));
     /* 自动同步定时器跟域生命周期走（ctx.effect 是释放钩子，不是立即执行）。 */
     const stopAutoSync = startProjectHubAutoSync();
     ctx.effect(() => { stopAutoSync(); });

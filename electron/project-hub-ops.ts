@@ -2,6 +2,7 @@
  * 项目协同主进程操作层（12-29）：单位/项目/成员、子系统/里程碑/交付物/风险、提交审核状态机、
  * 会议/决议/待办、记忆治理、同步对账、通用删除。存储与 actor/快照在 project-hub-core.ts。
  */
+import path from "node:path";
 import type {
   ActionItem, AgendaItem, Company, Decision, Deliverable, KnowledgeEntry, KnowledgeScope, Meeting,
   MeetingParticipant, Milestone, Project, ProjectHubStore, ProjectMember, Risk, Submission,
@@ -15,12 +16,55 @@ import {
   validateSubmissionInput,
 } from "../src/lib/project-hub.mjs";
 import { normalizePmConfig } from "../src/lib/project-hub-sync.mjs";
+import { defaultProjectWorkspace } from "./project-hub-paths";
 import { removePmSecret } from "./project-hub-secrets";
+import { ensureProjectLayout, exportProjectMemory, removeSubmissionArtifacts, syncSubmissionToWorkspace } from "./project-hub-workspace";
 import {
   arr, bool, errText, hubUserOptions, logActivity, op, recordSubmissionHistory, requireProject,
   safeAgenda, safeAttachments, safeParticipants, str, uid,
   type Access, type Actor, type Input, type OpResult,
 } from "./project-hub-core";
+
+/* ── 工作区 / 提交文件 / 收件箱联动小工具 ─────────────────────────────────── */
+
+/** 工作区入参：非绝对路径拒绝；空值回落现有或默认目录。 */
+function normalizeWorkspaceInput(raw: unknown, fallback: string): string {
+  const value = str(raw);
+  if (!value) return fallback;
+  if (!path.isAbsolute(value)) throw new Error("项目工作区必须是绝对路径");
+  return path.resolve(value);
+}
+
+/** 把提交同步进项目工作区（阶段目录 + submission.md + 复制附件）；失败降级为 warnings，不影响主数据落盘。 */
+function syncSubmissionFiles(project: Project, submission: Submission, files: string[]): { warnings: string[]; workspacePath: string } {
+  try {
+    const res = syncSubmissionToWorkspace(project, submission, files);
+    submission.attachments = res.attachments;
+    submission.workspacePath = res.workspacePath;
+    return { warnings: res.warnings, workspacePath: res.workspacePath };
+  } catch (error) {
+    return { warnings: [`工作区文件写入失败：${errText(error)}`], workspacePath: "" };
+  }
+}
+
+/** 项目记忆导出到工作区（只导出主档/接口共享，⛔ 不含厂家私有记忆）。 */
+function refreshWorkspaceMemory(project: Project, store: ProjectHubStore): void {
+  try {
+    const entries = store.knowledge.filter((k) => k.projectId === project.id && k.scope !== "vendor" && k.authority !== "superseded");
+    exportProjectMemory(project, entries);
+  } catch { /* 导出失败不影响主数据 */ }
+}
+
+/** 项目协同审批消息写入收件箱（失败不阻断业务操作）。 */
+async function notifyAsync(input: Parameters<typeof import("./project-hub-notify").notifyProjectEvent>[0]): Promise<void> {
+  try {
+    /* 总开关关闭时不产生收件箱审批通知（关闭态不打扰正常对话）。 */
+    const { isProjectHubEnabledSync } = await import("./project-hub-prefs");
+    if (!isProjectHubEnabledSync()) return;
+    const mod = await import("./project-hub-notify");
+    await mod.notifyProjectEvent(input);
+  } catch { /* 收件箱写入失败不影响提交状态流转 */ }
+}
 
 /* ── 单位 / 项目 / 成员 ─────────────────────────────────────────────────── */
 
@@ -54,6 +98,22 @@ export async function projectHubSaveCompany(input: Input): Promise<OpResult> {
   });
 }
 
+/** 打开/关闭项目协同总开关（默认关闭；仅系统管理员；团队模式下存在共享主档里全员生效）。 */
+export async function projectHubSetEnabled(enabled: boolean): Promise<OpResult> {
+  return op(({ store, actor }) => {
+    if (!actor.isHubAdmin) throw new Error("只有系统管理员可以开关项目协同");
+    const next = enabled === true;
+    store.prefs = { ...(store.prefs ?? { enabled: false }), enabled: next };
+    /* 开启时顺手确保所有项目工作区目录/说明就绪（幂等；失败不阻断开关）。 */
+    if (next) {
+      for (const project of store.projects) {
+        try { ensureProjectLayout(project); } catch { /* 单个项目目录不可写不阻断 */ }
+      }
+    }
+    return { enabled: next };
+  });
+}
+
 /** 新建或修改项目主档（新项目自动把创建人登记为甲方项目负责人）。 */
 export async function projectHubSaveProject(input: Input): Promise<OpResult> {
   return op(({ store, actor }) => {
@@ -68,6 +128,7 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
         code: str(input?.code).toUpperCase().slice(0, 40),
         clientCompanyId: str(input?.clientCompanyId),
         description: str(input?.description).slice(0, 4000),
+        workspace: normalizeWorkspaceInput(input?.workspace, defaultProjectWorkspace(projectId)),
         status: "active",
         startDate: str(input?.startDate),
         targetDate: str(input?.targetDate),
@@ -78,8 +139,9 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
         subsystems: [], milestones: [], deliverables: [],
       };
       store.projects.push(project);
+      ensureProjectLayout(project);
       logActivity(store, projectId, actor, "project", `创建项目「${project.name}」`, { type: "project", id: projectId });
-      return { id: projectId };
+      return { id: projectId, workspace: project.workspace };
     }
     const { project, access } = requireProject(store, actor, id);
     if (!access.canManageProject) throw new Error("只有甲方项目负责人（或系统管理员）可以修改项目设置");
@@ -92,9 +154,11 @@ export async function projectHubSaveProject(input: Input): Promise<OpResult> {
     project.status = ["active", "on_hold", "closed"].includes(str(input?.status)) ? str(input.status) as Project["status"] : project.status;
     project.startDate = str(input?.startDate);
     project.targetDate = str(input?.targetDate);
+    project.workspace = normalizeWorkspaceInput(input?.workspace, project.workspace || defaultProjectWorkspace(project.id));
+    ensureProjectLayout(project);
     project.updatedAt = Date.now();
     logActivity(store, id, actor, "project", `更新项目设置「${project.name}」`, { type: "project", id });
-    return { id };
+    return { id, workspace: project.workspace };
   });
 }
 
@@ -340,6 +404,7 @@ export async function projectHubSaveSubmission(input: Input): Promise<OpResult> 
     if (id && !existing) throw new Error("提交不存在");
     const typeRaw = str(input?.type);
     const type = (["requirement", "design", "deliverable", "report", "issue", "change"].includes(typeRaw) ? typeRaw : "deliverable") as Submission["type"];
+    const fileInputs = arr<unknown>(input?.files).map((v) => str(v)).filter(Boolean);
     const baseFields = {
       title: str(input?.title).slice(0, 160),
       type,
@@ -358,9 +423,10 @@ export async function projectHubSaveSubmission(input: Input): Promise<OpResult> 
       if (baseFields.deliverableId && !project.deliverables.some((d) => d.id === baseFields.deliverableId)) throw new Error("关联的交付物不存在");
       const before = existing.status;
       Object.assign(existing, baseFields);
+      const synced = syncSubmissionFiles(project, existing, fileInputs);
       recordSubmissionHistory(existing, actor, access.roleLabel, "edit", before, before, str(input?.comment) || undefined);
       logActivity(store, project.id, actor, "submission", `修改提交 ${existing.code}「${existing.title}」`, { type: "submission", id: existing.id });
-      return { id: existing.id, code: existing.code };
+      return { id: existing.id, code: existing.code, workspacePath: synced.workspacePath, warnings: synced.warnings };
     }
     if (baseFields.deliverableId && !project.deliverables.some((d) => d.id === baseFields.deliverableId)) throw new Error("关联的交付物不存在");
     const sub: Submission = {
@@ -370,14 +436,15 @@ export async function projectHubSaveSubmission(input: Input): Promise<OpResult> 
     };
     recordSubmissionHistory(sub, actor, access.roleLabel, "create", "", "draft");
     store.submissions.push(sub);
+    const syncedNew = syncSubmissionFiles(project, sub, fileInputs);
     logActivity(store, project.id, actor, "submission", `创建提交 ${sub.code}「${sub.title}」`, { type: "submission", id: sub.id });
-    return { id: sub.id, code: sub.code };
+    return { id: sub.id, code: sub.code, workspacePath: syncedNew.workspacePath, warnings: syncedNew.warnings };
   });
 }
 
 /** 执行提交工作流动作：submit / start_review / approve / return / resubmit / baseline / change / delete。 */
 export async function projectHubSubmissionAction(input: Input): Promise<OpResult> {
-  return op(({ store, actor }) => {
+  return op(async ({ store, actor }) => {
     const sub = store.submissions.find((s) => s.id === str(input?.id));
     if (!sub) throw new Error("提交不存在");
     const { project, access } = requireProject(store, actor, sub.projectId);
@@ -385,8 +452,10 @@ export async function projectHubSubmissionAction(input: Input): Promise<OpResult
     const comment = str(input?.comment).slice(0, 4000);
     const allowed = submissionAllowedActions(actor, project, sub);
     if (!allowed.includes(action)) throw new Error("当前角色或状态不能执行这个操作");
+    const sysNameOf = (subsystemId?: string) => project.subsystems.find((s) => s.id === subsystemId)?.name ?? "";
     if (action === "delete") {
       store.submissions = store.submissions.filter((s) => s.id !== sub.id);
+      removeSubmissionArtifacts(project, sub);
       logActivity(store, project.id, actor, "submission", `删除草稿 ${sub.code}「${sub.title}」`, { type: "submission", id: sub.id });
       return { deleted: sub.id };
     }
@@ -407,8 +476,14 @@ export async function projectHubSubmissionAction(input: Input): Promise<OpResult
       };
       recordSubmissionHistory(change, actor, access.roleLabel, "change", "", "draft", comment || `基于基线条目 ${sub.code} 发起变更`);
       store.submissions.push(change);
+      const syncedChange = syncSubmissionFiles(project, change, arr<unknown>(input?.files).map((v) => str(v)).filter(Boolean));
       logActivity(store, project.id, actor, "submission", `基于 ${sub.code} 发起变更 ${change.code}`, { type: "submission", id: newId });
-      return { id: newId, code: change.code };
+      await notifyAsync({
+        event: "change", projectId: project.id, projectName: project.name, submissionId: change.id, submissionCode: change.code,
+        title: change.title, fromName: actor.name, toName: "甲方评审人", subsystemName: sysNameOf(change.subsystemId),
+        version: change.version, comment: comment || `基于 ${sub.code} 发起变更`, workspacePath: syncedChange.workspacePath,
+      });
+      return { id: newId, code: change.code, workspacePath: syncedChange.workspacePath, warnings: syncedChange.warnings };
     }
     const transition = submissionTransitionOf(action, sub);
     if (!transition.ok) throw new Error(transition.reason || "状态转移不合法");
@@ -438,9 +513,25 @@ export async function projectHubSubmissionAction(input: Input): Promise<OpResult
       }
     }
     recordSubmissionHistory(sub, actor, access.roleLabel, action, before, sub.status, comment || undefined);
+    /* 状态流转后同步工作区目录（草稿/待审核/已入基线）并刷新 submission.md。 */
+    const synced = syncSubmissionFiles(project, sub, []);
     const verb = SUBMISSION_ACTION_LABELS[action] ?? action;
     logActivity(store, project.id, actor, "submission", `${verb}：${sub.code}「${sub.title}」${comment ? `（${comment.slice(0, 80)}）` : ""}`, { type: "submission", id: sub.id });
-    return { id: sub.id, status: sub.status, version: sub.version };
+    /* 收件箱联动：提交/重提/发起变更 → 通知评审人；退回/通过/入基线 → 通知提交人。 */
+    if (action === "submit" || action === "resubmit") {
+      await notifyAsync({
+        event: action === "resubmit" ? "resubmitted" : "submitted", projectId: project.id, projectName: project.name,
+        submissionId: sub.id, submissionCode: sub.code, title: sub.title, fromName: actor.name, toName: "甲方评审人",
+        subsystemName: sysNameOf(sub.subsystemId), version: sub.version, comment: sub.description?.slice(0, 200), workspacePath: synced.workspacePath,
+      });
+    } else if (action === "return" || action === "approve" || action === "baseline") {
+      await notifyAsync({
+        event: action === "return" ? "returned" : action === "approve" ? "approved" : "baselined", projectId: project.id, projectName: project.name,
+        submissionId: sub.id, submissionCode: sub.code, title: sub.title, fromName: actor.name, toName: sub.authorName || "提交人",
+        subsystemName: sysNameOf(sub.subsystemId), version: sub.version, comment, workspacePath: synced.workspacePath,
+      });
+    }
+    return { id: sub.id, status: sub.status, version: sub.version, workspacePath: synced.workspacePath, warnings: synced.warnings };
   });
 }
 
@@ -524,6 +615,7 @@ export async function projectHubMeetingAction(input: Input): Promise<OpResult> {
       }
     }
     logActivity(store, project.id, actor, "meeting", `${MEETING_ACTION_TEXT[action] ?? action}：${meeting.code}「${meeting.title}」${confirmedDecisions ? `（确认 ${confirmedDecisions} 条决议、写入主档 ${promotedKnowledge} 条）` : ""}`, { type: "meeting", id: meeting.id });
+    refreshWorkspaceMemory(project, store);
     return { id: meeting.id, status: meeting.status, from: before, confirmedDecisions, promotedKnowledge };
   });
 }
@@ -608,9 +700,11 @@ export async function projectHubDecisionAction(input: Input): Promise<OpResult> 
       }
       next.knowledgeId = entry.id;
       logActivity(store, project.id, actor, "decision", `以 ${next.code} 替代决议 ${decision.code}`, { type: "decision", id: next.id });
+      refreshWorkspaceMemory(project, store);
       return { id: next.id, code: next.code, superseded: decision.id };
     }
     logActivity(store, project.id, actor, "decision", `${action === "confirm" ? "确认决议" : "废止决议"} ${decision.code}「${decision.title}」`, { type: "decision", id: decision.id });
+    refreshWorkspaceMemory(project, store);
     return { id: decision.id, status: decision.status, knowledgeId: decision.knowledgeId };
   });
 }
@@ -712,6 +806,7 @@ export async function projectHubSaveKnowledge(input: Input): Promise<OpResult> {
       const conflict = findKnowledgeConflict(store, project.id, { id: existing.id, scope, companyId, title, body });
       existing.conflictOf = conflict?.id;
       logActivity(store, project.id, actor, "knowledge", `更新记忆 ${existing.code}「${existing.title}」（${KNOWLEDGE_SCOPE_LABELS[scope]}）`, { type: "knowledge", id: existing.id });
+      refreshWorkspaceMemory(project, store);
       return { id: existing.id, conflictOf: existing.conflictOf };
     }
     const conflict = findKnowledgeConflict(store, project.id, { scope, companyId, title, body });
@@ -724,6 +819,7 @@ export async function projectHubSaveKnowledge(input: Input): Promise<OpResult> {
     };
     store.knowledge.push(entry);
     logActivity(store, project.id, actor, "knowledge", `新增${KNOWLEDGE_SCOPE_LABELS[scope]}记忆 ${entry.code}「${entry.title}」${conflict ? "（检测到同名冲突）" : ""}`, { type: "knowledge", id: entry.id });
+    refreshWorkspaceMemory(project, store);
     return { id: entry.id, code: entry.code, conflictOf: entry.conflictOf };
   });
 }
@@ -759,6 +855,7 @@ export async function projectHubKnowledgeAction(input: Input): Promise<OpResult>
       entry.authority = requested === "authoritative" ? "authoritative" : "confirmed";
       entry.conflictOf = undefined; entry.confirmedBy = actor.id; entry.confirmedByName = actor.name; entry.confirmedAt = now; entry.updatedAt = now;
       logActivity(store, project.id, actor, "knowledge", `确认${KNOWLEDGE_SCOPE_LABELS[entry.scope]}记忆 ${entry.code}「${entry.title}」为${KNOWLEDGE_AUTHORITY_LABELS[entry.authority]}`, { type: "knowledge", id: entry.id });
+      refreshWorkspaceMemory(project, store);
       return { id: entry.id, authority: entry.authority };
     }
     if (action === "supersede") {
@@ -781,6 +878,7 @@ export async function projectHubKnowledgeAction(input: Input): Promise<OpResult>
       store.knowledge.push(next);
       entry.authority = "superseded"; entry.supersededById = next.id; entry.updatedAt = now;
       logActivity(store, project.id, actor, "knowledge", `以 ${next.code} 取代记忆 ${entry.code}「${entry.title}」`, { type: "knowledge", id: next.id });
+      refreshWorkspaceMemory(project, store);
       return { id: next.id, code: next.code, superseded: entry.id };
     }
     throw new Error("不支持的记忆操作");

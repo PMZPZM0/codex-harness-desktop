@@ -15,7 +15,7 @@ const ProjectHubSettingsSection = lazy(() => import("../../../../../settings-pro
 export function teamPages(app: HarnessAppApi): Partial<Record<SettingsPage, SettingsPageEntry>> {
   return {
     "project-hub": {
-      render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} />,
+      render: () => <ProjectHubSettingsSection onNotice={app.setNotice} openAppConfirm={app.openAppConfirm} onOpenTeamPage={() => app.setSettingsPage("team")} />,
     },
     team: {
       /* ⛔ 11-07 用户令「正反向联动做好一点」：群消息里的「来源」要能打开那条会话。

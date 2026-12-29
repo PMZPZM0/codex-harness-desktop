@@ -153,3 +153,29 @@ test("编号 / 指标 / 子系统矩阵 / 筛选：真实计算不退化为常�
   assert.equal(filterSubmissions(submissions, { query: "接口" }).length, 1);
   assert.equal(filterSubmissions(submissions, { subsystemId: "s2" }).length, 1);
 });
+
+test("项目 API 令牌身份：只在其绑定项目上按令牌角色生效，不是系统管理员，不能访问别的项目", () => {
+  const project = {
+    id: "p1", name: "项目", code: "P1", clientCompanyId: "co_client", status: "active", createdAt: 1,
+    members: [], subsystems: [{ id: "s1", name: "子系统", vendorCompanyId: "co_a", status: "in_progress" }],
+    milestones: [], deliverables: [],
+  };
+  const tokenActor = { id: "token:t1", name: "令牌:容器", projectRole: "vendor_pm", companyId: "co_a", projectId: "p1" };
+  const access = projectAccessOf(tokenActor, project);
+  assert.ok(access);
+  assert.equal(access.role, "vendor_pm");
+  assert.equal(access.isAdmin, false);
+  assert.equal(access.isVendor, true);
+  assert.equal(access.canManageProject, false);
+  assert.equal(access.canManageSchedule, true);
+  assert.equal(access.canWriteVendorKnowledge("co_a"), true);
+  assert.equal(access.canWriteVendorKnowledge("co_b"), false);
+  /* 换一个项目：令牌绑定 p1 ⇒ p1 的访问权不生效 */
+  assert.equal(projectAccessOf(tokenActor, { ...project, id: "p2" }), null);
+  /* 观察员令牌只读 */
+  const observer = projectAccessOf({ ...tokenActor, projectRole: "observer" }, project);
+  assert.equal(observer.canCreateSubmission, false);
+  assert.equal(observer.canReview, false);
+  /* 非法角色按无权限 */
+  assert.equal(projectAccessOf({ ...tokenActor, projectRole: "super_admin" }, project), null);
+});

@@ -12,10 +12,11 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { hubBootState } from "./hub/runtime-state";
 import { publicUsers } from "./hub/store";
-import { projectHubStoreFile } from "./project-hub-paths";
+import { defaultProjectWorkspace, projectHubStoreFile } from "./project-hub-paths";
 import { pmHasSecret } from "./project-hub-secrets";
 import type {
   ActionItem,
@@ -32,6 +33,7 @@ import type {
   MeetingParticipant,
   Milestone,
   Project,
+  ProjectApiToken,
   ProjectHubSnapshot,
   ProjectHubStore,
   ProjectMember,
@@ -83,8 +85,18 @@ export const uid = (prefix: string): string => `${prefix}_${randomUUID().slice(0
 /** 异常转可读中文文本（Error.message 或 String）。 */
 export const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** 当前登录者（个人模式 = 本机管理员；团队模式 = 主进程记录的登录用户，⛔ 不信渲染层）。 */
+/** HTTP / 远程请求作用域内的 actor 覆盖（⛔ 仅由已鉴权的服务端调用 runWithActorContext 写入，不暴露给渲染层）。 */
+const actorOverride = new AsyncLocalStorage<Actor>();
+
+/** 在指定身份下执行一段异步逻辑（Hub HTTP 请求 / 项目 API 令牌用；退出后恢复）。 */
+export function runWithActorContext<T>(actor: Actor, fn: () => Promise<T> | T): Promise<T> {
+  return Promise.resolve(actorOverride.run(actor, fn));
+}
+
+/** 当前登录者（个人模式 = 本机管理员；团队模式 = 主进程记录的登录用户，⛔ 不信渲染层；HTTP 请求可被 runWithActorContext 覆盖）。 */
 export function currentActor(): Actor {
+  const scoped = actorOverride.getStore();
+  if (scoped) return scoped;
   const state = hubBootState();
   if (state.mode === "team") {
     if (!state.authenticated || !state.user) throw new Error("请先登录（团队模式下需要登录后使用项目协同）");
@@ -124,7 +136,7 @@ function emptyStore(): ProjectHubStore {
   return {
     version: 1, updatedAt: Date.now(),
     companies: [], projects: [], submissions: [], meetings: [], decisions: [],
-    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], activity: [],
+    actions: [], risks: [], knowledge: [], syncLogs: [], syncLinks: [], apiTokens: [], prefs: { enabled: false }, activity: [],
   };
 }
 
@@ -136,6 +148,7 @@ function normalizeStore(raw: unknown): ProjectHubStore {
   base.companies = arr<Company>(doc.companies);
   base.projects = arr<Project>(doc.projects).map((p) => ({
     ...p,
+    workspace: str(p.workspace) || defaultProjectWorkspace(String(p.id ?? "")),
     members: arr<ProjectMember>(p.members),
     subsystems: arr<Subsystem>(p.subsystems),
     milestones: arr<Milestone>(p.milestones),
@@ -149,6 +162,8 @@ function normalizeStore(raw: unknown): ProjectHubStore {
   base.knowledge = arr<KnowledgeEntry>(doc.knowledge).map((k) => ({ ...k, tags: arr<string>(k.tags) }));
   base.syncLogs = arr<SyncLog>(doc.syncLogs);
   base.syncLinks = arr<SyncLink>(doc.syncLinks);
+  base.apiTokens = arr<ProjectApiToken>(doc.apiTokens);
+  base.prefs = { enabled: doc.prefs?.enabled === true };
   base.activity = arr<ActivityEntry>(doc.activity);
   return base;
 }
@@ -210,7 +225,8 @@ export async function withStore<T>(fn: (store: ProjectHubStore) => Promise<T> | 
 
 /* ── 可见性过滤与快照 ───────────────────────────────────────────────────── */
 
-function canSeeSubmission(project: Project, access: Access, actor: Actor, sub: Submission): boolean {
+/** 提交对当前操作者是否可见（甲方/观察员/作者本人/同厂家；厂家之间互相隔离）。 */
+export function canSeeSubmission(project: Project, access: Access, actor: Actor, sub: Submission): boolean {
   if (access.visibleAllVendorKnowledge || access.isObserver) return true;
   if (String(sub.authorId ?? "") === actor.id) return true;
   const sys = project.subsystems.find((s) => s.id === sub.subsystemId);
@@ -258,6 +274,7 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
   const state = hubBootState();
   return {
     ok: true,
+    enabled: store.prefs?.enabled === true,
     actor,
     hubMode: state.mode,
     teamMode: state.teamMode,
@@ -273,6 +290,8 @@ export function buildSnapshot(store: ProjectHubStore, actor: Actor): ProjectHubS
     knowledge: store.knowledge.filter((k) => knowledgeVisibleTo(actor, byId.get(k.projectId) ?? null, k)),
     syncLogs,
     syncLinks,
+    /* 项目 API 令牌：只给可见项目、公开字段（⛔ hash 永不出主进程）。 */
+    projectTokens: store.apiTokens.filter((t) => pids.has(t.projectId)).map(({ hash: _hash, ...rest }) => rest),
     activity: store.activity.filter((a) => pids.has(a.projectId)).slice(-300),
   };
 }

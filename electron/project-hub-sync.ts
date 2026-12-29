@@ -9,6 +9,7 @@
  * ⛔ 权限全在主进程判（actor 取自登录态）；令牌只在 pm-secrets.json，返回渲染层的只有 hasToken。
  */
 import { broadcastHarnessEvent } from "./features/window-bus";
+import { isProjectHubEnabledSync } from "./project-hub-prefs";
 import { hubBootState } from "./hub/runtime-state";
 import { pmPull, pmPush, pmPing, type PmPushResult } from "./project-hub-pm";
 import { pmConnectorReady, normalizePmConfig, normalizePmUrl, planPushItems, applyPushResults, pullExternalItems, PM_SYNC_LIMITS } from "../src/lib/project-hub-sync.mjs";
@@ -387,6 +388,7 @@ function dueSubsystems(store: ProjectHubStore, now: number): Array<{ subsystemId
 }
 
 async function autoSyncTick(): Promise<void> {
+  if (!isProjectHubEnabledSync()) return;
   const boot = hubBootState();
   if (boot.mode === "team" && !boot.authenticated) return;
   let store: ProjectHubStore;

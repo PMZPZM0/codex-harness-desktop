@@ -3,7 +3,11 @@
 export type ProjectRoleId = "client_pm" | "client_reviewer" | "vendor_pm" | "vendor_member" | "observer";
 export type ProjectRoleMeta = { id: ProjectRoleId; label: string; group: "client" | "vendor" | "observer"; hint: string };
 
-export type HubActor = { id: string; name: string; username?: string; isHubAdmin?: boolean; mode?: string };
+export type HubActor = {
+  id: string; name: string; username?: string; isHubAdmin?: boolean; mode?: string;
+  /** 项目 API 令牌（容器 / 远程智能体）带上的受限身份：只在本项目按指定角色生效。 */
+  projectRole?: ProjectRoleId; companyId?: string; projectId?: string;
+};
 
 export type CompanyKind = "client" | "vendor" | "supervisor" | "other";
 export type Company = { id: string; name: string; shortName?: string; kind: CompanyKind; contact?: string; createdAt: number; updatedAt?: number };
@@ -83,6 +87,8 @@ export type Project = {
   id: string;
   name: string;
   code: string;
+  /** 项目工作区（绝对路径）：项目文件与提交文件落在这里的 .codex-harness/project/ 下。 */
+  workspace?: string;
   clientCompanyId: string;
   description?: string;
   status: "active" | "on_hold" | "closed";
@@ -99,7 +105,7 @@ export type Project = {
 
 export type SubmissionStatus = "draft" | "submitted" | "reviewing" | "approved" | "returned" | "baselined";
 export type SubmissionType = "requirement" | "design" | "deliverable" | "report" | "issue" | "change";
-export type SubmissionAttachment = { id: string; name: string; kind: "file" | "link"; value: string };
+export type SubmissionAttachment = { id: string; name: string; kind: "file" | "link"; value: string; size?: number };
 
 export type SubmissionHistory = {
   id: string;
@@ -144,6 +150,8 @@ export type Submission = {
   dueDate?: string;
   changeOfId?: string;
   supersedesId?: string;
+  /** 本次提交在项目工作区的落盘目录（相对工作区：.codex-harness/project/submissions/<stage>/<code>）。 */
+  workspacePath?: string;
   supersededById?: string;
   history: SubmissionHistory[];
 };
@@ -311,6 +319,22 @@ export type ActivityEntry = {
 
 export type ProjectHubActivity = ActivityEntry;
 
+export type ProjectApiToken = {
+  id: string;
+  projectId: string;
+  label: string;
+  /** 令牌 sha256（⛔ 原值只在创建时返回一次，快照永不返回 hash）。 */
+  hash: string;
+  role: ProjectRoleId;
+  companyId?: string;
+  createdBy?: string;
+  createdByName?: string;
+  createdAt: number;
+  lastUsedAt?: number;
+  revokedAt?: number;
+};
+export type PublicProjectToken = Omit<ProjectApiToken, "hash">;
+
 export type ProjectHubStore = {
   version: number;
   updatedAt: number;
@@ -324,6 +348,9 @@ export type ProjectHubStore = {
   knowledge: KnowledgeEntry[];
   syncLogs: SyncLog[];
   syncLinks: SyncLink[];
+  apiTokens: ProjectApiToken[];
+  /** 全局开关（默认关闭：开启后才向智能体注入项目上下文/工具、写收件箱审批通知）。 */
+  prefs: { enabled: boolean };
   activity: ActivityEntry[];
 };
 
@@ -331,6 +358,8 @@ export type HubUserOption = { id: string; username: string; name: string; role?:
 
 export type ProjectHubSnapshot = {
   ok: true;
+  /** 项目协同总开关（默认关闭，不影响正常对话）。 */
+  enabled: boolean;
   actor: HubActor & { isHubAdmin: boolean; mode: string };
   hubMode: "personal" | "team";
   teamMode?: string;
@@ -346,6 +375,8 @@ export type ProjectHubSnapshot = {
   knowledge: KnowledgeEntry[];
   syncLogs: SyncLog[];
   syncLinks: SyncLink[];
+  /** 项目 API 令牌（只给可见项目、公开字段；⛔ 不含 hash）。 */
+  projectTokens: PublicProjectToken[];
   activity: ActivityEntry[];
 };
 

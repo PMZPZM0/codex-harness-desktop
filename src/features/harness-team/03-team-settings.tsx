@@ -59,6 +59,8 @@ type Props = {
   onSetRules: (text: string) => Promise<{ ok: boolean; error?: string }>;
   /** 项目地址（群的工作目录；空串 = 跟随应用默认） */
   onSetWorkspace: (workspace: string) => Promise<{ ok: boolean; error?: string }>;
+  /** 12-29：绑定项目协同项目（空串=解绑；绑定后工作区=项目工作区）。 */
+  onSetProject?: (projectId: string) => Promise<{ ok: boolean; error?: string }>;
   onSetFiles: (files: TeamFile[]) => Promise<{ ok: boolean; error?: string }>;
   /** 清空聊天记录（只清群日志；伙伴的子会话不动） */
   onClearMessages?: () => Promise<{ ok: boolean; error?: string; cleared?: number }>;
@@ -260,7 +262,21 @@ export function TeamViewModeSettings({ messageLayout, onMessageLayout, replyMode
 }
 
 /** 群设置页：伙伴、群记忆、文件、定时任务与解散群等分区（视图开关已拆到 TeamViewModeSettings）。 */
-function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
+function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartner, onRemovePartner, onMute, onSetEngine, onSetManager, onSetAdmin, onSetMemory, onSetRules, onSetWorkspace, onSetProject, onSetFiles, onClearMessages, onDeleteGroup, onAddNote, onRemoveNote, onSaveSchedules, onRunSchedule }: Props) {
+  /* 12-29：绑定项目协同项目（读取项目协同快照里的项目列表与总开关状态）。 */
+  const [phProjects, setPhProjects] = useState<Array<{ id: string; name: string }>>([]);
+  const [phEnabled, setPhEnabled] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    window.codex.projectHubState?.().then((snap: unknown) => {
+      if (!alive) return;
+      const data = snap as { ok?: boolean; enabled?: boolean; projects?: Array<{ id?: string; code?: string; name?: string }> } | null;
+      if (!data || data.ok === false) return;
+      setPhEnabled(data.enabled === true);
+      setPhProjects((Array.isArray(data.projects) ? data.projects : []).map((p) => ({ id: String(p?.id ?? ""), name: `${String(p?.code ?? "")} · ${String(p?.name ?? "")}` })).filter((p) => p.id));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
   const [targets, setTargets] = useState<Target[]>([]);
   const cliEngineOptions = useCliEngineOptions();
   const [catalogError, setCatalogError] = useState("");
@@ -815,6 +831,25 @@ function TeamSettingsImpl({ group, allGroups, botCtx, issues, limit, onAddPartne
             </button>
           )}
         </div>
+        <div className="team-settings__project-bind">
+          <div className="team-settings__row">
+            <span className="team-settings__name">
+              <span className="team-settings__name-text">绑定项目协同</span>
+              <em className="team-settings__tag">{group.projectId ? "已绑定" : "未绑定"}</em>
+            </span>
+            {phEnabled ? (
+              <AppSelect
+                value={group.projectId ?? ""}
+                onChange={(v) => void run(() => onSetProject?.(v) ?? Promise.resolve({ ok: true }), v ? "已绑定项目协同（群工作区已同步为项目工作区）" : "已取消项目协同绑定")}
+                ariaLabel="绑定项目协同项目"
+                options={[{ value: "", label: "未绑定" }, ...phProjects.map((p) => ({ value: p.id, label: p.name }))]}
+              />
+            ) : <span className="team-settings__hint">项目协同总开关未开启 —— 请先到「设置 → 项目协同」右上角打开开关。</span>}
+          </div>
+          <p className="team-settings__hint">
+            绑定后：群工作区同步为项目工作区；成员在本群干活时自动拿到项目上下文与 project_* 工具（查待审核 / 提交交付物 / 评审 / 写项目记忆），审批通知进收件箱。需项目协同总开关开启。
+          </p>
+        </div>
       </section>
 
       {/* ── 常用置顶 6/8：files ─────────────────────────── */}
@@ -1170,7 +1205,7 @@ export const TeamSettings = memo(TeamSettingsImpl, (a, b) => (
   && a.group.memory === b.group.memory && a.group.rules === b.group.rules && a.group.memoryNotes === b.group.memoryNotes
   && a.group.mutedKids === b.group.mutedKids
   && a.group.memberEngines === b.group.memberEngines
-  && a.group.schedules === b.group.schedules && a.group.workspace === b.group.workspace
+  && a.group.schedules === b.group.schedules && a.group.workspace === b.group.workspace && a.group.projectId === b.group.projectId
   && a.allGroups === b.allGroups
   && a.botCtx?.bots === b.botCtx?.bots && a.botCtx?.channelOnline === b.botCtx?.channelOnline
   && a.botCtx?.botBindings === b.botCtx?.botBindings && a.botCtx?.threads === b.botCtx?.threads

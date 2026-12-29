@@ -47,6 +47,10 @@ export async function recordComm(input: {
   scheduledTaskId?: string;
   worktree?: string;
   cwd?: string;
+  /** 12-29：项目协同审批联动（收件箱按 projectId/submissionId/approval 区分审批与普通沟通）。 */
+  projectId?: string;
+  submissionId?: string;
+  approval?: boolean;
   wake?: boolean;
 }): Promise<{ ok: boolean; id?: string; error?: string }> {
   try {
@@ -66,6 +70,9 @@ export async function recordComm(input: {
       scheduledTaskId: input.scheduledTaskId,
       worktree: input.worktree,
       cwd: input.cwd,
+      projectId: input.projectId,
+      submissionId: input.submissionId,
+      approval: input.approval === true,
       wake: input.wake === true,
     }, { source: "ipc" });
     return { ok: true, id: res.message.id };

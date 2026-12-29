@@ -793,6 +793,13 @@ export function useTeamGroups() {
     [apply],
   );
 
+  /** 12-29 项目协同联动：绑定/解绑项目（绑定后工作区同步为项目工作区，成员拿到项目上下文与工具） */
+  const setProject = useCallback(
+    async (groupId: string, projectId: string) =>
+      apply((await window.codex.harnessTeamSetProject(groupId, projectId)) as MutationResult),
+    [apply],
+  );
+
   /** 上下级（豆包 managerId；成环/自指由纯函数拦，这里只发） */
   const setManagerOf = useCallback(
     async (groupId: string, memberId: string, managerId: string) =>
@@ -886,7 +893,7 @@ export function useTeamGroups() {
     rowsByGroup, busyByGroup, liveByGroup, dispatchError, goneThreads,
     refresh, create, rename, addPartner, removePartner, mute, setMemberEngine, setAvatar, setGuard, removeGroup,
     renameMember,
-    setMemory, setRules, setWorkspace, addNote, removeNote, saveFiles, saveMessageLayout, saveReplyMode, saveSchedules, runSchedule,
+    setMemory, setRules, setWorkspace, setProject, addNote, removeNote, saveFiles, saveMessageLayout, saveReplyMode, saveSchedules, runSchedule,
     setManagerOf, setAdminOf, loadMessages, loadRunning, appendMessage, dispatch, stopPartner, stopAll, clearMessages, threadsOf, saveMessageForm, saveDialogFlow,
   };
 }

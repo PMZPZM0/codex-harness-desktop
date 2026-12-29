@@ -111,6 +111,8 @@ export type TeamGroup = {
   rules?: string;
   /** 项目地址（群的工作目录）：派活时作为子会话 cwd —— 决定伙伴在哪个仓库干活 */
   workspace: string;
+  /** 12-29：绑定的项目协同项目 id（空 = 未绑定）。 */
+  projectId?: string;
   /** 群记忆条目：带类型 + 来源的结论/约定（与上面的简介分开，见 `normalizeMemoryNote`） */
   memoryNotes: MemoryNote[];
   files: TeamFile[];

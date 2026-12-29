@@ -47,7 +47,7 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
   const {
     groups, issues, blockers, limit, loading, error,
     rowsByGroup, busyByGroup, liveByGroup, dispatchError, goneThreads,
-    create, rename, addPartner, removePartner, mute, setMemberEngine, setAvatar, renameMember, removeGroup, setMemory, setRules, setWorkspace, saveFiles, setManagerOf, setAdminOf,
+    create, rename, addPartner, removePartner, mute, setMemberEngine, setAvatar, renameMember, removeGroup, setMemory, setRules, setWorkspace, setProject, saveFiles, setManagerOf, setAdminOf,
     addNote, removeNote, saveMessageLayout, saveReplyMode, saveSchedules, runSchedule, saveMessageForm, saveDialogFlow,
     stopPartner, stopAll, threadsOf,
     loadMessages, loadRunning, dispatch, clearMessages,
@@ -314,6 +314,7 @@ export function TeamModePanel({ onOpenModelSettings, onOpenThread, app }: TeamPa
             onSetMemory={(text) => setMemory(active.id, text)}
             onSetRules={(text) => setRules(active.id, text)}
             onSetWorkspace={(workspace) => setWorkspace(active.id, workspace)}
+            onSetProject={(projectId) => setProject(active.id, projectId)}
             onSetFiles={(files) => saveFiles(active.id, files)}
             onAddNote={(note) => addNote(active.id, note)}
             onRemoveNote={(noteId) => removeNote(active.id, noteId)}

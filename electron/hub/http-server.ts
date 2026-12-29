@@ -8,6 +8,7 @@
  */
 import http from "node:http";
 import { handleHubRequest } from "./http-api";
+import { handleProjectHubHttpRequest } from "./project-http";
 import { appendAudit, readHubConfig } from "./store";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -55,16 +56,19 @@ export async function startHubHttpServer(): Promise<{ running: boolean; host: st
     return hubHttpStatus();
   }
   const srv = http.createServer((req, res) => {
+    const isProjectHub = String(req.url ?? "").startsWith("/api/project-hub");
+    /* 项目协同提交正文可能较长（≤512KB）；身份/管理接口仍限 64KB。 */
+    const bodyLimit = isProjectHub ? 512 * 1024 : MAX_BODY_BYTES;
     const chunks: Buffer[] = [];
     let size = 0;
     let rejected = false;
     req.on("data", (chunk: Buffer) => {
       if (rejected) return;
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > bodyLimit) {
         rejected = true;
         res.writeHead(413, { "content-type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ ok: false, error: "请求体过大（上限 64KB）" }));
+        res.end(JSON.stringify({ ok: false, error: `请求体过大（上限 ${isProjectHub ? "512KB" : "64KB"}）` }));
         req.destroy();
         return;
       }
@@ -72,13 +76,25 @@ export async function startHubHttpServer(): Promise<{ running: boolean; host: st
     });
     req.on("end", () => {
       if (rejected) return;
+      const input = {
+        method: req.method ?? "GET",
+        path: req.url ?? "/",
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString("utf8"),
+      };
       try {
-        const out = handleHubRequest({
-          method: req.method ?? "GET",
-          path: req.url ?? "/",
-          headers: req.headers,
-          body: Buffer.concat(chunks).toString("utf8"),
-        });
+        if (isProjectHub) {
+          void handleProjectHubHttpRequest(input).then((out) => {
+            const finalOut = out ?? { status: 404, headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ ok: false, error: "not found" }) };
+            res.writeHead(finalOut.status, finalOut.headers);
+            res.end(finalOut.body);
+          }).catch(() => {
+            res.writeHead(500, { "content-type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ ok: false, error: "项目协同接口内部错误" }));
+          });
+          return;
+        }
+        const out = handleHubRequest(input);
         res.writeHead(out.status, out.headers);
         res.end(out.body);
       } catch {

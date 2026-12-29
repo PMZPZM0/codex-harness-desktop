@@ -80,6 +80,17 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     if (!callerThreadId) return { ok: false, error: "安全校验失败：引擎事件里找不到这次调用" };
   }
 
+  /* 12-29 项目协同工具（project_status / project_submit / project_submission_action / project_knowledge）：
+     Codex（harness_tools 网关）与 CLI（原生 MCP / harness-tool 垫片）共用同一执行端；
+     身份 = 主进程登录者（或 HTTP actor 上下文/项目令牌），权限仍走项目 RBAC。 */
+  if (["project_status", "project_submit", "project_submission_action", "project_knowledge"].includes(String(name ?? ""))) {
+    const { runProjectAgentTool } = await import("../project-hub-agent");
+    return runProjectAgentTool({
+      name: String(name),
+      args: args && typeof args === "object" ? args as Record<string, unknown> : {},
+      cwd: threadCwd.get(callerThreadId) ?? "",
+    });
+  }
   /* 12-26 统一内部沟通（agent_message）：发给中枢 / 工作伙伴群 / 另一个会话 / CLI 智能体的消息
      统一进收件箱（带来源、同步状态、关联线索），默认唤醒对方。执行端在 agent-comm.ts。 */
   if (name === "agent_message") {

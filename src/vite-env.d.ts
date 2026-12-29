@@ -1015,6 +1015,8 @@ interface Window {
     harnessTeamSetSchedule(groupId: string, list: unknown): Promise<{ ok: boolean; group?: any; error?: string }>;
     /* 团队模式：群项目地址（派活时作为子会话 cwd） */
     harnessTeamSetWorkspace(groupId: string, workspace: string): Promise<{ ok: boolean; group?: any; error?: string }>;
+    /* 12-29：工作伙伴群绑定项目协同项目（绑定后群工作区=项目工作区；成员派活带项目上下文与 project_* 工具） */
+    harnessTeamSetProject(groupId: string, projectId: string): Promise<{ ok: boolean; error?: string; group?: unknown }>;
     /* 团队模式：停止某个伙伴当前这一回合 */
     harnessTeamStop(input: Record<string, unknown>): Promise<{ ok: boolean; threadId?: string; turnId?: string; error?: string; reason?: string }>;
     /* 群聊伙伴会话台账（只读）：侧栏给这些普通会话打「伙伴」标签 */
@@ -1784,6 +1786,12 @@ interface Window {
     projectHubSyncSubsystem(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——手动批量同步项目内所有已配置连接器的子系统（厂家只同步本厂家） */
     projectHubSyncProject(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同总开关（默认关闭：开启后才注入项目上下文/工具与收件箱审批通知；仅系统管理员） */
+    projectHubSetEnabled(enabled: boolean): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同——创建项目 API 令牌（容器/远程智能体；原值只返回一次，落盘只存 hash） */
+    projectHubCreateToken(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    /* 12-29：项目协同——吊销项目 API 令牌（立即失效） */
+    projectHubRevokeToken(input?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——按类型删除条目（逐类鉴权；有引用的子系统/交付物拒绝删除） */
     projectHubRemoveEntity(input: { entityType?: string; entityId?: string }): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */

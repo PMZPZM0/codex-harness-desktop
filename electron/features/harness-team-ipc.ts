@@ -95,6 +95,9 @@ import { runTalkTurn, ensureTalkThread, peekTalkThread, queueTalkDelivery, build
 /* 11-12 三条群聊编排机制（② 显式发言权 / ③ 宿主判定终止）：纯函数策略，宿主侧仲裁。 */
 import { canSpeak, shouldStopGroupTurn, resolveGroupTeamSeat } from "../../src/lib/group-orchestration.mjs";
 import { broadcastHarnessEvent } from "./window-bus";
+import { currentActor as projectHubActor, readProjectHubStore } from "../project-hub-core";
+import { visibleProjects } from "../../src/lib/project-hub.mjs";
+import { ensureProjectLayout, projectWorkspaceOf } from "../project-hub-workspace";
 import { setPartnerCommBridge } from "../comm-partner-bridge";
 /* ⛔⛔ 11-11 用户令（「群聊会话仍然拿不到 team_member_invoke，主理人还是靠行首 @名字：派活」）：
    团群主理人的会话要挂**真的**调度工具（工具面只在 thread/start 定死，见附录 Z）。
@@ -137,6 +140,7 @@ export const HARNESS_TEAM_CHANNELS = [
   "harness-team:delete",
   "harness-team:set-memory",
   "harness-team:set-workspace",
+  "harness-team:set-project",
   "harness-team:running",
   "harness-team:clear-messages",
   "harness-team:set-files",
@@ -2642,6 +2646,25 @@ export const harnessTeamFeature = defineFeature<null>({
 
     /* 群文件：只存路径 + 说明（⛔ 不搬文件、不读内容）。整组替换语义 —— UI 增删后一次提交，
        ⛔ 不做 add/remove 两条通道：两条通道会让"并发改同一个群"的合并规则变成猜的。 */
+    /* 12-29 项目协同联动：把群绑定到项目（绑定后群工作区=项目工作区，派活自动带项目上下文/工具）。 */
+    ipcHost.handle("harness-team:set-project", async (_event, groupId: string, projectId: string) => {
+      const store = readStore();
+      const g = findGroup(store.groups, String(groupId ?? ""));
+      if (!g) return { ok: false, error: "群不存在" };
+      const pid = String(projectId ?? "").trim();
+      if (!pid) return saveOne(store, createGroup({ ...g, projectId: "" }) as GroupShape);
+      try {
+        const ph = await readProjectHubStore();
+        const project = visibleProjects(ph.projects, projectHubActor()).find((p) => String(p.id) === pid);
+        if (!project) return { ok: false, error: "项目不存在或你无权访问（请先让项目负责人把你加入项目）" };
+        const workspace = projectWorkspaceOf(project);
+        try { ensureProjectLayout(project); } catch { /* 工作区目录初始化失败不阻断绑定 */ }
+        return saveOne(store, createGroup({ ...g, projectId: pid, workspace }) as GroupShape);
+      } catch (error) {
+        return { ok: false, error: String((error as Error)?.message ?? error) };
+      }
+    });
+
     ipcHost.handle("harness-team:set-files", (_event, groupId: string, files: unknown) => {
       const store = readStore();
       const g = findGroup(store.groups, String(groupId ?? ""));

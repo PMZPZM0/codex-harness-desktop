@@ -962,7 +962,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                   <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
                 </button>
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
-                {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} />}
+                {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」
                     ⇒ 这两颗常驻按钮已移除；入口与动作统一由 function-menu 派发
                        （media → 独立窗口 / extensions → 拓展功能引导）。 */}

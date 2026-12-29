@@ -17,6 +17,87 @@
 import fs from "node:fs";
 import path from "node:path";
 import { syncSkillPool } from "./skill-pool";
+import { defaultProjectWorkspace, projectHubStoreFile } from "./project-hub-paths";
+import { isProjectHubEnabledSync } from "./project-hub-prefs";
+
+const PROJECT_HUB_MARK_START = "<!-- HARNESS-PROJECT-HUB:START -->";
+const PROJECT_HUB_MARK_END = "<!-- HARNESS-PROJECT-HUB:END -->";
+const ensuredProjectHubDirs = new Set<string>();
+/** 上次处理时的总开关状态：开关切换后清缓存，保证关闭能移除旧块、开启能补写新块（同一次运行内）。 */
+let lastProjectHubEnabled: boolean | null = null;
+
+/** 按 cwd 在项目主档里找项目工作区（同步只读，供 AGENTS.md 项目协同块用；失败返回 null）。 */
+function projectForCwdSync(cwd: string): { id: string; name: string; code: string; workspace: string } | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(projectHubStoreFile(), "utf8")) as { projects?: Array<Record<string, unknown>> };
+    const target = process.platform === "win32" ? path.resolve(cwd).toLowerCase() : path.resolve(cwd);
+    let hit: { id: string; name: string; code: string; workspace: string } | null = null;
+    let hitLen = -1;
+    for (const p of Array.isArray(raw?.projects) ? raw.projects : []) {
+      const id = String(p?.id ?? "");
+      if (!id) continue;
+      const ws = String(p?.workspace ?? "").trim() || defaultProjectWorkspace(id);
+      const cmp = process.platform === "win32" ? path.resolve(ws).toLowerCase() : path.resolve(ws);
+      if (target === cmp || target.startsWith(`${cmp}${path.sep}`)) {
+        if (cmp.length > hitLen) {
+          hit = { id, name: String(p?.name ?? id), code: String(p?.code ?? ""), workspace: ws };
+          hitLen = cmp.length;
+        }
+      }
+    }
+    return hit;
+  } catch { return null; }
+}
+
+/** 在 <cwd>/AGENTS.md 里写入/更新「项目协同」托管块（只在 cwd 位于某个项目工作区时；幂等）。 */
+function ensureProjectHubAgentsBlock(cwd: string): void {
+  try {
+    const dir = String(cwd ?? "").trim();
+    if (!dir) return;
+    const enabled = isProjectHubEnabledSync();
+    if (lastProjectHubEnabled !== enabled) { ensuredProjectHubDirs.clear(); lastProjectHubEnabled = enabled; }
+    if (ensuredProjectHubDirs.has(dir)) return;
+    const agentsPath = path.join(dir, "AGENTS.md");
+    if (!enabled) {
+      /* 总开关关闭（默认）：移除旧的托管块，保证项目协同不影响正常对话。 */
+      if (fs.existsSync(agentsPath)) {
+        const current = fs.readFileSync(agentsPath, "utf8");
+        const s0 = current.indexOf(PROJECT_HUB_MARK_START);
+        const e0 = current.indexOf(PROJECT_HUB_MARK_END);
+        if (s0 >= 0 && e0 > s0) {
+          const next = `${current.slice(0, s0)}${current.slice(e0 + PROJECT_HUB_MARK_END.length)}`.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+          if (next !== current) fs.writeFileSync(agentsPath, next, "utf8");
+        }
+      }
+      ensuredProjectHubDirs.add(dir);
+      return;
+    }
+    const project = projectForCwdSync(dir);
+    if (!project) return;
+    const filesRoot = path.join(project.workspace, ".codex-harness", "project");
+    const block = [
+      PROJECT_HUB_MARK_START,
+      "## 项目协同（Codex Harness 自动维护，可删除但下次会话会重新写入）",
+      "",
+      `- 当前目录属于项目「${project.name}」（${project.code}，项目 id：${project.id}）。项目工作区：${project.workspace}`,
+      `- 项目主档与提交文件：${filesRoot}/（submissions/drafts 草稿与退回、submissions/pending 待审核、submissions/baselined 已入基线；每条提交有 submission.md + 附件；project.json / README.md 说明结构）。`,
+      "- 可用工具（经 harness_tools 能力网关）：`project_status`（先调它看项目/你的角色/待审核与可做动作）、`project_submit`（保存草稿或提交审核，files 传工作区内路径）、`project_submission_action`（开始审核/通过/退回/重提/入基线/变更）、`project_knowledge`（查/写项目记忆）。",
+      "- 协作流程：在项目工作区内写交付文件 → project_submit（submit=true 直接送审）；评审人用 project_submission_action 审核；甲方负责人入基线。⛔ 权限由主进程按项目角色校验，被拒绝时如实转述，不要绕过。",
+      PROJECT_HUB_MARK_END,
+    ].join("\n");
+    const current = fs.existsSync(agentsPath) ? fs.readFileSync(agentsPath, "utf8") : "";
+    let next = current;
+    const start = current.indexOf(PROJECT_HUB_MARK_START);
+    const end = current.indexOf(PROJECT_HUB_MARK_END);
+    if (start >= 0 && end > start) {
+      next = `${current.slice(0, start)}${block}${current.slice(end + PROJECT_HUB_MARK_END.length)}`;
+    } else {
+      next = `${current.trimEnd()}${current.trim() ? "\n\n" : ""}${block}\n`;
+    }
+    if (next !== current) fs.writeFileSync(agentsPath, next, "utf8");
+    ensuredProjectHubDirs.add(dir);
+  } catch { /* 失败静默：不能影响会话启动 */ }
+}
 
 /** 追加段的标记（幂等判据：含它就不再追加）。 */
 const HARNESS_APPEND_MARK = "Codex Harness 自动追加";
@@ -67,16 +148,17 @@ export function ensureProjectAgentsMd(cwd: string): void {
     if (!fs.existsSync(agentsPath)) {
       fs.writeFileSync(agentsPath, AGENTS_TEMPLATE(date), "utf8");
       ensuredDirs.add(dir);
-      return;
+    } else if (!ensuredDirs.has(dir)) {
+      // 已存在：只在「从没提过 DESIGN.md」且「项目根确有 DESIGN.md」时追加一次引导。
+      // ⛔ 模板本身已含 DESIGN.md 引导 ⇒ 用追加了它的文件自然跳过（includes 命中）。
+      const agents = fs.readFileSync(agentsPath, "utf8");
+      if (!agents.includes("DESIGN.md") && !agents.includes(HARNESS_APPEND_MARK) && fs.existsSync(designPath)) {
+        fs.appendFileSync(agentsPath, DESIGN_APPEND(date), "utf8");
+      }
+      ensuredDirs.add(dir);
     }
-    if (ensuredDirs.has(dir)) return;
-    // 已存在：只在「从没提过 DESIGN.md」且「项目根确有 DESIGN.md」时追加一次引导。
-    // ⛔ 模板本身已含 DESIGN.md 引导 ⇒ 用追加了它的文件自然跳过（includes 命中）。
-    const agents = fs.readFileSync(agentsPath, "utf8");
-    if (agents.includes("DESIGN.md") || agents.includes(HARNESS_APPEND_MARK)) return;
-    if (!fs.existsSync(designPath)) return;
-    fs.appendFileSync(agentsPath, DESIGN_APPEND(date), "utf8");
-    ensuredDirs.add(dir);
+    /* 12-29：项目工作区里的会话（Codex 引擎原生读 AGENTS.md）自动注入项目协同上下文与工具说明。 */
+    ensureProjectHubAgentsBlock(dir);
   } catch {
     // 静默降级：权限 / 只读盘 / 编码等任何失败都不影响会话启动
   }

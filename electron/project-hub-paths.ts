@@ -22,3 +22,9 @@ export function projectHubStoreFile(): string {
 export function projectHubSecretsFile(): string {
   return path.join(projectHubDataDir(), "pm-secrets.json");
 }
+
+/** 项目的默认工作区目录（项目未显式指定 workspace 时用；团队模式在共享 project-hub 下）。 */
+export function defaultProjectWorkspace(projectId: string): string {
+  const safe = String(projectId ?? "").replace(/[^A-Za-z0-9._-]/g, "_") || "project";
+  return path.join(projectHubDataDir(), "workspaces", safe);
+}

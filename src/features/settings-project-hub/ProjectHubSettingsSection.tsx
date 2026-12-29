@@ -9,6 +9,7 @@ import type { ProjectHubSnapshot } from "../../lib/project-hub.mjs";
 import { PROJECT_STATUS_LABELS, projectAccessOf } from "../../lib/project-hub.mjs";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { AppSelect } from "../../components/AppSelect";
+import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { DashboardPanel } from "./Dashboard";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { MeetingsPanel } from "./MeetingsPanel";
@@ -22,10 +23,12 @@ import type { OpResult, RunAction } from "./types";
 export type ProjectHubSettingsSectionProps = {
   onNotice?: (message: string) => void;
   openAppConfirm?: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;
+  /** 联动入口：跳到「登录与团队」设置页。 */
+  onOpenTeamPage?: () => void;
 };
 
 /** 项目协同设置页主壳：加载快照、切换项目/页签、新建项目与载入示例。 */
-export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectHubSettingsSectionProps) {
+export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeamPage }: ProjectHubSettingsSectionProps) {
   const [snap, setSnap] = useState<ProjectHubSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,7 +36,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
   const [busy, setBusy] = useState("");
   const [projectId, setProjectId] = useState("");
   const [tab, setTab] = useState<TabsId>("overview");
-  const [projectForm, setProjectForm] = useState<{ name: string; code: string; clientCompanyId: string; startDate: string; targetDate: string; description: string } | null>(null);
+  const [projectForm, setProjectForm] = useState<{ name: string; code: string; clientCompanyId: string; startDate: string; targetDate: string; description: string; workspace: string } | null>(null);
   const [newClientName, setNewClientName] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -107,7 +110,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
     setProjectForm({
       name: "", code: `PRJ-${nextNo}`, clientCompanyId: clientCompanies[0]?.id ?? "",
       startDate: new Date().toISOString().slice(0, 10),
-      targetDate: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10), description: "",
+      targetDate: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10), description: "", workspace: "",
     });
   };
   const createClientCompany = async () => {
@@ -123,7 +126,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
     setFormError("");
     if (!projectForm.name.trim()) { setFormError("请填写项目名称"); return; }
     if (!projectForm.clientCompanyId) { setFormError("请选择甲方单位（可先在下方新建）"); return; }
-    const res = await run(window.codex.projectHubSaveProject(projectForm), "项目已创建");
+    const res = await run(window.codex.projectHubSaveProject({ ...projectForm, workspace: projectForm.workspace.trim() || undefined }), "项目已创建");
     if (!res.ok) { setFormError(res.error || "创建失败"); return; }
     const id = String(res.result?.id ?? "");
     if (id) { setProjectId(id); setTab("overview"); }
@@ -135,6 +138,12 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
       const id = String(res.result?.id ?? "");
       if (id) { setProjectId(id); setTab("overview"); }
     }
+  };
+
+  const enabled = snap?.enabled === true;
+  const toggleEnabled = async (next: boolean) => {
+    if (busy) return;
+    await run(window.codex.projectHubSetEnabled(next), next ? "项目协同已开启：智能体现在会拿到项目上下文与协作工具" : "项目协同已关闭：不再影响正常对话");
   };
 
   return (
@@ -149,7 +158,42 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
       {flash ? <div className="phub-flash" role="status"><CheckCircle2 size={13} /><span>{flash}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setFlash("")}><X size={12} /></button></div> : null}
       {error ? <div className="phub-error is-standalone" role="alert"><span>{error}</span><button type="button" className="phub-icon-btn" title="关闭" onClick={() => setError("")}><X size={12} /></button></div> : null}
 
-      <div className="phub-topbar">
+      {snap ? (
+        <div className="phub-enable-bar">
+          <div className="phub-enable-info">
+            <strong>项目协同开关</strong>
+            <small>{enabled ? "已开启：项目上下文/工具、审批收件箱与外部 PM 自动同步生效" : "默认关闭：不影响正常对话；需要时再打开"}</small>
+          </div>
+          <ToggleSwitch
+            checked={enabled}
+            disabled={Boolean(busy) || !snap.actor.isHubAdmin}
+            label="项目协同开关"
+            title={!snap.actor.isHubAdmin
+              ? "只有系统管理员可以开关项目协同"
+              : enabled ? "关闭后不再向智能体注入项目上下文与工具" : "开启后项目协同参与智能体协作与审批通知"}
+            onChange={(next) => void toggleEnabled(next)}
+          />
+        </div>
+      ) : null}
+
+      {snap && !enabled ? (
+        <div className="phub-disabled-hero">
+          <div className="phub-empty-icon"><Briefcase size={24} /></div>
+          <h3>项目协同未开启</h3>
+          <p>默认关闭，避免影响正常对话：关闭期间智能体不会收到项目上下文与项目工具（project_*），收件箱不产生提交审批通知，外部 PM 自动同步暂停。{snap.actor.isHubAdmin ? "需要甲方/多厂家协作时，在右上角打开开关即可启用。" : "需要甲方/多厂家协作时，请系统管理员在右上角打开开关。"}</p>
+          <div className="phub-team-link">
+            <b>与团队模式联动</b>
+            <p>
+              {snap.hubMode === "team"
+                ? `当前为团队模式（${snap.teamMode === "isolated" ? "用户名独立文件" : "共享智能体"}）：项目主档落在团队共享目录，成员绑定 Hub 登录账号后按项目角色（甲方负责人/评审人、厂家项目经理/成员、观察员）生效，开关只有系统管理员可以修改。`
+                : "当前为个人模式：项目主档落在本机目录、免登录。开启团队模式后，项目主档自动切换到团队共享目录，成员可绑定 Hub 登录账号按项目角色协作，开关由管理员统一控制。"}
+            </p>
+            {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」设置团队模式</button> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {enabled ? <div className="phub-topbar">
         <div className="phub-topbar-left">
           {snap && snap.projects.length > 0 ? (
             <>
@@ -169,15 +213,16 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
           <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button>
           <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
         </div>
-      </div>
+      </div> : null}
 
-      {snap && snap.hubMode === "team" ? (
+      {enabled && snap && snap.hubMode === "team" ? (
         <p className="phub-mode-note">
           团队模式：项目主档、提交、会议与知识按当前登录身份判定权限（{snap.actor.name}{snap.actor.isHubAdmin ? " · 管理员" : ""}）；厂家成员只看到本厂家提交与厂家私有记忆，看不到别家私有内容。数据文件：<code>{snap.storePath}</code>
+          {onOpenTeamPage ? <button type="button" className="phub-link-btn" onClick={onOpenTeamPage}>登录与团队</button> : null}
         </p>
       ) : null}
 
-      {loading && !snap ? (
+      {!enabled ? null : loading && !snap ? (
         <div className="phub-loading"><LoaderCircle size={15} className="spin" />正在读取项目协同数据…</div>
       ) : !snap ? null : snap.projects.length === 0 ? (
         <div className="phub-empty-hero">
@@ -235,6 +280,9 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm }: ProjectH
             <Field label="开始日期"><input type="date" className="phub-input" value={projectForm.startDate} onChange={(e) => setProjectForm({ ...projectForm, startDate: e.target.value })} /></Field>
             <Field label="目标完成日期"><input type="date" className="phub-input" value={projectForm.targetDate} onChange={(e) => setProjectForm({ ...projectForm, targetDate: e.target.value })} /></Field>
             <Field label="项目说明" wide><textarea className="phub-input phub-textarea" rows={3} value={projectForm.description} onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })} placeholder="项目范围、交付边界与参与厂家说明" /></Field>
+            <Field label="项目工作区目录（可选）" wide hint="留空自动使用项目默认工作区；填写必须是绝对路径。项目文件与提交文件落在这里的 .codex-harness/project/ 下。">
+              <input className="phub-input" value={projectForm.workspace} onChange={(e) => setProjectForm({ ...projectForm, workspace: e.target.value })} placeholder="例如 D://Projects//智慧园区（留空用默认目录）" />
+            </Field>
           </div>
           <div className="phub-inline-create">
             <span>还没有甲方单位？</span>

@@ -165,3 +165,14 @@ test("收件箱路由：worktree 匹配 CLI 会话、to 匹配 CLI 智能体（�
   assert.equal(matchOrcaAgentByTo(agents, "不存在"), "");
   assert.equal(matchOrcaAgentByTo(agents, ""), "");
 });
+
+test("项目协同审批字段：projectId / submissionId / approval 归一保留（老消息默认空/false）", () => {
+  const m = normalizeInboxMessage({ body: "待审核 SUB-001", channel: "projecthub", projectId: "p1", submissionId: "sub_1", approval: true });
+  assert.equal(m.channel, "projecthub");
+  assert.equal(m.projectId, "p1");
+  assert.equal(m.submissionId, "sub_1");
+  assert.equal(m.approval, true);
+  const old = normalizeInboxMessage({ body: "普通消息" });
+  assert.equal(old.projectId, "");
+  assert.equal(old.approval, false);
+});

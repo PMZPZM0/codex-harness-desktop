@@ -7,6 +7,8 @@ import type {
 } from "../src/lib/project-hub.mjs";
 import { nextCode } from "../src/lib/project-hub.mjs";
 import { op, uid, type OpResult } from "./project-hub-core";
+import { defaultProjectWorkspace } from "./project-hub-paths";
+import { ensureProjectLayout } from "./project-hub-workspace";
 
 /* ── 示例项目（首次体验/验收用） ───────────────────────────────────────────── */
 
@@ -42,10 +44,11 @@ export async function projectHubCreateDemo(): Promise<OpResult> {
     const project: Project = {
       id: projectId, name: "智慧园区一体化平台建设（示例）", code: `DEMO-${String(store.projects.length + 1).padStart(2, "0")}`,
       clientCompanyId: client.id, description: "甲方总控 + 三家厂家分别交付业务中台、数据中台、IoT 安防子系统；示例覆盖提交审核、会议决议、接口协调、外部 PM 映射与记忆治理。",
-      status: "active", startDate: day(-30), targetDate: day(90), createdAt: stamp, updatedAt: stamp, createdBy: actor.id,
+      status: "active", startDate: day(-30), targetDate: day(90), workspace: defaultProjectWorkspace(projectId), createdAt: stamp, updatedAt: stamp, createdBy: actor.id,
       members, subsystems: [sysA, sysB, sysC], milestones: [ms1, ms2, ms3], deliverables: [delA1, delA2, delB1, delC1],
     };
     store.projects.push(project);
+    try { ensureProjectLayout(project); } catch { /* 示例项目工作区初始化失败不阻断 */ }
     const subSeed = (code: string, title: string, type: Submission["type"], status: Submission["status"], sys: Subsystem, author: string, version: number) => {
       const sub: Submission = {
         id: uid("sub"), code: `${code}`, projectId, subsystemId: sys.id, companyId: sys.vendorCompanyId,

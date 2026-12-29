@@ -68,10 +68,23 @@ export function projectMembershipOf(project, actor) {
  */
 export function projectAccessOf(actor, project) {
   if (!actor || !project) return null;
+  /* 项目 API 令牌（容器 / 远程智能体）：只在其绑定的项目上按令牌角色生效，不算系统管理员。 */
+  const tokenRole = String(actor.projectRole ?? "").trim();
+  if (tokenRole) {
+    if (String(actor.projectId ?? "").trim() && String(actor.projectId) !== String(project.id ?? "")) return null;
+    const tokenMeta = projectRoleMeta(tokenRole);
+    if (!tokenMeta) return null;
+    const fakeMembership = { id: `token:${String(actor.id ?? "")}`, userId: "", name: String(actor.name ?? "项目令牌"), companyId: String(actor.companyId ?? ""), role: tokenRole };
+    return buildAccess(tokenRole, fakeMembership, project, false);
+  }
   const isAdmin = Boolean(actor.isHubAdmin);
   const membership = projectMembershipOf(project, actor);
   const roleId = String(membership?.role ?? (isAdmin ? "client_pm" : "")).trim();
   if (!roleId) return null;
+  return buildAccess(roleId, membership, project, isAdmin);
+}
+
+function buildAccess(roleId, membership, project, isAdmin) {
   const meta = projectRoleMeta(roleId);
   if (!meta) return null;
   const isClient = meta.group === "client" || isAdmin;
@@ -95,7 +108,7 @@ export function projectAccessOf(actor, project) {
     canCreateSubmission: meta.group !== "observer",
     canManageKnowledgeMaster: isAdmin || roleId === "client_pm",
     visibleAllVendorKnowledge: isAdmin || isClient,
-    canWriteVendorKnowledge: (companyId) => isAdmin || (isVendor && companyId && companyId === companyIdOfMembership(membership)),
+    canWriteVendorKnowledge: (companyIdToCheck) => isAdmin || (isVendor && companyIdToCheck && companyIdToCheck === companyIdOfMembership(membership)),
   };
 }
 

@@ -10,7 +10,8 @@
  *   ⑤ 记忆治理缺权威等级 / 同名冲突标记 / 取代链 / 作用域写入闸；
  *   ⑥ 存储位置不对（团队模式应落 <hubRoot>/project-hub 共享主档，而不是各用户运行时根）；
  *   ⑦ 设置页 / 侧栏入口 / 帮助总览 / 扩展白名单 / 样式 / IPC 域少一处；
- *   ⑧ 外部 PM 自动双向同步缺件（令牌泄露进快照/主档、网络调用在文件锁内、自动定时无释放、合并覆盖本地权威字段）。
+ *   ⑧ 外部 PM 自动双向同步缺件（令牌泄露进快照/主档、网络调用在文件锁内、自动定时无释放、合并覆盖本地权威字段）；
+ *   ⑨ 项目协同开关/工作区/智能体工具/收件箱审批/项目令牌/HTTP API 缺件（默认关闭仍影响对话、提交文件不落盘、审批与沟通同色、令牌回传 hash）。
  *
  * ⛔ 独立守卫（不进 _ctx.mjs 的 MODULES）⇒ 不计入 EXPECTED_CHECKS。
  */
@@ -34,7 +35,18 @@ const libTypes = read("src/lib/project-hub.d.mts");
 const backend = [
   read("electron/project-hub.ts"), read("electron/project-hub-core.ts"), read("electron/project-hub-ops.ts"), read("electron/project-hub-demo.ts"),
   read("electron/project-hub-paths.ts"), read("electron/project-hub-secrets.ts"), read("electron/project-hub-pm.ts"), read("electron/project-hub-sync.ts"),
+  read("electron/project-hub-workspace.ts"), read("electron/project-hub-prefs.ts"), read("electron/project-hub-agent.ts"),
+  read("electron/project-hub-agent-schemas.ts"), read("electron/project-hub-context.ts"), read("electron/project-hub-tokens.ts"),
+  read("electron/project-hub-notify.ts"),
 ].join("\n");
+const projectHttp = read("electron/hub/project-http.ts");
+const projectConventions = read("electron/project-conventions.ts");
+const inboxUi = read("src/features/inbox/InboxLauncher.tsx");
+const inboxCore = read("src/lib/inbox-core.mjs");
+const commCore = read("src/lib/comm-core.mjs");
+const dispatchCoreSrc = read("electron/features/dispatch-core.ts");
+const dispatchRpcSrc = read("electron/features/dispatch-rpc.ts");
+const settingsSidebar = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
 const syncLib = read("src/lib/project-hub-sync.mjs");
 const syncTypes = read("src/lib/project-hub-sync.d.mts");
 const pmPanel = read("src/features/settings-project-hub/PmSyncPanel.tsx");
@@ -67,6 +79,7 @@ const CHANNELS = [
   "save-decision", "decision-action", "save-action", "save-risk", "save-knowledge", "knowledge-action",
   "save-sync", "remove-entity", "create-demo",
   "save-pm-connector", "test-pm-connector", "sync-subsystem", "sync-project",
+  "set-enabled", "create-token", "revoke-token",
 ];
 
 ok(
@@ -141,12 +154,12 @@ ok(
 
 ok(
   CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
-    && /prefix: "projecthub", count: 26/.test(registry)
+    && /prefix: "projecthub", count: 29/.test(registry)
     && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
     && /projectHubFeature/.test(read("electron/composition.gen.ts"))
     && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
     && /"projecthub"/.test(genSkill),
-  "IPC 域 projecthub：26 条通道（含外部 PM 连接器保存/测试/单子系统同步/批量同步）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+  "IPC 域 projecthub：29 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
 );
 
 ok(
@@ -291,6 +304,108 @@ ok(
     && /planPushItems/.test(read("tests/project-hub-sync.test.mjs")) && /applyPushResults/.test(read("tests/project-hub-sync.test.mjs"))
     && /parseJiraIssues/.test(read("tests/project-hub-sync.test.mjs")) && /pickJiraTransition/.test(read("tests/project-hub-sync.test.mjs")),
   "同步纯规则测试：配置归一化/就绪、状态映射、协议解析、拉取合并（冲突/删除/认领）、推送计划与回执",
+);
+
+const inboxCss = read("src/styles/72-agent-switcher-inbox.css");
+const cliDirectSrc = read("electron/features/group-talk/04-cli.ts");
+const groupIpcSrc = read("electron/features/harness-team-ipc.ts");
+const groupModelsSrc = read("src/lib/team-models.mjs");
+const groupSettingsSrc = read("src/features/harness-team/03-team-settings.tsx");
+
+ok(
+  /prefs: \{ enabled: boolean \}/.test(libTypes) && /enabled: boolean/.test(libTypes)
+    && /prefs: \{ enabled: false \}/.test(read("electron/project-hub-core.ts"))
+    && /base\.prefs = \{ enabled: doc\.prefs\?\.enabled === true \}/.test(read("electron/project-hub-core.ts"))
+    && /enabled: store\.prefs\?\.enabled === true/.test(read("electron/project-hub-core.ts"))
+    && /export async function projectHubSetEnabled/.test(backend) && /只有系统管理员可以开关项目协同/.test(backend)
+    && /isProjectHubEnabledSync\(\) \? projectAgentToolSchemas\(\) : \[\]/.test(dispatchCoreSrc)
+    && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-agent.ts"))
+    && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-context.ts"))
+    && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-sync.ts"))
+    && /isProjectHubEnabledSync\(\)/.test(projectConventions)
+    && /PROJECT_HUB_MARK_START/.test(projectConventions) && /HARNESS-PROJECT-HUB:START/.test(projectConventions)
+    && /enabled = snap\?\.enabled === true/.test(page) && /projectHubSetEnabled/.test(page) && /ToggleSwitch/.test(page)
+    && /phub-disabled-hero/.test(page) && /phub-enable-bar/.test(css) && /phub-disabled-hero/.test(css)
+    && /与团队模式联动/.test(page) && /onOpenTeamPage/.test(page) && /onOpenTeamPage=\{\(\) => app\.setSettingsPage\("team"\)\}/.test(teamPage),
+  "项目协同总开关（默认关闭、右上角 ToggleSwitch）：关闭时不出现项目工具/不注入上下文/不跑自动同步/HTTP 403；开启才生效；与团队模式联动（团队共享根/管理员控制/去登录与团队）",
+);
+
+ok(
+  /workspace\?: string/.test(libTypes) && /workspacePath\?: string/.test(libTypes)
+    && /export function ensureProjectLayout/.test(backend) && /export function syncSubmissionToWorkspace/.test(backend)
+    && /submissions", "drafts"/.test(backend) && /baselined/.test(backend) && /submission\.md/.test(backend)
+    && /附件不在项目工作区内，已跳过/.test(backend) && /syncSubmissionFiles\(/.test(backend) && /refreshWorkspaceMemory\(/.test(backend)
+    && /项目工作区必须是绝对路径/.test(backend) && /workspace: normalizeWorkspaceInput/.test(backend)
+    && /工作区：<code>\{project\.workspace/.test(settingsPanel) && /项目工作区目录/.test(settingsPanel) && /项目工作区目录（可选）/.test(page),
+  "项目工作区与提交文件：workspace 字段（绝对路径/默认目录）、.codex-harness/project/ 目录规范（submissions drafts/pending/baselined + submission.md + 附件复制）、状态流转搬目录、越界附件拒绝、记忆导出",
+);
+
+ok(
+  /name: "project_status"/.test(backend) && /name: "project_submit"/.test(backend)
+    && /name: "project_submission_action"/.test(backend) && /name: "project_knowledge"/.test(backend)
+    && /export async function runProjectAgentTool/.test(backend)
+    && /"project_status", "project_submit", "project_submission_action", "project_knowledge"/.test(dispatchRpcSrc)
+    && /runProjectAgentTool\(/.test(dispatchRpcSrc) && /projectAgentToolSchemas/.test(dispatchCoreSrc)
+    && /projectContextForCwd/.test(cliDirectSrc) && /inputText = projectCtx/.test(cliDirectSrc)
+    && /formatProjectContext/.test(backend) && /findProjectByCwd/.test(backend)
+    && /project_status/.test(projectConventions) && /project_submit/.test(projectConventions) && /AGENTS\.md/.test(projectConventions),
+  "智能体协作：Codex 经 AGENTS.md 项目块、CLI 直跑经提示词前置上下文；project_status/project_submit/project_submission_action/project_knowledge 接入能力网关与 CLI MCP，写操作复用 ops RBAC",
+);
+
+ok(
+  /projecthub: "项目协同"/.test(commCore)
+    && /COMM_CHANNELS = \["tool", "outbox", "hub", "partner", "cli", "scheduler", "projecthub", "manual"\]/.test(commCore)
+    && /projectId: text\(src\.projectId/.test(inboxCore) && /submissionId: text\(src\.submissionId/.test(inboxCore)
+    && /approval: src\.approval === true/.test(inboxCore)
+    && /channel: "projecthub"/.test(backend) && /notifyProjectEvent/.test(backend)
+    && /async function notifyAsync/.test(backend) && /projectId: input\.projectId/.test(read("electron/agent-comm.ts")) && /submissionId: input\.submissionId/.test(read("electron/agent-comm.ts")) && /approval: input\.approval === true/.test(read("electron/agent-comm.ts"))
+    && /inbox-approval-icon/.test(inboxUi) && /inbox-result-icon/.test(inboxUi) && /去项目协同审批/.test(inboxUi)
+    && /onOpenSettings\?\.\("project-hub"\)/.test(inboxUi)
+    && /InboxLauncher onNotice=\{\(title, detail\) => showToast\(title, detail\)\} onOpenSettings=/.test(read("src/features/app-view/AppView/01-sidebar-shell.tsx"))
+    && /\.inbox-channel\.is-projecthub/.test(inboxCss) && /\.inbox-approval-icon/.test(inboxCss) && /\.inbox-result-icon/.test(inboxCss),
+  "收件箱与审批联动：提交/退回/通过/入基线/变更写 channel=projecthub 消息（approval 标记）；界面独立盾牌/对勾图标与琥珀色 chip/待审批标记区分智能体沟通，可跳转到项目协同处理",
+);
+
+ok(
+  /phb_\$\{crypto\.randomBytes\(24\)\.toString\("hex"\)\}/.test(backend) && /sha256/.test(backend)
+    && /export async function projectHubCreateToken/.test(backend) && /export async function projectHubRevokeToken/.test(backend)
+    && /export async function resolveProjectTokenActor/.test(backend) && /buildAccess\(tokenRole/.test(lib)
+    && /projectRole: hit\.role/.test(backend) && /projectTokens: store\.apiTokens/.test(backend) && /hash: _hash/.test(backend)
+    && /projectHubCreateToken/.test(settingsPanel) && /projectHubRevokeToken/.test(settingsPanel)
+    && /令牌已创建（只显示这一次）/.test(settingsPanel) && /phub-token-box/.test(css)
+    && /handleProjectHubHttpRequest/.test(projectHttp) && /authenticateHubRequest/.test(projectHttp)
+    && /resolveProjectTokenActor/.test(projectHttp) && /runWithActorContext/.test(projectHttp)
+    && /save-submission/.test(projectHttp) && /submission-action/.test(projectHttp) && /save-knowledge/.test(projectHttp)
+    && /handleProjectHubHttpRequest/.test(read("electron/hub/http-server.ts")) && /api\/project-hub/.test(read("electron/hub/http-server.ts"))
+    && /export function authenticateHubRequest/.test(read("electron/hub/http-api.ts"))
+    && /export function runWithActorContext/.test(read("electron/project-hub-core.ts"))
+    && existsSync(join(ROOT, "docs/PROJECT-HUB-REMOTE.md")) && /api\/project-hub\/state/.test(read("docs/PROJECT-HUB-REMOTE.md")),
+  "服务器/局域网/容器接入：项目 API 令牌（phb_，只存 sha256、快照不含 hash、原值只显示一次、角色/厂家收窄到项目）；Actor 上下文贯穿 ops；Hub HTTP /api/project-hub/*（令牌或会话鉴权、总开关 403、12 条路由）与远程接入手册",
+);
+
+ok(
+  /"harness-team:set-project"/.test(groupIpcSrc) && /harness-team:set-project/.test(read("electron/ipc-channels.manifest.json"))
+    && /projectId: String\(input\?\.projectId/.test(groupModelsSrc) && /projectId\?: string/.test(read("src/features/harness-team/01-team-types.ts"))
+    && /harnessTeamSetProject/.test(read("src/features/harness-team/02-team-store.ts"))
+    && /onSetProject/.test(groupSettingsSrc) && /绑定项目协同/.test(groupSettingsSrc)
+    && /a\.group\.projectId === b\.group\.projectId/.test(groupSettingsSrc),
+  "工作伙伴群 ↔ 项目协同：群字段 projectId + harness-team:set-project；群设置可绑定项目（绑定后群工作区=项目工作区），成员派活经工作区拿到项目上下文/工具",
+);
+
+ok(
+  /export function canSeeSubmission/.test(read("electron/project-hub-core.ts"))
+    && /visibleSubmissionsInProject\(res\)/.test(read("electron/project-hub-agent.ts"))
+    && /canSeeSubmission\(project, scope\.access, scope\.actor, s\)/.test(read("electron/project-hub-agent.ts"))
+    && /const submissions = visibleSubmissionsInProject\(res\);/.test(read("electron/project-hub-agent.ts"))
+    && /canSeeSubmission\(project, access, actor, s\)/.test(read("electron/project-hub-context.ts"))
+    && /isProjectHubEnabledSync\(\)/.test(read("electron/project-hub-ops.ts"))
+    && /if \(!isProjectHubEnabledSync\(\)\) return;/.test(read("electron/project-hub-ops.ts"))
+    && /!vendors\.has\(companyId\)/.test(read("electron/project-hub-tokens.ts"))
+    && /movedFrom/.test(read("electron/project-hub-workspace.ts"))
+    && /附件位于项目协同目录内，已跳过/.test(read("electron/project-hub-workspace.ts"))
+    && /lastProjectHubEnabled/.test(projectConventions)
+    && /snap\.actor\.isHubAdmin/.test(page),
+  "审查修复守卫：项目工具与上下文按提交可见性过滤（厂家互不可见）；总开关关闭不写收件箱审批通知；项目令牌厂家必须承接子系统；工作区阶段迁移同步重写附件路径、禁复制项目协同目录、同名同大小覆盖更新；AGENTS 块随开关切换清缓存；非管理员开关禁用",
 );
 
 if (fails > 0) {

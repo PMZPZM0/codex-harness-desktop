@@ -1,6 +1,6 @@
 /** 项目设置：项目基础信息、参与单位、成员与权限、子系统/外部 PM 映射、同步对账记录。 */
 import { useMemo, useState } from "react";
-import { Building2, CloudSync, FolderCog, Pencil, Plus, RefreshCw, Trash2, UserRoundPlus, Users } from "lucide-react";
+import { Building2, CloudSync, Copy, FolderCog, KeyRound, Pencil, Plus, RefreshCw, Trash2, UserRoundPlus, Users } from "lucide-react";
 import type { Company, ProjectMember, Subsystem } from "../../lib/project-hub.mjs";
 import {
   PROJECT_ROLES, PROJECT_ROLE_LABELS, PROJECT_STATUS_LABELS, SUBSYSTEM_STATUS_LABELS, SYNC_DIRECTIONS, SYNC_MODE_LABELS,
@@ -15,7 +15,7 @@ import type { PanelProps } from "./types";
 type CompanyForm = { id: string; name: string; shortName: string; kind: string; contact: string };
 type MemberForm = { id: string; name: string; companyId: string; role: string; userId: string; title: string; email: string };
 type SysForm = { id: string; name: string; code: string; vendorCompanyId: string; description: string; ownerName: string; dueDate: string; status: string; pmSystemName: string; pmUrl: string; pmExternalId: string; pmSyncMode: string; pmNote: string };
-type ProjectForm = { name: string; code: string; clientCompanyId: string; status: string; startDate: string; targetDate: string; description: string };
+type ProjectForm = { name: string; code: string; clientCompanyId: string; status: string; startDate: string; targetDate: string; description: string; workspace: string };
 type SyncForm = { subsystemId: string; direction: string; status: string; summary: string; detail: string };
 
 /** 项目设置面板：基础信息 / 单位 / 成员权限 / 子系统与外部系统 / 同步对账。 */
@@ -27,6 +27,8 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
   const [memberForm, setMemberForm] = useState<MemberForm | null>(null);
   const [sysForm, setSysForm] = useState<SysForm | null>(null);
   const [syncForm, setSyncForm] = useState<SyncForm | null>(null);
+  const [tokenForm, setTokenForm] = useState<{ label: string; role: string; companyId: string } | null>(null);
+  const [issuedToken, setIssuedToken] = useState<{ token: string; label: string } | null>(null);
   const [error, setError] = useState("");
   const companies = snapshot.companies;
   if (!project || !access) return <PhubEmpty title="请先选择项目" hint="项目设置需要先创建或选中项目。" />;
@@ -34,7 +36,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
   const vendors = companies.filter((c) => c.kind === "vendor" || c.kind === "other");
   const syncLogs = snapshot.syncLogs.filter((l) => l.projectId === project.id).slice().sort((a, b) => b.at - a.at).slice(0, 20);
 
-  const openProject = () => { setError(""); setProjForm({ name: project.name, code: project.code, clientCompanyId: project.clientCompanyId, status: project.status, startDate: project.startDate ?? "", targetDate: project.targetDate ?? "", description: project.description ?? "" }); };
+  const openProject = () => { setError(""); setProjForm({ name: project.name, code: project.code, clientCompanyId: project.clientCompanyId, status: project.status, startDate: project.startDate ?? "", targetDate: project.targetDate ?? "", description: project.description ?? "", workspace: project.workspace ?? "" }); };
   const saveProject = async () => {
     if (!projForm || busy) return;
     const res = await run(window.codex.projectHubSaveProject({ id: project.id, ...projForm }), "项目信息已更新");
@@ -104,6 +106,27 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
     if (!res.ok) { setError(res.error || "保存失败"); return; }
     setSyncForm(null);
   };
+  const projectTokens = snapshot.projectTokens.filter((t) => t.projectId === project.id);
+  const activeTokens = projectTokens.filter((t) => !t.revokedAt);
+  const createToken = async () => {
+    if (!tokenForm || busy) return;
+    setError("");
+    const roleMeta = PROJECT_ROLES.find((r) => r.id === tokenForm.role);
+    if (roleMeta?.group === "vendor" && !tokenForm.companyId) { setError("厂家角色令牌需要选择所属厂家单位"); return; }
+    const res = await run(window.codex.projectHubCreateToken({
+      projectId: project.id, label: tokenForm.label, role: tokenForm.role,
+      ...(tokenForm.companyId ? { companyId: tokenForm.companyId } : {}),
+    }), "项目 API 令牌已创建");
+    if (!res.ok) { setError(res.error || "创建令牌失败"); return; }
+    setIssuedToken({ token: String(res.result?.token ?? ""), label: String(res.result?.label ?? tokenForm.label) });
+    setTokenForm(null);
+  };
+  const revokeToken = async (tokenId: string, label: string) => {
+    if (busy || !openAppConfirm) return;
+    const ok = await openAppConfirm("吊销项目 API 令牌", `确定吊销令牌「${label}」吗？使用它的容器/远程智能体会立即失去访问权限。`, "吊销");
+    if (!ok) return;
+    await run(window.codex.projectHubRevokeToken({ tokenId }), "令牌已吊销");
+  };
   const removeProject = async () => {
     if (!canManage || busy) return;
     if (!openAppConfirm) return;
@@ -128,6 +151,7 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           <p>{project.description || "尚未填写项目说明。"}</p>
           <div className="phub-detail-facts">
             <span>计划周期：{project.startDate || "—"} → {project.targetDate || "—"}</span>
+            <span>工作区：<code>{project.workspace || "—"}</code></span>
             <span>子系统 {project.subsystems.length} 个</span>
             <span>成员 {project.members.length} 人</span>
             <span>当前身份：<b>{access.roleLabel}{access.isAdmin ? "（系统管理员）" : ""}</b></span>
@@ -220,6 +244,34 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
         )}
       </section>
 
+      <section className="phub-card">
+        <div className="phub-card-head">
+          <KeyRound size={15} /><strong>项目 API 令牌（容器 / 远程智能体）</strong>
+          <span className="phub-head-meta">{activeTokens.length} 个有效</span>
+          {access.canManageMembers ? <button type="button" className="secondary-setting phub-head-btn" onClick={() => { setError(""); setTokenForm({ label: "", role: "vendor_member", companyId: vendors[0]?.id ?? "" }); }}><Plus size={12} />新建令牌</button> : null}
+        </div>
+        <p className="phub-muted">用于容器智能体、局域网脚本或服务器客户端调用 <code>/api/project-hub/*</code>（Bearer 令牌）；令牌身份收窄到本项目与所选角色/厂家，不是系统管理员，吊销立即失效。原值只在创建时显示一次。详见 <code>docs/PROJECT-HUB-REMOTE.md</code>。</p>
+        {projectTokens.length === 0 ? <PhubEmpty title="还没有项目 API 令牌" hint="项目负责人可为容器/远程智能体创建令牌；仅当项目协同总开关开启且 Hub HTTP 服务启动后可用。" /> : (
+          <div className="phub-table-wrap">
+            <table className="phub-table">
+              <thead><tr><th>名称</th><th>项目角色</th><th>厂家单位</th><th>状态</th><th>创建 / 最近使用</th><th style={{ width: 64 }}>操作</th></tr></thead>
+              <tbody>
+                {projectTokens.map((t) => (
+                  <tr key={t.id} className={t.revokedAt ? "is-revoked" : ""}>
+                    <td><strong>{t.label}</strong><small>{t.createdByName || "—"}</small></td>
+                    <td><PhubBadge tone={t.role.startsWith("client") ? "accent" : t.role.startsWith("vendor") ? "violet" : "neutral"}>{PROJECT_ROLE_LABELS[t.role] ?? t.role}</PhubBadge></td>
+                    <td>{t.companyId ? companyName(companies, t.companyId) : "—"}</td>
+                    <td>{t.revokedAt ? <PhubBadge tone="red">已吊销</PhubBadge> : <PhubBadge tone="green">有效</PhubBadge>}</td>
+                    <td><small>创建 {fmtDateTime(t.createdAt)} · 最近使用时 {t.lastUsedAt ? fmtDateTime(t.lastUsedAt) : "未使用"}</small></td>
+                    <td>{!t.revokedAt && access.canManageMembers ? <button type="button" className="phub-icon-btn is-danger" title="吊销令牌" onClick={() => void revokeToken(t.id, t.label)}><Trash2 size={12} /></button> : null}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <PmSyncPanel snapshot={snapshot} projectId={project.id} run={run} busy={busy} />
 
       <section className="phub-card">
@@ -253,6 +305,9 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
             <Field label="开始日期"><input type="date" className="phub-input" value={projForm.startDate} onChange={(e) => setProjForm({ ...projForm, startDate: e.target.value })} /></Field>
             <Field label="目标完成日期"><input type="date" className="phub-input" value={projForm.targetDate} onChange={(e) => setProjForm({ ...projForm, targetDate: e.target.value })} /></Field>
             <Field label="项目说明" wide><textarea className="phub-input phub-textarea" rows={3} value={projForm.description} onChange={(e) => setProjForm({ ...projForm, description: e.target.value })} /></Field>
+            <Field label="项目工作区目录" wide hint="绝对路径（项目文件与提交文件落在 <工作区>/.codex-harness/project/；留空保持当前/默认目录）">
+              <input className="phub-input" value={projForm.workspace} onChange={(e) => setProjForm({ ...projForm, workspace: e.target.value })} placeholder="例如 D://Projects//智慧园区" />
+            </Field>
           </div>
         </PhubModal>
       ) : null}
@@ -322,6 +377,28 @@ export function ProjectSettingsPanel({ snapshot, projectId, run, busy, openAppCo
           </div>
         </PhubModal>
       ) : null}
+      {tokenForm ? (
+        <PhubModal title="新建项目 API 令牌" busy={Boolean(busy)} onClose={() => setTokenForm(null)} footer={<><button type="button" className="secondary-setting" onClick={() => setTokenForm(null)}>取消</button><button type="button" className="primary-setting" onClick={() => void createToken()}>创建令牌</button></>}>
+          {error ? <div className="phub-error">{error}</div> : null}
+          <div className="phub-form-grid">
+            <Field label="令牌名称（可选）" wide><input className="phub-input" value={tokenForm.label} onChange={(e) => setTokenForm({ ...tokenForm, label: e.target.value })} placeholder="例如：容器智能体-交付脚本" /></Field>
+            <Field label="项目角色（必选）" hint="令牌只能在该项目里按此角色行事">
+              <AppSelect value={tokenForm.role} onChange={(v) => setTokenForm({ ...tokenForm, role: v, companyId: (PROJECT_ROLES.find((r) => r.id === v)?.group === "vendor") ? (tokenForm.companyId || vendors[0]?.id || "") : "" })} ariaLabel="令牌角色" options={PROJECT_ROLES.map((r) => ({ value: r.id, label: r.label }))} />
+            </Field>
+            {PROJECT_ROLES.find((r) => r.id === tokenForm.role)?.group === "vendor" ? (
+              <Field label="绑定厂家单位（必选）"><AppSelect value={tokenForm.companyId} onChange={(v) => setTokenForm({ ...tokenForm, companyId: v })} ariaLabel="绑定厂家" options={vendors.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+            ) : null}
+          </div>
+        </PhubModal>
+      ) : null}
+
+      {issuedToken ? (
+        <PhubModal title="令牌已创建（只显示这一次）" busy={false} onClose={() => setIssuedToken(null)} footer={<button type="button" className="primary-setting" onClick={() => setIssuedToken(null)}>我已保存</button>}>
+          <p className="phub-muted">请立即复制并妥善保存令牌「{issuedToken.label}」；关闭后无法再次查看，只能吊销后重新创建。</p>
+          <div className="phub-token-box"><code>{issuedToken.token}</code><button type="button" className="secondary-setting" onClick={() => { void navigator.clipboard?.writeText(issuedToken.token); }}><Copy size={12} />复制</button></div>
+        </PhubModal>
+      ) : null}
+
     </div>
   );
 }

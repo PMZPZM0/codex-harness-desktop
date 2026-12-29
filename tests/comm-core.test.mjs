@@ -80,3 +80,8 @@ test("接线：统一沟通工具登记 + 主进程收件箱服务 + 界面展�
   assert.match(panel, /commChannelLabel/);
   assert.match(panel, /channelFilter/);
 });
+
+test("项目协同审批作为独立收件箱通道（与智能体沟通区分）", () => {
+  assert.equal(normalizeCommChannel("projecthub"), "projecthub");
+  assert.equal(commChannelLabel("projecthub"), "项目协同");
+});

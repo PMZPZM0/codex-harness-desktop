@@ -9,6 +9,7 @@
  * ⛔ 没装 = 如实回「本机没有安装 X + 安装入口」，绝不拿主会话模型顶替。
  * ⛔ 流式：stdout 逐块广播 group-talk-live delta，群里"正在写"逐字上屏（与引擎成员同手感）。
  */
+import { projectContextForCwd } from "../../project-hub-context";
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { binOnPath, cliProcessEnv, readUsableCliAgents, type CliAgentDef } from "../../cli-agents";
@@ -297,10 +298,14 @@ export async function runTalkCliDirect(
   /* 12-26：原生 MCP 配置（带 /mcp 的 caller/cwd 身份通道）—— 支持的 CLI 直接原生挂宿主工具网关。 */
   const nativeMcp = await prepareCliNativeMcp(cli.bin, { callerId: options.scopeId, cwd: options.cwd }).catch(() => null);
   const runTemplate = applyCliNativeMcp(baseTemplate, nativeMcp);
+  /* 12-29：工作目录在某个项目工作区内 ⇒ 提示词前置项目协同上下文（项目 id/角色/工具/提交目录）+ 统一工具面已有 project_*。
+     所有 CLI 入口都经本函数（群聊 CLI、角色会议、CLI 会话），在这里注入一次，⛔ 别在各调用方重复拼。 */
+  const projectCtx = await projectContextForCwd(options.cwd).catch(() => "");
+  const inputText = projectCtx ? `${projectCtx}\n\n${String(input ?? "")}` : String(input ?? "");
   /* 12-26：Windows cmd 命令行上限 8191 字符 —— 所有入口的兜底截断（直连会话另按预算组装，见 cli-session-prompt）。 */
   const safeInput = process.platform === "win32"
-    ? fitCliPromptForCommandLine(runTemplate, String(input ?? ""), 7800)
-    : input;
+    ? fitCliPromptForCommandLine(runTemplate, inputText, 7800)
+    : inputText;
   const command = fillCliPromptTemplate(runTemplate, safeInput);
   const env: NodeJS.ProcessEnv = { ...cliProcessEnv(), ...(options.shellEnv ?? {}), ...(nativeMcp?.env ?? {}) };
   /* 12-26：宿主能力桥接的调用者/工作目录（cliBridgeEnv 只管地址令牌；这里按本次运行补身份）。 */

@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 802,
+  "count": 806,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -3042,6 +3042,16 @@
       "invokeArgs": "groupId, workspace",
       "cast": null,
       "note": "团队模式：群项目地址（派活时作为子会话 cwd）"
+    },
+    {
+      "name": "harnessTeamSetProject",
+      "channel": "harness-team:set-project",
+      "paramsImpl": "groupId: string, projectId: string",
+      "paramsDecl": "groupId: string, projectId: string",
+      "returns": "Promise<{ ok: boolean; error?: string; group?: unknown }>",
+      "invokeArgs": "groupId, projectId",
+      "cast": null,
+      "note": "12-29：工作伙伴群绑定项目协同项目（绑定后群工作区=项目工作区；成员派活带项目上下文与 project_* 工具）"
     },
     {
       "name": "harnessTeamStop",
@@ -7969,6 +7979,36 @@
       "invokeArgs": "input",
       "cast": null,
       "note": "12-29：项目协同——手动批量同步项目内所有已配置连接器的子系统（厂家只同步本厂家）"
+    },
+    {
+      "name": "projectHubSetEnabled",
+      "channel": "projecthub:set-enabled",
+      "paramsImpl": "enabled: boolean",
+      "paramsDecl": "enabled: boolean",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "enabled",
+      "cast": null,
+      "note": "12-29：项目协同总开关（默认关闭：开启后才注入项目上下文/工具与收件箱审批通知；仅系统管理员）"
+    },
+    {
+      "name": "projectHubCreateToken",
+      "channel": "projecthub:create-token",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——创建项目 API 令牌（容器/远程智能体；原值只返回一次，落盘只存 hash）"
+    },
+    {
+      "name": "projectHubRevokeToken",
+      "channel": "projecthub:revoke-token",
+      "paramsImpl": "input?: Record<string, unknown>",
+      "paramsDecl": "input?: Record<string, unknown>",
+      "returns": "Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：项目协同——吊销项目 API 令牌（立即失效）"
     },
     {
       "name": "projectHubRemoveEntity",

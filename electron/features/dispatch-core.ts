@@ -31,6 +31,8 @@ import { lookupGroupThread } from "./group-talk";
 /* 11-12 用户令「五类会话全用 ID 隔离开，工具也是」：类型与能力矩阵**只有这一份**，
    渲染层注册工具面与主进程执行端硬闸都读它（⛔ 别再写 `restricted && !dispatchOnly` 第二套判据）。 */
 import { ownsHostToolSurface, roleOfKind, sessionKindOf, type SessionFacts, type ThreadRoleState } from "../../src/lib/session-kind.mjs";
+import { projectAgentToolSchemas } from "../project-hub-agent-schemas";
+import { isProjectHubEnabledSync } from "../project-hub-prefs";
 // ── 调度（09-15）：让 Codex 在任意会话里调度 专家 / 专家团 / 子智能体 干活 ─────────────
 // 四层防护里主进程负责的部分：L3 执行侧硬闸、L4 并发/深度闸、L1 持久指令。
 // L2（注册侧不给工具）在渲染层，但那一层防不住「线程复用 / 竞态 / 以后有人改错注册点」——
@@ -965,6 +967,8 @@ function dispatchMcpTools(): unknown[] {
         additionalProperties: false,
       },
     },
+    /* 12-29 项目协同：项目主档/提交审核/项目记忆 — 总开关默认关闭：关闭时工具面不出现，⛔ 不影响正常对话。 */
+    ...(isProjectHubEnabledSync() ? projectAgentToolSchemas() : []),
   ];
 }
 

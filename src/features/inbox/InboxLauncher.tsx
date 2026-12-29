@@ -9,7 +9,7 @@
  * ⛔ 唤醒只是往已有会话投一条消息（主进程 inbox:wake），不新建会话、不改会话归属。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap } from "lucide-react";
+import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap, ShieldAlert, FileCheck2 } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { COMM_CHANNELS, commChannelLabel, commSyncOf, peerKindLabel, commChannelOf } from "../../lib/comm-core.mjs";
 
@@ -20,6 +20,8 @@ type InboxMessage = {
   /* 12-26 统一内部沟通：来源通道 / 收发方类型 / 关联线索（老消息可全空，按「手动」兜底展示）。 */
   channel?: string; fromKind?: string; toKind?: string;
   groupId?: string; taskId?: string; runId?: string; scheduledTaskId?: string;
+  /* 12-29：项目协同审批联动 */
+  projectId?: string; submissionId?: string; approval?: boolean;
 };
 type InboxListReply = { messages?: InboxMessage[]; unread?: number };
 
@@ -56,7 +58,7 @@ function fmtTime(ms: number): string {
 }
 
 /** 收件箱入口按钮 + 消息面板（未读角标、标记已读、唤醒会话、手动发消息）。 */
-export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?: string) => void }) {
+export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title: string, detail?: string) => void; onOpenSettings?: (page: string) => void }) {
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -259,7 +261,11 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
                   return (
                     <div key={item.id} className={`inbox-item${item.readAt ? "" : " is-unread"}`}>
                       <div className="inbox-item-head">
-                        <span className="inbox-item-dot" aria-hidden />
+                        {channel === "projecthub" ? (
+                          item.approval
+                            ? <span className="inbox-approval-icon" title="项目协同 · 待审批" aria-label="待审批"><ShieldAlert size={13} /></span>
+                            : <span className="inbox-result-icon" title="项目协同 · 审批结果" aria-label="审批结果"><FileCheck2 size={13} /></span>
+                        ) : <span className="inbox-item-dot" aria-hidden />}
                         <strong className="inbox-item-subject" title={item.subject}>{item.subject}</strong>
                         {channel ? <span className={`inbox-channel is-${channel}`} title="来源通道">{commChannelLabel(channel)}</span> : null}
                         <span className="inbox-item-from">{withPeerKind(item.from, item.fromKind)}{item.to && item.to !== "本机" ? ` → ${withPeerKind(item.to, item.toKind)}` : ""}</span>
@@ -270,12 +276,18 @@ export function InboxLauncher({ onNotice }: { onNotice?: (title: string, detail?
                         <span className={`inbox-chip inbox-sync is-${sync.state}`} title={sync.detail || undefined}>{sync.label}</span>
                         {item.threadId ? <span className="inbox-chip" title={item.threadId}>{item.threadId.startsWith("cli-session:") ? "CLI 会话" : "会话"} {item.threadId.slice(0, 18)}</span> : null}
                         {item.groupId ? <span className="inbox-chip" title={item.groupId}>群 {item.groupId.slice(0, 16)}</span> : null}
+                        {item.channel === "projecthub" && item.approval ? <span className="inbox-chip inbox-approval-chip" title="项目协同提交待审批">待审批</span> : null}
                         {item.taskId ? <span className="inbox-chip" title={item.taskId}>任务 {item.taskId.slice(0, 14)}</span> : null}
                         {item.scheduledTaskId ? <span className="inbox-chip" title={item.scheduledTaskId}>定时任务 {item.scheduledTaskId.slice(0, 14)}</span> : null}
                         {item.worktree ? <span className="inbox-chip" title={item.worktree}>工作树 {item.worktree.split(/[\\/]/).filter(Boolean).slice(-1)[0] || item.worktree}</span> : null}
                         {item.wakeError ? <span className="inbox-chip is-warn" title={item.wakeError}>失败原因：{item.wakeError.slice(0, 40)}</span> : null}
                       </div>
                       <div className="inbox-item-actions">
+                        {channel === "projecthub" ? (
+                          <button type="button" className="inbox-btn inbox-approval-action" title="打开项目协同处理这条提交" onClick={() => { void markRead([item.id]); onOpenSettings?.("project-hub"); }}>
+                            <ShieldAlert size={12} />{item.approval ? "去项目协同审批" : "查看项目协同"}
+                          </button>
+                        ) : null}
                         {!item.readAt ? <button type="button" className="inbox-btn" onClick={() => void markRead([item.id])}>标为已读</button> : null}
                         {hasWakeTarget ? (
                           <button type="button" className="inbox-btn" disabled={busy} title="往这个会话投一条消息并唤醒它" onClick={() => void wake(item)}>

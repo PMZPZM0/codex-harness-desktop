@@ -13,8 +13,9 @@ export {
   projectHubSavePmConnector, projectHubSyncProject, projectHubSyncSubsystem, projectHubTestPmConnector,
   startProjectHubAutoSync,
 } from "./project-hub-sync";
+export { projectHubCreateToken, projectHubRevokeToken, resolveProjectTokenActor } from "./project-hub-tokens";
 export {
-  projectHubDecisionAction, projectHubDeleteProject, projectHubKnowledgeAction, projectHubMeetingAction,
+  projectHubDecisionAction, projectHubDeleteProject, projectHubKnowledgeAction, projectHubMeetingAction, projectHubSetEnabled,
   projectHubRemoveEntity, projectHubRemoveMember, projectHubSaveAction, projectHubSaveCompany,
   projectHubSaveDecision, projectHubSaveDeliverable, projectHubSaveKnowledge, projectHubSaveMeeting,
   projectHubSaveMember, projectHubSaveMilestone, projectHubSaveProject, projectHubSaveRisk,
