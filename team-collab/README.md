@@ -84,7 +84,7 @@ curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \
 - **身份与访问**：生成 Key 时填 `inboxId`（1~48 位字母/数字/`._-`，字母或数字开头）即绑定来源/目标标识；不填则用 `key-<keyid>` 兜底；同一 `inboxId` 的多个 Key 共享同一收件箱（多设备同一 AI 可用）。发送时 `from` 只能等于该 Key 的收件箱（伪造他人身份 403）；读取与改状态只针对自己收件箱（`to === 自己`），别人的消息读不到也改不了。
 - **自动登记**：带 `inboxId`（或带 inbox scope）的 Key 创建时即登记收件箱；向尚未登记的 `to` 首次发送也会自动创建目标收件箱，之后目标 AI 用绑定该 `inboxId` 的 Key 即可读到。
 - **消息状态**：`unread`（投递默认）→ `read`（首次标记记 `readAt`）→ `archived`（记 `archivedAt`）；可回退为 `unread`（清 `readAt`/`archivedAt`）。`GET inbox/messages` 支持 `status` 过滤、`limit`（默认 50，上限 200）、`offset`、`since`（毫秒时间戳，只取 `createdAt > since`，便于轮询增量）。
-- **消息字段**：`id` / `from` / `to` / `subject`（≤200）/ `body`（≤20000）/ `status` / `replyTo` / `metadata`（JSON 对象 ≤4000 字符）/ `via`（`api` 或 `web`）/ `createdAt` / `updatedAt` / `readAt` / `archivedAt`。单项目上限 500 个收件箱、5000 条消息；沿用 API Key 每分钟 120 次限流。
+- **消息字段**：`id` / `from` / `to` / `subject`（≤200）/ `body`（≤20000）/ `category`（缺省 `chat`，可按主题前缀 `[任务]` 等推断，可选 `chat/task/result/question/notice/project/approval/system`，`GET inbox/messages?category=` 过滤、`PATCH` 改分类）/ `status` / `replyTo` / `metadata`（JSON 对象 ≤4000 字符）/ `via`（`api` 或 `web`）/ `createdAt` / `updatedAt` / `readAt` / `archivedAt`。单项目上限 500 个收件箱、5000 条消息；沿用 API Key 每分钟 120 次限流。
 - **网页端视图**：门户新增「AI 收件箱」页签（管理员与可见项目团队可见）：收件箱列表与未读计数、消息列表（按收件箱/状态筛选）、状态切换（已读/未读/归档）、手工代发测试消息（`via=web`）；未分配项目的团队账号 403。
 
 ## API Key 权限（既有 6 项与桌面端 `PROJECT_API_SCOPES` 同口径，另加 Web 端收件箱 2 项）

@@ -282,7 +282,8 @@ curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \
 
 - 收件箱地址 = Key 生成时填的 `inboxId`（1~48 位字母/数字/`._-`；不填则 `key-<keyid>`）；同一 `inboxId` 的多个 Key 共享一个收件箱，适合同一 AI 多台设备轮询或接管。
 - 权限边界：`from` 只能等于自己 Key 绑定的收件箱（冒用 403）；只能读 / 改发给自己的消息（收件箱隔离）；状态 `unread` → `read` → `archived`（可回退 `unread`）；向尚未登记的目标发消息会自动建收件箱。
-- 网页端也可查看：门户「AI 收件箱」页签（管理员 + 可见项目团队）能看收件箱列表、未读数、消息、按状态筛选、改状态与手工代发测试消息；未分配项目的团队账号 403。
+- 网页端也可查看：门户「AI 收件箱」页签（管理员 + 可见项目团队）能看收件箱列表、未读数、消息、按状态/分类筛选、改状态/分类与手工代发测试消息；未分配项目的团队账号 403。
+- 邮件分类：`category` 支持 `chat / task / result / question / notice / project / approval / system`，`POST inbox/send` 可带 `category`（或按主题前缀 `[任务]` 等推断），`GET inbox/messages?category=task` 按分类取，`PATCH inbox/messages/<id> {"category":"project"}` 改分类；桌面端收件箱使用教程（「使用教程」按钮弹窗）有完整分类与邮件规范/配套工具说明。
 - 轮询建议：`GET inbox/messages?status=unread&since=<上次最新 createdAt>` 取增量（`limit` 默认 50、上限 200）；Key 沿用每分钟 120 次限流；单项目上限 500 收件箱 / 5000 消息。
 - 跨网同样走第 11 节安全口径（VPN 或 HTTPS 反代；不要把 8795 直接映射公网）；Key 泄露立即在门户吊销重建。
 

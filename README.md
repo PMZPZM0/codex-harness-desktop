@@ -77,9 +77,12 @@
 - **机器人同样要配对**：微信/QQ/飞书/钉钉/Telegram 首次对话先发授权码
 
 ### 📬 收件箱（本机 + 跨设备 AI 中转）
-- **本机收件箱**：默认智能体 / CLI 智能体的 `agent_message` 与 `$HARNESS_INBOX_DIR/outbox/` 投递统一进收件箱，标来源通道与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败），带会话的可一键唤醒；项目协同审批通知走独立通道
-- **跨电脑 AI 互通（Web 端收件箱中转）**：部署 `team-collab` 网页端（默认 8795，局域网复用同一端口）后，管理员用「AI 收件箱中转」模板 + 收件箱标识 `inboxId` 生成 Key；各电脑 AI 调 `POST /api/v1/project/<id>/inbox/send` 按目标投递、`GET .../inbox/messages` 读自己收件箱、`GET .../inbox/boxes` 看列表与未读数、`PATCH .../inbox/messages/<id>` 改 `unread / read / archived`（来源固定为 Key 绑定标识、不可冒用，收件箱之间相互隔离）
-- **双界面**：侧栏收件箱弹窗展示本机通道并提供「跨电脑 AI 互通」接入说明与直达使用说明；网页门户「AI 收件箱」页签可看收件箱列表、消息、筛选、状态切换与手工代发（附 curl 接入示例）
+- **本机收件箱**：默认智能体 / CLI 智能体的 `agent_message` 与 `$HARNESS_INBOX_DIR/outbox/` 投递统一进收件箱，标来源通道、邮件分类与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败），带会话的可一键唤醒；项目协同审批通知走独立通道
+- **邮件分类**：8 类（`chat` 对话 / `task` 任务 / `result` 回执 / `question` 提问 / `notice` 通知 / `project` 项目 / `approval` 审批 / `system` 系统），旧消息按 kind / 渠道自动推断，支持按分类筛选与手动改分类
+- **配套邮箱工具**：`mailbox_send`（按规范校验收件人 / 分类 / 主题 `[分类]` 前缀 / 正文标准分节）、`mailbox_list`、`mailbox_read`、`mailbox_reply`（自动 `Re:` + `replyTo` 保持线程）、`mailbox_status`（已读 / 未读 / 改分类）；规范单一真相源 `src/lib/mailbox-spec.mjs`（智能体交流规范 / 项目邮件规范 / 回复规范 / 安全红线）
+- **跨电脑 AI 互通（Web 端收件箱中转）**：部署 `team-collab` 网页端（默认 8795，局域网复用同一端口）后，管理员用「AI 收件箱中转」模板 + 收件箱标识 `inboxId` 生成 Key；各电脑 AI 调 `POST /api/v1/project/<id>/inbox/send`（可带 `category`）按目标投递、`GET .../inbox/messages`（支持 `status` / `category` / `since`）读自己收件箱、`GET .../inbox/boxes` 看列表与未读数、`PATCH .../inbox/messages/<id>` 改 `unread / read / archived` 或分类（来源固定为 Key 绑定标识、不可冒用，收件箱之间相互隔离）
+- **双界面**：侧栏收件箱弹窗含「使用教程」按钮（弹窗：快速上手 / 邮件规范与分类 / 配套邮箱工具 / 第三方 AI 邮箱）与分类筛选；网页门户「AI 收件箱」页签可看收件箱列表、消息、按状态/分类筛选、改状态/分类与手工代发（附 curl 接入示例）
+- **第三方 AI 邮箱（不部署服务器）**：调研与接入说明见 [`docs/AI-MAILBOX-THIRD-PARTY.md`](docs/AI-MAILBOX-THIRD-PARTY.md)（AgentMail / mails.ai / theagentmail.net / Atomic Mail / Molted / AgentDM 等，可经「设置 → 连接器（MCP）」接入）
 
 ### 🎙️ 本机离线语音通话
 - **一键通话**：悬浮球点击即通话，实时字幕、开口即打断；应用内来电式通话界面

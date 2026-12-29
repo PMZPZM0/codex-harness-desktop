@@ -509,12 +509,18 @@ ok(
     && /function setInboxMessageStatus/.test(tcServer) && /function ensureInbox/.test(tcServer) && /function inboxSummary/.test(tcServer)
     && /inboxId: inboxId \|\| undefined/.test(tcServer)
     && /function renderInbox/.test(tcApp) && /"inbox", "AI 收件箱"/.test(tcApp) && /name="inboxId"/.test(tcApp)
-    && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp)
-    && /跨电脑 AI 互通（Web 端收件箱中转）/.test(inboxUi) && /inbox\.read/.test(inboxUi) && /AI 收件箱中转/.test(inboxUi)
-    && /details className="inbox-relay-card" open/.test(inboxUi) && /\.inbox-relay-card/.test(read("src/styles/72-agent-switcher-inbox.css"))
+    && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp) && /inboxCategory/.test(tcApp) && /data-msg-category/.test(tcApp)
+    && /"category"/.test(tcServer) && /INBOX_CATEGORIES/.test(tcServer) && /inbox-category/.test(tcServer)
+    && /InboxGuideDialog/.test(inboxUi) && /使用教程/.test(inboxUi) && /categoryFilter/.test(inboxUi) && /inbox-relay-card/.test(inboxUi) === false
+    && /\.inbox-guide-card/.test(read("src/styles/72-agent-switcher-inbox.css")) && /\.inbox-category/.test(read("src/styles/72-agent-switcher-inbox.css"))
+    && /跨电脑 AI 互通（Web 端收件箱中转）/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /第三方 AI 邮箱/.test(read("src/features/inbox/InboxGuideDialog.tsx"))
+    && /AgentMail/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /mailbox_send/.test(read("src/features/inbox/InboxGuideDialog.tsx"))
     && /onOpenSettings\("project-hub"\)/.test(inboxUi) && /API 收件箱中转/.test(inboxUi) === false
     && /接入说明：AI \/ 脚本怎么调/.test(tcApp) && /inbox\/boxes/.test(tcApp)
+    && /validateMailDraft/.test(read("src/lib/mailbox-spec.mjs")) && /MAIL_PROTOCOLS/.test(read("src/lib/mailbox-spec.mjs"))
+    && /mailbox_send/.test(read("electron/features/dispatch-core.ts")) && /runMailboxTool/.test(read("electron/mailbox-tools.ts"))
     && /收件箱（本机 \+ 跨设备 AI 中转）/.test(read("README.md")) && /收件箱中转（Web 端多设备 AI 互通/.test(read("docs/FEATURE-INVENTORY.md"))
+    && /AgentMail/.test(read("docs/AI-MAILBOX-THIRD-PARTY.md"))
     && /AI 收件箱中转/.test(guideSrc) && /inbox\/send/.test(guideSrc)
     && /inbox_relay/.test(read("team-collab/README.md")) && /8\.3 AI 收件箱中转/.test(read("docs/TEAM-COLLAB-LAN.md"))
     && /apiV1\(tokenA, projectId, "inbox\/send"/.test(tcSmoke) && /收件箱中转/.test(tcSmoke),

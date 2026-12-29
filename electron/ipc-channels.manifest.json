@@ -7513,8 +7513,8 @@
     {
       "name": "sendInbox",
       "channel": "inbox:send",
-      "paramsImpl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
-      "paramsDecl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
+      "paramsImpl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; category?: string; replyTo?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
+      "paramsDecl": "input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; category?: string; replyTo?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }",
       "returns": "Promise<{ ok: boolean; message?: InboxMessageEntry; wake?: { ok?: boolean; method?: string; error?: string }; error?: string }>",
       "invokeArgs": "input",
       "cast": null,

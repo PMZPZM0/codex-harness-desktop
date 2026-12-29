@@ -14,6 +14,7 @@
  *   · from/to 是自由文本（会话名 / CLI 智能体名 / "user" / "boss" …），只作展示与路由线索。
  */
 import { normalizeCommChannel, normalizePeerKind } from "./comm-core.mjs";
+import { resolveMailCategory } from "./mailbox-spec.mjs";
 
 export const INBOX_LIMIT = 500;
 export const INBOX_KINDS = ["message", "task", "result", "question", "notice"];
@@ -36,6 +37,9 @@ export function normalizeInboxMessage(input, now = Date.now()) {
     subject: text(src.subject ?? src.title, 160) || body.split(/\r?\n/, 1)[0].slice(0, 60),
     body,
     kind,
+    /* 12-30 邮件分类：显式 category 优先；旧消息 / 外部投递缺省按渠道+kind 推断（不改变旧行为）。 */
+    category: resolveMailCategory(src.category, { kind, channel: normalizeCommChannel(src.channel), approval: src.approval === true || String(src.approval ?? "") === "true" || String(src.approval ?? "") === "1" }),
+    replyTo: text(src.replyTo, 80) || "",
     threadId: text(src.threadId, 120) || "",
     cwd: text(src.cwd ?? src.worktree, 500),
     worktree: text(src.worktree ?? src.cwd, 500),

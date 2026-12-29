@@ -12,6 +12,7 @@ const state = {
   issuedKey: null,
   inboxFilter: "all",
   inboxStatus: "all",
+  inboxCategory: "all",
   data: {},
   toastTimer: 0,
 };
@@ -19,6 +20,9 @@ const state = {
 /* 与 server.mjs 对齐的前端预检（服务端仍会强制校验）。 */
 const MAX_BASE_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_SUB_FILE_BYTES = 8 * 1024 * 1024;
+/* 12-30 邮件分类（与桌面端 mailbox-spec.mjs / server.mjs 同名同义）。 */
+const INBOX_CATEGORY_OPTIONS = [["chat", "[对话] 对话"], ["task", "[任务] 任务"], ["result", "[回执] 回执"], ["question", "[提问] 提问"], ["notice", "[通知] 通知"], ["project", "[项目] 项目"], ["approval", "[审批] 审批"], ["system", "[系统] 系统"]];
+const inboxCategoryLabel = (id) => (INBOX_CATEGORY_OPTIONS.find(([key]) => key === id) || INBOX_CATEGORY_OPTIONS[0])[1];
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = (ms) => { try { return new Date(ms).toLocaleString(); } catch { return "—"; } };
@@ -366,6 +370,7 @@ async function renderInbox() {
   const qs = new URLSearchParams();
   if (state.inboxStatus && state.inboxStatus !== "all") qs.set("status", state.inboxStatus);
   if (state.inboxFilter && state.inboxFilter !== "all") qs.set("inbox", state.inboxFilter);
+  if (state.inboxCategory && state.inboxCategory !== "all") qs.set("category", state.inboxCategory);
   const res = await api(`/api/projects/${encodeURIComponent(pid)}/inbox${qs.toString() ? `?${qs.toString()}` : ""}`);
   const boxes = res.inboxes || [];
   const messages = res.messages || [];
@@ -383,7 +388,8 @@ async function renderInbox() {
       <div class="form-row">
         <input class="input" name="from" list="inbox-options" placeholder="来源标识 from（如 dev-a）" required />
         <input class="input" name="to" list="inbox-options" placeholder="目标标识 to（如 dev-b）" required />
-        <input class="input" name="subject" placeholder="主题（可选）" />
+        <select class="input" name="category" style="width:150px">${INBOX_CATEGORY_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select>
+        <input class="input" name="subject" placeholder="主题（建议以 [分类] 开头）" />
       </div>
       <textarea class="input" name="body" rows="3" placeholder="消息正文…" required></textarea>
       <div class="form-row"><button class="btn primary" type="submit">发送到目标收件箱</button><span class="muted small">AI 请改用 API Key 调 <code>POST /api/v1/project/&lt;项目id&gt;/inbox/send</code>（来源固定为 Key 绑定的收件箱）</span></div>
@@ -409,26 +415,29 @@ curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \\
   -d '{"to":"dev-a","body":"schema 已发","replyTo":"&lt;消息id&gt;"}'</pre>
     </details>
     <div class="card">
-      <div class="card-head"><div><b>收件箱消息</b><div class="muted small">共 ${res.total ?? messages.length} 条${(state.inboxFilter !== "all" || state.inboxStatus !== "all") ? "（已筛选）" : ""}</div></div></div>
+      <div class="card-head"><div><b>收件箱消息</b><div class="muted small">共 ${res.total ?? messages.length} 条${(state.inboxFilter !== "all" || state.inboxStatus !== "all" || state.inboxCategory !== "all") ? "（已筛选）" : ""}</div></div></div>
       <div class="form-row">
         <select class="input" id="inbox-filter" style="width:220px"><option value="all">全部收件箱</option>${boxes.map((b) => `<option value="${esc(b.inboxId)}"${state.inboxFilter === b.inboxId ? " selected" : ""}>${esc(b.inboxId)}</option>`).join("")}</select>
         <select class="input" id="inbox-status" style="width:160px">${[["all", "全部状态"], ["unread", "未读 unread"], ["read", "已读 read"], ["archived", "归档 archived"]].map(([value, label]) => `<option value="${value}"${state.inboxStatus === value ? " selected" : ""}>${label}</option>`).join("")}</select>
+        <select class="input" id="inbox-category" style="width:170px"><option value="all">全部分类</option>${INBOX_CATEGORY_OPTIONS.map(([value, label]) => `<option value="${value}"${state.inboxCategory === value ? " selected" : ""}>${label}</option>`).join("")}</select>
       </div>
     </div>
     <div class="cards">${messages.length === 0 ? '<div class="empty">没有符合条件的消息。</div>' : messages.map((m) => `
       <article class="card" data-id="${esc(m.id)}">
-        <div class="card-head"><div><b>${esc(m.subject || "（无主题）")}</b><div class="muted small">${esc(m.from)} → ${esc(m.to)} · ${fmtTime(m.createdAt)}${m.replyTo ? ` · 回复 ${esc(m.replyTo)}` : ""} · ${m.via === "web" ? "网页发送" : "API 发送"}</div></div><span class="tag ${m.status === "unread" ? "tag-wait" : m.status === "read" ? "tag-ok" : ""}">${esc(m.status)}</span></div>
+        <div class="card-head"><div><b>${esc(m.subject || "（无主题）")}</b><div class="muted small">${esc(m.from)} → ${esc(m.to)} · ${fmtTime(m.createdAt)}${m.replyTo ? ` · 回复 ${esc(m.replyTo)}` : ""} · ${m.via === "web" ? "网页发送" : "API 发送"}</div></div><span class="tag">${esc(inboxCategoryLabel(m.category || "chat"))}</span><span class="tag ${m.status === "unread" ? "tag-wait" : m.status === "read" ? "tag-ok" : ""}">${esc(m.status)}</span></div>
         <div class="pre">${esc(m.body)}</div>
         ${m.metadata ? `<div class="muted small">附加数据：<code>${esc(JSON.stringify(m.metadata))}</code></div>` : ""}
         <div class="form-row">
           ${m.status !== "read" ? `<button class="btn small" data-msg-status="read" data-msg-id="${esc(m.id)}">标记已读</button>` : ""}
           ${m.status !== "unread" ? `<button class="btn ghost small" data-msg-status="unread" data-msg-id="${esc(m.id)}">标为未读</button>` : ""}
           ${m.status !== "archived" ? `<button class="btn small" data-msg-status="archived" data-msg-id="${esc(m.id)}">归档</button>` : ""}
+          <select class="input" data-msg-category="${esc(m.id)}" style="width:140px" title="修改邮件分类">${INBOX_CATEGORY_OPTIONS.map(([value, label]) => `<option value="${value}"${(m.category || "chat") === value ? " selected" : ""}>${label}</option>`).join("")}</select>
         </div>
       </article>`).join("")}</div>`;
   bindProjectSelect(renderInbox);
   main.querySelector("#inbox-filter")?.addEventListener("change", (event) => { state.inboxFilter = event.target.value; void renderInbox(); });
   main.querySelector("#inbox-status")?.addEventListener("change", (event) => { state.inboxStatus = event.target.value; void renderInbox(); });
+  main.querySelector("#inbox-category")?.addEventListener("change", (event) => { state.inboxCategory = event.target.value; void renderInbox(); });
   main.querySelectorAll("[data-inbox-filter]").forEach((btn) => btn.addEventListener("click", () => {
     state.inboxFilter = state.inboxFilter === btn.dataset.inboxFilter ? "all" : btn.dataset.inboxFilter;
     void renderInbox();
@@ -436,7 +445,7 @@ curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \\
   document.getElementById("inbox-send-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const fd = new FormData(event.target);
     try {
-      await api(`/api/projects/${encodeURIComponent(pid)}/inbox/send`, { body: { from: fd.get("from"), to: fd.get("to"), subject: fd.get("subject"), body: fd.get("body") } });
+      await api(`/api/projects/${encodeURIComponent(pid)}/inbox/send`, { body: { from: fd.get("from"), to: fd.get("to"), category: fd.get("category"), subject: fd.get("subject"), body: fd.get("body") } });
       toast("消息已投递到目标收件箱");
       await renderInbox();
     } catch (error) { toast(error.message, true); }
@@ -445,6 +454,13 @@ curl -s -X POST "$BASE/api/v1/project/$PID/inbox/send" \\
     try {
       await api(`/api/projects/${encodeURIComponent(pid)}/inbox/messages/${encodeURIComponent(btn.dataset.msgId)}`, { method: "PATCH", body: { status: btn.dataset.msgStatus } });
       toast("消息状态已更新");
+      await renderInbox();
+    } catch (error) { toast(error.message, true); }
+  }));
+  main.querySelectorAll("[data-msg-category]").forEach((sel) => sel.addEventListener("change", async () => {
+    try {
+      await api(`/api/projects/${encodeURIComponent(pid)}/inbox/messages/${encodeURIComponent(sel.dataset.msgCategory)}`, { method: "PATCH", body: { category: sel.value } });
+      toast("邮件分类已更新");
       await renderInbox();
     } catch (error) { toast(error.message, true); }
   }));

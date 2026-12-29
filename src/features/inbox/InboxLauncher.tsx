@@ -9,9 +9,12 @@
  * ⛔ 唤醒只是往已有会话投一条消息（主进程 inbox:wake），不新建会话、不改会话归属。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap, ShieldAlert, FileCheck2 } from "lucide-react";
+import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap, ShieldAlert, FileCheck2, BookOpen } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
+import { AppSelect } from "../../components/AppSelect";
 import { COMM_CHANNELS, commChannelLabel, commSyncOf, peerKindLabel, commChannelOf } from "../../lib/comm-core.mjs";
+import { MAIL_CATEGORIES, mailCategoryLabel, resolveMailCategory, normalizeMailCategory, mailCategoryPrefix } from "../../lib/mailbox-spec.mjs";
+import { InboxGuideDialog } from "./InboxGuideDialog";
 
 type InboxMessage = {
   id: string; from: string; to: string; subject: string; body: string; kind: string;
@@ -22,6 +25,8 @@ type InboxMessage = {
   groupId?: string; taskId?: string; runId?: string; scheduledTaskId?: string;
   /* 12-29：项目协同审批联动 */
   projectId?: string; submissionId?: string; approval?: boolean;
+  /* 12-30 邮件分类 / 回复关联 */
+  category?: string; replyTo?: string;
 };
 type InboxListReply = { messages?: InboxMessage[]; unread?: number };
 
@@ -69,6 +74,11 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
   const [wakeTarget, setWakeTarget] = useState(true);
   /** 12-26：按通道筛选（全部 / 智能体工具 / 中枢 / 工作伙伴 / CLI / 定时任务 …）。 */
   const [channelFilter, setChannelFilter] = useState<string>("all");
+  /** 12-30：邮件分类筛选 + 手动写信分类 + 使用教程弹窗。 */
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [draftCategory, setDraftCategory] = useState<string>("chat");
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const categoryOf = useCallback((item: InboxMessage) => resolveMailCategory(item.category, { kind: item.kind, channel: item.channel, approval: item.approval === true }), []);
 
   const refresh = useCallback(async () => {
     try {
@@ -131,6 +141,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
       const res = await window.codex.sendInbox?.({
         from: "我",
         to: toAgent || (threadId ? threadId.slice(0, 12) : "收件箱"),
+        category: normalizeMailCategory(draftCategory) || "chat",
         body,
         ...(threadId ? { threadId } : {}),
         /* 有目标会话就唤醒它；没有会话但填了 CLI 智能体名 ⇒ 也允许唤醒（= 派活给该智能体新建子会话）。 */
@@ -138,6 +149,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
       });
       if (!res?.ok) { onNotice?.("发送失败", res?.error ?? "请填写正文"); return; }
       setDraft("");
+      setDraftCategory("chat");
       const w = res.wake;
       if ((threadId || toAgent) && wakeTarget) {
         if (w?.ok) {
@@ -157,8 +169,8 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
     return COMM_CHANNELS.filter((key) => seen.has(key));
   }, [messages]);
   const visible = useMemo(
-    () => (channelFilter === "all" ? sorted : sorted.filter((item) => channelKeyOf(item) === channelFilter)),
-    [sorted, channelFilter],
+    () => sorted.filter((item) => (channelFilter === "all" || channelKeyOf(item) === channelFilter) && (categoryFilter === "all" || categoryOf(item) === categoryFilter)),
+    [sorted, channelFilter, categoryFilter, categoryOf],
   );
 
   return (
@@ -187,7 +199,17 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
               <button type="button" className="inbox-btn" disabled={busy} onClick={() => void refresh()}><RefreshCw size={12} />刷新</button>
               <button type="button" className="inbox-btn" disabled={!unread} onClick={() => void markRead()}><CheckCheck size={12} />全部已读</button>
               <button type="button" className="inbox-btn" disabled={!messages.some((m) => m.readAt)} onClick={() => void clearRead()}><Trash2 size={12} />清空已读</button>
+              <span className="inbox-category-pick">
+                <AppSelect
+                  className="inbox-category-select"
+                  ariaLabel="按邮件分类筛选"
+                  value={categoryFilter}
+                  onChange={setCategoryFilter}
+                  options={[{ value: "all", label: "全部分类" }, ...MAIL_CATEGORIES.map((cat) => ({ value: cat.id, label: `${cat.prefix} ${cat.label}` }))]}
+                />
+              </span>
               <span className="inbox-toolbar-count">{unread} 条未读 / 共 {messages.length} 条</span>
+              <button type="button" className="inbox-btn inbox-guide-btn" title="收件箱使用教程：Web 端中转 / 邮件分类规范 / 配套工具 / 第三方 AI 邮箱" onClick={() => setTutorialOpen(true)}><BookOpen size={12} />使用教程</button>
             </div>
             {presentChannels.length > 1 ? (
               <div className="inbox-filters" role="tablist" aria-label="按来源通道筛选">
@@ -232,47 +254,29 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                   <input type="checkbox" checked={wakeTarget} onChange={(e) => setWakeTarget(e.target.checked)} />
                   <span>唤醒</span>
                 </label>
+                <AppSelect
+                  className="inbox-category-select inbox-compose-category"
+                  ariaLabel="邮件分类"
+                  title="邮件分类（自动补主题前缀；[任务]/[项目]/[回执]/[提问] 有标准正文分节要求，见使用教程）"
+                  value={draftCategory}
+                  onChange={setDraftCategory}
+                  options={MAIL_CATEGORIES.map((cat) => ({ value: cat.id, label: `${cat.prefix} ${cat.label}` }))}
+                />
                 <button type="button" className="inbox-btn primary" disabled={busy || !draft.trim()} onClick={() => void send()}><Send size={12} />发送</button>
               </div>
             </div>
-
-            {/* 12-30：收件箱界面常驻「跨电脑 AI 互通」能力展示（本机收件箱与 Web 端中转两套通道分开展示）。 */}
-            <details className="inbox-relay-card" open>
-              <summary>
-                <b>跨电脑 AI 互通（Web 端收件箱中转）</b>
-                <span className="inbox-chip">team-collab · 默认 8795</span>
-              </summary>
-              <div className="inbox-relay-body">
-                <p>
-                  本弹窗是<b>本机收件箱</b>（本机智能体沟通 / 定时任务 / 审批通知）。多台电脑上的 AI 互通请用已部署的团队协作 Web 端：生成带{' '}
-                  <code>inbox.read</code> / <code>inbox.write</code> 的 API Key（模板选「AI 收件箱中转」并填收件箱标识，如 <code>dev-a</code> /{' '}
-                  <code>dev-b</code>），各电脑的 AI 调{' '}
-                  <code>http://&lt;服务器&gt;:8795/api/v1/project/&lt;项目id&gt;/inbox/*</code> 按目标收件箱投递 / 读取，消息在门户「AI 收件箱」页签查看（可手工代发与改状态）。
-                </p>
-                <div className="inbox-relay-steps">
-                  <span><code>POST inbox/send</code> 发送</span>
-                  <span><code>GET inbox/messages</code> 收件</span>
-                  <span><code>GET inbox/boxes</code> 列表</span>
-                  <span><code>PATCH inbox/messages/&lt;id&gt;</code> 状态 unread / read / archived</span>
-                </div>
-                {onOpenSettings ? (
-                  <button type="button" className="inbox-btn" onClick={() => { setOpen(false); onOpenSettings("project-hub"); }}>
-                    打开项目协同 · 使用说明（服务器部署 / 局域网 / AI 收件箱中转）
-                  </button>
-                ) : null}
-              </div>
-            </details>
 
             {sorted.length === 0 ? (
               <div className="inbox-empty">
                 <strong>还没有消息</strong>
                 <p>
                   默认智能体之间、默认智能体与 CLI 智能体之间的内部沟通，以及定时任务结果，都会统一出现在这里。
-                  智能体用沟通工具（<code>agent_message</code>）或 CLI 把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>
-                  （字段 from / to / subject / body / kind / threadId / worktree / wake，to 可写会话 id、「中枢」、
+                  智能体用沟通工具（<code>agent_message</code> / <code>mailbox_send</code>）或 CLI 把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>
+                  （字段 from / to / subject / body / kind / category / replyTo / threadId / worktree / wake，to 可写会话 id、「中枢」、
                   「partner:工作伙伴群名」、「cli:CLI 智能体名」、「用户」），宿主会收进这里并自动投递 / 唤醒。
-                  每条消息都标来源通道与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败）。
+                  每条消息都标来源通道、邮件分类与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败）。
                 </p>
+                <p className="inbox-empty-tip">跨电脑 AI 互通（Web 端收件箱中转）、邮件格式规范与配套邮箱工具，点上方「使用教程」查看。</p>
               </div>
             ) : visible.length === 0 ? (
               <div className="inbox-empty">
@@ -292,7 +296,10 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                           item.approval
                             ? <span className="inbox-approval-icon" title="项目协同 · 待审批" aria-label="待审批"><ShieldAlert size={13} /></span>
                             : <span className="inbox-result-icon" title="项目协同 · 审批结果" aria-label="审批结果"><FileCheck2 size={13} /></span>
-                        ) : <span className="inbox-item-dot" aria-hidden />}
+                        ) : (
+                          <span className="inbox-item-dot" aria-hidden />
+                        )}
+                        <span className={`inbox-category is-${categoryOf(item)}`} title={`邮件分类：${mailCategoryLabel(categoryOf(item))}`}>{mailCategoryPrefix(categoryOf(item))} {mailCategoryLabel(categoryOf(item))}</span>
                         <strong className="inbox-item-subject" title={item.subject}>{item.subject}</strong>
                         {channel ? <span className={`inbox-channel is-${channel}`} title="来源通道">{commChannelLabel(channel)}</span> : null}
                         <span className="inbox-item-from">{withPeerKind(item.from, item.fromKind)}{item.to && item.to !== "本机" ? ` → ${withPeerKind(item.to, item.toKind)}` : ""}</span>
@@ -301,6 +308,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                       <div className="inbox-item-body">{item.body}</div>
                       <div className="inbox-item-meta">
                         <span className={`inbox-chip inbox-sync is-${sync.state}`} title={sync.detail || undefined}>{sync.label}</span>
+                        {item.replyTo ? <span className="inbox-chip" title={`回复邮件 ${item.replyTo}`}>回复 {item.replyTo}</span> : null}
                         {item.threadId ? <span className="inbox-chip" title={item.threadId}>{item.threadId.startsWith("cli-session:") ? "CLI 会话" : "会话"} {item.threadId.slice(0, 18)}</span> : null}
                         {item.groupId ? <span className="inbox-chip" title={item.groupId}>群 {item.groupId.slice(0, 16)}</span> : null}
                         {item.channel === "projecthub" && item.approval ? <span className="inbox-chip inbox-approval-chip" title="项目协同提交待审批">待审批</span> : null}
@@ -330,6 +338,12 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
             )}
           </div>
         </SettingsDialog>
+      ) : null}
+      {tutorialOpen ? (
+        <InboxGuideDialog
+          onClose={() => setTutorialOpen(false)}
+          onOpenProjectHub={onOpenSettings ? () => { setOpen(false); setTutorialOpen(false); onOpenSettings("project-hub"); } : undefined}
+        />
       ) : null}
     </>
   );

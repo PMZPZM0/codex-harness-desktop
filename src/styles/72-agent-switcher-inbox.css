@@ -290,18 +290,40 @@
 .inbox-empty p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; }
 .inbox-empty code { font-family: var(--mono); font-size: 11px; color: var(--text); }
 .inbox-empty > .inbox-btn { margin-top: 10px; }
-/* 12-30：收件箱弹窗常驻「跨电脑 AI 互通（Web 端收件箱中转）」说明卡 */
-.inbox-relay-card { border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: 11px; background: color-mix(in srgb, var(--accent) 5%, var(--panel)); padding: 8px 11px; }
-.inbox-relay-card > summary { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: pointer; list-style: none; font-size: 12px; color: var(--text); }
-.inbox-relay-card > summary::-webkit-details-marker { display: none; }
-.inbox-relay-card > summary b { font-weight: 600; }
-.inbox-relay-card > summary::before { content: "▸"; color: var(--accent); font-size: 11px; }
-.inbox-relay-card[open] > summary::before { content: "▾"; }
-.inbox-relay-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 7px; }
-.inbox-relay-body p { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
-.inbox-relay-body code { font-family: var(--mono); font-size: 10.8px; color: var(--text); }
-.inbox-relay-steps { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); }
-.inbox-relay-steps span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+/* 12-30：收件箱邮件分类 + 使用教程弹窗（取代原先占位的大卡片） */
+.inbox-category-select { height: 26px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 11px; padding: 0 6px; max-width: 128px; }
+.inbox-compose-category { height: 28px; max-width: 112px; }
+.inbox-guide-btn { margin-left: auto; border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); }
+.inbox-category { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 600; white-space: nowrap; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
+.inbox-category.is-task, .inbox-category.is-project { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.inbox-category.is-result { color: var(--green); border-color: color-mix(in srgb, var(--green) 30%, var(--line)); background: color-mix(in srgb, var(--green) 8%, transparent); }
+.inbox-category.is-question, .inbox-category.is-approval { color: var(--amber, #d97706); border-color: color-mix(in srgb, var(--amber, #d97706) 35%, var(--line)); background: color-mix(in srgb, var(--amber, #d97706) 8%, transparent); }
+.inbox-category.is-system { color: var(--muted); }
+.inbox-empty-tip { color: var(--faint) !important; font-size: 11px !important; }
+.inbox-guide { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.inbox-guide-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.inbox-guide-tab { border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 11px; cursor: pointer; }
+.inbox-guide-tab:hover { color: var(--text); background: var(--panel-2); }
+.inbox-guide-tab.is-active { color: var(--accent); border-color: var(--line); background: var(--panel); font-weight: 600; }
+.inbox-guide-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.inbox-guide-card { border: 1px solid var(--line); border-radius: 11px; background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.inbox-guide-card > b { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.inbox-guide-card p { margin: 0; font-size: 12px; line-height: 1.65; color: var(--muted); }
+.inbox-guide-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.inbox-guide-card li b { color: var(--text); }
+.inbox-guide-card code { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.inbox-guide-muted { color: var(--faint) !important; font-size: 11px !important; line-height: 1.55 !important; margin: 0; }
+.inbox-guide-pre { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); font-family: var(--mono); font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
+.inbox-guide-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; }
+.inbox-guide-table { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 11.5px; }
+.inbox-guide-table th, .inbox-guide-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.5; color: var(--muted); }
+.inbox-guide-table th { background: var(--panel-2); color: var(--text); font-weight: 600; font-size: 11px; white-space: nowrap; }
+.inbox-guide-table tr:last-child td { border-bottom: none; }
+.inbox-guide-table td b { color: var(--text); }
+.inbox-guide-templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.inbox-guide-templates > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.inbox-guide-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 720px) { .inbox-guide-templates { grid-template-columns: 1fr; } }
 .inbox-list {
   display: flex;
   flex-direction: column;

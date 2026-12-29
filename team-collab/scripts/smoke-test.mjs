@@ -303,6 +303,20 @@ try {
   ok(r.status === 200 && r.data.inboxes?.some((b) => b.inboxId === "ai-c" && b.unread === 1), "收件箱列表包含新目标 ai-c 且未读 1");
   r = await apiV1(tokenB, projectId, "inbox/send", { method: "POST", body: { to: "ai-b", body: "自投递" } });
   ok(r.status === 200 && r.data.message?.from === "ai-b" && r.data.message?.to === "ai-b", "允许给收件箱自己投递消息（from = to）");
+  /* 12-30 邮件分类：显式 category / 主题前缀推断 / 非法值拒绝 / 按分类筛选 / 改分类 */
+  r = await apiV1(tokenA, projectId, "inbox/send", { method: "POST", body: { to: "ai-b", category: "task", subject: "规范任务", body: "【目标】补单测\n【交付物】tests/x.test.mjs\n【验收标准】全绿" } });
+  ok(r.status === 200 && r.data.message?.category === "task", "发送带 category=task 的邮件（分类落库）");
+  const taskMailId = r.data.message.id;
+  r = await apiV1(tokenA, projectId, "inbox/send", { method: "POST", body: { to: "ai-b", subject: "[项目] PRJ-01 接口变更", body: "【目标】a\n【交付物】b\n【验收标准】c" } });
+  ok(r.status === 200 && r.data.message?.category === "project", "未传 category 时按主题前缀 [项目] 推断分类");
+  r = await apiV1(tokenA, projectId, "inbox/send", { method: "POST", body: { to: "ai-b", category: "bogus", body: "x" } });
+  ok(r.status === 400 && /分类 category/.test(r.data.error || ""), "非法分类被拒（400）");
+  r = await apiV1(tokenB, projectId, "inbox/messages?category=task");
+  ok(r.status === 200 && r.data.messages?.length >= 1 && r.data.messages?.every((m) => m.category === "task") && r.data.messages?.some((m) => m.id === taskMailId), "按分类筛选收件箱消息（category=task）");
+  r = await apiV1(tokenB, projectId, "inbox/messages/" + taskMailId, { method: "PATCH", body: { category: "project" } });
+  ok(r.status === 200 && r.data.message?.category === "project", "收件人可修改邮件分类（task → project）");
+  r = await apiV1(tokenB, projectId, "inbox/messages/" + taskMailId, { method: "PATCH", body: { category: "bogus" } });
+  ok(r.status === 400, "修改为非法分类被拒（400）");
   /* 网页端收件箱视图与状态管理（管理员 / 可见团队；未分配团队不可见） */
   r = await admin.call(`/api/projects/${projectId}/inbox`);
   ok(r.status === 200 && r.data.inboxes?.some((b) => b.inboxId === "ai-a") && r.data.messages?.length >= 4 && r.data.messages?.every((m) => "from" in m && "to" in m && "status" in m), "网页端收件箱视图：收件箱列表 + 消息（来源/目标/状态）");

@@ -112,6 +112,17 @@ export async function aliasRecordOf(threadId: string): Promise<SessionAliasRecor
   return map[id] ?? null;
 }
 
+/** 12-30 邮箱回复：按显示名/笔名反查会话 id（回复原邮件时 from 存的是笔名；找不到返回空串）。 */
+export async function findThreadIdByAlias(alias: string): Promise<string> {
+  const wanted = String(alias ?? "").trim();
+  if (!wanted) return "";
+  const map = await load();
+  for (const [id, record] of Object.entries(map)) {
+    if (String(record?.alias ?? "").trim() === wanted) return id;
+  }
+  return "";
+}
+
 /**
  * 保证该会话有笔名（幂等）。新建会话时调一次即可。
  * @param supervisorThreadId 上级会话 id（被调度的会话传发起方；主会话不传）

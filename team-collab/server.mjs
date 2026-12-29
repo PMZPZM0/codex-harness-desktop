@@ -45,6 +45,9 @@ const MAX_INBOXES_PER_PROJECT = 500;
 const MAX_INBOX_MESSAGES_PER_PROJECT = 5000;
 const INBOX_BODY_MAX = 20000;
 const INBOX_METADATA_MAX = 4000;
+/* 12-30 邮件分类（与桌面端 src/lib/mailbox-spec.mjs 同名同义；本子项目保持自包含不跨目录 import）。 */
+const INBOX_CATEGORIES = ["chat", "task", "result", "question", "notice", "project", "approval", "system"];
+const INBOX_CATEGORY_PREFIX = { "[对话]": "chat", "[任务]": "task", "[回执]": "result", "[提问]": "question", "[通知]": "notice", "[项目]": "project", "[审批]": "approval", "[系统]": "system" };
 
 const HOST = String(process.env.TEAM_COLLAB_HOST || "127.0.0.1");
 const PORT = Number(process.env.TEAM_COLLAB_PORT || 8795);
@@ -231,9 +234,24 @@ function ensureInbox(db, projectId, inboxId, actor = "system") {
 function inboxMessageMeta(m) {
   return {
     id: m.id, projectId: m.projectId, from: m.from, to: m.to, subject: m.subject ?? "", body: m.body ?? "",
+    category: m.category ?? "chat",
     status: m.status, replyTo: m.replyTo ?? "", metadata: m.metadata ?? null, via: m.via ?? "api",
     createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt, readAt: m.readAt ?? 0, archivedAt: m.archivedAt ?? 0,
   };
+}
+
+function normalizeInboxCategory(raw) {
+  const value = String(raw ?? "").trim().toLowerCase();
+  return INBOX_CATEGORIES.includes(value) ? value : "";
+}
+
+/** 分类归一：显式 category 优先，否则按主题前缀 [任务]/[项目]… 推断，缺省 chat。 */
+function resolveInboxCategory(raw, subject) {
+  const explicit = normalizeInboxCategory(raw);
+  if (explicit) return explicit;
+  const text = String(subject ?? "").trim();
+  for (const [prefix, id] of Object.entries(INBOX_CATEGORY_PREFIX)) if (text.startsWith(prefix)) return id;
+  return "chat";
 }
 
 function inboxCountsOf(db, projectId, inboxId) {
@@ -265,6 +283,10 @@ function createInboxMessage(db, projectId, fromRaw, toRaw, body, actor) {
   const text = str(body?.body ?? body?.content, INBOX_BODY_MAX);
   if (!text) return { status: 400, error: "消息正文 body 必填" };
   const subject = str(body?.subject, 200);
+  if (body?.category !== undefined && String(body.category ?? "").trim() !== "" && !normalizeInboxCategory(body.category)) {
+    return { status: 400, error: `分类 category 不合法（可选：${INBOX_CATEGORIES.join(" / ")}）` };
+  }
+  const category = resolveInboxCategory(body?.category, subject);
   let metadata = null;
   if (body?.metadata !== undefined && body?.metadata !== null) {
     if (typeof body.metadata !== "object" || Array.isArray(body.metadata)) return { status: 400, error: "metadata 必须是 JSON 对象" };
@@ -286,7 +308,7 @@ function createInboxMessage(db, projectId, fromRaw, toRaw, body, actor) {
   if (!ensureInbox(db, projectId, to, actor)) return { status: 429, error: `该项目收件箱数量已达上限（${MAX_INBOXES_PER_PROJECT} 个）` };
   const now = Date.now();
   const message = {
-    id: uid("imsg"), projectId, from, to, subject, body: text, status: "unread", replyTo: replyTo || "",
+    id: uid("imsg"), projectId, from, to, subject, body: text, category, status: "unread", replyTo: replyTo || "",
     metadata, via: String(actor ?? "").startsWith("key:") ? "api" : "web",
     createdAt: now, updatedAt: now, readAt: 0, archivedAt: 0,
   };
@@ -539,6 +561,11 @@ async function handleApi(req, res, url, db) {
         const since = Number.isFinite(sinceRaw) && sinceRaw > 0 ? sinceRaw : 0;
         let list = db.inboxMessages.filter((m) => m.projectId === projectId && m.to === own);
         if (statusFilter !== "all") list = list.filter((m) => m.status === statusFilter);
+        const categoryFilter = String(url.searchParams.get("category") ?? "all").trim().toLowerCase();
+        if (categoryFilter !== "all") {
+          if (!normalizeInboxCategory(categoryFilter)) return fail(res, 400, `分类 category 只能是 all 或 ${INBOX_CATEGORIES.join(" / ")}`);
+          list = list.filter((m) => (m.category ?? "chat") === categoryFilter);
+        }
         if (since) list = list.filter((m) => m.createdAt > since);
         list.sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
         const counts = inboxCountsOf(db, projectId, own);
@@ -569,8 +596,19 @@ async function handleApi(req, res, url, db) {
         const own = inboxOwn();
         if (message.to !== own) return fail(res, 403, "只能更新发给自己收件箱的消息状态");
         const body = await readJsonBody(req);
-        const changed = setInboxMessageStatus(db, message, body.status, `key:${key.id}`);
-        if (changed.error) return fail(res, changed.status || 400, changed.error);
+        let changed = { message };
+        if (body.status !== undefined) {
+          changed = setInboxMessageStatus(db, message, body.status, `key:${key.id}`);
+          if (changed.error) return fail(res, changed.status || 400, changed.error);
+        }
+        if (body.category !== undefined) {
+          const nextCategory = normalizeInboxCategory(body.category);
+          if (!nextCategory) return fail(res, 400, `分类 category 只能是 ${INBOX_CATEGORIES.join(" / ")}`);
+          message.category = nextCategory;
+          message.updatedAt = Date.now();
+          audit(db, `key:${key.id}`, "inbox-category", `消息 ${message.id} 分类 → ${nextCategory}`);
+        }
+        if (body.status === undefined && body.category === undefined) return fail(res, 400, "请传 status（unread/read/archived）或 category");
         key.lastUsedAt = Date.now();
         key.usageCount = (key.usageCount ?? 0) + 1;
         touch();
@@ -722,6 +760,8 @@ async function handleApi(req, res, url, db) {
       const inboxFilter = str(url.searchParams.get("inbox"), 48);
       let list = db.inboxMessages.filter((m) => m.projectId === projectId);
       if (statusFilter && statusFilter !== "all") list = list.filter((m) => m.status === statusFilter);
+      const categoryFilter = String(url.searchParams.get("category") ?? "all").trim().toLowerCase();
+      if (categoryFilter && categoryFilter !== "all") list = list.filter((m) => (m.category ?? "chat") === categoryFilter);
       if (inboxFilter) list = list.filter((m) => m.from === inboxFilter || m.to === inboxFilter);
       list.sort((a, b) => b.createdAt - a.createdAt || String(b.id).localeCompare(String(a.id)));
       return json(res, 200, { ok: true, inboxes: inboxSummary(db, projectId), total: list.length, messages: list.slice(0, 300).map(inboxMessageMeta) });
@@ -739,8 +779,19 @@ async function handleApi(req, res, url, db) {
       const message = msgId ? db.inboxMessages.find((m) => m.id === msgId && m.projectId === projectId) : null;
       if (!message) return fail(res, 404, "收件箱消息不存在");
       const body = await readJsonBody(req);
-      const changed = setInboxMessageStatus(db, message, body.status, `web:${user.username}`);
-      if (changed.error) return fail(res, changed.status || 400, changed.error);
+      let changed = { message };
+      if (body.status !== undefined) {
+        changed = setInboxMessageStatus(db, message, body.status, `web:${user.username}`);
+        if (changed.error) return fail(res, changed.status || 400, changed.error);
+      }
+      if (body.category !== undefined) {
+        const nextCategory = normalizeInboxCategory(body.category);
+        if (!nextCategory) return fail(res, 400, `分类 category 只能是 ${INBOX_CATEGORIES.join(" / ")}`);
+        message.category = nextCategory;
+        message.updatedAt = Date.now();
+        audit(db, user.username, "inbox-category", `消息 ${message.id} 分类 → ${nextCategory}`);
+      }
+      if (body.status === undefined && body.category === undefined) return fail(res, 400, "请传 status 或 category");
       saveDb(DATA_DIR, db);
       return json(res, 200, { ok: true, message: inboxMessageMeta(message) });
     }

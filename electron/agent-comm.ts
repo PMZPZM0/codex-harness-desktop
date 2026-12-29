@@ -29,6 +29,7 @@ import { findPartnerGroup } from "./comm-partner-bridge";
 import { lookupGroupThread } from "./features/group-talk";
 import { resolveProjectCwd } from "./comm-cwd";
 import { parseCommTarget } from "../src/lib/comm-core.mjs";
+import { resolveMailCategory } from "../src/lib/mailbox-spec.mjs";
 
 /** 内部沟通消息的统一写入入口：任何域要往收件箱记一条内部沟通事件都走这里（⛔ 不各写一份）。 */
 export async function recordComm(input: {
@@ -161,6 +162,8 @@ export async function runAgentMessageTool(input: {
   subject?: unknown;
   body?: unknown;
   kind?: unknown;
+  category?: unknown;
+  replyTo?: unknown;
   wake?: unknown;
   cwd?: unknown;
 }): Promise<{ ok: boolean; output?: string; error?: string }> {
@@ -170,6 +173,9 @@ export async function runAgentMessageTool(input: {
   if (!body) return { ok: false, error: "消息正文不能为空" };
   const subject = String(input?.subject ?? "").trim().slice(0, 160) || body.split(/\r?\n/, 1)[0].slice(0, 60);
   const kind = ["message", "task", "result", "question", "notice"].includes(String(input?.kind ?? "")) ? String(input.kind) : "message";
+  /* 12-30 邮件分类 / 回复关联：旧调用不传时按 kind 推断，行为与之前一致。 */
+  const category = resolveMailCategory(input?.category, { kind });
+  const replyTo = String(input?.replyTo ?? "").trim().slice(0, 80);
   const wantWake = input?.wake !== false && String(input?.wake ?? "") !== "false";
   const caller = await resolveCaller(callerId);
   const target = parseCommTarget(input?.to);
@@ -195,6 +201,8 @@ export async function runAgentMessageTool(input: {
     subject: envelope.subject,
     body: envelope.body,
     kind: envelope.kind ?? kind,
+    category,
+    replyTo,
     threadId: envelope.threadId,
     groupId: envelope.groupId,
     worktree: envelope.worktree,

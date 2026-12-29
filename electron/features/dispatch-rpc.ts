@@ -100,9 +100,16 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       subject: args.subject,
       body: args.body,
       kind: args.kind,
+      category: args.category,
+      replyTo: args.replyTo,
       wake: args.wake,
       cwd: args.cwd,
     });
+  }
+  /* 12-30 配套邮箱工具（规范发信 / 列表 / 读信 / 回复 / 状态分类）——执行端独立模块。 */
+  if (["mailbox_send", "mailbox_list", "mailbox_read", "mailbox_reply", "mailbox_status"].includes(String(name ?? ""))) {
+    const { runMailboxTool } = await import("../mailbox-tools");
+    return runMailboxTool(String(name), args && typeof args === "object" ? args as Record<string, unknown> : {}, callerThreadId);
   }
   if (name === "agent_invoke") {
     const restrict = await restrictedThreadRole(callerThreadId);

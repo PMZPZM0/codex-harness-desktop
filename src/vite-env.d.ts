@@ -1693,7 +1693,7 @@ interface Window {
     /* 12-25：收件箱列表 + 未读数（按时间倒序） */
     listInbox(): Promise<{ messages: InboxMessageEntry[]; unread: number }>;
     /* 12-25：发一条收件箱消息；带 threadId 且 wake!==false 时自动唤醒该会话（steer/start/队列） */
-    sendInbox(input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }): Promise<{ ok: boolean; message?: InboxMessageEntry; wake?: { ok?: boolean; method?: string; error?: string }; error?: string }>;
+    sendInbox(input?: { from?: string; to?: string; subject?: string; body: string; kind?: string; category?: string; replyTo?: string; threadId?: string; worktree?: string; cwd?: string; wake?: boolean }): Promise<{ ok: boolean; message?: InboxMessageEntry; wake?: { ok?: boolean; method?: string; error?: string }; error?: string }>;
     /* 12-25：标已读（不传 ids = 全部已读） */
     markInboxRead(ids?: string[]): Promise<{ ok: boolean; messages: InboxMessageEntry[]; unread: number }>;
     /* 12-25：删除指定收件箱消息 */

@@ -45,8 +45,8 @@
 | 工作伙伴群 / 群聊（资料卡 / @ 候选 / 群内搜索） | `harness-team`、`boss-group-view` | `boss-groups/*`、`group-*` |
 | 指挥中枢（成员子会话展开 / 运行反馈） | `boss-group-view` | `boss-groups/runner.ts` |
 | 像素办公室（成员工位） | `office-preview` | `office-*` |
-| 收件箱（本机异步沟通 / 审批通知） | `inbox` | `inbox-ipc`、`inbox.ts`、`agent-comm.ts` |
-| 收件箱中转（Web 端多设备 AI 互通，team-collab 门户「AI 收件箱」） | `team-collab/public` | `team-collab/server.mjs`（独立 Node 服务，非桌面 IPC） |
+| 收件箱（本机异步沟通 / 审批通知 / 邮件分类 / 配套邮箱工具 mailbox_* / 使用教程弹窗） | `inbox` | `inbox-ipc`、`inbox.ts`、`agent-comm.ts`、`mailbox-tools.ts`、`src/lib/mailbox-spec.mjs` |
+| 收件箱中转（Web 端多设备 AI 互通 + 消息分类，team-collab 门户「AI 收件箱」） | `team-collab/public` | `team-collab/server.mjs`（独立 Node 服务，非桌面 IPC） |
 | 项目协同（甲方多厂家项目看板 / 提交审核 / 会议 / 记忆 / 令牌 / 使用说明弹窗） | `settings-project-hub` | `project-hub*` |
 
 ## 5. 技能与扩展面

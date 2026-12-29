@@ -33,6 +33,7 @@ import { lookupGroupThread } from "./group-talk";
 import { ownsHostToolSurface, roleOfKind, sessionKindOf, type SessionFacts, type ThreadRoleState } from "../../src/lib/session-kind.mjs";
 import { projectAgentToolSchemas } from "../project-hub-agent-schemas";
 import { isProjectHubEnabledSync } from "../project-hub-prefs";
+import { MAIL_CATEGORIES } from "../../src/lib/mailbox-spec.mjs";
 // ── 调度（09-15）：让 Codex 在任意会话里调度 专家 / 专家团 / 子智能体 干活 ─────────────
 // 四层防护里主进程负责的部分：L3 执行侧硬闸、L4 并发/深度闸、L1 持久指令。
 // L2（注册侧不给工具）在渲染层，但那一层防不住「线程复用 / 竞态 / 以后有人改错注册点」——
@@ -188,7 +189,8 @@ function dispatchMcpTools(): unknown[] {
         + "「cli-session:<会话 id>」（投给已有 CLI 会话）、或「用户」（只留收件箱）。"
         + "默认唤醒对方（wake:true）；只入箱不唤醒传 wake:false。所有消息都会出现在「收件箱」并带来源/同步状态/关联线索。"
         + "⛔ 受限会话（专家 / 专家团 / 工作伙伴 / 被委派）不能对外派活或唤醒其他会话（只能 wake:false 仅入箱）。"
-        + "⛔ 要对方立刻干活并拿回结果，用本工具；要给专家 / 团派正式任务仍用 agent_invoke。",
+        + "⛔ 要对方立刻干活并拿回结果，用本工具；要给专家 / 团派正式任务仍用 agent_invoke。"
+        + "12-30：需要按邮件分类 / 标准格式发信或回复线程时，用 mailbox_send / mailbox_reply（见收件箱使用教程）。",
       inputSchema: {
         type: "object",
         properties: {
@@ -196,10 +198,89 @@ function dispatchMcpTools(): unknown[] {
           subject: { type: "string", description: "可选：主题（缺省取正文第一行）" },
           body: { type: "string", description: "消息正文（必填）" },
           kind: { type: "string", enum: ["message", "task", "result", "question", "notice"], description: "消息类型，缺省 message" },
+          category: { type: "string", enum: MAIL_CATEGORIES.map((c) => c.id), description: "邮件分类（缺省按 kind/渠道推断）：chat 对话 / task 任务 / result 回执 / question 提问 / notice 通知 / project 项目 / approval 审批 / system 系统" },
+          replyTo: { type: "string", description: "可选：回复的原邮件 id（保持线程）" },
           wake: { type: "boolean", description: "是否唤醒对方（缺省 true；false 只入收件箱）" },
           cwd: { type: "string", description: "可选：派给 CLI 子会话 / 落进群时的项目工作目录（缺省按调用方语义：会话项目目录、中枢群 workspace、工作伙伴群 workspace）" },
         },
         required: ["to", "body"],
+      },
+    },
+    /* 12-30 配套邮箱工具（规范化发信 / 收件箱列表 / 读信 / 回复 / 状态管理与分类）。
+       执行端 electron/mailbox-tools.ts；格式与规范唯一真相源 src/lib/mailbox-spec.mjs。 */
+    {
+      name: "mailbox_send",
+      description:
+        "规范发信（推荐日常使用）：按邮件规范校验收件人、分类、主题（自动补 [分类] 前缀）与标准正文分节后投递，路由/唤醒/权限与 agent_message 同一套。"
+        + "分类：chat 对话 / task 任务 / result 回执 / question 提问 / notice 通知 / project 项目 / approval 审批 / system 系统。"
+        + "正文规范：task/project 必须含【目标】【交付物】【验收标准】；result 含【结论】【已完成】；question 含【问题】；approval 含【事项】；chat/notice/system 自由（≤8000 字）。"
+        + "智能体交流规范：一封邮件一件事；需要对方行动写【需要对方】；回复用 mailbox_reply；无新信息不回复刷屏；不写密钥/隐私；受限会话不能对外派活或唤醒。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "收件人：会话 id / 名称 / 中枢[:群名] / partner:<群名> / cli:<CLI 智能体名> / cli-session:<id> / 用户" },
+          category: { type: "string", enum: MAIL_CATEGORIES.map((c) => c.id), description: "邮件分类（缺省 chat；决定主题前缀与正文必须包含的分节）" },
+          subject: { type: "string", description: "主题（必填，一句话 ≤80 字；已有 [分类] 前缀不重复加）" },
+          body: { type: "string", description: "正文（必填；按分类使用标准分节模板；≤8000 字）" },
+          replyTo: { type: "string", description: "可选：回复的原邮件 id（保持线程；优先用 mailbox_reply）" },
+          wake: { type: "boolean", description: "是否唤醒对方（缺省 true；false 仅入箱）" },
+          cwd: { type: "string", description: "可选：项目工作目录（派 CLI / 落群时）" },
+        },
+        required: ["to", "category", "subject", "body"],
+      },
+    },
+    {
+      name: "mailbox_list",
+      description: "列出本机收件箱邮件（按分类 / 未读 / 时间过滤），返回每封的 id、状态、分类、发件人→收件人、主题、时间；读信 / 回复 / 改状态前先用它拿 id。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          category: { type: "string", description: "分类过滤：all / chat / task / result / question / notice / project / approval / system（缺省 all）" },
+          unreadOnly: { type: "boolean", description: "仅未读（缺省 false）" },
+          since: { type: "number", description: "可选：只取 createdAt 大于该毫秒时间戳的邮件（增量轮询）" },
+          limit: { type: "number", description: "最多返回条数（默认 20，上限 50）" },
+        },
+        required: [],
+      },
+    },
+    {
+      name: "mailbox_read",
+      description: "按 id 读取一封收件箱邮件全文（发件人、分类、主题、正文、关联会话 / 回复线索），默认顺手标已读。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "邮件 id（mailbox_list 返回）" },
+          markRead: { type: "boolean", description: "是否标已读（缺省 true；传 false 只看不改状态）" },
+        },
+        required: ["id"],
+      },
+    },
+    {
+      name: "mailbox_reply",
+      description: "回复一封收件箱邮件：自动确定 to（原发件人；可显式传 to）、主题加 Re: 前缀、replyTo 关联原邮件保持线程，并按回复规范校验正文。回复任务/提问默认按 [回执] 校验（需含【结论】【已完成】）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "要回复的原邮件 id" },
+          body: { type: "string", description: "回复正文（必填；先结论后逐条回应，写清已完成/未完成/阻塞；≤8000 字）" },
+          to: { type: "string", description: "可选：回复对象（缺省原邮件发件人；用户/会话 id/名称/CLI 名等）" },
+          subject: { type: "string", description: "可选：主题（缺省自动 Re: 原主题）" },
+          wake: { type: "boolean", description: "是否唤醒对方（缺省 true；false 仅入箱）" },
+        },
+        required: ["id", "body"],
+      },
+    },
+    {
+      name: "mailbox_status",
+      description: "管理收件箱邮件状态 / 分类：标已读或未读（read），或修改分类（category，如误分类改成 project）。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "邮件 id（mailbox_list 返回）" },
+          read: { type: "boolean", description: "true 标已读 / false 标未读（可空）" },
+          category: { type: "string", enum: MAIL_CATEGORIES.map((c) => c.id), description: "可选：改为指定分类" },
+        },
+        required: ["id"],
       },
     },
     {
