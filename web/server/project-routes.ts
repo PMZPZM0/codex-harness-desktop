@@ -145,8 +145,11 @@ export async function handleWebProjectHubRequest(req: HubHttpRequest): Promise<H
   if (pathname !== PROJECT_PREFIX && !pathname.startsWith(`${PROJECT_PREFIX}/`)) return null;
   const method = String(req.method || "GET").toUpperCase();
   const route = pathname.slice(PROJECT_PREFIX.length).replace(/^\/+/, "");
-  /* 总开关关闭时一律 403 —— 但 set-enabled 本身要放行（否则永远无法打开开关）。 */
-  if (!isProjectHubEnabledSync() && !(route === "set-enabled" && method === "POST")) {
+  /* 总开关关闭时写操作一律 403；但 state/ping 与 set-enabled 必须放行 ——
+     前端要靠 state 渲染「项目协同开关」条（enabled:false），否则开关永远打不开。 */
+  const readOnlyWhileDisabled = (route === "state" || route === "ping") && method === "GET";
+  const toggleWhileDisabled = route === "set-enabled" && method === "POST";
+  if (!isProjectHubEnabledSync() && !readOnlyWhileDisabled && !toggleWhileDisabled) {
     return json(403, { ok: false, error: "项目协同未开启：请管理员在「项目协同」右上角打开开关" });
   }
   const auth = await resolveActor(req);
