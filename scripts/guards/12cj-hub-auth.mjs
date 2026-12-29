@@ -160,5 +160,11 @@ ok(/setHubAccountAccess\(next\.accountAccess\)/.test(gate) && /export function u
   && /该功能暂未对你的账号开放/.test(contentSrc),
   "渲染层执行：HubAuthGate 写入生效范围；设置导航按范围隐藏未开放页并隐藏空分组；直达未开放页显示锁定说明；侧栏工作伙伴/中枢/项目协同入口按功能隐藏");
 
+const recoverSrc = read("scripts/hub-recover.mjs");
+ok(/reset-password/.test(recoverSrc) && /hashPassword\(password\)/.test(recoverSrc) && /validatePassword\(password\)/.test(recoverSrc)
+  && /offline-reset-password/.test(recoverSrc) && /writeJson\(SESSIONS_FILE/.test(recoverSrc)
+  && /scripts\/hub-recover\.mjs/.test(read("docs/HUB-AUTH.md")) && /离线恢复/.test(read("docs/HUB-AUTH.md")),
+  "忘记密码离线恢复：scripts/hub-recover.mjs（list / reset-password / personal），复用 hub-auth 同一 hashPassword 与 validatePassword、清旧会话与票据、写审计；文档记录用法");
+
 console.log(`\n【hub-auth】${checks - fails}/${checks} 通过${fails ? ` —— ${fails} 条红` : ""}`);
 if (fails) process.exitCode = 1;

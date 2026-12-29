@@ -121,3 +121,11 @@
 - **接口**：IPC `hub:status` 返回 `accountControl` 与当前用户 `accountAccess`；`hub:update-user` 支持 `policy: { features, permissions }`；新增 `hub:set-account-control`。HTTP 对应 `PATCH /api/hub/users/<id>`（body.policy）与 `POST /api/hub/account-control`。
 - **文件**：规则 `src/lib/hub-auth.mjs`；主进程执行 `electron/hub/account-access.ts`；渲染层范围 `src/features/hub-auth/account-access.ts`。
 
+
+## 忘记密码 / 离线恢复（12-29）
+
+- 团队模式登录门禁在认证前不挂真实数据目录（fail-closed），忘记管理员密码时进不了设置页，需用本机离线工具 `scripts/hub-recover.mjs`（纯 Node，直接读写 `<hubRoot>`，不联网）：
+  - `node scripts/hub-recover.mjs list`：列出账户（用户名 / 角色 / 启用 / 最近登录；不打印哈希）；
+  - `node scripts/hub-recover.mjs reset-password --username <用户名>`：重置密码（省略 `--password` 时生成一次性随机密码并只显示一次），新密码沿用 hub-auth 的 `hashPassword` 与 `validatePassword`（≥6 位）；同时清掉该用户的旧会话与启动票据并写审计 `offline-reset-password`；
+  - `node scripts/hub-recover.mjs personal`：临时切回个人模式（免登录进入原个人数据目录；团队账户与运行时目录保留，可再开回团队模式）。
+- 所有写入前自动备份为 `<文件>.bak-<时间戳>`。重置后回登录界面直接登录，登录后可在「设置 → 登录与团队」成员行「重置密码」改成自己的密码。
