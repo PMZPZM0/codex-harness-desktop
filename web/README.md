@@ -63,7 +63,9 @@ server {
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PORT` | `8790` | 容器内/进程监听端口 |
+| `PORT` | `8790` | 容器内/进程监听端口（compose 里固定 8790） |
+| `WEB_BIND` | `0.0.0.0` | compose 宿主机绑定地址；放在 Caddy/Nginx 反代后面时设为 `127.0.0.1` |
+| `WEB_PORT` | `8790` | compose 宿主机映射端口 |
 | `HOST` | `0.0.0.0` | 监听地址（容器内保持 0.0.0.0，由端口映射/反代控制暴露面） |
 | `CODEX_HARNESS_HUB_DIR` | `<appData>/Codex Harness Desktop/hub` | Hub 数据目录（账户、配置、项目主档、工作区）；容器内固定 `/data/hub` |
 | `WEB_TEAM_MODE` | `isolated` | 首次初始化团队模式时写入的工作方式：`isolated`（用户名独立文件）或 `shared`（共享智能体） |

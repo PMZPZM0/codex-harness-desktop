@@ -5,6 +5,7 @@
 #   docker compose pull web && docker compose up -d   # 改拉取镜像（GHCR 构建产物）时
 #
 # 环境变量（可在同目录 .env 覆盖）：
+#   WEB_BIND=0.0.0.0       宿主机绑定地址（走 Caddy/Nginx 反代时设 127.0.0.1，只让反代访问）
 #   WEB_PORT=8790          宿主机映射端口
 #   WEB_TEAM_MODE=isolated isolated（用户名独立文件，默认）| shared（共享智能体）
 #   WEB_IMAGE=...          镜像名（默认 codex-harness-web:local；拉 GHCR 时填 ghcr.io/<owner>/codex-harness-web:latest）
@@ -18,7 +19,7 @@ services:
     container_name: codex-harness-web
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-8790}:8790"
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8790}:8790"
     environment:
       PORT: "8790"
       HOST: "0.0.0.0"
