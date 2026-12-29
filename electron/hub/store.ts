@@ -18,6 +18,7 @@ import {
   hashPassword,
   hashToken,
   nextLoginLimit,
+  normalizeAccountPolicy,
   normalizeHubConfig,
   normalizeUsername,
   publicUser,
@@ -63,6 +64,7 @@ export function saveHubConfig(patch: Partial<HubConfig>): HubConfig {
     ...current,
     ...patch,
     server: { ...current.server, ...(patch?.server ?? {}) },
+    accountControl: { ...current.accountControl, ...(patch?.accountControl ?? {}) },
     updatedAt: Date.now(),
   });
   writeJsonFile(hubConfigFile(), next);
@@ -117,6 +119,7 @@ export function createUser(input: { username: string; password: string; displayN
     role,
     enabled: true,
     password: hashPassword(input.password),
+    policy: normalizeAccountPolicy(undefined),
     createdAt: now,
     updatedAt: now,
     lastLoginAt: 0,
@@ -132,7 +135,7 @@ export function bootstrapAdmin(input: { username: string; password: string; disp
 }
 
 /** 管理员改用户（角色 / 启停 / 显示名 / 重置密码）—— 权限规则全在 applyUserPolicy。 */
-export function updateUserRecord(actorId: string, targetId: string, patch: { role?: string; enabled?: boolean; displayName?: string; password?: string }): { ok: boolean; user?: PublicHubUser; error?: string } {
+export function updateUserRecord(actorId: string, targetId: string, patch: { role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: unknown }): { ok: boolean; user?: PublicHubUser; error?: string } {
   const applied = applyUserPolicy(listUsers(), actorId, targetId, patch ?? {});
   if (!applied.ok) return { ok: false, error: applied.error };
   saveUsers(applied.users);

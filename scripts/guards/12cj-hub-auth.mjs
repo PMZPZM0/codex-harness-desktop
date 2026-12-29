@@ -93,9 +93,9 @@ ok(/requireAdminActor\(/.test(hubIpc) && /仅管理员可以执行此操作/.tes
   && /hub:status/.test(hubIpc) && /hub:set-mode/.test(hubIpc) && /hub:set-server/.test(hubIpc),
   "hub IPC 域：账户/模式/服务写操作主进程校验管理员；登录成功签发一次性启动票据并带 --hub-launch 重启");
 ok(/"hub"/.test(read("electron/essential-domains.ts")) && /"id": "hub"/.test(read("electron/composition.json"))
-  && /\{ prefix: "hub", count: 11,/.test(read("electron/ipc-registry.ts"))
+  && /\{ prefix: "hub", count: 12,/.test(read("electron/ipc-registry.ts"))
   && /"channel": "hub:status"/.test(read("electron/ipc-channels.manifest.json")) && /hubLogin\(input\?: \{\s*username\?: string; password\?: string \}\): Promise/.test(dts),
-  "hub 域登记齐全：essential（停用即绕过登录门禁）、组合表、ipc-registry count=11、manifest 通道与生成别名");
+  "hub 域登记齐全：essential（停用即绕过登录门禁）、组合表、ipc-registry count=12、manifest 通道与生成别名");
 
 /* ── ⑥ UI：登录门禁挂进渲染入口 + 设置页「登录与团队」登记齐全 ─────────── */
 const mainEntry = read("src/main.tsx");
@@ -128,6 +128,37 @@ ok(!/className="[^"]*\bhub-card\b/.test(settingsSection) && /hubsec-card/.test(s
   && /\n\.hubsec-card\s*\{/.test(read("src/styles/48-app-lock.css"))
   && /\.settings-exp-shell \.hub-card\s*\{/.test(read("src/styles/45-settings-experience.css")),
   "设置页类名不与插件中心 .hub-card 冲突（12-28：45-settings-experience 的 .settings-exp-shell .hub-card 是两列网格，串用会把整页挤成竖排字；本页用 hubsec- 前缀）");
+
+/* ── ⑦ 管理员管理普通账号的权限与功能展示（12-29） ───────────────────────── */
+const accountAccessTs = read("electron/hub/account-access.ts");
+const ipcHostTs = read("electron/ipc-host.ts");
+const gateStore = read("src/features/hub-auth/account-access.ts");
+const navSrc = read("src/features/app-view/AppView/08-settings-sheet/01-settings-layout/01-settings-nav.tsx");
+const contentSrc = read("src/features/app-view/AppView/08-settings-sheet/01-settings-layout/02-settings-content.tsx");
+const sidebarSrc = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
+ok(/export const HUB_ACCOUNT_FEATURES/.test(lib) && /export const HUB_ACCOUNT_PERMISSIONS/.test(lib)
+  && /export function normalizeAccountPolicy/.test(lib) && /export function effectiveAccountAccess/.test(lib)
+  && /accountControl: \{\s*enabled: acRaw\.enabled !== false/.test(lib) && /policy: normalizeAccountPolicy/.test(lib)
+  && /管理员账号默认拥有全部功能与权限，无需单独配置/.test(lib),
+  "权限与功能展示纯规则：功能目录（8 项）/ 操作权限目录（5 项）、策略归一、生效规则（管理员/开关关闭=全量）、管理员账号不可单独配置策略");
+ok(/"hub:set-account-control"/.test(hubIpc) && /accountControl: \{ enabled:/.test(hubIpc) && /accountAccess: effectiveAccountAccess/.test(hubIpc)
+  && /管理员管理普通账号的权限与功能展示已关闭/.test(hubIpc) && /saveHubConfig\(\{ accountControl:/.test(hubIpc)
+  && /account-control/.test(read("electron/hub/http-api.ts")) && /accountAccessOfUser/.test(read("electron/hub/project-http.ts"))
+  && /checkAccountChannel\(channel\)/.test(ipcHostTs) && /accountChannel|checkAccountChannel/.test(ipcHostTs)
+  && /currentAccountAccess/.test(accountAccessTs) && /featureOfPrefix/.test(accountAccessTs) && /PERMISSION_RULES/.test(accountAccessTs)
+  && /项目协同未对你的账号开放/.test(read("electron/hub/project-http.ts")),
+  "主进程执行：hub:set-account-control 仅管理员；账号策略写回 users.json；IPC 入口统一 checkAccountChannel（功能域前缀隐藏 + 安装/自动化/渠道/备份/CLI 权限拦截）；HTTP 用户策略与项目协同接口同步受控");
+ok(/HUB_ACCOUNT_FEATURES/.test(settingsSection) && /HUB_ACCOUNT_PERMISSIONS/.test(settingsSection)
+  && /管理员管理普通账号的权限与功能展示/.test(settingsSection) && /hubSetAccountControl\(\{ enabled: next \}\)/.test(settingsSection)
+  && /hubUpdateUser\(\{ id: accessEditId, policy:/.test(settingsSection) && /权限与功能/.test(settingsSection)
+  && /hubsec-account-control/.test(read("src/styles/48-app-lock.css")) && /hubsec-access-editor/.test(read("src/styles/48-app-lock.css")),
+  "设置页「登录与团队」：团队模式内新增开关（管理员可切；普通成员只读），成员行普通账号可打开「权限与功能」编辑可见功能与操作权限并保存");
+ok(/setHubAccountAccess\(next\.accountAccess\)/.test(gate) && /export function useHubAccountAccess/.test(gateStore)
+  && /export function settingsPageLockReason/.test(gateStore) && /PAGE_FEATURE/.test(gateStore) && /PAGE_PERMISSION/.test(gateStore)
+  && /settingsPageLockReason\(key, accountAccess\)/.test(navSrc) && /settingsPageLockReason\(settingsPage, accountAccess\)/.test(contentSrc)
+  && /featureAllowed\(accountAccess, "harness-team"\)/.test(sidebarSrc) && /featureAllowed\(accountAccess, "project-hub"\)/.test(sidebarSrc)
+  && /该功能暂未对你的账号开放/.test(contentSrc),
+  "渲染层执行：HubAuthGate 写入生效范围；设置导航按范围隐藏未开放页并隐藏空分组；直达未开放页显示锁定说明；侧栏工作伙伴/中枢/项目协同入口按功能隐藏");
 
 console.log(`\n【hub-auth】${checks - fails}/${checks} 通过${fails ? ` —— ${fails} 条红` : ""}`);
 if (fails) process.exitCode = 1;

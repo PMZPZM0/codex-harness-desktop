@@ -9,6 +9,7 @@ import type { FormEvent } from "react";
 import { AppSelect } from "../../components/AppSelect";
 import { SettingsPageHero } from "../../components/SettingsPageHero";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
+import { HUB_ACCOUNT_FEATURES, HUB_ACCOUNT_PERMISSIONS } from "../../lib/hub-auth.mjs";
 import {
   Check,
   CircleAlert,
@@ -56,6 +57,9 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
   const [serverEnabled, setServerEnabled] = useState(false);
   const [serverHost, setServerHost] = useState("127.0.0.1");
   const [serverPort, setServerPort] = useState("17900");
+  /* 普通账号权限与功能展示编辑（仅管理员；需团队模式总开关开启） */
+  const [accessEditId, setAccessEditId] = useState("");
+  const [accessDraft, setAccessDraft] = useState<{ features: string[]; permissions: string[] } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -174,6 +178,51 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
     await refresh();
   });
 
+  const openAccessEditor = (user: HubUserRow) => {
+    if (accessEditId === user.id) { setAccessEditId(""); setAccessDraft(null); return; }
+    setAccessEditId(user.id);
+    setAccessDraft({
+      features: Array.isArray(user.policy?.features) ? [...user.policy.features] : HUB_ACCOUNT_FEATURES.map((item) => item.id),
+      permissions: Array.isArray(user.policy?.permissions) ? [...user.policy.permissions] : HUB_ACCOUNT_PERMISSIONS.map((item) => item.id),
+    });
+  };
+
+  const toggleAccessItem = (key: "features" | "permissions", id: string) => {
+    setAccessDraft((cur) => {
+      if (!cur) return cur;
+      const list = cur[key];
+      return { ...cur, [key]: list.includes(id) ? list.filter((item) => item !== id) : [...list, id] };
+    });
+  };
+
+  const saveAccess = () => run("access-save", async () => {
+    if (!accessEditId || !accessDraft) return;
+    const res = await window.codex.hubUpdateUser({ id: accessEditId, policy: { features: accessDraft.features, permissions: accessDraft.permissions } });
+    if (!res?.ok) {
+      const message = res?.error ?? "保存权限与功能失败";
+      setError(message);
+      onNotice?.(message);
+      return;
+    }
+    setAccessEditId("");
+    setAccessDraft(null);
+    onNotice?.("账号权限与功能展示已更新（主进程立即生效，该账号界面重新打开后同步）");
+    await refresh();
+  });
+
+  const toggleAccountControl = (next: boolean) => run("account-control", async () => {
+    const res = await window.codex.hubSetAccountControl({ enabled: next });
+    if (!res?.ok) {
+      const message = res?.error ?? "保存开关失败";
+      setError(message);
+      onNotice?.(message);
+      return;
+    }
+    if (!next) { setAccessEditId(""); setAccessDraft(null); }
+    onNotice?.(next ? "已开启：管理员可以为普通账号配置权限与功能展示" : "已关闭：普通账号按默认完整功能展示");
+    await refresh();
+  });
+
   const saveServer = () => run("server", async () => {
     const res = await window.codex.hubSetServer({ enabled: serverEnabled, host: serverHost.trim(), port: Number(serverPort) });
     if (!res?.ok) {
@@ -281,6 +330,25 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                   <span className="hubsec-mode-check" aria-hidden><Check size={12} /></span>
                 </button>
               </div>
+              {isTeam && status && (
+                <div className="hubsec-account-control">
+                  <div className="hubsec-account-control-copy">
+                    <b>管理员管理普通账号的权限与功能展示</b>
+                    <small>
+                      {status.accountControl.enabled
+                        ? "已开启：可在下方成员行点「权限与功能」按账号配置可见功能与操作权限；未单独配置的普通账号默认全部可见。"
+                        : "已关闭：所有普通账号按默认完整功能展示，且不再允许单独配置（已保存的配置保留但暂不生效）。"}
+                    </small>
+                  </div>
+                  <ToggleSwitch
+                    checked={status.accountControl.enabled}
+                    disabled={!canManage || busy !== ""}
+                    label="管理员管理普通账号的权限与功能展示"
+                    title={!canManage ? "仅管理员可以修改" : status.accountControl.enabled ? "点击关闭" : "点击开启"}
+                    onChange={(next) => void toggleAccountControl(next)}
+                  />
+                </div>
+              )}
               {(canManage || !isTeam) && (
                 <div className="hubsec-actions">
                   {!isTeam ? (
@@ -351,8 +419,24 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                       {user.online && <span className="hubsec-online">在线</span>}
                       {!user.enabled && <span className="hubsec-offline">已停用</span>}
                       {self && <span className="hubsec-self">当前账户</span>}
+                      {user.role === "user" && status?.accountControl.enabled && (
+                        <span className="hubsec-policy-tag" title="已开放的功能数 / 操作权限数（点击右侧「权限与功能」调整）">
+                          可见 {user.policy?.features?.length ?? HUB_ACCOUNT_FEATURES.length}/{HUB_ACCOUNT_FEATURES.length} · 权限 {user.policy?.permissions?.length ?? HUB_ACCOUNT_PERMISSIONS.length}/{HUB_ACCOUNT_PERMISSIONS.length}
+                        </span>
+                      )}
                     </div>
                     <div className="hubsec-user-actions">
+                      {user.role === "user" && status && (
+                        <button
+                          type="button"
+                          className="hubsec-link-btn"
+                          disabled={busy !== "" || !status.accountControl.enabled}
+                          title={status.accountControl.enabled ? "配置该账号可见的功能与操作权限" : "请先开启「管理员管理普通账号的权限与功能展示」"}
+                          onClick={() => openAccessEditor(user)}
+                        >
+                          权限与功能
+                        </button>
+                      )}
                       <button type="button" className="hubsec-link-btn" disabled={busy !== "" || self} title={self ? "不能给自己降级" : "切换角色"} onClick={() => void updateMember(user.id, { role: user.role === "admin" ? "user" : "admin" })}>
                         {user.role === "admin" ? "设为成员" : "设为管理员"}
                       </button>
@@ -366,6 +450,42 @@ export function HubAuthSettingsSection({ onNotice, openAppConfirm }: HubAuthSett
                         删除
                       </button>
                     </div>
+                    {accessEditId === user.id && accessDraft && (
+                      <div className="hubsec-access-editor">
+                        <div className="hubsec-access-head">
+                          <b>权限与功能展示 · {user.displayName || user.username}</b>
+                          <small>仅对该普通账号生效；管理员账号始终拥有全部功能与权限。取消勾选即隐藏 / 禁用。</small>
+                        </div>
+                        <div className="hubsec-access-group">
+                          <strong>功能展示</strong>
+                          <div className="hubsec-access-grid">
+                            {HUB_ACCOUNT_FEATURES.map((item) => (
+                              <label key={item.id} className="hubsec-access-item" title={item.desc}>
+                                <input type="checkbox" checked={accessDraft.features.includes(item.id)} onChange={() => toggleAccessItem("features", item.id)} />
+                                <span><b>{item.label}</b><small>{item.desc}</small></span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="hubsec-access-group">
+                          <strong>操作权限</strong>
+                          <div className="hubsec-access-grid">
+                            {HUB_ACCOUNT_PERMISSIONS.map((item) => (
+                              <label key={item.id} className="hubsec-access-item" title={item.desc}>
+                                <input type="checkbox" checked={accessDraft.permissions.includes(item.id)} onChange={() => toggleAccessItem("permissions", item.id)} />
+                                <span><b>{item.label}</b><small>{item.desc}</small></span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="hubsec-access-actions">
+                          <button type="button" className="secondary-setting" onClick={() => { setAccessEditId(""); setAccessDraft(null); }}>取消</button>
+                          <button type="button" className="primary-setting" disabled={busy !== ""} onClick={() => void saveAccess()}>
+                            {busy === "access-save" ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}保存权限与功能
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {resetId === user.id && (
                       <div className="hubsec-reset-row">
                         <input className="hubsec-input" type="password" value={resetPassword} onChange={(ev) => setResetPassword(ev.target.value)} placeholder="新密码（至少 6 位）" aria-label="新密码" autoComplete="new-password" />

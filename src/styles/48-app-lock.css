@@ -555,3 +555,41 @@
   .hubsec-audit-row { grid-template-columns: 1fr auto; }
   .hubsec-audit-actor, .hubsec-audit-detail { grid-column: 1 / -1; }
 }
+
+
+/* ── 12-29：团队模式 · 管理员管理普通账号的权限与功能展示 ── */
+.hubsec-account-control {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--panel-2);
+}
+.hubsec-account-control-copy { min-width: 0; flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; }
+.hubsec-account-control-copy b { font-size: 12.5px; color: var(--text); }
+.hubsec-account-control-copy small { font-size: 11px; color: var(--muted); line-height: 1.55; }
+.hubsec-policy-tag {
+  font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--accent) 7%, transparent); color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  white-space: nowrap;
+}
+.hubsec-access-editor {
+  flex: 1 1 100%; margin-top: 4px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line-soft));
+  border-radius: 11px; background: var(--panel-2); display: flex; flex-direction: column; gap: 10px;
+}
+.hubsec-access-head { display: flex; flex-direction: column; gap: 2px; }
+.hubsec-access-head b { font-size: 12.5px; color: var(--text); }
+.hubsec-access-head small { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.hubsec-access-group { display: flex; flex-direction: column; gap: 6px; }
+.hubsec-access-group > strong { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.hubsec-access-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.hubsec-access-item {
+  display: flex; align-items: flex-start; gap: 7px; padding: 7px 8px; border: 1px solid var(--line-soft);
+  border-radius: 9px; background: var(--panel); cursor: pointer; min-width: 0;
+}
+.hubsec-access-item:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
+.hubsec-access-item input { margin-top: 2px; flex: none; accent-color: var(--accent); }
+.hubsec-access-item > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hubsec-access-item b { font-size: 11.5px; color: var(--text); font-weight: 600; }
+.hubsec-access-item small { font-size: 10.5px; color: var(--faint); line-height: 1.45; }
+.hubsec-access-actions { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .hubsec-access-grid { grid-template-columns: 1fr; }
+}

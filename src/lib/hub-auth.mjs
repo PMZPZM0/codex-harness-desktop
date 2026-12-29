@@ -27,6 +27,57 @@ export const HUB_LAUNCH_TTL_MS = 60 * 1000;
 export const HUB_LOGIN_LIMIT = { max: 5, windowMs: 5 * 60 * 1000, blockMs: 5 * 60 * 1000 };
 export const HUB_DEFAULT_SERVER_PORT = 17900;
 
+/** 普通账号可配置的「功能展示」目录（id 稳定；改文案不改 id）。管理员账号始终全部可见，不受此表限制。 */
+export const HUB_ACCOUNT_FEATURES = Object.freeze([
+  { id: "project-hub", label: "项目协同", desc: "项目总控、提交审核、会议决议、项目设置与智能体项目工具" },
+  { id: "harness-team", label: "工作伙伴与中枢", desc: "工作伙伴群、指挥中枢、群编排与渠道机器人" },
+  { id: "agents", label: "智能体与专家", desc: "专家 / 专家团、子智能体、CLI 智能体" },
+  { id: "models", label: "模型与订阅", desc: "模型、中转站、云账号、OpenAI 订阅" },
+  { id: "capabilities", label: "能力与内容", desc: "技能、插件、组件库、MCP、命令、记忆 / 知识库 / 收藏夹" },
+  { id: "automation", label: "自动化与扩展", desc: "自动化、定时任务、钩子、SSH 服务器、开发工具与拓展接口" },
+  { id: "data", label: "数据与备份", desc: "使用统计、数据管理、会话/智能体备份、归档、应用锁" },
+  { id: "appearance", label: "外观与体验", desc: "控制台、外观、个性化、桌面宠物、语音、截图" },
+]);
+
+/** 普通账号可配置的「操作权限」目录（在可见功能之上进一步限制动作；管理员始终拥有）。 */
+export const HUB_ACCOUNT_PERMISSIONS = Object.freeze([
+  { id: "install", label: "安装与更新", desc: "安装 / 更新技能、插件、开发工具与依赖" },
+  { id: "automation-run", label: "运行自动化", desc: "创建或运行定时任务、自动化与钩子" },
+  { id: "connect-channels", label: "连接外部渠道", desc: "配置并连接飞书、微信、QQ、Telegram 等渠道机器人" },
+  { id: "backup-manage", label: "备份与恢复", desc: "创建、导入、恢复或删除备份" },
+  { id: "cli-agents", label: "使用 CLI 智能体", desc: "创建 CLI 智能体会话 / 角色 CLI 会话并对话" },
+]);
+
+const ALL_FEATURE_IDS = HUB_ACCOUNT_FEATURES.map((item) => item.id);
+const ALL_PERMISSION_IDS = HUB_ACCOUNT_PERMISSIONS.map((item) => item.id);
+
+/** 归一普通账号权限策略：缺省/非数组 = 全部允许；数组按目录过滤去重（空数组 = 全部禁用）。 */
+export function normalizeAccountPolicy(raw) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const pick = (list, catalog) => {
+    if (!Array.isArray(list)) return catalog.map((item) => item.id);
+    const set = new Set(list.map((item) => String(item ?? "").trim()).filter(Boolean));
+    return catalog.map((item) => item.id).filter((id) => set.has(id));
+  };
+  return { features: pick(src.features, HUB_ACCOUNT_FEATURES), permissions: pick(src.permissions, HUB_ACCOUNT_PERMISSIONS) };
+}
+
+/**
+ * 普通账号实际生效的权限/功能（纯）：
+ *   · 管理员账号始终全部允许（不受普通账号策略限制，避免把管理入口锁死）；
+ *   · 团队模式 `accountControl.enabled=false`（管理员管理普通账号开关关闭）⇒ 所有普通账号按默认完整功能与权限；
+ *   · 团队模式开关开启且为普通账号 ⇒ 按用户 policy（缺省全开）。
+ */
+export function effectiveAccountAccess(config, user) {
+  const all = { features: [...ALL_FEATURE_IDS], permissions: [...ALL_PERMISSION_IDS] };
+  const actor = user && typeof user === "object" ? user : null;
+  if (!actor || actor.role === "admin") return { managed: false, ...all };
+  const cfg = normalizeHubConfig(config);
+  if (cfg.accountControl.enabled !== true) return { managed: false, ...all };
+  const policy = normalizeAccountPolicy(actor.policy);
+  return { managed: true, features: policy.features, permissions: policy.permissions };
+}
+
 /** Windows 保留设备名（做目录名会失败/诡异）—— 用户名一律拒绝。 */
 const RESERVED_USERNAMES = new Set([
   "con", "prn", "aux", "nul",
@@ -45,6 +96,7 @@ export function normalizeHubConfig(raw) {
   const mode = HUB_MODES.includes(String(src.mode)) ? String(src.mode) : "personal";
   const teamMode = HUB_TEAM_MODES.includes(String(src.teamMode)) ? String(src.teamMode) : "shared";
   const serverRaw = src.server && typeof src.server === "object" ? src.server : {};
+  const acRaw = src.accountControl && typeof src.accountControl === "object" ? src.accountControl : {};
   const port = Number(serverRaw.port);
   const host = String(serverRaw.host ?? "").trim() || "127.0.0.1";
   return {
@@ -55,6 +107,10 @@ export function normalizeHubConfig(raw) {
       enabled: serverRaw.enabled === true,
       host,
       port: Number.isInteger(port) && port > 0 && port < 65536 ? port : HUB_DEFAULT_SERVER_PORT,
+    },
+    /* 管理员管理普通账号的权限与功能展示（默认开启；关闭后普通账号统一按默认完整功能与权限，且不允许再单独配置）。 */
+    accountControl: {
+      enabled: acRaw.enabled !== false,
     },
     updatedAt: Number(src.updatedAt) > 0 ? Number(src.updatedAt) : 0,
   };
@@ -120,6 +176,7 @@ export function publicUser(user) {
     createdAt: Number(src.createdAt) || 0,
     updatedAt: Number(src.updatedAt) || 0,
     lastLoginAt: Number(src.lastLoginAt) || 0,
+    policy: normalizeAccountPolicy(src.policy),
   };
 }
 
@@ -142,6 +199,7 @@ export function sanitizeStoredUser(raw) {
     createdAt: Number(src.createdAt) || 0,
     updatedAt: Number(src.updatedAt) || 0,
     lastLoginAt: Number(src.lastLoginAt) || 0,
+    policy: normalizeAccountPolicy(src.policy),
   };
 }
 
@@ -255,6 +313,10 @@ export function applyUserPolicy(users, actorId, targetId, patch) {
   }
   if (src.enabled !== undefined) next.enabled = src.enabled !== false;
   if (src.displayName !== undefined) next.displayName = String(src.displayName ?? "").trim().slice(0, 40) || next.username;
+  if (src.policy !== undefined) {
+    if (next.role !== "user") return { ok: false, users: list, error: "管理员账号默认拥有全部功能与权限，无需单独配置" };
+    next.policy = normalizeAccountPolicy(src.policy);
+  }
   if (src.password !== undefined && src.password !== null) {
     const check = validatePassword(src.password);
     if (!check.ok) return { ok: false, users: list, error: check.error };

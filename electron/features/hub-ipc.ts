@@ -12,7 +12,7 @@
  * ⛔ 登录 / 初始化成功 = 建会话 + 一次性启动票据 → 带 `--hub-launch=<ticket>` 重启进入对应运行时根；
  *   票据无效/过期则新进程停在 prelogin 登录页（fail-closed）。
  */
-import { HUB_MODES, HUB_TEAM_MODES } from "../../src/lib/hub-auth.mjs";
+import { HUB_MODES, HUB_TEAM_MODES, effectiveAccountAccess } from "../../src/lib/hub-auth.mjs";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import type { HostCaps } from "../runtime/seams";
@@ -39,7 +39,7 @@ import {
 const HUB_CHANNELS = [
   "hub:status", "hub:setup-admin", "hub:login", "hub:logout",
   "hub:list-users", "hub:create-user", "hub:update-user", "hub:delete-user",
-  "hub:set-mode", "hub:set-server", "hub:audit",
+  "hub:set-mode", "hub:set-server", "hub:set-account-control", "hub:audit",
 ];
 
 type Actor = { id: string; username: string; role: "admin" | "user"; enabled: boolean };
@@ -63,6 +63,10 @@ type HubStatusPayload = {
   runtimeKind: string;
   runtimeLabel: string;
   canManage: boolean;
+  /** 管理员管理普通账号的权限与功能展示（团队模式开关）。 */
+  accountControl: { enabled: boolean };
+  /** 当前登录用户生效的可见功能与操作权限（管理员/个人模式/开关关闭 = 全部允许）。 */
+  accountAccess: { managed: boolean; features: string[]; permissions: string[] };
   server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string };
 };
 
@@ -83,6 +87,8 @@ function hubStatusPayload(): HubStatusPayload {
     runtimeKind: state.runtimeKind,
     runtimeLabel: hubRuntimeLabel(),
     canManage: hubIsAdmin(),
+    accountControl: { enabled: config.accountControl.enabled !== false },
+    accountAccess: effectiveAccountAccess(config, state.mode === "team" ? state.user : null),
     server: {
       enabled: isTeam && config.server.enabled,
       host: config.server.host,
@@ -163,17 +169,30 @@ export const hubFeature = defineFeature<null>({
       return { ok: true, user: created.user };
     });
 
-    ipcHost.handle("hub:update-user", (_event, input: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string } = {}) => {
+    ipcHost.handle("hub:update-user", (_event, input: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: { features?: string[]; permissions?: string[] } } = {}) => {
       const actor = requireAdminActor();
+      /* 账号权限与功能展示由团队模式开关托管：关闭时不允许再单独改（已保存配置保留但不生效）。 */
+      if (input?.policy !== undefined && readHubConfig().accountControl.enabled === false) {
+        return { ok: false, error: "管理员管理普通账号的权限与功能展示已关闭：请先在团队模式里打开开关" };
+      }
       const updated = updateUserRecord(actor.id, String(input?.id ?? ""), {
         role: input?.role,
         enabled: input?.enabled,
         displayName: input?.displayName,
         password: input?.password ? String(input.password) : undefined,
+        ...(input?.policy !== undefined ? { policy: input.policy } : {}),
       });
       if (!updated.ok) return { ok: false, error: updated.error ?? "更新失败" };
-      appendAudit("user-update", `更新用户 ${updated.user?.username ?? input?.id ?? ""}`, actor.username);
+      appendAudit("user-update", `更新用户 ${updated.user?.username ?? input?.id ?? ""}${input?.policy !== undefined ? "（权限与功能展示）" : ""}`, actor.username);
       return { ok: true, user: updated.user };
+    });
+
+    /* 12-29：团队模式开关 —— 管理员管理普通账号的权限与功能展示（默认开启；关闭后普通账号统一按默认完整功能）。 */
+    ipcHost.handle("hub:set-account-control", (_event, input: { enabled?: boolean } = {}) => {
+      const actor = requireAdminActor();
+      const next = saveHubConfig({ accountControl: { enabled: input?.enabled !== false } });
+      appendAudit("account-control", `管理员管理普通账号的权限与功能展示：${next.accountControl.enabled ? "开启" : "关闭"}`, actor.username);
+      return { ok: true, accountControl: { enabled: next.accountControl.enabled } };
     });
 
     ipcHost.handle("hub:delete-user", (_event, input: { id?: string } = {}) => {

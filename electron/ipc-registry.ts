@@ -547,8 +547,8 @@ export const IPC_DOMAINS: IpcDomainEntry[] = [
     channels: ["team:list", "team:enter", "team:exit", "team:status", "team:upload"],
     note: "10-24 新增：团队工作模式。⛔ 不是新工具 —— MemHub 无记忆 CRUD（10-16 实测），团队记忆靠把对话上游切到团队 userKey；团队知识库接成 cloud-kb-team 连接器（与个人 cloud-kb 互斥：两个 WeKnora 的工具名相同）",
   },
-  { prefix: "hub", count: 11, status: "in-features", file: "features/hub-ipc.ts",
-    channels: ["hub:status", "hub:setup-admin", "hub:login", "hub:logout", "hub:list-users", "hub:create-user", "hub:update-user", "hub:delete-user", "hub:set-mode", "hub:set-server", "hub:audit"],
+  { prefix: "hub", count: 12, status: "in-features", file: "features/hub-ipc.ts",
+    channels: ["hub:status", "hub:setup-admin", "hub:login", "hub:logout", "hub:list-users", "hub:create-user", "hub:update-user", "hub:delete-user", "hub:set-mode", "hub:set-server", "hub:set-account-control", "hub:audit"],
     note: "12-28 新增：鉴权登录 / 个人模式与团队模式（共享智能体 · 用户名独立文件）/ 团队账户管理 / 控制面 HTTP 服务设置；权限判定全在主进程（src/lib/hub-auth.mjs）",
   },
 ];

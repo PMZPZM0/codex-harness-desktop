@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 806,
+  "count": 807,
   "channels": [
     {
       "name": "archiveDelegates",
@@ -7565,7 +7565,7 @@
       "channel": "hub:status",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ mode: \"personal\" | \"team\"; teamMode: \"shared\" | \"isolated\"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>",
+      "returns": "Promise<{ mode: \"personal\" | \"team\"; teamMode: \"shared\" | \"isolated\"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; accountControl: { enabled: boolean }; accountAccess: { managed: boolean; features: string[]; permissions: string[] }; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>",
       "invokeArgs": "",
       "cast": null,
       "note": "12-28：Hub 鉴权状态（个人/团队模式、当前用户、登录门禁、控制面 HTTP 服务状态；⛔ 不含哈希/令牌）"
@@ -7605,7 +7605,7 @@
       "channel": "hub:list-users",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ ok: boolean; users: Array<{ id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; online: boolean }> }>",
+      "returns": "Promise<{ ok: boolean; users: Array<{ id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] }; online: boolean }> }>",
       "invokeArgs": "",
       "cast": null,
       "note": "12-28：管理员：团队账户列表（含在线标记）"
@@ -7615,7 +7615,7 @@
       "channel": "hub:create-user",
       "paramsImpl": "input?: { username?: string; password?: string; displayName?: string; role?: string }",
       "paramsDecl": "input?: { username?: string; password?: string; displayName?: string; role?: string }",
-      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>",
+      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } }; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
       "note": "12-28：管理员：创建团队账户"
@@ -7623,9 +7623,9 @@
     {
       "name": "hubUpdateUser",
       "channel": "hub:update-user",
-      "paramsImpl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }",
-      "paramsDecl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }",
-      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>",
+      "paramsImpl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: { features?: string[]; permissions?: string[] } }",
+      "paramsDecl": "input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: { features?: string[]; permissions?: string[] } }",
+      "returns": "Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: \"admin\" | \"user\"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } }; error?: string }>",
       "invokeArgs": "input",
       "cast": null,
       "note": "12-28：管理员：改角色 / 启停 / 显示名 / 重置密码（不能给自己降级或停用，保护最后一名管理员）"
@@ -7659,6 +7659,16 @@
       "invokeArgs": "input",
       "cast": null,
       "note": "12-28：管理员：配置并启停控制面 HTTP 服务（默认回环；非回环需 CODEX_HARNESS_HUB_ALLOW_PUBLIC=1）"
+    },
+    {
+      "name": "hubSetAccountControl",
+      "channel": "hub:set-account-control",
+      "paramsImpl": "input?: { enabled?: boolean }",
+      "paramsDecl": "input?: { enabled?: boolean }",
+      "returns": "Promise<{ ok: boolean; accountControl?: { enabled: boolean }; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-29：团队模式开关——管理员管理普通账号的权限与功能展示（默认开启；关闭后普通账号按默认完整功能，不允许再单独配置）"
     },
     {
       "name": "hubAudit",

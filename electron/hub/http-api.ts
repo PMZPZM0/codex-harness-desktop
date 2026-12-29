@@ -9,7 +9,8 @@
  *   GET    /api/hub/me              当前登录用户
  *   GET    /api/hub/users           管理员：用户列表
  *   POST   /api/hub/users           管理员：创建用户
- *   PATCH  /api/hub/users/<id>      管理员：改角色 / 启停 / 显示名 / 重置密码
+ *   PATCH  /api/hub/users/<id>      管理员：改角色 / 启停 / 显示名 / 重置密码 / 普通账号 policy（权限与功能展示）
+ *   POST   /api/hub/account-control 管理员：开关「管理员管理普通账号的权限与功能展示」
  *   DELETE /api/hub/users/<id>      管理员：删除用户
  *   GET    /api/hub/audit           管理员：最近审计流水
  *   GET    /api/hub/runtime         登录用户：自己所属工作方式（shared / isolated）
@@ -32,6 +33,7 @@ import {
   readHubConfig,
   readSession,
   revokeSessionToken,
+  saveHubConfig,
   updateUserRecord,
 } from "./store";
 
@@ -220,15 +222,31 @@ export function handleHubRequest(req: HubHttpRequest): HubHttpResponse {
     if (denied) return denied;
     const body = parseBody(req.body);
     if (!body) return json(400, { ok: false, error: "请求体必须是 JSON 对象" });
+    const hasPolicy = body.policy !== undefined;
+    if (hasPolicy && readHubConfig().accountControl.enabled === false) {
+      return json(400, { ok: false, error: "管理员管理普通账号的权限与功能展示已关闭：请先打开团队模式里的开关" });
+    }
     const updated = updateUserRecord(ctx.ok ? ctx.user.id : "", decodeURIComponent(userMatch[1]), {
       role: body.role === undefined ? undefined : String(body.role),
       enabled: body.enabled === undefined ? undefined : body.enabled !== false,
       displayName: body.displayName === undefined ? undefined : String(body.displayName),
       password: body.password === undefined ? undefined : String(body.password),
+      ...(hasPolicy ? { policy: body.policy } : {}),
     });
     if (!updated.ok) return json(400, { ok: false, error: updated.error ?? "更新失败" });
-    appendAudit("user-update", `更新用户 ${updated.user?.username ?? userMatch[1]}`, ctx.ok ? ctx.user.username : "");
+    appendAudit("user-update", `更新用户 ${updated.user?.username ?? userMatch[1]}${hasPolicy ? "（权限与功能展示）" : ""}`, ctx.ok ? ctx.user.username : "");
     return json(200, { ok: true, user: updated.user });
+  }
+
+  if (pathname === "/api/hub/account-control" && method === "POST") {
+    const ctx = authenticate(req);
+    const denied = requireAdmin(ctx);
+    if (denied) return denied;
+    const body = parseBody(req.body);
+    if (!body) return json(400, { ok: false, error: "请求体必须是 JSON 对象" });
+    const next = saveHubConfig({ accountControl: { enabled: body.enabled !== false } });
+    appendAudit("account-control", `管理员管理普通账号的权限与功能展示：${next.accountControl.enabled ? "开启" : "关闭"}`, ctx.ok ? ctx.user.username : "");
+    return json(200, { ok: true, accountControl: { enabled: next.accountControl.enabled } });
   }
 
   if (userMatch && method === "DELETE") {

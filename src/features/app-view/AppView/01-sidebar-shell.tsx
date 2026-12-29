@@ -5,6 +5,7 @@
 import { UpdateBadge, UpdateMenuRow } from "../../app-update/UpdateBadge";
 import { TaskAgentSwitcher } from "../../agent-switcher/TaskAgentSwitcher";
 import { InboxLauncher } from "../../inbox/InboxLauncher";
+import { featureAllowed, useHubAccountAccess } from "../../hub-auth/account-access";
 import { ensureLaunchUpdateCheck, getBrandUpdateState, subscribeBrandUpdate } from "../../app-update/launch-check.mjs";
 import { getActiveTaskAgent, subscribeTaskAgent } from "../../../lib/task-agent-store.mjs";
 import { getCliSessionThreads, pickThreadForAgent } from "../../../lib/cli-session-store.mjs";
@@ -198,6 +199,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
      ⇒ 还没建群时用 localStorage 里的 `homeId` 当锚点：**同一个指挥中枢一直走**，
         ⛔ 不每点一次就多一个「未命名任务」（用户 10-25 第二点）。 */
   const bossThreads = useSyncExternalStore(subscribeBossThreads, getBossThreads);
+  const accountAccess = useHubAccountAccess();
   /* ⛔⛔ 11-13 用户（截图外挂会话）：「外面还是会显示那个伙伴会话，就是成员艾特成员的时候，
      这里会显示调度会话，离谱」。
      根因：上面的隐藏集只取了 `bossThreads.memberIds`（= **BOSS 群** 成员），
@@ -937,30 +939,37 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 <button className="sidebar-tab sidebar-quick-btn" title={`新建任务（${hk("Ctrl+N")}）`} onClick={() => startNewThread()}>
                   <MessageCirclePlus size={16} strokeWidth={2} className="ic-blue" /><span>新建任务</span><kbd className="quick-kbd">{hk("Ctrl+N")}</kbd>
                 </button>
-                <button
-                  className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                  title={`新建指挥中枢（${bossShortcutLabel()}）：先选项目地址，再进欢迎界面；可建多个、互不干扰`}
-                  onClick={() => openBossSession()}
-                >
-                  <Crown size={15} /><span>指挥中枢</span><kbd className="quick-kbd">{bossShortcutLabel()}</kbd>
-                </button>
-                {/* 10-05 用户令：群聊入口放在「指挥中枢」下面（独立板块 src/features/harness-team）
-                    11-07 用户令：「把群组改名为『工作伙伴』，会话标签保持不变」——
-                    只改这个入口的名字；侧栏会话上的「群调度」标记不动（那是"这条会话哪来的"）。 */}
-                <button
-                  className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                  title="工作伙伴：团队成员 + 伙伴，@ 一下就派活"
-                  onClick={() => { void window.codex.popoutTeam(); }}
-                >
-                  <MessagesSquare size={15} /><span>工作伙伴</span>
-                </button>
-                <button
-                  className="sidebar-tab sidebar-quick-btn"
-                  title="项目协同：甲方多厂家项目总控——提交审核、会议决议、里程碑/交付物、记忆治理与外部系统对账"
-                  onClick={() => { setSettingsPage("project-hub"); setSettingsOpen(true); }}
-                >
-                  <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
-                </button>
+                {/* 12-29：普通账号「功能展示」范围 —— 未开放的功能入口隐藏（主进程 IPC 同步拦截）。 */}
+                {featureAllowed(accountAccess, "harness-team") ? (
+                  <>
+                    <button
+                      className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
+                      title={`新建指挥中枢（${bossShortcutLabel()}）：先选项目地址，再进欢迎界面；可建多个、互不干扰`}
+                      onClick={() => openBossSession()}
+                    >
+                      <Crown size={15} /><span>指挥中枢</span><kbd className="quick-kbd">{bossShortcutLabel()}</kbd>
+                    </button>
+                    {/* 10-05 用户令：群聊入口放在「指挥中枢」下面（独立板块 src/features/harness-team）
+                        11-07 用户令：「把群组改名为『工作伙伴』，会话标签保持不变」——
+                        只改这个入口的名字；侧栏会话上的「群调度」标记不动（那是"这条会话哪来的"）。 */}
+                    <button
+                      className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
+                      title="工作伙伴：团队成员 + 伙伴，@ 一下就派活"
+                      onClick={() => { void window.codex.popoutTeam(); }}
+                    >
+                      <MessagesSquare size={15} /><span>工作伙伴</span>
+                    </button>
+                  </>
+                ) : null}
+                {featureAllowed(accountAccess, "project-hub") ? (
+                  <button
+                    className="sidebar-tab sidebar-quick-btn"
+                    title="项目协同：甲方多厂家项目总控——提交审核、会议决议、里程碑/交付物、记忆治理与外部系统对账"
+                    onClick={() => { setSettingsPage("project-hub"); setSettingsOpen(true); }}
+                  >
+                    <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
+                  </button>
+                ) : null}
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
                 {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」

@@ -36,9 +36,16 @@ export type IpcHost = {
  *     但 `const` 有 TDZ —— 若声明在后面，模块体初始化阶段一旦有代码碰 `ipcHost.on` 就会炸。 */
 const oneWayListeners = new Map<string, Array<(event: unknown, ...args: any[]) => void>>();
 
+import { checkAccountChannel } from "./hub/account-access";
+
 export const ipcHost: IpcHost = {
   handle: (channel, fn) => {
-    ipcMain.handle(channel, fn as never);
+    /* 12-29：团队模式下普通账号的「功能展示 / 操作权限」统一在 IPC 入口拦截（个人模式/管理员放行）。 */
+    ipcMain.handle(channel, ((event: unknown, ...args: any[]) => {
+      const gate = checkAccountChannel(channel);
+      if (!gate.allowed) throw new Error(gate.error);
+      return fn(event, ...args);
+    }) as never);
   },
   on: (channel, fn) => {
     ipcMain.on(channel, fn as never);

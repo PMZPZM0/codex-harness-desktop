@@ -9,18 +9,28 @@ export const HUB_SESSION_TTL_MS: number;
 export const HUB_LAUNCH_TTL_MS: number;
 export const HUB_LOGIN_LIMIT: { max: number; windowMs: number; blockMs: number };
 export const HUB_DEFAULT_SERVER_PORT: number;
+export const HUB_ACCOUNT_FEATURES: readonly HubAccountFeature[];
+export const HUB_ACCOUNT_PERMISSIONS: readonly HubAccountFeature[];
+export function normalizeAccountPolicy(raw: unknown): AccountPolicy;
+export function effectiveAccountAccess(config: unknown, user: unknown): EffectiveAccountAccess;
 
 export type HubMode = "personal" | "team";
 export type HubTeamMode = "shared" | "isolated";
 export type HubRole = "admin" | "user";
 
+export type AccountControlConfig = { enabled: boolean };
 export type HubConfig = {
   version: number;
   mode: HubMode;
   teamMode: HubTeamMode;
   server: { enabled: boolean; host: string; port: number };
+  accountControl: AccountControlConfig;
   updatedAt: number;
 };
+
+export type HubAccountFeature = { id: string; label: string; desc: string };
+export type AccountPolicy = { features: string[]; permissions: string[] };
+export type EffectiveAccountAccess = { managed: boolean; features: string[]; permissions: string[] };
 
 export type HubPasswordRecord = { algo: string; salt: string; hash: string };
 
@@ -34,6 +44,7 @@ export type StoredHubUser = {
   createdAt: number;
   updatedAt: number;
   lastLoginAt: number;
+  policy: AccountPolicy;
 };
 
 export type PublicHubUser = {
@@ -45,6 +56,7 @@ export type PublicHubUser = {
   createdAt: number;
   updatedAt: number;
   lastLoginAt: number;
+  policy: AccountPolicy;
 };
 
 export function normalizeHubConfig(raw: unknown): HubConfig;

@@ -1703,7 +1703,7 @@ interface Window {
     /* 12-25：手动唤醒某条消息关联的会话（重试）；无 threadId 时按 worktree 匹配 */
     wakeInbox(id: string): Promise<{ ok: boolean; method?: string; error?: string; threadId?: string }>;
     /* 12-28：Hub 鉴权状态（个人/团队模式、当前用户、登录门禁、控制面 HTTP 服务状态；⛔ 不含哈希/令牌） */
-    hubStatus(): Promise<{ mode: "personal" | "team"; teamMode: "shared" | "isolated"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>;
+    hubStatus(): Promise<{ mode: "personal" | "team"; teamMode: "shared" | "isolated"; bootstrapped: boolean; authenticated: boolean; needsLogin: boolean; user: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } } | null; runtimeKind: string; runtimeLabel: string; canManage: boolean; accountControl: { enabled: boolean }; accountAccess: { managed: boolean; features: string[]; permissions: string[] }; server: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string } }>;
     /* 12-28：团队模式首次初始化管理员（仅无账户时可用）→ 建会话 + 一次性票据并重启进入运行时 */
     hubSetupAdmin(input?: { username?: string; password?: string; displayName?: string }): Promise<{ ok: boolean; relaunching?: boolean; error?: string }>;
     /* 12-28：团队模式密码登录（限流 + 审计）→ 一次性票据并重启进入共享 / 独立运行时 */
@@ -1711,17 +1711,19 @@ interface Window {
     /* 12-28：退出登录（吊销当前会话并重启回登录页） */
     hubLogout(): Promise<{ ok: boolean; relaunching?: boolean; error?: string }>;
     /* 12-28：管理员：团队账户列表（含在线标记） */
-    hubListUsers(): Promise<{ ok: boolean; users: Array<{ id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; online: boolean }> }>;
+    hubListUsers(): Promise<{ ok: boolean; users: Array<{ id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] }; online: boolean }> }>;
     /* 12-28：管理员：创建团队账户 */
-    hubCreateUser(input?: { username?: string; password?: string; displayName?: string; role?: string }): Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>;
+    hubCreateUser(input?: { username?: string; password?: string; displayName?: string; role?: string }): Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } }; error?: string }>;
     /* 12-28：管理员：改角色 / 启停 / 显示名 / 重置密码（不能给自己降级或停用，保护最后一名管理员） */
-    hubUpdateUser(input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }): Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number }; error?: string }>;
+    hubUpdateUser(input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: { features?: string[]; permissions?: string[] } }): Promise<{ ok: boolean; user?: { id: string; username: string; displayName: string; role: "admin" | "user"; enabled: boolean; createdAt: number; updatedAt: number; lastLoginAt: number; policy: { features: string[]; permissions: string[] } }; error?: string }>;
     /* 12-28：管理员：删除团队账户（不能删自己；运行时目录保留） */
     hubDeleteUser(input?: { id?: string }): Promise<{ ok: boolean; error?: string }>;
     /* 12-28：切换个人模式 / 团队模式（团队内切换工作方式需管理员）→ 重启应用 */
     hubSetMode(input?: { mode?: string; teamMode?: string }): Promise<{ ok: boolean; relaunching?: boolean; error?: string }>;
     /* 12-28：管理员：配置并启停控制面 HTTP 服务（默认回环；非回环需 CODEX_HARNESS_HUB_ALLOW_PUBLIC=1） */
     hubSetServer(input?: { enabled?: boolean; host?: string; port?: number | string }): Promise<{ ok: boolean; server?: { enabled: boolean; host: string; port: number; running: boolean; boundPort: number; error: string }; error?: string }>;
+    /* 12-29：团队模式开关——管理员管理普通账号的权限与功能展示（默认开启；关闭后普通账号按默认完整功能，不允许再单独配置） */
+    hubSetAccountControl(input?: { enabled?: boolean }): Promise<{ ok: boolean; accountControl?: { enabled: boolean }; error?: string }>;
     /* 12-28：管理员：最近审计流水（登录 / 用户管理 / 模式切换 / 路径越权拒绝） */
     hubAudit(input?: { limit?: number }): Promise<{ ok: boolean; entries: Array<{ at: number; action: string; actor: string; detail: string }> }>;
     /* 12-28：列出智能体备份库（按创建时间倒序；损坏文件跳过） */

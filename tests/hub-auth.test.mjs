@@ -6,8 +6,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import {
+  HUB_ACCOUNT_FEATURES,
+  HUB_ACCOUNT_PERMISSIONS,
   HUB_LOGIN_LIMIT,
   applyUserPolicy,
+  effectiveAccountAccess,
+  normalizeAccountPolicy,
   createSessionToken,
   effectiveRuntimeRoot,
   evaluateLoginLimit,
@@ -150,4 +154,43 @@ test("用户管理权限：仅管理员可改；不能给自己降级/停用；�
   assert.equal(lastAdmin.ok, true, "两名管理员之一被降级允许（另一名仍在）");
   /* 最后一名管理员由「停用自己」被拦下；再验证外部调用（actor 不存在）被拒 */
   assert.match(applyUserPolicy(two, "ghost", "u_a", { role: "user" }).error, /管理员/);
+});
+
+
+test("普通账号权限与功能展示：配置归一、管理员管理开关关闭回落默认、管理员账号始终全量", () => {
+  const allFeatures = HUB_ACCOUNT_FEATURES.map((item) => item.id);
+  const allPermissions = HUB_ACCOUNT_PERMISSIONS.map((item) => item.id);
+  /* 配置默认：开关开启 */
+  assert.equal(normalizeHubConfig({}).accountControl.enabled, true);
+  assert.equal(normalizeHubConfig({ accountControl: { enabled: false } }).accountControl.enabled, false);
+  /* 策略归一：缺省=全部；未知值过滤/去重；空数组=全部禁用 */
+  assert.deepEqual(normalizeAccountPolicy(undefined), { features: allFeatures, permissions: allPermissions });
+  const filtered = normalizeAccountPolicy({ features: ["project-hub", "unknown", "project-hub"], permissions: ["install", "nope"] });
+  assert.deepEqual(filtered, { features: ["project-hub"], permissions: ["install"] });
+  assert.deepEqual(normalizeAccountPolicy({ features: [], permissions: [] }), { features: [], permissions: [] });
+  /* 开关开启：普通账号按策略生效；管理员账号/未开启开关均全量 */
+  const configOn = { accountControl: { enabled: true } };
+  const user = { id: "u1", username: "u1", role: "user", policy: { features: ["project-hub"], permissions: [] } };
+  const eff = effectiveAccountAccess(configOn, user);
+  assert.equal(eff.managed, true);
+  assert.deepEqual(eff.features, ["project-hub"]);
+  assert.deepEqual(eff.permissions, []);
+  assert.equal(effectiveAccountAccess(configOn, { ...user, role: "admin" }).managed, false);
+  const off = effectiveAccountAccess({ accountControl: { enabled: false } }, user);
+  assert.equal(off.managed, false);
+  assert.deepEqual(off.features, allFeatures);
+  assert.deepEqual(off.permissions, allPermissions);
+  /* applyUserPolicy：管理员可为普通账号写入策略；管理员账号不能单独配置策略 */
+  const admin = { id: "u_admin", username: "admin", displayName: "A", role: "admin", enabled: true, password: hashPassword("123456") };
+  const normal = { id: "u_n", username: "normal", displayName: "N", role: "user", enabled: true, password: hashPassword("123456") };
+  const updated = applyUserPolicy([admin, normal], "u_admin", "u_n", { policy: { features: ["models"], permissions: ["install"] } });
+  assert.equal(updated.ok, true);
+  assert.deepEqual(updated.users.find((u) => u.id === "u_n").policy, { features: ["models"], permissions: ["install"] });
+  const denied = applyUserPolicy([admin, normal], "u_admin", "u_admin", { policy: { features: [] } });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /管理员账号/);
+  /* publicUser 不泄露密码但保留 policy（管理员列表/自己状态需要） */
+  const pub = publicUser(updated.users.find((u) => u.id === "u_n"));
+  assert.deepEqual(pub.policy, { features: ["models"], permissions: ["install"] });
+  assert.equal("password" in pub, false);
 });

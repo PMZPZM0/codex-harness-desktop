@@ -1295,13 +1295,15 @@ contextBridge.exposeInMainWorld("codex", {
   /* 12-28：管理员：创建团队账户 */
   hubCreateUser: (input?: { username?: string; password?: string; displayName?: string; role?: string }) => __ipc("hub:create-user", 0, [input]),
   /* 12-28：管理员：改角色 / 启停 / 显示名 / 重置密码（不能给自己降级或停用，保护最后一名管理员） */
-  hubUpdateUser: (input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string }) => __ipc("hub:update-user", 0, [input]),
+  hubUpdateUser: (input?: { id?: string; role?: string; enabled?: boolean; displayName?: string; password?: string; policy?: { features?: string[]; permissions?: string[] } }) => __ipc("hub:update-user", 0, [input]),
   /* 12-28：管理员：删除团队账户（不能删自己；运行时目录保留） */
   hubDeleteUser: (input?: { id?: string }) => __ipc("hub:delete-user", 0, [input]),
   /* 12-28：切换个人模式 / 团队模式（团队内切换工作方式需管理员）→ 重启应用 */
   hubSetMode: (input?: { mode?: string; teamMode?: string }) => __ipc("hub:set-mode", 0, [input]),
   /* 12-28：管理员：配置并启停控制面 HTTP 服务（默认回环；非回环需 CODEX_HARNESS_HUB_ALLOW_PUBLIC=1） */
   hubSetServer: (input?: { enabled?: boolean; host?: string; port?: number | string }) => __ipc("hub:set-server", 0, [input]),
+  /* 12-29：团队模式开关——管理员管理普通账号的权限与功能展示（默认开启；关闭后普通账号按默认完整功能，不允许再单独配置） */
+  hubSetAccountControl: (input?: { enabled?: boolean }) => __ipc("hub:set-account-control", 0, [input]),
   /* 12-28：管理员：最近审计流水（登录 / 用户管理 / 模式切换 / 路径越权拒绝） */
   hubAudit: (input?: { limit?: number }) => __ipc("hub:audit", 0, [input]),
   /* 12-28：列出智能体备份库（按创建时间倒序；损坏文件跳过） */

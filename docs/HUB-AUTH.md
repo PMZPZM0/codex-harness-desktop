@@ -106,3 +106,18 @@
 - 登录限流计数在进程内（重启清零）；审计与账户状态落盘。
 - 控制面 HTTP API 只覆盖身份与管理，不代理完整桌面 UI；完整界面在桌面 / 服务器本机的应用窗口中。
 - Docker provisioner 未实现（扩展点），当前仅 Local 运行时。
+
+## 管理员管理普通账号的权限与功能展示（12-29）
+
+- **开关位置**：设置 →「登录与团队」→ 团队模式卡片内「管理员管理普通账号的权限与功能展示」，存在 `<hubRoot>/config.json` 的 `accountControl.enabled`，**默认开启**；仅启用中的管理员可切换，普通成员只读。
+- **关闭时**：所有普通账号统一按默认完整功能与权限展示；已保存的账号策略保留但暂不生效；接口拒绝再修改普通账号策略（提示先打开开关）。
+- **开启时**：管理员在团队成员列表对普通账号点「权限与功能」，可配置：
+  - **功能展示（8 项）**：项目协同、工作伙伴与中枢、智能体与专家、模型与订阅、能力与内容、自动化与扩展、数据与备份、外观与体验；
+  - **操作权限（5 项）**：安装与更新、运行自动化、连接外部渠道、备份与恢复、使用 CLI 智能体。
+- **生效规则**：管理员账号始终全部开放（不可单独配置，避免锁死管理入口）；个人模式不生效；普通账号未单独配置时默认全开（向后兼容）。
+- **双层执行**：
+  - 渲染层：`hubStatus.accountAccess` 写入共享 store；设置左栏隐藏未开放页面（空分组整组隐藏）、直达未开放页面显示锁定说明；侧栏「工作伙伴 / 指挥中枢 / 项目协同」入口按功能隐藏；备份/自动化/CLI 等动作型页面按操作权限隐藏。
+  - 主进程：`ipc-host` 统一调用 `checkAccountChannel(channel)`，按通道前缀拦截未开放功能域与受限权限（安装/更新、定时与自动化、渠道机器人、备份恢复、CLI 智能体会话）；`/api/project-hub/*` 对 Hub 登录会话同样校验项目协同功能；项目 API 令牌按令牌自身角色不受普通账号策略影响。
+- **接口**：IPC `hub:status` 返回 `accountControl` 与当前用户 `accountAccess`；`hub:update-user` 支持 `policy: { features, permissions }`；新增 `hub:set-account-control`。HTTP 对应 `PATCH /api/hub/users/<id>`（body.policy）与 `POST /api/hub/account-control`。
+- **文件**：规则 `src/lib/hub-auth.mjs`；主进程执行 `electron/hub/account-access.ts`；渲染层范围 `src/features/hub-auth/account-access.ts`。
+

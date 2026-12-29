@@ -18,6 +18,7 @@ import { authenticateHubRequest, type HubHttpRequest, type HubHttpResponse } fro
 import { runWithActorContext, type Actor } from "../project-hub-core";
 import { resolveProjectTokenActor } from "../project-hub-tokens";
 import { isProjectHubEnabledSync } from "../project-hub-prefs";
+import { accountAccessOfUser, accountFeatureAllowed } from "./account-access";
 import {
   projectHubGetState,
   projectHubKnowledgeAction,
@@ -110,6 +111,10 @@ export async function handleProjectHubHttpRequest(req: HubHttpRequest): Promise<
   const auth = await resolveActor(req);
   if (!auth.ok) return auth.response;
   const actor = auth.actor;
+  /* Hub 登录会话用户按普通账号「功能展示」校验；项目 API 令牌按令牌自身角色/功能放开。 */
+  if (!actor.projectRole && !accountFeatureAllowed("project-hub", accountAccessOfUser(actor.id))) {
+    return json(403, { ok: false, error: "项目协同未对你的账号开放（请联系管理员在 登录与团队 → 账号权限与功能展示 中开启）" });
+  }
   const route = pathname.slice(PROJECT_PREFIX.length).replace(/^\/+/, "");
 
   return runWithActorContext(actor, async () => {

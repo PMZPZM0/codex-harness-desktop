@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { settingsPagesOf } from "./00-settings-registry";
 import { disabledSettingsReason } from "../../../helpers";
+import { settingsPageLockReason, useHubAccountAccess } from "../../../../hub-auth/account-access";
 // ssh 门户（createPortal 到 body）仍在本文件渲染 ⇒ 这两个 lazy 声明留在 content，不随设置页分节搬走
 const SshTerminalModal = lazy(() => import("../../../../ssh").then((m) => ({ default: m.SshTerminalModal })));
 const SshExecModal = lazy(() => import("../../../../ssh").then((m) => ({ default: m.SshExecModal })));
@@ -156,6 +157,7 @@ import { HarnessAppApi } from "../../../../app-state/useHarnessApp";
    fallback 复用 settings-boot 骨架；ssh 门户（portal）留在 Suspense 包外。 */
 
 export function SettingsLayoutSettingsContent({ app }: { app: HarnessAppApi }) {
+  const accountAccess = useHubAccountAccess();
   const {
     activateOfficialProvider,
     adaptiveTone,
@@ -535,6 +537,15 @@ export function SettingsLayoutSettingsContent({ app }: { app: HarnessAppApi }) {
                           /* 12-24：暂时停用的设置页（云账号服务已下线）—— 不管从哪条入口进来都只显示停用说明，
                              ⛔ 不再挂载真实页面（它会去调已下线的云端接口）。 */
                           const offReason = disabledSettingsReason[settingsPage];
+                          /* 12-29：普通账号功能展示 / 操作权限范围（主进程 IPC 同步拦截，这里给出可见兜底）。 */
+                          const accessLock = settingsPageLockReason(settingsPage, accountAccess);
+                          if (accessLock) return (
+                            <div className="settings-page-paused" role="status">
+                              <span className="settings-page-paused-icon" aria-hidden><CloudOff size={22} /></span>
+                              <strong>该功能暂未对你的账号开放</strong>
+                              <p>{accessLock}</p>
+                            </div>
+                          );
                           if (offReason) return (
                             <div className="settings-page-paused" role="status">
                               <span className="settings-page-paused-icon" aria-hidden><CloudOff size={22} /></span>

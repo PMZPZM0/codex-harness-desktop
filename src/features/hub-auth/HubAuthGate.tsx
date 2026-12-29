@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { LoaderCircle, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
+import { setHubAccountAccess } from "./account-access";
 
 type HubStatus = Awaited<ReturnType<typeof window.codex.hubStatus>>;
 
@@ -24,6 +25,8 @@ export function HubAuthGate({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     try {
       const next = await window.codex.hubStatus();
+      /* 生效的普通账号权限/功能范围先写入共享 store，再渲染应用（保证首帧导航已按范围隐藏）。 */
+      setHubAccountAccess(next.accountAccess);
       setStatus(next);
       setError("");
     } catch (e: unknown) {
