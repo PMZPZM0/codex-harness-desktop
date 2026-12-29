@@ -49,7 +49,7 @@ export function setMainWindow(win: BrowserWindow | null) { mainWindow = win; }
      这里 re-export 保持全部既有引用名不变（含 initRuntimePaths）——CJS 下是 getter 转发，
      活绑定语义不变。⛔ 不要把这些声明搬回本文件：会让 runtime-refs ↔ main/01-model-catalog 成环。 */
 export {
-  codexHome, customModelFile, customModelsFile, channelBotFile, botStreamFile,
+  codexHome, customModelFile, customModelsFile, channelBotFile, botStreamFile, aiMailboxFile,
   memoryGatewayFile, pastedTextDir, memoryWorkspaceFile, modelCatalogFile, initRuntimePaths,
   memoryModeFile, mcpOverridesFile, connectorsFile, builtinPluginsFile, subAgentsFile,
 } from "./runtime-paths";

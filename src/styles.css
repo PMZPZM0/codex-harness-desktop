@@ -114,4 +114,6 @@
 @import "./styles/73-agent-backup" layer(components);
 /* 12-29 设置 → 团队与项目 → 项目协同（独立板块） */
 @import "./styles/74-project-hub" layer(components);
+/* 12-30 设置 → 能力与内容 → AI 邮箱（独立板块） */
+@import "./styles/75-ai-mailbox" layer(components);
 @import "./styles/59-motion" layer(components);

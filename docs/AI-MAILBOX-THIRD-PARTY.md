@@ -47,6 +47,8 @@
 
 ## 4. 在本应用里怎么接第三方 AI 邮箱
 
+> 12-30 起新增 **「设置 → AI 邮箱」** 页：推荐列表 + 能力说明 + 选用 + 一键接入（见 §6）。下面是手动路线的原始说明，仍有效。
+
 1. 到服务商控制台注册并创建 Key（如 AgentMail：`console.agentmail.to` → Settings → API Keys，形如 `am_xxx`）。
 2. 桌面端「设置 → 连接器（MCP）→ 自定义 MCP」新增：
    - 名称：`agentmail`（示例）
@@ -65,3 +67,16 @@
 | 数据留在本机 / 内网 | ✅ 本机收件箱 | ✅ 内网自建（数据在 `TEAM_COLLAB_DATA/store.json`） | ❌ 邮件内容经过第三方 |
 | 成本 | 0 | 一台常开内网电脑 / 服务器 | 免费档起，按量付费 |
 | 邮件分类 / 规范 / 配套工具 | 桌面端 `mailbox_*` 工具 + 收件箱分类 | 消息 `category` + 门户「AI 收件箱」 | 用服务商自带的 labels / threads |
+
+## 6. 应用内入口：「设置 → AI 邮箱」（12-30 新增）
+
+- 位置：设置 → 能力与内容 → **AI 邮箱**（数据真相源 `src/lib/ai-mailbox-catalog.mjs`）。
+- 页面内容：
+  - **AI 邮箱能干嘛**：收验证码 / OTP、对外收发真实邮件、跨公司 AI ↔ AI 通信、自助开通 / 智能体自注册、接 MCP 即成为工具、配合本机邮件规范（外部来信按不可信输入）。
+  - **先分清三条通道**：本机收件箱（只本机）/ `team-collab` 收件箱中转（自家多机内网）/ 第三方 AI 邮箱（真实公网邮箱，邮件经过服务商）+ 使用边界与红线。
+  - **推荐 AI 邮箱**（5 个，带推荐徽章 / 免费额度 / 价格 / 接入方式 / 适合谁 / 注意事项）：AgentMail（首选）、mails.ai、AgentMail 开源版 theagentmail.net（最便宜）、Molted（安全最细）、Atomic Mail（可自注册，alpha）。另附非邮箱直连（AgentDM / A2A）与开源自托管备选清单。
+  - **选用与接入**：点「选用这个邮箱」即设为当前并持久化到 `<userData>/ai-mailbox.json`（`{ id, endpoint, inboxAddress, updatedAt }`，**不存 API Key**）；对托管 HTTP MCP 的服务填 API Key 后点「一键接入 MCP 连接器」，复用既有 `connectors:save`，写入 id 固定为 `ai-mailbox-<服务id>` 的连接器（如 `ai-mailbox-agentmail`），Key 经 `envHttpHeaders + secrets` 加密保存，引擎重启后生效。
+  - 可改 MCP 地址（与服务商官网不同时）与收件箱标识（如 `dev-a` / `bot@example.com`）；「复制 MCP 配置」只给占位符，不含真实 Key。
+- IPC：`ai-mailbox:get` / `ai-mailbox:set`（域 `ai-mailbox`，`electron/ai-mailbox-prefs.ts` + `electron/features/ai-mailbox-ipc.ts`）。
+- 收件箱弹窗「使用教程 → 第三方 AI 邮箱」页签也提供「去『设置 → AI 邮箱』选用 / 一键接入」入口。
+- 页面上的价格 / 额度 / MCP 地址为 2026-12 检索值；`mcpUrl` / 鉴权头默认值为公开资料整理，接入前以服务商官网当期文档为准（地址可在页内直接改）。

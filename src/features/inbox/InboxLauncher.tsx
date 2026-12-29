@@ -343,6 +343,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
         <InboxGuideDialog
           onClose={() => setTutorialOpen(false)}
           onOpenProjectHub={onOpenSettings ? () => { setOpen(false); setTutorialOpen(false); onOpenSettings("project-hub"); } : undefined}
+          onOpenAiMailbox={onOpenSettings ? () => { setOpen(false); setTutorialOpen(false); onOpenSettings("ai-mailbox"); } : undefined}
         />
       ) : null}
     </>

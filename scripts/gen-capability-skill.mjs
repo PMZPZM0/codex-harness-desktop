@@ -90,6 +90,7 @@ const DOMAIN_DESCRIPTIONS = {
   "bots": "Bot 定义管理",
   "bot-binding": "Bot 与会话/IM 的绑定关系",
   "bot-stream": "Bot 流式输出转发",
+  "ai-mailbox": "AI 邮箱（设置页：第三方托管 AI 邮箱的选择与收件箱标识读写；不存 API Key）",
   "channel-bot": "IM 通道 Bot（把某个会话接到 IM 机器人上）",
   "weixin": "微信机器人（iLink bot）：登录绑定/状态 + **主动推送 weixin:send**（to 缺省=最近对话用户；正文依赖 context_token）",
   "telegram": "Telegram 通道",

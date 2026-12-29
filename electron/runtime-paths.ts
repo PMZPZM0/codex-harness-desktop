@@ -18,6 +18,7 @@ export let customModelFile = "";
 export let customModelsFile = "";
 export let channelBotFile = "";
 export let botStreamFile = "";
+export let aiMailboxFile = "";
 export let memoryGatewayFile = "";
 export let pastedTextDir = "";
 export let memoryWorkspaceFile = "";
@@ -40,6 +41,7 @@ export function initRuntimePaths() {
   customModelsFile = path.join(userData, "custom-models.json");
   channelBotFile = path.join(userData, "channel-bot.json");
   botStreamFile = path.join(userData, "bot-stream.json");
+  aiMailboxFile = path.join(userData, "ai-mailbox.json");
   memoryGatewayFile = path.join(userData, "memory-gateway.json");
   pastedTextDir = path.join(userData, "pasted-text");
   memoryWorkspaceFile = path.join(userData, "memory-workspaces.json");

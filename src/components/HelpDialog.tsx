@@ -74,7 +74,7 @@ export const OVERVIEW_GROUPS: OverviewGroup[] = [
       { page: "组件库", what: "Uiverse 社区组件库（3800+ 个 HTML+CSS 组件，MIT）：看源码、一键复制；Codex 写前端时也会自动来查", when: "想找个现成按钮 / 卡片 / 加载器，或让 Codex 做界面时" },
       { page: "设计参考", what: "84 份真实网站的品牌 DESIGN.md（MIT）：颜色 / 字体 / 圆角 / 组件规则现成可用，可复制、导出到项目，或直接交给 Codex 按这套设计语言做界面", when: "想做成某个产品的风格（如 Linear / Vercel / Apple）时" },
       { page: "MCP", what: "连接器：连数据库、网盘、企业系统，让 Codex 多一批对应工具", when: "要它读你某个系统里的数据时" },
-      { page: "命令", what: "自定义快捷命令（输入 / 触发）", when: "有反复要输入的模板话术时" },
+      { page: "AI 邮箱", what: "第三方托管 AI 邮箱推荐与选用（AgentMail / mails.ai / theagentmail.net / Molted / Atomic Mail）：给智能体一个真实公网邮箱，收外部邮件与 OTP、对外发信、跨公司 AI 互发；选中后填 API Key 可一键接入 MCP", when: "不想自己搭服务器，又要收验证码 / 对外发邮件时（只自家电脑互通用本机收件箱或 team-collab 即可）" },
     ],
   },
   {
@@ -123,6 +123,7 @@ export const OVERVIEW_GROUPS: OverviewGroup[] = [
       { page: "开发工具", what: "工具安装状态与一键下载（Python / Git / FFmpeg / 浏览器内核等）；飞书 CLI 也在这里按需安装 / 登录 / 卸载", when: "某个任务提示缺工具时来这里装" },
       { page: "拓展接口", what: "本项目所有可扩展点（IPC / 主题 / 技能 / 守卫…）的用途、改法、生效方式与配套守卫，可一键复制说明", when: "想自己加一个接口、主题或技能，或接手这份代码想知道从哪下手时" },
       { page: "GitHub 热门", what: "GitHub 热门榜单（按日 / 周 / 月），卡片上带中文简介，可直接打开仓库", when: "想找现成的库 / 工具，或者没思路时先逛逛" },
+      { page: "命令", what: "自定义快捷命令（输入 / 触发）；12-30 从「能力与内容」挪到开发组（该组含 AI 邮箱后超过 6 项上限）", when: "有反复要输入的模板话术时" },
     ],
   },
 ];

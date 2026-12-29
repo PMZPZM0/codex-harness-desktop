@@ -81,6 +81,8 @@ function __on<T>(channel: string, listener: T, adapt: (listener: T) => (...args:
 
 contextBridge.exposeInMainWorld("codex", {
   /* ═══ gen:begin（由 scripts/gen-ipc-bridge.mjs 生成，源 ipc-channels.manifest.json，勿手改）═══ */
+  aiMailboxSet: (input: unknown) => __ipc("ai-mailbox:set", 1, [input]),
+  aiMailboxGet: () => __ipc("ai-mailbox:get", 0, []),
   archiveDelegates: (input: unknown) => __ipc("agents:archive", 1, [input]),
   listDispatchCatalog: () => __ipc("agents:catalog", 0, []),
   listDelegates: () => __ipc("agents:delegated", 0, []),

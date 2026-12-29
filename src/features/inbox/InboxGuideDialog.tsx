@@ -47,8 +47,9 @@ const SELF_HOST: Array<{ name: string; note: string }> = [
 ];
 
 /** 收件箱使用教程弹窗：快速上手 / 邮件规范与分类 / 配套工具 / 第三方 AI 邮箱。
- *  `onOpenProjectHub` 由宿主页提供（跳项目协同查看服务器部署与局域网完整说明）。 */
-export function InboxGuideDialog({ onClose, onOpenProjectHub }: { onClose: () => void; onOpenProjectHub?: () => void }) {
+ *  `onOpenProjectHub` 由宿主页提供（跳项目协同查看服务器部署与局域网完整说明）；
+ *  `onOpenAiMailbox` 跳「设置 → AI 邮箱」页（推荐列表 + 选用 + 一键接入 MCP）。 */
+export function InboxGuideDialog({ onClose, onOpenProjectHub, onOpenAiMailbox }: { onClose: () => void; onOpenProjectHub?: () => void; onOpenAiMailbox?: () => void }) {
   const [tab, setTab] = useState<GuideTab>("quick");
   return (
     <SettingsDialog title="收件箱 · 使用教程" hint="本机收件箱 / Web 端收件箱中转 / 邮件分类与规范 / 配套工具 / 第三方 AI 邮箱" icon={<BookOpen size={16} />} size="lg" elevated onClose={onClose}>
@@ -164,6 +165,10 @@ curl -s -X PATCH "$BASE/api/v1/project/$PID/inbox/messages/<消息id>" \\
                 这类服务给每个 AI 一个真实邮箱地址（可收外部邮件 / OTP），通过托管 MCP 或 REST API 接入本应用「设置 → 连接器（MCP）→ 自定义 MCP」或智能体 shell。
                 与自建 <code>team-collab</code> 的区别：不用服务器，但邮件内容会经过第三方；只做内部 AI↔AI 互通时自建中转更私密。
               </p>
+              <div className="inbox-guide-actions">
+                {onOpenAiMailbox ? <button type="button" className="inbox-btn" onClick={onOpenAiMailbox}><Globe2 size={12} />去「设置 → AI 邮箱」选用 / 一键接入</button> : null}
+                <span className="inbox-guide-muted">「设置 → AI 邮箱」提供推荐列表、能力说明、选用与一键接入 MCP（Key 加密存进连接器）。</span>
+              </div>
               <div className="inbox-guide-table-wrap">
                 <table className="inbox-guide-table">
                   <thead><tr><th>方案</th><th>形态</th><th>免费额度</th><th>接入</th><th>优点</th><th>注意</th></tr></thead>

@@ -30,6 +30,9 @@ export interface IpcDomainEntry {
 }
 
 export const IPC_DOMAINS: IpcDomainEntry[] = [
+  { prefix: "ai-mailbox", count: 2, status: "in-features", file: "features/ai-mailbox-ipc.ts",
+    channels: ["ai-mailbox:get", "ai-mailbox:set"],
+    note: "12-30 新增：设置「AI 邮箱」页选择读写（<userData>/ai-mailbox.json，只存选择与收件箱标识，不存 API Key；Key 走连接器加密）" },
   { prefix: "feishu-cli", count: 6, status: "in-features", file: "features/feishu-cli-ipc.ts",
     channels: ["feishu-cli:status", "feishu-cli:setup-start", "feishu-cli:login-start", "feishu-cli:logout", "feishu-cli:cancel", "feishu-cli:run"],
     note: "10-29 新增：飞书官方 CLI（安装走 runtime:install；登录走官方 device flow；cancel 杀后台授权进程；run 给 Codex 工具用）" },

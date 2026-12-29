@@ -16,6 +16,13 @@
       "config": null
     },
     {
+      "id": "ai-mailbox",
+      "enabled": true,
+      "file": "features/ai-mailbox-ipc.ts",
+      "export": "aiMailboxFeature",
+      "config": null
+    },
+    {
       "id": "app",
       "enabled": true,
       "file": "features/app-diagnostics.ts",

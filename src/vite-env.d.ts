@@ -501,6 +501,8 @@ interface Window {
   codex: {
     /* ⛔ invoke 方法签名由 scripts/gen-ipc-bridge.mjs 生成（两标记之间勿手改）。 */
 /* ═══ gen:begin（由 scripts/gen-ipc-bridge.mjs 生成，源 ipc-channels.manifest.json，勿手改）═══ */
+    aiMailboxSet(input: { id?: string; endpoint?: string; inboxAddress?: string }): Promise<{ id: string; endpoint: string; inboxAddress: string; updatedAt: number }>;
+    aiMailboxGet(): Promise<{ id: string; endpoint: string; inboxAddress: string; updatedAt: number }>;
     archiveDelegates(input: { threadIds?: string[]; originThreadId?: string }): Promise<{ archived: number; failed: string[] }>;
     listDispatchCatalog(): Promise<{ targets: DispatchTargetEntry[] }>;
     listDelegates(): Promise<{ records: DelegateRecordEntry[] }>;
