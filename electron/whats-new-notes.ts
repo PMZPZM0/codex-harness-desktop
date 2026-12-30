@@ -43,7 +43,7 @@ export type WhatsNewEntry = {
 /** 全部版本的要点，**最新在最前**（弹窗按数组顺序展示）。 */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
-    version: "0.0.89",
+    version: "0.0.90",
     date: "2026-12-30",
     items: [
       { t: "项目协同与个人看板", d: "甲方多厂家项目总控：提交审核、会议决议、记忆治理、外部 PM 对账；个人看板把 Git 提交与开发记录合成统一时间线。" },

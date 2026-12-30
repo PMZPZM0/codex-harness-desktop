@@ -16,7 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15 # Apple Silicon（⛔ macos-14 已于 2026-11-02 退役，用它会被直接 cancelled）
+          # 12-30：macos-15（arm64）连续两版在排队 15 分钟后零步骤 cancelled（v0.0.88/v0.0.89）；
+          #       改走 macOS 26 GA 镜像（macos-latest 同款），Intel 仍用 macos-15-intel（可正常出包）。
+          - os: macos-26 # Apple Silicon（macos-26 = macos-latest，2026-02 GA）
             mac_target: arm64
           - os: macos-15-intel # Intel（macos-13 队列常年拥堵）
             mac_target: x64
