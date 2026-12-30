@@ -155,12 +155,12 @@ ok(
 
 ok(
   CHANNELS.every((name) => manifest.includes(`"channel": "projecthub:${name}"`) && ipc.includes(`ipcHost.handle("projecthub:${name}"`))
-    && /prefix: "projecthub", count: 32/.test(registry)
+    && /prefix: "projecthub", count: 33/.test(registry)
     && /"id": "projecthub"/.test(composition) && /projecthub-ipc\.ts/.test(composition)
     && /projectHubFeature/.test(read("electron/composition.gen.ts"))
     && /projectHubState/.test(read("electron/preload.ts")) && /projectHubSubmissionAction/.test(read("src/vite-env.d.ts"))
     && /"projecthub"/.test(genSkill),
-  "IPC 域 projecthub：32 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token、团队协作 save-dev-record/export-baseline、个人看板 timeline）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
+  "IPC 域 projecthub：33 条通道（含外部 PM 连接器同步、总开关 set-enabled、项目令牌 create/revoke-token、团队协作 save-dev-record/export-baseline、个人看板 timeline、退出示例 exit-demo）登记 manifest / 账本 / 组合表 / 生成物（preload + vite-env）与方法描述（能力清单含项目协同）",
 );
 
 ok(
@@ -575,7 +575,15 @@ ok(
       && /"myboard"/.test(types) && /\["myboard", "个人看板", History/.test(catalogs)
       && /"myboard": \{/.test(teamPage) && /personalBoardOnly/.test(teamPage) && /onNotice=\{app\.setNotice\}/.test(teamPage)
       && /setSettingsPage\("myboard"\)/.test(settingsSidebar) && /个人看板/.test(settingsSidebar)
-      && /"myboard"/.test(extensions) && /page: "个人看板"/.test(help);
+       && /"myboard"/.test(extensions) && /page: "个人看板"/.test(help)
+      /* 12-30：示例可退出（清示例项目/示例 Git 仓库/时间线）+ 示例自带真实本地 Git 仓库、提交、开发记录、AI 摘要与审查标记 */
+      && /projectHubExitDemo/.test(read("electron/project-hub-demo.ts")) && /seedDemoGitRepo/.test(read("electron/project-hub-demo.ts"))
+      && /bundledGit/.test(read("electron/project-hub-demo.ts")) && /demo-repo/.test(read("electron/project-hub-demo.ts"))
+      && /isDemoProject/.test(read("electron/project-hub-demo.ts")) && /removeDemoRepo/.test(read("electron/project-hub-demo.ts"))
+      && /store\.timelineSummaries\.push/.test(read("electron/project-hub-demo.ts")) && /store\.reviewMarks\.push/.test(read("electron/project-hub-demo.ts"))
+      && /"channel": "projecthub:exit-demo"/.test(manifest) && /projecthub:exit-demo/.test(ipc) && /projectHubExitDemo/.test(read("electron/preload.ts"))
+      && /退出示例/.test(page) && /projectHubExitDemo/.test(page) && /const hasDemo =/.test(page)
+      && /projectHubExitDemo/.test(read("electron/project-hub.ts")) && /demo\?: boolean/.test(libTypes);
   })(),
   "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）、个人看板免登录/免团队模式/免开关（未开启态直接展示 + 项目选择/新建/载入示例/看板内关联本地仓库 + 个人模式工具面暴露 project_timeline）",
 );

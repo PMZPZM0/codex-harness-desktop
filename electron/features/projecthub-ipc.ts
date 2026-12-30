@@ -1,7 +1,7 @@
 /**
  * projecthub（域，12-29）—— 项目协同（甲方多厂家项目总控 / 提交审核 / 会议决议 / 记忆治理）。
  *
- * 通道（32 条）：
+ * 通道（33 条）：
  *   state / save-company / save-project / delete-project / save-member / remove-member
  *   save-subsystem / save-milestone / save-deliverable / save-submission / submission-action
  *   save-meeting / meeting-action / save-decision / decision-action / save-action / save-risk
@@ -9,6 +9,7 @@
  *   save-pm-connector / test-pm-connector / sync-subsystem / sync-project（12-29 外部 PM 自动双向同步）
  *   save-dev-record / export-baseline（12-29 团队协作：开发记录 + 项目主体基线包）
  *   timeline（12-30 个人项目看板：Git 提交 + 开发时间线统一时间线与 AI 维护数据）
+ *   exit-demo（12-30 退出示例：清除示例项目与示例 Git 仓库/时间线）
  *
  * ⛔ 权限、状态机、记忆可见性全在主进程（src/lib/project-hub.mjs + electron/project-hub.ts）；
  *   渲染层传参只当输入，actor 一律从 hubBootState 取；返回的快照已按 actor 裁剪（看不到别家私有内容）。
@@ -17,6 +18,7 @@ import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
 import {
   projectHubCreateDemo,
+  projectHubExitDemo,
   projectHubDecisionAction,
   projectHubDeleteProject,
   projectHubExportBaseline,
@@ -74,6 +76,7 @@ const PROJECT_HUB_CHANNELS = [
   "projecthub:save-sync",
   "projecthub:remove-entity",
   "projecthub:create-demo",
+  "projecthub:exit-demo",
   "projecthub:save-pm-connector",
   "projecthub:test-pm-connector",
   "projecthub:sync-subsystem",
@@ -124,6 +127,8 @@ export const projectHubFeature = defineFeature<null>({
       return projectHubRemoveEntity(String(bag.entityType ?? ""), String(bag.entityId ?? ""));
     });
     ipcHost.handle("projecthub:create-demo", () => projectHubCreateDemo());
+    /* 12-30：退出示例——删除全部示例项目（DEMO-*）与示例 Git 仓库/记录/时间线，不影响用户自己的项目。 */
+    ipcHost.handle("projecthub:exit-demo", () => projectHubExitDemo());
     /* 12-29 外部 PM 自动双向同步：连接器保存 / 测试连接 / 单子系统同步 / 项目批量同步。 */
     ipcHost.handle("projecthub:save-pm-connector", (_event, input: unknown) => projectHubSavePmConnector(asInput(input)));
     ipcHost.handle("projecthub:test-pm-connector", (_event, input: unknown) => projectHubTestPmConnector(asInput(input)));

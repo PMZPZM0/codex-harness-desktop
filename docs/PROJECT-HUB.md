@@ -139,6 +139,7 @@
 - 数据源：`projecthub:timeline`（`electron/project-hub-timeline.ts` + 纯规则层 `src/lib/project-timeline.mjs`）。
   - **已关联 Git 仓库**（`Project.repo` 填本地路径，或项目工作区里存在 `.git`）：用自带 `git` 读取 `git log`（最近 200 条，含作者/日期/主题/引用/改动文件），合并开发时间线（开发记录 + AI 时间线事件 + 待审提交）成**统一时间线**；按天与开发者汇总当天完成的工作与提交内容，并突出标记需要代码审查的提交/变更。
   - **未关联 / 读不到 / 无提交**：只展示开发时间线，并显示 **「暂无 Git 提交记录」** 提示（附关联方式说明）。
+- 示例与退出示例（12-30）：「载入示例项目」会在示例工作区里用真实 `git` 建一个本地仓库 `demo-repo`（7 条提交，含 fix/auth、WIP、7 文件大改动、docs/test 等）+ 2 条开发记录 + 2 条 AI 时间线事件 + 2 条 AI 每日摘要 + 审查标记，并把 `project.repo` 指向该仓库，个人看板立刻能看到统一时间线/按天按开发者汇总/需审查高亮/已审查标记；重复载入会先清旧示例（只保留一份）；顶部「退出示例」调 `projecthub:exit-demo`（`projectHubExitDemo`）删除全部示例项目（`demo:true` 或 `DEMO-*` + 名称含示例）及其时间线/记录/示例 Git 仓库（Windows 下 `rmSync` EPERM 时用 `cmd rmdir` 兜底），不影响用户自己的项目。个人看板与团队项目协同里的「个人看板」页签共用同一个 `MyBoardPanel` 组件与数据口径。
 - 审查标记：默认启发式（修复类 / 回滚、敏感路径 auth/security/.env/migration/依赖锁/CI、改动文件 ≥6、WIP/TODO/HOTFIX、提交信息显式要求审查、待审核提交）；可用审查标记覆写为 `needs_review` / `reviewed` / `ignored`（看板高亮需审查项）。
 - AI 持续维护时间轴（引擎 `harness_tools` 与 CLI MCP 共用同一执行端）：
   - 工具 **`project_timeline`**：`action=view`（查看时间线）、`add_event`（归类事件：分类/标题/开发者/日期/详情/关联 ref，可传 id 更正）、`set_summary`（更新某天或某天某开发者的每日摘要，空串清除）、`mark_review`（`targetType=commit/event/submission/devRecord` + `targetId` + `status=needs_review/reviewed/ignored/none`）。

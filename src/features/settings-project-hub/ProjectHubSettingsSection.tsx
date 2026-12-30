@@ -156,6 +156,14 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
     }
   };
 
+  /* 12-30：载入示例带示例 Git 仓库/时间线，对应提供「退出示例」清掉全部示例项目（不影响用户自己的项目）。 */
+  const hasDemo = (snap?.projects ?? []).some((p) => p.demo === true || (String(p.code).startsWith("DEMO-") && String(p.name).includes("（示例）")));
+  const exitDemo = async () => {
+    if (busy) return;
+    const ok = openAppConfirm ? await openAppConfirm("退出示例", "将删除所有示例项目（DEMO-*）及其示例 Git 仓库、开发记录与时间线数据；你自己的项目不受影响。", "退出示例") : true;
+    if (!ok) return;
+    await run(window.codex.projectHubExitDemo(), "已退出示例（示例项目与数据已清除）");
+  };
   const enabled = snap?.enabled === true;
   /* 12-29 用户令：团队项目开关必须先开通团队模式才能开启（个人模式置灰不可点）。 */
   const teamReady = snap?.hubMode === "team";
@@ -202,6 +210,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
                 </div>
                 <div className="phub-topbar-right">
                   {isHubAdmin ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button> : null}
+                  {hasDemo ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void exitDemo()}>退出示例</button> : null}
                   {isHubAdmin ? <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button> : null}
                   <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
                 </div>
@@ -289,6 +298,7 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
         </div>
         <div className="phub-topbar-right">
           {isHubAdmin ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void createDemo()}><Sparkles size={13} />载入示例项目</button> : null}
+          {hasDemo ? <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void exitDemo()}>退出示例</button> : null}
           {isHubAdmin ? <button type="button" className="primary-setting" disabled={Boolean(busy)} onClick={openNewProject}><Plus size={13} />新建项目</button> : null}
           <button type="button" className="secondary-setting" disabled={loading} onClick={() => void refresh()} title="刷新数据"><RefreshCw size={13} />刷新</button>
         </div>

@@ -4,18 +4,131 @@
  */
 import type {
   ActionItem, Decision, KnowledgeEntry, Meeting, Project, ProjectMember, Submission, Subsystem, SyncLog,
+  TimelineEvent, TimelineReviewMark, TimelineSummary,
 } from "../src/lib/project-hub.mjs";
 import { nextCode } from "../src/lib/project-hub.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { bundledGit } from "./toolchain";
 import { op, uid, type OpResult } from "./project-hub-core";
 import { defaultProjectWorkspace } from "./project-hub-paths";
 import { ensureProjectLayout } from "./project-hub-workspace";
 
 /* ── 示例项目（首次体验/验收用） ───────────────────────────────────────────── */
 
+/** 判断是否为示例项目（带 demo 标记，或历史版本的 DEMO-xx + 名称带「（示例）」）。 */
+export function isDemoProject(project: { demo?: boolean; code?: string; name?: string } | null | undefined): boolean {
+  if (!project) return false;
+  if (project.demo === true) return true;
+  return String(project.code ?? "").startsWith("DEMO-") && String(project.name ?? "").includes("（示例）");
+}
+
+/** 从 store 移除一个项目及其全部关联数据（含个人看板时间线；不碰工作区文件）。 */
+function removeProjectFromStore(store: { [k: string]: unknown }, projectId: string): void {
+  const s = store as unknown as {
+    projects: Array<{ id: string }>; submissions: Array<{ projectId: string }>; meetings: Array<{ projectId: string }>;
+    decisions: Array<{ projectId: string }>; actions: Array<{ projectId: string }>; risks: Array<{ projectId: string }>;
+    knowledge: Array<{ projectId: string }>; syncLogs: Array<{ projectId: string }>; syncLinks: Array<{ projectId: string }>;
+    devRecords: Array<{ projectId: string }>; timelineEvents: Array<{ projectId: string }>; timelineSummaries: Array<{ projectId: string }>;
+    reviewMarks: Array<{ projectId: string }>; activity: Array<{ projectId: string }>;
+  };
+  const keep = <T extends { projectId: string }>(list: T[]) => list.filter((row) => row.projectId !== projectId);
+  s.projects = s.projects.filter((p) => p.id !== projectId);
+  s.submissions = keep(s.submissions); s.meetings = keep(s.meetings); s.decisions = keep(s.decisions);
+  s.actions = keep(s.actions); s.risks = keep(s.risks); s.knowledge = keep(s.knowledge);
+  s.syncLogs = keep(s.syncLogs); s.syncLinks = keep(s.syncLinks); s.devRecords = keep(s.devRecords);
+  s.timelineEvents = keep(s.timelineEvents); s.timelineSummaries = keep(s.timelineSummaries);
+  s.reviewMarks = keep(s.reviewMarks); s.activity = keep(s.activity);
+}
+
+/** 清理示例项目的示例 Git 仓库目录（只删项目工作区内名为 demo-repo 的目录，⛔ 不碰其它路径）。
+ *  Windows 下 Electron 主进程里 fs.rmSync 删 git 目录可能 EPERM（实测），失败时用 cmd rmdir 兜底。 */
+function removeDemoRepo(project: Project): void {
+  try {
+    const dir = path.join(String(project.workspace ?? ""), "demo-repo");
+    if (!project.workspace || path.basename(dir) !== "demo-repo") return;
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* 落入下面兜底 */ }
+    if (existsSync(dir) && process.platform === "win32") spawnSync("cmd", ["/c", "rmdir", "/s", "/q", dir], { windowsHide: true, timeout: 15000 });
+  } catch { /* 清目录失败不影响退出示例 */ }
+}
+
+type DemoCommit = { hash: string; author: string; subject: string; day: string };
+
+/** 在示例项目工作区里创建一个**真实本地 Git 仓库**并提交若干提交（供个人看板统一时间线演示/测试）。 */
+function seedDemoGitRepo(project: Project, stamp: number): DemoCommit[] {
+  const repoDir = path.join(String(project.workspace ?? ""), "demo-repo");
+  const bin = bundledGit() || "git";
+  const run = (args: string[], env?: Record<string, string>): string => execFileSync(bin, args, {
+    cwd: repoDir, timeout: 15000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8",
+    env: { ...process.env, ...env },
+  }).toString();
+  try {
+    mkdirSync(repoDir, { recursive: true });
+    run(["init", "-q"]);
+    run(["config", "core.autocrlf", "false"]);
+    run(["config", "user.useConfigOnly", "false"]);
+    const commits: DemoCommit[] = [];
+    let seq = 0;
+    const commit = (author: string, email: string, offsetMs: number, subject: string, files: Record<string, string>) => {
+      const at = new Date(stamp - offsetMs);
+      const dateStr = at.toISOString();
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(repoDir, rel);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, `${content}\n`, "utf8");
+      }
+      run(["add", "-A"]);
+      const env = { GIT_AUTHOR_NAME: author, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: author, GIT_COMMITTER_EMAIL: email, GIT_AUTHOR_DATE: dateStr, GIT_COMMITTER_DATE: dateStr };
+      run(["commit", "-q", "-m", subject, `--allow-empty`], env);
+      const hash = run(["rev-parse", "HEAD"]).trim();
+      const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+      commits.push({ hash, author, subject, day });
+      seq += 1;
+      void seq;
+    };
+    const DAY = 86400000;
+    commit("王工", "wang@demo.local", 2 * DAY + 3 * 3600000, "feat: 初始化项目骨架与构建脚本", { "package.json": '{\n  "name": "demo-project",\n  "version": "1.0.0"\n}', "README.md": "# 智慧园区示例项目\n", "src/index.ts": "export const bootstrap = () => true;" });
+    commit("李工", "li@demo.local", 2 * DAY + 1 * 3600000, "feat(dashboard): 新增数据看板页面", { "src/dashboard/board.ts": "export const renderBoard = () => 'board';", "src/dashboard/chart.ts": "export const chart = () => [];", "src/styles/board.css": ".board { display: grid; }" });
+    commit("王工", "wang@demo.local", DAY + 6 * 3600000, "fix: 修复统一认证登录超时问题", { "src/auth/login.ts": "export const login = (timeout = 3000) => timeout;", "src/auth/session.ts": "export const session = () => ({ ok: true });" });
+    commit("李工", "li@demo.local", DAY + 4 * 3600000, "docs: 补充接口说明与部署文档", { "docs/api.md": "# API 说明\n", "README.md": "# 智慧园区示例项目\n\n部署：npm start\n" });
+    commit("王工", "wang@demo.local", DAY + 1 * 3600000, "WIP: 临时提交接口联调", { "src/api/client.ts": "export const client = () => fetch('/api');" });
+    commit("李工", "li@demo.local", 2 * 3600000, "feat: 设备接入与告警联动", {
+      "src/device/connect.ts": "export const connect = () => true;", "src/device/adapter.ts": "export const adapt = () => ({});",
+      "src/device/events.ts": "export const events = [] as string[];", "src/security/policy.ts": "export const allow = () => true;",
+      "src/alert/rule.ts": "export const rule = () => null;", "src/alert/notify.ts": "export const notify = () => true;", "docs/device.md": "# 设备接入\n",
+    });
+    commit("王工", "wang@demo.local", 1 * 3600000, "test: 补充看板与鉴权用例", { "tests/board.test.ts": "test('board', () => {});", "tests/auth.test.ts": "test('auth', () => {});" });
+    // 真实 git log：只取示例项目需要的 7 条（新仓库仅这些）
+    void run(["log", "-1", "--oneline"]);
+    return commits;
+  } catch {
+    return [];
+  }
+}
+
+/** 退出示例：清除所有示例项目（DEMO-* / demo=true）及其时间线、记录、示例 Git 仓库；不影响用户自己的项目。 */
+export async function projectHubExitDemo(): Promise<OpResult> {
+  return op(({ store, actor }) => {
+    if (!actor.isHubAdmin) throw new Error("只有系统管理员可以退出示例");
+    const demos = store.projects.filter((p) => isDemoProject(p));
+    for (const project of demos) {
+      removeDemoRepo(project);
+      removeProjectFromStore(store, project.id);
+    }
+    return { removed: demos.map((p) => p.id), count: demos.length };
+  });
+}
+
 /** 生成一个多厂家甲方项目示例（含提交各状态、会议决议、待办、风险、三作用域记忆与外部系统映射）。 */
 export async function projectHubCreateDemo(): Promise<OpResult> {
   return op(({ store, actor }) => {
     if (!actor.isHubAdmin) throw new Error("只有系统管理员可以载入示例项目");
+    /* 12-30：示例只保留一份——重复点「载入示例」先清掉旧示例（含示例 Git 仓库），避免 DEMO-01/02/03 堆积。 */
+    for (const old of store.projects.filter((p) => isDemoProject(p))) {
+      removeDemoRepo(old);
+      removeProjectFromStore(store, old.id);
+    }
     const stamp = Date.now();
     const day = (offset: number) => new Date(stamp + offset * 86400000).toISOString().slice(0, 10);
     const client = { id: uid("co"), name: "甲方的城投集团", shortName: "城投", kind: "client" as const, contact: "信息中心", createdAt: stamp };
@@ -47,9 +160,14 @@ export async function projectHubCreateDemo(): Promise<OpResult> {
       clientCompanyId: client.id, description: "甲方总控 + 三家厂家分别交付业务中台、数据中台、IoT 安防子系统；示例覆盖提交审核、会议决议、接口协调、外部 PM 映射与记忆治理。",
       status: "active", startDate: day(-30), targetDate: day(90), workspace: defaultProjectWorkspace(projectId), createdAt: stamp, updatedAt: stamp, createdBy: actor.id,
       members, subsystems: [sysA, sysB, sysC], milestones: [ms1, ms2, ms3], deliverables: [delA1, delA2, delB1, delC1],
+      demo: true,
     };
     store.projects.push(project);
     try { ensureProjectLayout(project); } catch { /* 示例项目工作区初始化失败不阻断 */ }
+    /* 12-30：示例带一个真实本地 Git 仓库（demo-repo，7 条提交）+ 开发记录 / AI 时间线事件 / 每日摘要 / 审查标记，
+       让个人看板「载入示例」即能看到统一时间线、需审查高亮与 AI 摘要（退出示例会一并清除）。 */
+    const demoCommits = seedDemoGitRepo(project, stamp);
+    if (demoCommits.length) project.repo = path.join(String(project.workspace ?? ""), "demo-repo");
     const subSeed = (code: string, title: string, type: Submission["type"], status: Submission["status"], sys: Subsystem, author: string, version: number) => {
       const sub: Submission = {
         id: uid("sub"), code: `${code}`, projectId, subsystemId: sys.id, companyId: sys.vendorCompanyId,
@@ -138,6 +256,31 @@ export async function projectHubCreateDemo(): Promise<OpResult> {
       { id: uid("act"), projectId, at: stamp - 2000000, actorId: "seed", actorName: "陈评审", actorCompanyId: client.id, type: "submission", summary: "退回 SUB-003（缺少租户编号字段）" },
       { id: uid("act"), projectId, at: stamp - 1000000, actorId: "seed", actorName: actor.name, actorCompanyId: client.id, type: "meeting", summary: "发布会议 MTG-001 纪要草稿（待确认）" },
     );
+    /* 个人看板演示数据：开发记录 + AI 维护的事件 / 每日摘要 / 审查标记（与 Git 提交一起组成统一时间线）。 */
+    const dayOf = (offsetMs: number) => {
+      const d = new Date(stamp - offsetMs);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const todayDay = dayOf(0);
+    const fixCommit = demoCommits.find((c) => c.subject.startsWith("fix:"));
+    const deviceCommit = demoCommits.find((c) => c.subject.includes("设备接入"));
+    store.devRecords.push(
+      { id: uid("dev"), projectId, subsystemId: sysA.id, companyId: vendorA.id, title: "完成统一认证超时排查并补充重试用例", content: "定位登录鉴权超时（3s 过短且无重试）；改为可配置超时并补 2 条回归用例，待评审。", tags: ["认证", "超时", "待评审"], source: "desktop", authorId: "seed", authorName: "王工", createdAt: stamp - 5 * 3600000 },
+      { id: uid("dev"), projectId, subsystemId: sysC.id, companyId: vendorC.id, title: "设备接入与告警联动联调", content: "完成设备接入适配、告警规则与通知链路自测；安全策略文件有改动，需代码审查。", tags: ["设备接入", "安全", "审查"], source: "desktop", authorId: "seed", authorName: "李工", createdAt: stamp - 1 * 3600000 },
+    );
+    store.timelineEvents.push(
+      { id: uid("tle"), projectId, day: todayDay, at: stamp - 4 * 3600000, developer: "王工", category: "review", title: "完成统一认证接口自检并整理复核清单", detail: "超时问题已修复，整理变更点交评审人复核。", ...(fixCommit ? { ref: fixCommit.hash } : {}), source: "ai", createdAt: stamp - 4 * 3600000 },
+      { id: uid("tle"), projectId, day: dayOf(2 * 3600000), at: stamp - 2 * 3600000, developer: "李工", category: "feature", title: "完成设备接入与告警联动开发", detail: "设备接入、告警规则、通知链路全部打通，待评审后合入主线。", ...(deviceCommit ? { ref: deviceCommit.hash } : {}), source: "ai", createdAt: stamp - 2 * 3600000 },
+    );
+    const summary = (day: string, text: string): TimelineSummary => ({ id: uid("tls"), projectId, day, summary: text, updatedBy: "Codex AI", updatedAt: stamp });
+    store.timelineSummaries.push(
+      summary(todayDay, "完成设备接入与告警联动开发（7 文件），修复统一认证登录超时并补充回归用例；1 项改动依赖安全审查，待评审后合入。"),
+      summary(dayOf(86400000), "修复统一认证登录超时（含 auth 模块改动，已复核）、补充接口与部署文档；WIP 联调提交待完善。"),
+    );
+    const marks: TimelineReviewMark[] = [];
+    if (fixCommit) marks.push({ projectId, targetType: "commit", targetId: fixCommit.hash, status: "reviewed", note: "已复核：登录超时改为可配置并补重试用例", updatedBy: "陈评审", updatedAt: stamp });
+    if (deviceCommit) marks.push({ projectId, targetType: "commit", targetId: deviceCommit.hash, status: "needs_review", note: "AI 标记：涉及安全策略且改动 7 个文件，需代码审查", updatedBy: "Codex AI", updatedAt: stamp });
+    store.reviewMarks.push(...marks);
     return { id: projectId, code: project.code };
   });
 }

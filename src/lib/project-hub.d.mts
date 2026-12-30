@@ -97,6 +97,8 @@ export type Project = {
   baselineVersion?: string;
   /** 扩展点与接口约定说明（给外部团队 / AI 看：在哪里扩展、哪些接口可改、禁止改什么）。 */
   extensions?: string;
+  /** 12-30：载入示例生成的项目（可用「退出示例」一键清除）。 */
+  demo?: boolean;
   clientCompanyId: string;
   description?: string;
   status: "active" | "on_hold" | "closed";

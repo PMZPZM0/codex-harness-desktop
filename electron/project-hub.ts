@@ -8,6 +8,8 @@
 export { projectHubStorePath, projectHubGetState } from "./project-hub-core";
 export {
   projectHubCreateDemo,
+  projectHubExitDemo,
+  isDemoProject,
 } from "./project-hub-demo";
 export {
   projectHubSavePmConnector, projectHubSyncProject, projectHubSyncSubsystem, projectHubTestPmConnector,

@@ -1809,6 +1809,7 @@ interface Window {
     projectHubRemoveEntity(input: { entityType?: string; entityId?: string }): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
     /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */
     projectHubCreateDemo(): Promise<{ ok: boolean; error?: string; state?: unknown; result?: unknown }>;
+    projectHubExitDemo(): Promise<{ ok: boolean; state?: unknown; result?: unknown; error?: string }>;
 /* ═══ gen:end ═══ */
 
     /** 桌面宠物状态推送（主进程归约九态 → 浮窗；浮窗首帧另用 petState() 补水） */

@@ -1389,6 +1389,7 @@ contextBridge.exposeInMainWorld("codex", {
   projectHubRemoveEntity: (input: { entityType?: string; entityId?: string }) => __ipc("projecthub:remove-entity", 1, [input]),
   /* 12-29：项目协同——载入示例项目（三家厂家/各状态提交/会议决议/风险/记忆冲突/同步记录） */
   projectHubCreateDemo: () => __ipc("projecthub:create-demo", 0, []),
+  projectHubExitDemo: () => __ipc("projecthub:exit-demo", 0, []),
   /* ═══ gen:end ═══ */
 
   /* 桌面宠物：主进程归约好的九态推送（浮窗订阅它驱动动画；首帧另用 petState() 补水）。
