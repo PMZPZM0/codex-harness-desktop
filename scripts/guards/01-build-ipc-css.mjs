@@ -464,10 +464,10 @@ if (!existsSync(stylesEntry)) {
     const block = cards.slice(start, end);
     const bad = block.match(/var\(--color-|var\(--text-primary|var\(--text-secondary|var\(--blue/);
     (!bad ? ok : fail)(`【160】welcome-cwd 块只许用主题真 tokens（不许退回未定义变量${bad ? "：" + bad[0] : ""}）`);
-    (/\.welcome-cwd-menu \{[\s\S]*?background: var\(--bg\);[\s\S]*?border: 1px solid var\(--line\);[\s\S]*?box-shadow: var\(--shadow\);/.test(block) ? ok : fail)(
+    (/\.welcome-cwd-dialog \{[\s\S]*?background: var\(--bg\);[\s\S]*?border: 1px solid var\(--line\);[\s\S]*?box-shadow: var\(--shadow\);/.test(block) ? ok : fail)(
       "【160】菜单表面 = var(--bg/--line/--shadow)（与 composer-quick-pop 同一模式，两主题自动跟随）"
     );
-    (/\.welcome-cwd-menu button\.active \{ background: var\(--accent-soft\); \}/.test(block) ? ok : fail)(
+    (/\.welcome-cwd-dialog button\.active \{ background: var\(--accent-soft\); \}/.test(block) ? ok : fail)(
       "【160】选中态高亮 = var(--accent-soft)（两主题都有定义的蓝 tint，不许写死 #3b82f6 系）"
     );
   }

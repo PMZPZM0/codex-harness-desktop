@@ -1158,11 +1158,11 @@
 .mode-chip-float:hover { filter: brightness(1.15); }
 .mode-chip-float + .mode-chip-float { right: 37px; }
 
-/* ── 欢迎页「项目地址」选择 chip + 气泡弹窗（骑在输入框顶边框左上角，外侧贴边，仅空态显示） ──
+/* ── 欢迎页「项目地址」选择 chip + 居中弹窗（骑在输入框顶边框左上角，仅空态显示） ──
    ⛔ 09-26 主题适配：全部走主题真 tokens（--bg/--panel-2/--line/--text/--muted/
    --faint/--accent(--soft)/--shadow），暗色主题自动跟随；⛔ 块内不写死任何十六进制色。
-   12-30 用户令：原来向下展开的长列表会盖住输入框，改成**向上弹出的气泡弹窗**：
-   圆角气泡 + 指向 chip 的小尾巴 + 两列项目网格（内部限高滚动）+ 底部两枚操作按钮。 */
+   12-30 用户令：气泡弹窗在窗口矮时顶部会被裁掉 ⇒ 直接改成**居中弹窗**
+   （createPortal 到 body + .modal-backdrop 全局模态档）：标题栏 + 历史两列网格（限高内滚）+ 底部两枚操作按钮。 */
 .welcome-cwd-picker { position: absolute; bottom: calc(100% + 5px); left: 12px; z-index: 6; }
 .welcome-cwd-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1190,42 +1190,25 @@
 .welcome-cwd-chip.scratch { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
 .welcome-cwd-chip.scratch > svg:first-child { color: var(--orange); }
 .welcome-cwd-chip.scratch:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
-.welcome-cwd-menu {
-  position: absolute;
-  left: -4px;
-  bottom: calc(100% + 14px);
-  top: auto;
-  z-index: 30;
+.welcome-cwd-backdrop { padding: 24px; }
+.welcome-cwd-dialog {
+  width: min(560px, 100%);
+  max-height: min(620px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
-  width: min(496px, calc(100vw - 28px));
-  min-width: 0;
-  padding: 10px 10px 9px;
+  padding: 18px 20px 16px;
   border-radius: 16px;
   background: var(--bg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
+  color: var(--text);
+  overflow: hidden;
 }
-/* 上方空间不足时由 JS 翻到下方：贴着 chip 下沿展开，尾巴改朝上。 */
-.welcome-cwd-menu.is-down { top: calc(100% + 14px); bottom: auto; }
-.welcome-cwd-menu.is-down .welcome-cwd-tail {
-  top: -6px; bottom: auto;
-  border-right: 0; border-bottom: 0;
-  border-left: 1px solid var(--line);
-  border-top: 1px solid var(--line);
-  border-bottom-right-radius: 0;
-  border-top-left-radius: 3px;
-}
-/* 气泡小尾巴：指向 chip（底部朝下；白底/边框与气泡同源，压住接缝） */
-.welcome-cwd-tail {
-  position: absolute; left: 22px; bottom: -6px; width: 12px; height: 12px;
-  background: var(--bg);
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  border-bottom-right-radius: 3px;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
+.welcome-cwd-dialog-head { display: flex; align-items: flex-start; gap: 12px; padding: 0 2px 12px; }
+.welcome-cwd-dialog-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.welcome-cwd-dialog-copy strong { font-size: 15px; font-weight: 600; letter-spacing: 0.2px; }
+.welcome-cwd-dialog-copy small { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.welcome-cwd-dialog-x { flex: none; }
 .welcome-cwd-head { display: flex; align-items: center; gap: 6px; padding: 0 4px 8px; }
 .welcome-cwd-menu-label {
   padding: 0;
@@ -1245,10 +1228,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  /* 气泡被窗口高度限高时，网格区先收缩并内部滚动，标题行与底部操作按钮始终可见。 */
+  /* 弹窗被窗口高度限高时，网格区先收缩并内部滚动，标题栏与底部操作按钮始终可见。 */
   flex: 0 1 auto;
   min-height: 0;
-  max-height: clamp(96px, 26vh, 204px);
+  max-height: min(320px, 44vh);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 2px;
@@ -1265,22 +1248,22 @@
   gap: 6px;
 }
 /* 项目行：两列紧凑卡片 */
-.welcome-cwd-menu button.welcome-cwd-item {
+.welcome-cwd-dialog button.welcome-cwd-item {
   display: flex; align-items: center; gap: 8px; width: 100%;
   padding: 7px 8px; border: 1px solid transparent; border-radius: 10px;
   background: transparent; color: var(--text); text-align: left; cursor: pointer;
   font-size: 12.5px; line-height: 1.3;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
-.welcome-cwd-menu button.welcome-cwd-item:hover { background: var(--panel-2); border-color: var(--line-soft); }
-.welcome-cwd-menu button.active { background: var(--accent-soft); }
-.welcome-cwd-menu button.welcome-cwd-item.active { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
+.welcome-cwd-dialog button.welcome-cwd-item:hover { background: var(--panel-2); border-color: var(--line-soft); }
+.welcome-cwd-dialog button.active { background: var(--accent-soft); }
+.welcome-cwd-dialog button.welcome-cwd-item.active { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
 .welcome-cwd-item-icon {
   flex: none; width: 26px; height: 26px; display: grid; place-items: center;
   border-radius: 8px; border: 1px solid var(--line-soft);
   background: var(--panel-2); color: var(--muted);
 }
-.welcome-cwd-menu button.welcome-cwd-item.active .welcome-cwd-item-icon {
+.welcome-cwd-dialog button.welcome-cwd-item.active .welcome-cwd-item-icon {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--accent);
@@ -1288,20 +1271,20 @@
 .welcome-cwd-item-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .welcome-cwd-item-text strong { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .welcome-cwd-item-text small { color: var(--faint); font-size: 10.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.welcome-cwd-menu button.welcome-cwd-item svg { flex-shrink: 0; margin-top: 0; color: inherit; }
+.welcome-cwd-dialog button.welcome-cwd-item svg { flex-shrink: 0; margin-top: 0; color: inherit; }
 .welcome-cwd-check { flex: none; color: var(--accent); }
 /* 底部操作：新项目地址 / 不使用项目地址 */
-.welcome-cwd-menu button.welcome-cwd-action {
+.welcome-cwd-dialog button.welcome-cwd-action {
   display: flex; align-items: center; gap: 8px; width: 100%;
   padding: 7px 8px; border: 1px solid var(--line-soft); border-radius: 10px;
   background: var(--panel-2); color: var(--text); text-align: left; cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
-.welcome-cwd-menu button.welcome-cwd-action:hover {
+.welcome-cwd-dialog button.welcome-cwd-action:hover {
   border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
   background: color-mix(in srgb, var(--accent) 7%, var(--panel-2));
 }
-.welcome-cwd-menu button.welcome-cwd-action.active {
+.welcome-cwd-dialog button.welcome-cwd-action.active {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
 }
@@ -1310,25 +1293,25 @@
   border-radius: 7px; border: 1px solid var(--line-soft);
   background: var(--bg); color: var(--muted);
 }
-.welcome-cwd-menu button.welcome-cwd-action svg { margin-top: 0; color: inherit; }
+.welcome-cwd-dialog button.welcome-cwd-action svg { margin-top: 0; color: inherit; }
 .welcome-cwd-action-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .welcome-cwd-action-text strong { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .welcome-cwd-action-text small { color: var(--faint); font-size: 10.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 清空历史：气泡头部右侧的小动作（只在有历史项目时出现） */
-.welcome-cwd-menu button.welcome-cwd-clear {
+.welcome-cwd-dialog button.welcome-cwd-clear {
   margin-left: auto; width: auto; display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 7px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--faint); font-size: 11px; font-weight: 500;
 }
-.welcome-cwd-menu button.welcome-cwd-clear:hover {
+.welcome-cwd-dialog button.welcome-cwd-clear:hover {
   background: color-mix(in srgb, var(--red) 9%, transparent);
   border-color: color-mix(in srgb, var(--red) 26%, transparent);
   color: var(--red);
 }
-.welcome-cwd-menu button.welcome-cwd-clear svg { color: inherit; margin-top: 0; flex-shrink: 0; }
-.welcome-cwd-menu button.welcome-cwd-clear span { font-weight: 500; }
+.welcome-cwd-dialog button.welcome-cwd-clear svg { color: inherit; margin-top: 0; flex-shrink: 0; }
+.welcome-cwd-dialog button.welcome-cwd-clear span { font-weight: 500; }
 @media (max-width: 560px) {
-  .welcome-cwd-menu { width: min(360px, calc(100vw - 20px)); }
+  .welcome-cwd-backdrop { padding: 16px; }
   .welcome-cwd-grid, .welcome-cwd-actions { grid-template-columns: 1fr; }
 }
 

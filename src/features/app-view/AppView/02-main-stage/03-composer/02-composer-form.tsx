@@ -3,6 +3,7 @@
  * ⛔ 收一个 `app`（类型 HarnessAppApi = hook 的返回类型）并按需解构 ⇒ 类型不落快照。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { RelayBalanceBadge, RelayCenterPage } from "../../../../relay";
 /* 云账号板块经它自己的 barrel 取（⛔ 不深链内部文件 —— 分层契约）。 */
 import { CloudPointsBadge } from "../../../../settings-cloud";
@@ -363,18 +364,12 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
       return next;
     });
   }, [workspace]);
-  /* 12-30：项目地址气泡弹窗 —— 点外部 / Esc 关闭（旧下拉只能再点 chip 或选一项才关）。 */
-  const welcomeCwdPickerRef = useRef<HTMLDivElement>(null);
+  /* 12-30：项目地址弹窗 —— Esc 关闭（点遮罩 / 右上角 × / 选中任一项也会关）。 */
   useEffect(() => {
     if (!welcomeCwdMenuOpen) return;
-    const onDown = (event: MouseEvent) => {
-      if (welcomeCwdPickerRef.current?.contains(event.target as Node)) return;
-      setWelcomeCwdMenuOpen(false);
-    };
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setWelcomeCwdMenuOpen(false); };
-    window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDown, true); window.removeEventListener("keydown", onKey); };
+    return () => window.removeEventListener("keydown", onKey);
   }, [welcomeCwdMenuOpen, setWelcomeCwdMenuOpen]);
   /* 回调 ref：元素真正挂上/卸载时才接/断观察器（StrictMode 下 effect 的 ref 时序不稳，
      直接 observe 在二次挂载时可能拿到 null 后不再触发）。 */
@@ -528,32 +523,6 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     for (const [cwd] of projectGroups) add(cwd);
     return list;
   })();
-  /* 12-30 用户反馈「上面容易展示不出来」：气泡默认向上弹，窗口较矮 / 输入框靠上时
-     顶部会被窗口边界裁掉。开弹窗时量 chip 上下剩余空间：上方放得下就向上（超出则
-     把高限定在剩余空间内，由网格区内部滚动），上方不够且下方更宽裕才翻到下方。 */
-  const [welcomeCwdMenuLayout, setWelcomeCwdMenuLayout] = useState<{ placement: "up" | "down"; maxHeight: number } | null>(null);
-  useLayoutEffect(() => {
-    if (!welcomeCwdMenuOpen) { setWelcomeCwdMenuLayout(null); return; }
-    const picker = welcomeCwdPickerRef.current;
-    const chip = picker?.querySelector<HTMLElement>(".welcome-cwd-chip");
-    if (!picker || !chip) return;
-    const update = () => {
-      const menu = picker.querySelector<HTMLElement>(".welcome-cwd-menu");
-      const rect = chip.getBoundingClientRect();
-      const MARGIN = 12; // 距窗口上下沿留白
-      const GAP = 16;    // 菜单与 chip 的间距（含小尾巴）
-      const above = Math.floor(rect.top - MARGIN - GAP);
-      const below = Math.floor(window.innerHeight - rect.bottom - MARGIN - GAP);
-      const desired = menu ? Math.ceil(menu.scrollHeight) : 320;
-      const placement: "up" | "down" = above >= desired || above >= below ? "up" : "down";
-      const space = Math.max(0, placement === "up" ? above : below);
-      const maxHeight = Math.min(desired, space);
-      setWelcomeCwdMenuLayout((prev) => (prev && prev.placement === placement && prev.maxHeight === maxHeight ? prev : { placement, maxHeight }));
-    };
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [welcomeCwdMenuOpen, historyProjects.length, workspace, welcomeScratchDir]);
   /** 项目显示名：与侧栏一致，优先本地改过的项目名，其次目录末段。 */
   const projectLabelOf = (cwd: string) => {
     try {
@@ -613,69 +582,78 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                           </div>
                         )}
                         {isEmpty && !isBossSession && (
-                          <div className="welcome-cwd-picker" ref={welcomeCwdPickerRef}>
+                          <div className="welcome-cwd-picker">
                             <button type="button" className={`welcome-cwd-chip ${welcomeScratchDir ? "scratch" : ""}`} title={welcomeScratchDir ? "无项目 · 本会话使用独立临时目录（点击更改）" : "项目地址：" + (workspace || "未选择（点击选择）")} onClick={() => setWelcomeCwdMenuOpen((open) => !open)}>
                               {welcomeScratchDir ? <FileQuestion size={12} /> : <FolderOpen size={12} />}
                               <span>{welcomeScratchDir ? "无项目 · 临时目录" : workspace ? workspace.split(/[\\/]/).filter(Boolean).pop() || "项目地址" : "选择项目地址"}</span>
                               <ChevronDown size={11} className={welcomeCwdMenuOpen ? "up" : ""} />
                             </button>
-                            {welcomeCwdMenuOpen && (
-                              /* 12-30 用户令：向下长列表盖住输入框，改成向上弹出的气泡弹窗（两列网格 + 底部操作区）。 */
-                              <div className={`welcome-cwd-menu${welcomeCwdMenuLayout?.placement === "down" ? " is-down" : ""}`} role="menu" aria-label="切换项目地址" style={welcomeCwdMenuLayout ? { maxHeight: `${welcomeCwdMenuLayout.maxHeight}px` } : undefined}>
-                                <span className="welcome-cwd-tail" aria-hidden />
-                                <div className="welcome-cwd-head">
-                                  <span className="welcome-cwd-menu-label">历史项目地址</span>
-                                  {historyProjects.length > 0 ? <span className="welcome-cwd-count">{historyProjects.length}</span> : null}
-                                  {historyProjects.length > 0 && (
-                                    <button type="button" role="menuitem" className="welcome-cwd-clear" title="只清空这份菜单的历史列表，侧栏项目与历史会话保留" onClick={clearHistoryProjects}>
-                                      <Trash2 size={12} /><span>清空历史</span>
-                                    </button>
-                                  )}
-                                </div>
-                                {historyProjects.length > 0 ? (
-                                  <div className="welcome-cwd-grid">
-                                    {/* 12-24：历史项目全部列出（不止当前 workspace 一项），点哪个切哪个；
-                                        12-30：气泡内两列紧凑卡片，长路径省略。 */}
-                                    {historyProjects.map((cwd) => {
-                                      const active = !welcomeScratchDir && sameProjectPath(cwd, workspace);
-                                      return (
-                                        <button key={cwd} type="button" role="menuitemradio" aria-checked={active} className={`welcome-cwd-item${active ? " active" : ""}`} title={cwd} onClick={() => pickHistoryProject(cwd)}>
-                                          <span className="welcome-cwd-item-icon" aria-hidden><FolderOpen size={15} /></span>
-                                          <span className="welcome-cwd-item-text"><strong>{projectLabelOf(cwd)}</strong><small>{cwd}</small></span>
-                                          {active ? <Check size={14} className="welcome-cwd-check" aria-hidden /> : null}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                ) : (
-                                  <div className="welcome-cwd-empty">还没有历史项目，先在下方选一个项目地址</div>
-                                )}
-                                <div className="welcome-cwd-menu-sep" role="separator" />
-                                <div className="welcome-cwd-actions">
-                                  <button type="button" role="menuitem" className="welcome-cwd-action" onClick={async () => {
-                                    setWelcomeCwdMenuOpen(false);
-                                    setWelcomeScratchDir(null);
-                                    await chooseWorkspace();
-                                  }}>
-                                    <span className="welcome-cwd-action-icon" aria-hidden><FolderPlus size={15} /></span>
-                                    <span className="welcome-cwd-action-text"><strong>新项目地址</strong><small>{workspace ? "另选一个目录作为本次的项目地址" : "选择一个目录作为本次的项目地址"}</small></span>
-                                  </button>
-                                  <button type="button" role="menuitem" className={`welcome-cwd-action${welcomeScratchDir ? " active" : ""}`} onClick={async () => {
-                                    setWelcomeCwdMenuOpen(false);
-                                    if (welcomeScratchDir) return;
-                                    try {
-                                      const dir = await window.codex.createScratchDir();
-                                      setWelcomeScratchDir(dir);
-                                      showToast("无项目模式", "本次会话将使用自动创建的独立临时目录");
-                                    } catch (error: any) { setNotice(`临时目录创建失败：${error.message}`); }
-                                  }}>
-                                    <span className="welcome-cwd-action-icon" aria-hidden><FileQuestion size={15} /></span>
-                                    <span className="welcome-cwd-action-text"><strong>不使用项目地址</strong><small>自动创建独立临时目录（每个会话单独一个）</small></span>
-                                  </button>
-                                </div>
-                              </div>
-                            )}
                           </div>
+                        )}
+                        {isEmpty && !isBossSession && welcomeCwdMenuOpen && createPortal(
+                          /* 12-30 用户令：气泡在窗口矮时顶部会被裁掉，直接改成居中弹窗（挂 body，不被祖先裁切）。 */
+                          <div className="modal-backdrop welcome-cwd-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setWelcomeCwdMenuOpen(false); }}>
+                            <div className="welcome-cwd-dialog" role="dialog" aria-modal="true" aria-label="选择项目地址">
+                              <header className="welcome-cwd-dialog-head">
+                                <div className="welcome-cwd-dialog-copy">
+                                  <strong>选择项目地址</strong>
+                                  <small>切换本次会话的项目地址，不会改动其它会话</small>
+                                </div>
+                                <button type="button" className="icon-button welcome-cwd-dialog-x" title="关闭" aria-label="关闭" onClick={() => setWelcomeCwdMenuOpen(false)}><X size={16} /></button>
+                              </header>
+                              <div className="welcome-cwd-head">
+                                <span className="welcome-cwd-menu-label">历史项目地址</span>
+                                {historyProjects.length > 0 ? <span className="welcome-cwd-count">{historyProjects.length}</span> : null}
+                                {historyProjects.length > 0 && (
+                                  <button type="button" className="welcome-cwd-clear" title="只清空这份菜单的历史列表，侧栏项目与历史会话保留" onClick={clearHistoryProjects}>
+                                    <Trash2 size={12} /><span>清空历史</span>
+                                  </button>
+                                )}
+                              </div>
+                              {historyProjects.length > 0 ? (
+                                <div className="welcome-cwd-grid">
+                                  {/* 12-24：历史项目全部列出（不止当前 workspace 一项），点哪个切哪个；
+                                      12-30：弹窗内两列紧凑卡片，长路径省略。 */}
+                                  {historyProjects.map((cwd) => {
+                                    const active = !welcomeScratchDir && sameProjectPath(cwd, workspace);
+                                    return (
+                                      <button key={cwd} type="button" aria-checked={active} className={`welcome-cwd-item${active ? " active" : ""}`} title={cwd} onClick={() => pickHistoryProject(cwd)}>
+                                        <span className="welcome-cwd-item-icon" aria-hidden><FolderOpen size={15} /></span>
+                                        <span className="welcome-cwd-item-text"><strong>{projectLabelOf(cwd)}</strong><small>{cwd}</small></span>
+                                        {active ? <Check size={14} className="welcome-cwd-check" aria-hidden /> : null}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="welcome-cwd-empty">还没有历史项目，先在下方选一个项目地址</div>
+                              )}
+                              <div className="welcome-cwd-menu-sep" role="separator" />
+                              <div className="welcome-cwd-actions">
+                                <button type="button" className="welcome-cwd-action" onClick={async () => {
+                                  setWelcomeCwdMenuOpen(false);
+                                  setWelcomeScratchDir(null);
+                                  await chooseWorkspace();
+                                }}>
+                                  <span className="welcome-cwd-action-icon" aria-hidden><FolderPlus size={15} /></span>
+                                  <span className="welcome-cwd-action-text"><strong>新项目地址</strong><small>{workspace ? "另选一个目录作为本次的项目地址" : "选择一个目录作为本次的项目地址"}</small></span>
+                                </button>
+                                <button type="button" className={`welcome-cwd-action${welcomeScratchDir ? " active" : ""}`} onClick={async () => {
+                                  setWelcomeCwdMenuOpen(false);
+                                  if (welcomeScratchDir) return;
+                                  try {
+                                    const dir = await window.codex.createScratchDir();
+                                    setWelcomeScratchDir(dir);
+                                    showToast("无项目模式", "本次会话将使用自动创建的独立临时目录");
+                                  } catch (error: any) { setNotice(`临时目录创建失败：${error.message}`); }
+                                }}>
+                                  <span className="welcome-cwd-action-icon" aria-hidden><FileQuestion size={15} /></span>
+                                  <span className="welcome-cwd-action-text"><strong>不使用项目地址</strong><small>自动创建独立临时目录（每个会话单独一个）</small></span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>,
+                          document.body,
                         )}
                         {quoteItem && <div className="quote-bar">
                           <Quote size={13} className="quote-bar-icon" />

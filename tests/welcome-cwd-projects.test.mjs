@@ -27,25 +27,22 @@ test("菜单「清空历史项目」：只清空菜单历史列表并持久化�
   assert.doesNotMatch(src, /deleteThreadsByCwd|openAppConfirm/, "清空历史项目不得走删除会话/确认弹窗（非破坏性）");
 });
 
-test("欢迎页历史项目菜单：向上气泡弹窗 + 两列网格可滚动 + 分隔线样式", () => {
-  assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?bottom: calc\(100% \+ 14px\);[\s\S]*?border-radius: 16px;/);
-  assert.match(css, /\.welcome-cwd-tail \{/);
-  assert.match(css, /\.welcome-cwd-grid \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[\s\S]*?max-height:[\s\S]*?overflow-y: auto;/);
+test("欢迎页历史项目选择：居中弹窗（portal 到 body）+ 两列网格可滚动 + 分隔线样式", () => {
+  assert.match(src, /import \{ createPortal \} from "react-dom"/);
+  assert.match(src, /createPortal\(/, "弹窗未走 portal");
+  assert.match(src, /className="modal-backdrop welcome-cwd-backdrop"/, "弹窗未用全局模态遮罩");
+  assert.match(src, /className="welcome-cwd-dialog" role="dialog" aria-modal="true"/, "缺 dialog 语义");
+  assert.match(src, /event\.target === event\.currentTarget\) setWelcomeCwdMenuOpen\(false\)/, "点遮罩未关闭");
+  assert.match(src, /event\.key === "Escape"/, "Esc 未关闭");
+  assert.doesNotMatch(src, /welcome-cwd-tail|welcomeCwdMenuLayout|className="welcome-cwd-menu"|welcome-cwd-tail/, "旧气泡定位/测高逻辑应已移除");
+  assert.match(css, /\.welcome-cwd-backdrop \{ padding: 24px; \}/);
+  assert.match(css, /\.welcome-cwd-dialog \{[\s\S]*?display: flex;[\s\S]*?flex-direction: column;[\s\S]*?max-height:[\s\S]*?overflow: hidden;/);
+  assert.match(css, /\.welcome-cwd-grid \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[\s\S]*?flex: 0 1 auto;[\s\S]*?min-height: 0;[\s\S]*?max-height:[\s\S]*?overflow-y: auto;/);
   assert.match(css, /\.welcome-cwd-actions \{/);
   assert.match(css, /\.welcome-cwd-menu-sep \{/);
   assert.match(css, /\.welcome-cwd-menu-label \{/);
-  assert.match(css, /\.welcome-cwd-menu button\.welcome-cwd-clear \{/, "清空按钮缺样式");
-  assert.match(src, /welcome-cwd-tail/, "气泡缺指向 chip 的小尾巴");
-  assert.match(src, /welcome-cwd-picker" ref=\{welcomeCwdPickerRef\}/, "缺外部点击/Esc 关闭的容器 ref");
-  // 12-30 顶部展示不出：测剩余空间，放不下翻到下方并限高（网格内部滚动）
-  assert.match(src, /welcomeCwdMenuLayout/, "缺气泡自适应布局状态");
-  assert.match(src, /window\.innerHeight - rect\.bottom/, "未测 chip 下方剩余空间");
-  assert.match(src, /rect\.top - MARGIN - GAP/, "未测 chip 上方剩余空间");
-  assert.match(src, /placement === "up" \? above : below/, "未按上下剩余空间择向");
-  assert.match(src, /maxHeight: `\$\{welcomeCwdMenuLayout\.maxHeight\}px`/, "未把限高写进气泡样式");
-  assert.match(css, /\.welcome-cwd-menu\.is-down \{ top: calc\(100% \+ 14px\); bottom: auto; \}/, "缺向下展开样式");
-  assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?display: flex;[\s\S]*?flex-direction: column;/, "气泡需纵向 flex 才能让网格先收缩");
-  assert.match(css, /\.welcome-cwd-grid \{[\s\S]*?flex: 0 1 auto;[\s\S]*?min-height: 0;/, "网格区缺可收缩声明");
+  assert.match(css, /\.welcome-cwd-dialog button\.welcome-cwd-clear \{/, "清空按钮缺样式");
+  assert.doesNotMatch(css, /\.welcome-cwd-menu \{|\.welcome-cwd-tail \{|\.welcome-cwd-menu\.is-down/, "旧气泡样式应已移除");
   // 反例护栏：不许写死非语义颜色
   const block = css.slice(css.indexOf(".welcome-cwd-picker"), css.indexOf("── /plan 方案审阅卡"));
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, "welcome-cwd 样式块不许出现写死色值");
