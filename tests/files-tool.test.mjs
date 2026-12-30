@@ -80,6 +80,19 @@ test("接线：工具 schema / 网关分流 / 能力清单 / 开发者指令都�
   assert.match(dev, /禁止用 Get-ChildItem -Recurse/);
 });
 
+test("同义参数兼容（12-31 实测模型会传 root/pattern/limit/start/end）", { skip: !rgReady }, async () => {
+  const dir = makeFixture();
+  const r = await runFilesSearch({ pattern: "*.md", root: dir, limit: 5 }, path.dirname(dir), RG);
+  assert.equal(r.ok, true, r.error || "");
+  assert.match(r.output || "", /notes\.md/);
+  assert.ok((r.output || "").includes(dir), "结果头部应显示实际搜索的 root 目录（不是会话目录）");
+  const read = await runFilesRead({ file: "big.txt", start: 3, end: 4 }, dir);
+  assert.equal(read.ok, true, read.error || "");
+  assert.match(read.output || "", /3\| line-3/);
+  assert.match(read.output || "", /4\| line-4/);
+  assert.doesNotMatch(read.output || "", /5\| line-5/);
+});
+
 test("files_read：按行读片段（offset/limit + 行号）并拒绝二进制/不存在文件", async () => {
   const dir = makeFixture();
   const r = await runFilesRead({ path: "big.txt", offset: 5, limit: 3 }, dir);

@@ -289,7 +289,7 @@ function dispatchMcpTools(): unknown[] {
       name: "files_search",
       description: "按文件名 glob 或内容正则快速查找（Windows 上查文件首选；宿主用随包 ripgrep，毫秒级、有上限）。"
         + "给 name 按文件名查（如 *.ex5、*GoldTrend*）；给 content 搜内容（返回 路径:行号: 文本）；可同时给二者（先按 name 过滤再搜 content）。"
-        + "path 缺省当前会话目录；maxResults 默认 40、上限 100。⛔ 不要用 PowerShell Get-ChildItem -Recurse / dir /s 扫盘；只读。",
+        + "path 缺省当前会话目录（也接受 root/dir 别名）；name 也接受 pattern/glob 别名；maxResults 默认 40、上限 100（也接受 limit）。⛔ 不要用 PowerShell Get-ChildItem -Recurse / dir /s 扫盘；只读。",
       inputSchema: {
         type: "object",
         properties: {
@@ -304,7 +304,7 @@ function dispatchMcpTools(): unknown[] {
     {
       name: "files_read",
       description: "读取文件片段（带行号，默认前 120 行、最多 200 行）。"
-        + "path 可为绝对路径或相对当前会话目录；offset 起始行（从 1 起）、limit 行数；二进制文件会拒绝读取。"
+        + "path 可为绝对路径或相对当前会话目录；offset 起始行（从 1 起，也接受 start）、limit 行数（也接受 end 行区间 / lines）；二进制文件会拒绝读取。"
         + "⛔ 大文件先用 files_search 定位再读片段，不要用 Get-Content 打印整个文件。",
       inputSchema: {
         type: "object",

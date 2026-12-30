@@ -87,14 +87,19 @@ function runRg(rgPath, args, cwd, { maxLines = 60, timeoutMs = RG_TIMEOUT_MS } =
  */
 export async function runFilesSearch(args, base, rgPath) {
   const input = args && typeof args === "object" ? args : {};
-  const name = String(input.name ?? "").trim();
-  const content = String(input.content ?? "").trim();
+  /* 12-31 实测：模型会按直觉传同义参数（pattern/root/limit），不认就白跑一轮且会搜错目录 ⇒ 全部兼容。 */
+  const rawName = input.name ?? input.pattern ?? input.glob ?? "";
+  const rawContent = input.content ?? input.regex ?? "";
+  const rawPath = input.path ?? input.root ?? input.dir ?? input.directory ?? input.cwd ?? "";
+  const rawMax = input.maxResults ?? input.limit ?? input.max ?? DEFAULT_MAX_RESULTS;
+  const name = String(rawName ?? "").trim();
+  const content = String(rawContent ?? "").trim();
   if (!name && !content) return { ok: false, error: "缺参数：至少提供 name（文件名 glob，如 *.ex5）或 content（内容正则）。" };
-  const dir = resolveToolPath(base, input.path);
+  const dir = resolveToolPath(base, rawPath);
   let stat;
   try { stat = await fsp.stat(dir); } catch { return { ok: false, error: `目录不存在：${dir}` }; }
   if (!stat.isDirectory()) return { ok: false, error: `不是目录：${dir}（读文件请用 files_read）` };
-  const maxResults = Math.min(MAX_RESULTS_CAP, Math.max(1, Math.round(Number(input.maxResults) || DEFAULT_MAX_RESULTS)));
+  const maxResults = Math.min(MAX_RESULTS_CAP, Math.max(1, Math.round(Number(rawMax) || DEFAULT_MAX_RESULTS)));
   const rgArgs = content
     ? ["--line-number", "--no-heading", "--color", "never", "--max-count", "5", "--no-messages", "-e", content, ...(name ? ["-g", name] : []), "."]
     : ["--files", "--color", "never", "--no-messages", ...(name ? ["-g", name] : []), "."];
@@ -114,14 +119,22 @@ export async function runFilesSearch(args, base, rgPath) {
  */
 export async function runFilesRead(args, base) {
   const input = args && typeof args === "object" ? args : {};
-  const rawPath = String(input.path ?? input.file ?? "").trim();
+  /* 12-31 实测：模型会传 start/end（行区间）与 file/filename 等别名 ⇒ 一并兼容。 */
+  const rawPath = String(input.path ?? input.file ?? input.filename ?? "").trim();
   if (!rawPath) return { ok: false, error: "缺参数：path（文件路径，可为相对会话目录的路径）。" };
   const file = resolveToolPath(base, rawPath);
   let stat;
   try { stat = await fsp.stat(file); } catch { return { ok: false, error: `文件不存在：${file}（找文件先用 files_search）` }; }
   if (!stat.isFile()) return { ok: false, error: `不是文件：${file}` };
-  const offset = Math.max(1, Math.round(Number(input.offset) || 1));
-  const limit = Math.min(READ_MAX_LINES, Math.max(1, Math.round(Number(input.limit) || READ_DEFAULT_LINES)));
+  const offset = Math.max(1, Math.round(Number(input.offset ?? input.start ?? 1) || 1));
+  const rawLimit = input.limit ?? input.lines ?? input.count;
+  const rawEnd = input.end ?? input.endLine;
+  let limitNum = Number(rawLimit);
+  if ((rawLimit == null || !Number.isFinite(limitNum) || limitNum <= 0) && rawEnd != null) {
+    const endNum = Math.round(Number(rawEnd));
+    if (Number.isFinite(endNum) && endNum >= offset) limitNum = endNum - offset + 1;
+  }
+  const limit = Math.min(READ_MAX_LINES, Math.max(1, Math.round(limitNum || READ_DEFAULT_LINES)));
   /* 二进制探测：读开头 4KB，出现 NUL 就拒绝（避免把二进制吐进上下文）。 */
   try {
     const fh = await fsp.open(file, "r");
