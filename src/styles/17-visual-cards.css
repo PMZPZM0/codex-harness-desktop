@@ -430,7 +430,10 @@
   position: absolute;
   left: 8px;
   bottom: calc(100% + 8px);
-  width: 210px;
+  width: 222px;
+  max-height: min(520px, calc(100vh - 110px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -564,6 +567,62 @@
 .account-menu-value.warn { color: #d97706; }
 .account-menu-value.mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; }
 .account-menu-value.small { font-size: 11px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ── 12-30 账号菜单「检查更新」面板重做：版本号卡片 + 构建信息卡 ── */
+.account-version-card {
+  margin: 2px 4px 6px;
+  padding: 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 12%, var(--panel)) 0%, var(--panel) 62%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+}
+.account-version-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.account-version-app { font-size: 11px; font-weight: 600; letter-spacing: 0.2px; color: var(--muted); }
+.account-version-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.account-version-pill.is-latest {
+  color: color-mix(in srgb, var(--green) 78%, var(--text));
+  border-color: color-mix(in srgb, var(--green) 38%, var(--line));
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+.account-version-pill.is-new {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}
+.account-version-row { display: flex; align-items: baseline; gap: 7px; }
+.account-version-num {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.4px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.account-version-hint { font-size: 10.5px; line-height: 1.45; color: var(--muted); }
+.account-build-card {
+  margin: 0 4px 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: var(--panel-2);
+}
+.account-build-card .account-menu-row { font-size: 11px; }
+.account-build-card .account-menu-value { max-width: 152px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 更新方式切换（10-25）：差分 / 完整包；选中用底色，不用勾 */
 .update-mode-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); white-space: nowrap; }
 .update-mode-switch button {

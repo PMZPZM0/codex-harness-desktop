@@ -1,7 +1,7 @@
 /* ===== 任务智能体切换器 / 侧栏品牌版本与更新绿点 / 收件箱（12-25） =====
    全部走既有主题变量；不新增同义色。 */
 
-/* ── 品牌下方：版本号 + 更新绿点 ── */
+/* ── 品牌行 ── */
 .brand-row .brand-text {
   display: flex;
   flex-direction: column;
@@ -9,21 +9,9 @@
   gap: 1px;
   min-width: 0;
 }
-.brand-row .brand-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  line-height: 1;
-  height: 12px;
-}
-.brand-row .brand-version {
-  color: var(--faint);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: .2px;
-  font-variant-numeric: tabular-nums;
-}
-.brand-row .brand-update-dot {
+/* 12-30 用户令：版本号挪进账号菜单「检查更新」面板（.account-version-card）；
+   更新绿点也一起搬进面板，品牌行只保留应用名。 */
+.brand-update-dot {
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -37,20 +25,22 @@
 .agent-switcher {
   margin: 0 0 4px;
 }
-/* 12-30 用户令：切换器整体居中、去掉下拉小箭头；展开态与选中项改用「边框灯条」表达状态。 */
+/* 12-30 用户令：切换器不再下拉小箭头，整行与下方快捷按钮左对齐（10px 内边距、34px 行高）；
+   展开态与选中项用「边框灯条」表达状态。 */
 .agent-switcher-trigger {
   width: 100%;
+  height: 34px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 6px 10px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  text-align: center;
+  text-align: left;
   min-width: 0;
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -79,12 +69,12 @@
   flex: none;
 }
 .agent-switcher-text {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
 }
 .agent-switcher-name {

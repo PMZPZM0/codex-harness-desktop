@@ -66,7 +66,7 @@ test("启动检查：检查失败或未发现新版不亮绿点，版本号仍�
   } finally { delete globalThis.window; }
 });
 
-test("接线：app:version 通道 + 侧栏品牌下版本号与绿点 + 主题色变量", () => {
+test("接线：app:version 通道 + 账号菜单「检查更新」面板的版本号与绿点 + 主题色变量", () => {
   const manifest = JSON.parse(fs.readFileSync("electron/ipc-channels.manifest.json", "utf8"));
   assert.ok(manifest.channels.some((c) => c.channel === "app:version" && c.name === "appVersion"));
   const app = fs.readFileSync("electron/features/app-diagnostics.ts", "utf8");
@@ -76,15 +76,19 @@ test("接线：app:version 通道 + 侧栏品牌下版本号与绿点 + 主题�
 
   const sidebar = fs.readFileSync("src/features/app-view/AppView/01-sidebar-shell.tsx", "utf8");
   assert.match(sidebar, /ensureLaunchUpdateCheck/);
-  assert.match(sidebar, /brand-version/);
+  /* 12-30 用户令：版本号从侧栏品牌行挪进账号菜单「检查更新」面板（版本卡片）。 */
+  assert.ok(!/brand-meta/.test(sidebar) && !/brand-version/.test(sidebar), "品牌行不再挂版本号");
+  assert.match(sidebar, /account-version-card/);
+  assert.match(sidebar, /account-version-num/);
   assert.match(sidebar, /brand-update-dot/);
   assert.match(sidebar, /brandUpdate\.currentVersion/);
 
   const css = fs.readFileSync("src/styles/72-agent-switcher-inbox.css", "utf8");
-  assert.ok(css.includes(".brand-row .brand-version {"));
-  assert.ok(css.includes("color: var(--faint)"));
-  assert.ok(css.includes(".brand-row .brand-update-dot {"));
+  assert.ok(css.includes(".brand-update-dot {"));
   assert.ok(css.includes("background: var(--green)"));
+  assert.ok(!css.includes(".brand-row .brand-version {"), "品牌行版本号样式已随迁移删除");
+  const cardsCss = fs.readFileSync("src/styles/17-visual-cards.css", "utf8");
+  assert.ok(cardsCss.includes(".account-version-card {") && cardsCss.includes(".account-version-num {"));
   const styles = fs.readFileSync("src/styles.css", "utf8");
   assert.match(styles, /72-agent-switcher-inbox/);
 });

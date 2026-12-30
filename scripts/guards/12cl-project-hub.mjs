@@ -630,16 +630,22 @@ ok(
     /* 12-30 用户令：去掉侧栏/播报把手的多余小箭头；智能体切换器居中 + 选中项边框灯条效果 */
     return !/ChevronDown[^>]*agent-switcher-caret/.test(switcher) && !/agent-switcher-caret/.test(switcher)
       && !/agent-switcher-caret/.test(css72)
-      && /\.agent-switcher-trigger\s*\{[^}]*justify-content:\s*center/.test(css72)
+      /* 12-30 第二次：切换器改回与下方快捷按钮左对齐（34px 行高 + 0 10px 内边距），不再居中 */
+      && /\.agent-switcher-trigger\s*\{[^}]*justify-content:\s*flex-start/.test(css72)
+      && /\.agent-switcher-trigger\s*\{[^}]*height:\s*34px/.test(css72)
+      && /\.agent-switcher-trigger\s*\{[^}]*padding:\s*0 10px/.test(css72)
       && /\.agent-menu-item\.is-selected\s*\{[^}]*border-color:\s*color-mix/.test(css72)
       && /\.agent-menu-item\.is-selected\s*\{[^}]*box-shadow:/.test(css72)
       && /\.agent-menu-item\.is-selected::before\s*\{[^}]*linear-gradient/.test(css72)
       && !/sidebar-quick-sub-arrow/.test(side) && !/sidebar-quick-sub-arrow/.test(sideCss)
       && !/sidebar-options-chevron/.test(side) && !/sidebar-options-chevron/.test(sideCss)
       && /<span className="bc-bar" aria-hidden \/>/.test(bcHost) && !/bc-arrow/.test(bcHost)
-      && /\.bc-pod\.is-merged \.bc-bar\s*\{[^}]*box-shadow:/.test(bcCss) && !/\.bc-arrow/.test(bcCss);
+      && /\.bc-pod\.is-merged \.bc-bar\s*\{[^}]*box-shadow:/.test(bcCss) && !/\.bc-arrow/.test(bcCss)
+      /* 12-30 用户令：版本号挪进账号菜单「检查更新」面板（版本卡片），品牌行只留应用名 */
+      && /account-version-card/.test(side) && /account-version-num/.test(side) && /brandUpdate\.currentVersion/.test(side)
+      && !/brand-meta/.test(side) && !/brand-version/.test(side);
   })(),
-  "12-30 侧栏与播报把手去小箭头 + 智能体切换器居中 + 选中项「边框灯条」效果（发光描边 + 顶部高光细条；播报收纳态由箭头改为发光灯条 bc-bar）"
+  "12-30 侧栏与播报把手去小箭头 + 智能体切换器与下方左对齐 + 选中项「边框灯条」效果（发光描边 + 顶部高光细条；播报收纳态由箭头改为发光灯条 bc-bar）+ 版本号迁入「检查更新」面板"
 );
 
 if (fails > 0) {

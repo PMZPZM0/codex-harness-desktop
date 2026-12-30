@@ -928,11 +928,6 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
               </button>
               {!sidebarCollapsed && <div className="brand-text">
                 <strong className="brand-name">Codex Harness</strong>
-                {/* 12-25：品牌下方显示版本号；每次打开应用查一次更新，发现新版本时显示绿点。 */}
-                <span className="brand-meta" title={brandUpdate.hasUpdate ? `发现新版本${brandUpdate.latestVersion ? ` v${brandUpdate.latestVersion}` : ""}（可在「检查更新」里下载安装）` : "当前版本"}>
-                  <span className="brand-version">{brandUpdate.currentVersion ? `v${brandUpdate.currentVersion}` : "v—"}</span>
-                  {brandUpdate.hasUpdate ? <span className="brand-update-dot" role="status" aria-label="发现新版本" /> : null}
-                </span>
               </div>}
             </div>
             <div className="sidebar-tabs" role="navigation" aria-label="导航">
@@ -1248,12 +1243,30 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                   </>}
                   {accountMenuSub === "update" && <>
                     <button className="account-menu-item account-menu-back" onClick={() => setAccountMenuSub(null)}><ChevronLeft size={14} /><span>检查更新</span></button>
-                    <div className="account-menu-section">
+                    {/* 12-30 用户令：版本号挪进「检查更新」面板（原在侧栏品牌下方），并重做这块小面板。 */}
+                    <div className="account-version-card" title="当前版本（每次打开应用自动查一次更新）">
+                      <div className="account-version-head">
+                        <span className="account-version-app">Codex Harness</span>
+                        <span className={`account-version-pill${brandUpdate.hasUpdate ? " is-new" : brandUpdate.checked ? " is-latest" : ""}`}>
+                          {brandUpdate.hasUpdate ? "有新版本" : brandUpdate.checked ? "已是最新" : "当前版本"}
+                        </span>
+                      </div>
+                      <div className="account-version-row">
+                        <strong className="account-version-num">{brandUpdate.currentVersion ? `v${brandUpdate.currentVersion}` : "v—"}</strong>
+                        {brandUpdate.hasUpdate ? <span className="brand-update-dot" role="status" aria-label="发现新版本" /> : null}
+                      </div>
+                      {brandUpdate.hasUpdate && brandUpdate.latestVersion ? (
+                        <div className="account-version-hint">最新版本 v{brandUpdate.latestVersion} · 可在下方立即更新</div>
+                      ) : null}
+                    </div>
+                    <div className="account-menu-section account-build-card">
                       <div className="account-menu-row"><span className="account-menu-label">构建</span><span className="account-menu-value mono" title="构建期写进包体的指纹（YYYYMMDD-HHmm）">{buildStamp}</span></div>
                       <div className="account-menu-row"><span className="account-menu-label">产物</span><span className="account-menu-value mono" title="正在执行的渲染层 bundle（含内容 hash）">{bundleFile}</span></div>
                     </div>
+                    <div className="account-menu-sep" />
                     {/* 11-21 重写：状态与动作都在 app-update 里，这里只挂一行 UI。 */}
                     <UpdateMenuRow />
+                    <div className="account-menu-sep" />
                     <button className="account-menu-item" onClick={() => void copyBuildDiagnostics()}>
                       <ClipboardList size={15} /><span>复制诊断信息</span>
                     </button>
