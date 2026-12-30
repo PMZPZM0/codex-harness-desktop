@@ -1,5 +1,6 @@
-/* 一次性：给 README 截新版主界面图（光/暗双主题）→ docs/screenshots/
+/* 一次性：给 README 截新版主界面图 → docs/screenshots/main-light.png
  * 用法：node scripts/capture-readme-shots.mjs   （真拉起应用，跑完自动退出）
+ * 注：docs/screenshots/agent-switcher.png 需手动点开左上角智能体切换器后截图更新。
  */
 import { mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -20,19 +21,6 @@ await new Promise((r) => setTimeout(r, 2500));
 const lightPath = await h.screenshot("readme-main-light");
 copyFileSync(lightPath, join(OUT, "main-light.png"));
 console.log("captured main-light.png");
-
-/* 暗色：点侧栏自带的「深色」切换按钮（渲染层自己的主题状态，不绕 store） */
-try {
-  await h.clickByTitle("深色");
-  console.log("clicked dark toggle");
-} catch (e) { console.log("dark toggle miss:", e.message); }
-await new Promise((r) => setTimeout(r, 2500));
-const darkPath = await h.screenshot("readme-main-dark");
-copyFileSync(darkPath, join(OUT, "main-dark.png"));
-console.log("captured main-dark.png");
-
-/* 恢复浅色（不留状态给下一次运行） */
-try { await h.clickByTitle("浅色"); } catch { /* 忽略 */ }
 
 try { h.child && h.child.kill(); } catch { /* 忽略 */ }
 process.exit(0);
