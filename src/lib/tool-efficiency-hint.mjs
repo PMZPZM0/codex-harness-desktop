@@ -16,7 +16,7 @@ const NOISE_NOTE = "结果自带大小与修改时间、最新在前，已跳过
 /** Codex 引擎版（工具是 harness_tools 网关里的 files_search / files_read）。 */
 const ENGINE_HINT = [
   "文件与执行效率（每个工具往返都要等模型一轮，步数越少越快）：",
-  `- 找文件/搜内容/读片段优先用 harness_tools 的 files_search（按文件名 glob 或内容正则；${NOISE_NOTE}）与 files_read（按行读片段）；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData（会卡几十分钟）；必须用命令行搜索时用 rg --files -g "<glob>" 并限定目录。`,
+  `- 找文件/搜内容/读片段优先用 harness_tools 的 files_search（按文件名 glob 或内容正则；${NOISE_NOTE}）与 files_read（按行读片段）；一次查多类文件用 name/names 多值（如 ["*.ex5","*.mq5"]），一次读多个文件用 files_read 的 paths 数组 —— 一条调用顶多条，⛔ 不要逐类逐文件各调一次；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData（会卡几十分钟）；必须用命令行搜索时用 rg --files -g "<glob>" 并限定目录。`,
   "- 同一目标的多个检查/读取/导出操作合并成一条命令或一个临时脚本一次跑完；互不依赖的工具调用在同一回复里并行发出；⛔ 不要一条 Get-ChildItem 一步、一次 Get-Content 一步地试探。",
   "- 读文件只看需要的片段（files_read 或 Get-Content -TotalCount 80，输出保持简洁）；改文件用 apply_patch（工具表有它时），不要用 shell 重写整个文件。",
   "- 导出/复制文件：用 files_search 定位到确切路径后，直接用一条 Copy-Item -LiteralPath 复制到目标目录（多文件用数组一次复制）；⛔ 不要先读全文、不要重复列目录核对；挑「最新/最优」版本看搜索结果里的大小与时间（或读一眼 README），不要为此再列目录，任务只要求导出就导完即停。",
@@ -26,7 +26,7 @@ const ENGINE_HINT = [
 /** CLI 智能体版（外部 CLI 有自己的工具；宿主快查走 shell 的 harness-tool 垫片）。 */
 const CLI_HINT = [
   "文件与执行效率（每个工具往返都要等模型一轮，步数越少越快）：",
-  `- 找文件/搜内容/读片段优先用你自带的检索/读取工具（如 Glob/Grep/Read）；需要宿主快查时用 shell 的 harness-tool：files_search（按文件名 glob 或内容正则；${NOISE_NOTE}）、files_read（按行读片段）；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData；命令行搜索用 rg --files -g "<glob>" 并限定目录。`,
+  `- 找文件/搜内容/读片段优先用你自带的检索/读取工具（如 Glob/Grep/Read）；需要宿主快查时用 shell 的 harness-tool：files_search（按文件名 glob 或内容正则；${NOISE_NOTE}）、files_read（按行读片段）；一次查多类文件把 names 传数组（或 name 逗号分隔），一次读多个文件给 files_read 的 paths 数组 —— 一条调用顶多条，⛔ 不要逐类逐文件各调一次；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData；命令行搜索用 rg --files -g "<glob>" 并限定目录。`,
   "- 同一目标的多个检查/读取/导出操作合并成一条命令或一个临时脚本一次跑完；互不依赖的调用并行发出；⛔ 不要一步一步试探。",
   "- 读文件只看需要的片段；改文件优先用你的编辑工具，不要用 shell 重写整个文件。",
   "- 导出/复制文件：定位到确切路径后直接用一条 Copy-Item -LiteralPath 复制到目标目录（多文件用数组一次复制）；⛔ 不要先读全文、不要重复列目录核对；挑「最新/最优」版本看结果里的大小与时间（或读一眼 README），不要为此再列目录，任务只要求导出就导完即停。",

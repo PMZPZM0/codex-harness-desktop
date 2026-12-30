@@ -708,7 +708,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         name: "harness_tools",
         description:
           "调用宿主的其余内置能力。文件快查（Windows 上查文件/搜内容/读片段首选，别用 PowerShell Get-ChildItem -Recurse 扫盘）："
-          + "files_search（按文件名 glob 找文件 / 按内容正则搜内容）/ files_read（按行读文件片段）；"
+          + "files_search（按文件名 glob 找文件 / 按内容正则搜内容）/ files_read（按行读文件片段）；一次查多类文件用 names 数组（或 name 逗号分隔），一次读多个文件用 paths 数组；结果带大小与修改时间、最新在前；"
           + "可用：scheduler_list / scheduler_save / scheduler_run / scheduler_delete（定时任务）；"
           + "knowledge_search / knowledge_add（项目知识库）；ui_component_search / ui_component_get（界面组件库）；"
           + "design_md（品牌设计语言参考库：84 份真实网站的 DESIGN.md，做『像 Linear / Vercel / Apple 那种风格』的界面时先 search 再 get）；"

@@ -6,8 +6,8 @@ set "TOOLS=%~dp0.."
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 if not exist "%TOOLS%\python\python.exe" goto usepython
-"%TOOLS%\python\python.exe" "%TOOLS%\harness-tool-bridge.py" %*
+"%TOOLS%\python\python.exe" -S "%TOOLS%\harness-tool-bridge.py" %*
 exit /b %ERRORLEVEL%
 :usepython
-python "%TOOLS%\harness-tool-bridge.py" %*
+python -S "%TOOLS%\harness-tool-bridge.py" %*
 exit /b %ERRORLEVEL%

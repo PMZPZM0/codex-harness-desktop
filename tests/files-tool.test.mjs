@@ -139,6 +139,44 @@ test("同义参数兼容（12-31 实测模型会传 root/pattern/limit/start/end
   assert.doesNotMatch(read.output || "", /5\| line-5/);
 });
 
+test("12-31 批量：files_search 多 globe（数组/逗号）一次查完、files_read paths 一次读多文件", { skip: !rgReady }, async () => {
+  const dir = makeFixture();
+  const r = await runFilesSearch({ names: ["*.ex5", "*.mq5"] }, dir, RG);
+  assert.equal(r.ok, true, r.error || "");
+  assert.match(r.output || "", /GoldTrendEA_v7n_f_f\.ex5/);
+  assert.match(r.output || "", /GoldTrendEA_v7n_f_f\.mq5/);
+  const r2 = await runFilesSearch({ name: "*.md,*.mq5" }, dir, RG);
+  assert.equal(r2.ok, true, r2.error || "");
+  assert.match(r2.output || "", /notes\.md/);
+  assert.match(r2.output || "", /GoldTrendEA_v7n_f_f\.mq5/);
+  assert.doesNotMatch(r2.output || "", /\.ex5/, "逗号分隔也应只匹配给定 glob");
+  const read = await runFilesRead({ paths: ["notes.md", "strategies/GoldTrendEA_v7n_f_f.mq5"] }, dir);
+  assert.equal(read.ok, true, read.error || "");
+  assert.match(read.output || "", /notes\.md（/);
+  assert.match(read.output || "", /GoldTrendEA_v7n_f_f\.mq5（/);
+  assert.match(read.output || "", /最大回撤/);
+  assert.match(read.output || "", /int OnInit/);
+  const missing = await runFilesRead({ paths: ["notes.md", "nope.txt"] }, dir);
+  assert.equal(missing.ok, true, missing.error || "");
+  assert.match(missing.output || "", /\[读取失败\] nope\.txt/);
+  const allFail = await runFilesRead({ paths: ["nope1.txt", "nope2.txt"] }, dir);
+  assert.equal(allFail.ok, false);
+});
+
+test("12-31 空结果附该目录第一层（少一次列目录）与 CLI 垫片 -S", { skip: !rgReady }, async () => {
+  const dir = makeFixture();
+  const r = await runFilesSearch({ name: "*.xyz" }, dir, RG);
+  assert.equal(r.ok, true, r.error || "");
+  assert.match(r.output || "", /没有匹配/);
+  assert.match(r.output || "", /该目录第一层：/);
+  assert.match(r.output || "", /strategies\//);
+  assert.match(r.output || "", /notes\.md/);
+  const cmd = fs.readFileSync(path.join(ROOT, "resources", "tools", "cli-shims", "harness-tool.cmd"), "utf8");
+  const sh = fs.readFileSync(path.join(ROOT, "resources", "tools", "cli-shims", "harness-tool"), "utf8");
+  assert.match(cmd, /python\.exe" -S "%TOOLS%\\harness-tool-bridge\.py"/);
+  assert.match(sh, /exec "\$PY" -S "\$DIR\/\.\.\/harness-tool-bridge\.py"/);
+});
+
 test("files_read：按行读片段（offset/limit + 行号）并拒绝二进制/不存在文件", async () => {
   const dir = makeFixture();
   const r = await runFilesRead({ path: "big.txt", offset: 5, limit: 3 }, dir);

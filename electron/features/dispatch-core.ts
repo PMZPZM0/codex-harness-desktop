@@ -290,12 +290,14 @@ function dispatchMcpTools(): unknown[] {
       description: "按文件名 glob 或内容正则快速查找（查文件/搜内容首选；宿主用随包 ripgrep，毫秒级、有上限）。"
         + "给 name 按文件名查（如 *.ex5、*GoldTrend*）；给 content 搜内容（返回 路径:行号: 文本）；可同时给二者（先按 name 过滤再搜 content）。"
         + "按文件名查时：结果带「大小 ｜ 修改时间」并按修改时间最新在前，默认跳过 node_modules/.git/__pycache__/.venv —— 判断哪个最新/最优直接看结果，⛔ 不要再列目录。"
+        + "name 可传数组或逗号分隔多值（如 [\"*.ex5\",\"*.mq5\"]，多个 glob 是「或」），也可用 names 数组 —— 一次查多类文件，⛔ 不要每类文件各调一次。"
         + "path 缺省当前会话目录（也接受 root/dir 别名）；name 也接受 pattern/glob 别名；maxResults 默认 40、上限 100（也接受 limit）。⛔ 不要用 PowerShell Get-ChildItem -Recurse / dir /s 扫盘；只读。",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string", description: "可选：要查的目录（绝对路径或相对当前会话目录；缺省当前会话目录）" },
-          name: { type: "string", description: "文件名 glob，例如 *.ex5、*.mq5、*GoldTrend*" },
+          name: { type: "string", description: "文件名 glob，例如 *.ex5、*.mq5、*GoldTrend*；逗号分隔可给多个（如 *.ex5,*.mq5）" },
+          names: { type: "array", items: { type: "string" }, description: "多个文件名 glob 的数组形式（与逗号分隔等价），如 [\"*.ex5\",\"*.mq5\"]" },
           content: { type: "string", description: "文件内容正则（rg 语法），例如 最大回撤|class CStrategy" },
           maxResults: { type: "number", description: "最多返回条数（默认 40，上限 100）" },
         },
@@ -306,15 +308,17 @@ function dispatchMcpTools(): unknown[] {
       name: "files_read",
       description: "读取文件片段（带行号，默认前 120 行、最多 200 行；头部标出文件大小与行范围）。"
         + "path 可为绝对路径或相对当前会话目录；offset 起始行（从 1 起，也接受 start）、limit 行数（也接受 end 行区间 / lines）；二进制文件会拒绝读取。"
+        + "多文件一次读：paths 传路径数组（最多 8 个、默认每文件 60 行、总字符上限 24000）—— 核对多个文件用一次调用，⛔ 不要逐个文件分开读。"
         + "⛔ 大文件先用 files_search 定位再读片段，不要用 Get-Content 打印整个文件。",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string", description: "文件路径（绝对路径，或相对当前会话目录）" },
+          paths: { type: "array", items: { type: "string" }, description: "一次读多个文件的路径数组（与 path 二选一；优先用它而不是分多次调用）" },
           offset: { type: "number", description: "起始行号，从 1 开始（缺省 1）" },
-          limit: { type: "number", description: "读取行数（缺省 120，上限 200）" },
+          limit: { type: "number", description: "读取行数（缺省 120；多文件时缺省 60；上限 200）" },
         },
-        required: ["path"],
+        required: [],
       },
     },
     {
