@@ -132,12 +132,13 @@ async function wakeOrcaSession(sessionId: string, text: string): Promise<{ ok: b
   return { ok: true, method: "orca" };
 }
 
-/** 把消息派给某个 CLI 智能体的新子会话（独立 worktree，完成后回执写回子会话且进收件箱）。 */
-async function dispatchInboxToOrcaAgent(to: string, text: string): Promise<{ ok: boolean; method?: string; threadId?: string; error?: string }> {
+/** 把消息派给某个 CLI 智能体的新子会话（独立 worktree，完成后回执写回子会话且进收件箱）。
+ *  12-30：带上消息的项目目录（message.cwd/worktree）—— 缺省会建出 cwd 为空的子会话（侧栏项目名空白、顶栏显示无关工作区）。 */
+async function dispatchInboxToOrcaAgent(to: string, text: string, cwd?: string): Promise<{ ok: boolean; method?: string; threadId?: string; error?: string }> {
   const agents = await readUsableCliAgents().catch(() => []);
   const agentId = matchOrcaAgentByTo(agents, to);
   if (!agentId) return { ok: false, error: `没有匹配到 CLI 智能体「${String(to ?? "").trim()}」` };
-  const res = await dispatchCliSessionTask({ targetAgentId: agentId, text });
+  const res = await dispatchCliSessionTask({ targetAgentId: agentId, text, ...(String(cwd ?? "").trim() ? { cwd: String(cwd).trim() } : {}) });
   if (!res.ok) return { ok: false, error: res.error ?? "派发失败" };
   return { ok: true, method: "orca-dispatch", threadId: String(res.childSessionId ?? "") };
 }
@@ -199,7 +200,7 @@ async function routeInboxMessage(message: InboxMessage): Promise<{ threadId?: st
   }
   /* ③ `to` 指向 CLI 智能体且需要唤醒、又没有已有会话 ⇒ 派一个新子会话执行（邮箱派活）。 */
   if (!threadId && message.wake && message.to) {
-    const dispatched = await dispatchInboxToOrcaAgent(message.to, inboxWakeText(message));
+    const dispatched = await dispatchInboxToOrcaAgent(message.to, inboxWakeText(message), message.cwd || message.worktree);
     return {
       ...(dispatched.threadId ? { threadId: dispatched.threadId } : {}),
       ...(groupId && groupId !== message.groupId ? { groupId } : {}),

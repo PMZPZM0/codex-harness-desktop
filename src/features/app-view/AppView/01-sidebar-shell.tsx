@@ -656,7 +656,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
   const [projectNames, setProjectNames] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem("project-name-overrides-v1") || "{}") as Record<string, string>; } catch { return {}; }
   });
-  const projectNameOf = (cwd: string) => (projectNames[cwd] ?? "").trim() || basename(cwd);
+  const projectNameOf = (cwd: string) => (projectNames[cwd] ?? "").trim() || basename(cwd) || "未指定项目";
   const renameProject = (cwd: string, name: string) => {
     const next = { ...projectNames };
     const trimmed = name.trim();
@@ -988,7 +988,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 </AnchorPopover>
 
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
-                {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
+                {!sidebarCollapsed && <InboxLauncher cwd={String(workspace ?? "")} onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」
                     ⇒ 这两颗常驻按钮已移除；入口与动作统一由 function-menu 派发
                        （media → 独立窗口 / extensions → 拓展功能引导）。 */}

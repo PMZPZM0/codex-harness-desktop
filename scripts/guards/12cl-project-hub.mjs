@@ -389,7 +389,7 @@ ok(
     && /async function notifyAsync/.test(backend) && /projectId: input\.projectId/.test(read("electron/agent-comm.ts")) && /submissionId: input\.submissionId/.test(read("electron/agent-comm.ts")) && /approval: input\.approval === true/.test(read("electron/agent-comm.ts"))
     && /inbox-approval-icon/.test(inboxUi) && /inbox-result-icon/.test(inboxUi) && /去项目协同审批/.test(inboxUi)
     && /onOpenSettings\?\.\("project-hub"\)/.test(inboxUi)
-    && /InboxLauncher onNotice=\{\(title, detail\) => showToast\(title, detail\)\} onOpenSettings=/.test(read("src/features/app-view/AppView/01-sidebar-shell.tsx"))
+    && /<InboxLauncher [^\n]*onNotice=\{\(title, detail\) => showToast\(title, detail\)\}[^\n]*onOpenSettings=/.test(read("src/features/app-view/AppView/01-sidebar-shell.tsx"))
     && /\.inbox-channel\.is-projecthub/.test(inboxCss) && /\.inbox-approval-icon/.test(inboxCss) && /\.inbox-result-icon/.test(inboxCss),
   "收件箱与审批联动：提交/退回/通过/入基线/变更写 channel=projecthub 消息（approval 标记）；界面独立盾牌/对勾图标与琥珀色 chip/待审批标记区分智能体沟通，可跳转到项目协同处理",
 );
@@ -518,6 +518,10 @@ ok(
     && /listDispatchCatalog/.test(inboxUi) && /listCliSessions/.test(inboxUi) && /thread\/list/.test(inboxUi)
     && /role="combobox"/.test(inboxUi) && /role="option"/.test(inboxUi) && /filteredTargets/.test(inboxUi)
     && /\.inbox-target-menu/.test(read("src/styles/72-agent-switcher-inbox.css")) && /\.inbox-target-option/.test(read("src/styles/72-agent-switcher-inbox.css"))
+    && /dispatchInboxToOrcaAgent\(message\.to, inboxWakeText\(message\), message\.cwd \|\| message\.worktree\)/.test(read("electron/features/inbox-ipc.ts"))
+    && /InboxLauncher cwd=\{String\(workspace/.test(read("src/features/app-view/AppView/01-sidebar-shell.tsx"))
+    && /if \(bag\.sendingRef\.current\) bag\.setSending\(false\)/.test(read("src/features/app-state/parts/part03/04-project-groups-cwd-names.tsx"))
+    && /if \(!bag\.sendingRef\.current\) bag\.setSending\(true\)/.test(read("src/features/app-state/parts/part03/04-project-groups-cwd-names.tsx"))
     && /\.inbox-guide-card/.test(read("src/styles/72-agent-switcher-inbox.css")) && /\.inbox-category/.test(read("src/styles/72-agent-switcher-inbox.css"))
     && /跨电脑 AI 互通（Web 端收件箱中转）/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /第三方 AI 邮箱/.test(read("src/features/inbox/InboxGuideDialog.tsx"))
     && /AgentMail/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /mailbox_send/.test(read("src/features/inbox/InboxGuideDialog.tsx"))

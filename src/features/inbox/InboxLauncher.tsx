@@ -82,8 +82,9 @@ function fmtTime(ms: number): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 收件箱入口按钮 + 消息面板（未读角标、标记已读、唤醒会话、手动发消息）。 */
-export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title: string, detail?: string) => void; onOpenSettings?: (page: string) => void }) {
+/** 收件箱入口按钮 + 消息面板（未读角标、标记已读、唤醒会话、手动发消息）。
+ *  `cwd`：当前项目地址；发给 CLI 智能体派活时作为新子会话的项目目录（缺省会建出没有项目的会话）。 */
+export function InboxLauncher({ onNotice, onOpenSettings, cwd }: { onNotice?: (title: string, detail?: string) => void; onOpenSettings?: (page: string) => void; cwd?: string }) {
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -267,6 +268,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
         to: toAgent || (threadId ? threadId.slice(0, 12) : "收件箱"),
         category: normalizeMailCategory(draftCategory) || "chat",
         body,
+        ...(String(cwd ?? "").trim() ? { cwd: String(cwd).trim() } : {}),
         ...(threadId ? { threadId } : {}),
         /* 有目标会话就唤醒它；没有会话但选了 CLI 智能体 ⇒ 也允许唤醒（= 派活给该智能体新建子会话）。 */
         wake: threadId ? wakeTarget : Boolean(toAgent) && wakeTarget,
@@ -284,7 +286,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
       }
       await refresh();
     } finally { setBusy(false); }
-  }, [draft, target, wakeTarget, busy, onNotice, refresh]);
+  }, [draft, target, wakeTarget, busy, onNotice, refresh, cwd]);
 
   const sorted = useMemo(() => [...messages].sort((a, b) => b.createdAt - a.createdAt), [messages]);
   /* 只给出实际出现过的通道（不摆一排永远点不出东西的按钮）；「手动」始终保留（旧消息兜底组）。 */

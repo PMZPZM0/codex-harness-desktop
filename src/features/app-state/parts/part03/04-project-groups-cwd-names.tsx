@@ -119,9 +119,18 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
       bag.setThread(next);
       if (state.running) {
         bag.markThreadRunning(id);
+        /* 12-30：收件箱等外部唤醒正在打开的 CLI 会话时，store 里 running=true 但 bag.sending 还是 false
+           ⇒ 输入框不锁、没有停止键、运行状态条不亮。这里补上；反向的收尾见下面 else。 */
+        if (!bag.sendingRef.current) bag.setSending(true);
+        bag.setWorkStartedAt((prev) => (prev == null ? Date.now() : prev));
         if (state.messages.some((m) => m.role === "user")) bag.setOptimisticInput(null);
       } else {
         bag.markThreadStopped(id);
+        /* ⛔ 12-30 用户截图「回复完了底部还挂着『生成回复中 · 正在措辞…』」：CLI 会话由收件箱唤醒
+           （不是从输入框发的，没有 sendCliTask 的 promise 收尾）⇒ store 已在 finished 把 running 置 false，
+           但 bag.sending 从没被清掉 ⇒ taskRunning 一直为真 ⇒ 状态条永远停在运行态。这里统一收尾。 */
+        if (bag.sendingRef.current) bag.setSending(false);
+        bag.setWorkStartedAt(null);
       }
     };
     const off = subscribeCliSession(sync);
