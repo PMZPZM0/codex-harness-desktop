@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, ChevronDown, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Plus } from "lucide-react";
 import { placePopover } from "../../components/AnchorPopover";
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { CodexAvatar } from "../../components/CodexAvatar";
@@ -279,7 +279,6 @@ export function TaskAgentSwitcher({ onNotice, onOpenCliAgents }: { onNotice?: (t
         </span>
         {current && !currentInstalled ? <span className="agent-menu-badge">未安装</span> : null}
         {activePresetAvailability && !activePresetAvailability.ok ? <span className="agent-menu-badge">{activePresetAvailability.reason}</span> : null}
-        <ChevronDown size={14} className={`agent-switcher-caret${open ? " is-open" : ""}`} aria-hidden />
       </button>
       {open && rect && createPortal(
         <>

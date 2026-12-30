@@ -619,6 +619,29 @@ ok(
   "12-30 主界面入口：项目协同+个人看板合并「项目看板」（AnchorPopover 右侧归属气泡两项）、指挥中枢→协作模式 / 工作伙伴→群聊改名、侧栏撤掉协作模式/群聊两入口、首页（普通会话 + 协作模式）恒有三键切换（WelcomeModeSwitch：普通会话 / 协作模式 / 进入群聊）"
 );
 
+ok(
+  (() => {
+    const side = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
+    const switcher = read("src/features/agent-switcher/TaskAgentSwitcher.tsx");
+    const css72 = read("src/styles/72-agent-switcher-inbox.css");
+    const sideCss = read("src/styles/41-sidebar-guide.css");
+    const bcHost = read("src/features/event-broadcast/BroadcastHost.tsx");
+    const bcCss = read("src/styles/60-event-broadcast.css");
+    /* 12-30 用户令：去掉侧栏/播报把手的多余小箭头；智能体切换器居中 + 选中项边框灯条效果 */
+    return !/ChevronDown[^>]*agent-switcher-caret/.test(switcher) && !/agent-switcher-caret/.test(switcher)
+      && !/agent-switcher-caret/.test(css72)
+      && /\.agent-switcher-trigger\s*\{[^}]*justify-content:\s*center/.test(css72)
+      && /\.agent-menu-item\.is-selected\s*\{[^}]*border-color:\s*color-mix/.test(css72)
+      && /\.agent-menu-item\.is-selected\s*\{[^}]*box-shadow:/.test(css72)
+      && /\.agent-menu-item\.is-selected::before\s*\{[^}]*linear-gradient/.test(css72)
+      && !/sidebar-quick-sub-arrow/.test(side) && !/sidebar-quick-sub-arrow/.test(sideCss)
+      && !/sidebar-options-chevron/.test(side) && !/sidebar-options-chevron/.test(sideCss)
+      && /<span className="bc-bar" aria-hidden \/>/.test(bcHost) && !/bc-arrow/.test(bcHost)
+      && /\.bc-pod\.is-merged \.bc-bar\s*\{[^}]*box-shadow:/.test(bcCss) && !/\.bc-arrow/.test(bcCss);
+  })(),
+  "12-30 侧栏与播报把手去小箭头 + 智能体切换器居中 + 选中项「边框灯条」效果（发光描边 + 顶部高光细条；播报收纳态由箭头改为发光灯条 bc-bar）"
+);
+
 if (fails > 0) {
   console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
   process.exit(1);

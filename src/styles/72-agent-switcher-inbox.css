@@ -37,24 +37,30 @@
 .agent-switcher {
   margin: 0 0 4px;
 }
+/* 12-30 用户令：切换器整体居中、去掉下拉小箭头；展开态与选中项改用「边框灯条」表达状态。 */
 .agent-switcher-trigger {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   min-width: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .agent-switcher-trigger:hover,
 .agent-switcher-trigger.is-open {
   background: var(--panel-2);
-  border-color: var(--line);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+    0 0 10px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 /* 12-26 用户令：外面那个机器人图标改为当前智能体头像（与菜单 / CLI 智能体界面同源头像），触发行单行。 */
 .agent-switcher-mark {
@@ -73,11 +79,12 @@
   flex: none;
 }
 .agent-switcher-text {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 .agent-switcher-name {
@@ -87,12 +94,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agent-switcher-caret {
-  flex: none;
-  color: var(--faint);
-  transition: transform .15s ease;
-}
-.agent-switcher-caret.is-open { transform: rotate(180deg); }
 .agent-menu {
   position: fixed;
   z-index: 1001;
@@ -125,22 +126,43 @@
   opacity: .85;
 }
 .agent-menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
   padding: 6px 8px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.agent-menu-item:hover { background: var(--panel-2); }
-.agent-menu-item.is-selected { background: var(--accent-soft); }
+.agent-menu-item:hover { background: var(--panel-2); border-color: var(--line-soft); }
+/* 12-30 用户令：选中项用「边框灯条」效果（发光描边 + 顶部高光细条 + 内发光），不再只是平铺底色。 */
+.agent-menu-item.is-selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, var(--panel)) 0%, color-mix(in srgb, var(--accent) 6%, var(--panel)) 100%);
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 0 12px color-mix(in srgb, var(--accent) 28%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.agent-menu-item.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: -1px;
+  height: 1px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 88%, var(--text)) 50%, transparent);
+  pointer-events: none;
+}
 .agent-menu-item.is-disabled { opacity: .5; cursor: default; }
-.agent-menu-item.is-disabled:hover { background: transparent; }
+.agent-menu-item.is-disabled:hover { background: transparent; border-color: transparent; box-shadow: none; }
 /* 12-26 用户令：每个智能体一行表达（QwenPaw CLI 等），前面头像用 CLI 智能体界面同款卡通头像（⛔ 不再统一终端图标）。 */
 .agent-menu-icon {
   flex: none;

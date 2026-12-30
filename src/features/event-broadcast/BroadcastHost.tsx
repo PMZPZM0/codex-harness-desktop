@@ -14,7 +14,7 @@
  *     所以锚点用 `margin-left/top` 做中心对齐，不占用 transform。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Megaphone, Square, X } from "lucide-react";
+import { Megaphone, Square, X } from "lucide-react";
 import { getAnnounceStatus, requestAnnounceStop, subscribeAnnounceStatus } from "../../voice/announce-bus";
 import { dismissBroadcast, getBroadcastSnapshot, pushBroadcast, setBroadcastOpen, subscribeBroadcast, BROADCAST_CHANNEL, type BroadcastPushDetail } from "./store";
 import {
@@ -300,9 +300,6 @@ export function BroadcastHost({ threadId }: { threadId?: string }) {
      被单列 grid 排成上下两行伸出把手（用户：「为啥要展示两个图标呢」）。 */
   const merged = dock.docked && !dragging && !snap.announcing && !snap.open;
 
-  /* 箭头朝内：贴左边 ⇒ 指向右；贴右边 ⇒ 指向左；贴上 ⇒ 向下；贴下 ⇒ 向上 */
-  const Arrow = activeEdge === "left" ? ChevronRight : activeEdge === "right" ? ChevronLeft : activeEdge === "top" ? ChevronDown : ChevronUp;
-
   const announcingMeta = snap.announcing ? kindMetaOf(snap.announcing.kind) : null;
   const AnnouncingIcon = announcingMeta?.icon;
 
@@ -349,12 +346,12 @@ export function BroadcastHost({ threadId }: { threadId?: string }) {
                 ③ 语音播报 ⇒ 喇叭下方的四根音量柱律动（.bc-eq，绿色）。
                 两套动效互斥由 class 决定：语音优先（它在播真人声音，信息更即时）。 */}
             {/* ⛔⛔ 用户令：「吸附进去了，就不要展示喇叭，这样多丑呢」——
-                收纳态**只渲染箭头**（朝聊天区内侧），喇叭**根本不进 DOM**。
+                收纳态**只渲染一根灯条**（贴在边框内侧的发光细条），不画箭头也不画喇叭。
                 ⛔ 不要退回 display:none 的做法：`.bc-glyph` 是单列 grid，
                   两个可见子元素会被排成上下两行、撑出 24px 高度（上一版截图里那一坨）。
                 展开态（拖动 / 播报中 / 面板打开 / 自由悬浮）才渲染喇叭 + 声波 + 音量柱。 */}
             {merged
-              ? <Arrow className="bc-arrow" size={13} strokeWidth={2.6} />
+              ? <span className="bc-bar" aria-hidden />
               : <Megaphone className="bc-pod-icon" size={19} strokeWidth={2} />}
             {merged ? null : (
               <>

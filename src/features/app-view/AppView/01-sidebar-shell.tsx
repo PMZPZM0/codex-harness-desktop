@@ -725,7 +725,6 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
       >
         <LayoutGrid size={15} className="ic-accent" />
         <span>功能入口</span>
-        <ChevronDown size={13} className={`sidebar-options-chevron ${optionsCollapsed ? "" : "open"}`} />
       </button>
       {!optionsCollapsed && optionsFlyoutStyle && createPortal(
         <div
@@ -954,7 +953,6 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                   onClick={() => setBoardPickOpen((v) => !v)}
                 >
                   <Briefcase size={15} className="ic-cyan" /><span>项目看板</span>
-                  <ChevronRight size={12} className="sidebar-quick-sub-arrow" />
                 </button>
                 <AnchorPopover
                   open={boardPickOpen}

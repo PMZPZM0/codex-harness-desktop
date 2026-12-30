@@ -224,15 +224,12 @@ export async function run() {
       && /\.sidebar-options-body\.is-collapsed\s*\{[\s\S]{0,160}?grid-template-rows:\s*0fr/.test(css41) ? ok : fail)(
       "【180】折叠用 grid 行高过渡（0fr ↔ 1fr + transition），无缝高度动画"
     );
-    /* 箭头方向：**横向**指，收起 ‹ / 展开 ›（10-27 用户第 4 次定版：「反了，收起朝左，展开朝右」）。
-       面板是 `left = 侧栏右缘 + 8` 的右侧浮层，顶部 / 底部两种位置都在右边。
-       ⛔ 别再按 top/bottom 或上下的思路改 —— 前两版按「上下」、第三版把左右弄反，各被否一次。 */
-    (/\.sidebar-options \.sidebar-options-chevron\s*\{\s*transform:\s*rotate\(90deg\)/.test(css41)
-      && /\.sidebar-options \.sidebar-options-chevron\.open\s*\{\s*transform:\s*rotate\(-90deg\)/.test(css41) ? ok : fail)(
-      "【180】箭头横向指（收起 ‹朝左 / 展开 ›朝右）"
-    );
-    (/sidebar-options-chevron \$\{optionsCollapsed \? "" : "open"\}/.test(side180) ? ok : fail)(
-      "【180】箭头只由 optionsCollapsed 一个变量驱动（⛔ 不许再写第二份展开判定）"
+    /* 12-30 用户令：「侧栏这种小箭头太多了，看着很不舒服」——功能入口行不再画箭头，
+       可点性靠 hover 底色 + aria-expanded 表示展开态（旧版旋转箭头与方向规则一并删除）。 */
+    (!/sidebar-options-chevron/.test(side180) && !/sidebar-options-chevron/.test(css41)
+      && /aria-expanded=\{!optionsCollapsed\}/.test(side180)
+      && /\.sidebar-options-toggle:hover\s*\{[^}]*background:\s*var\(--panel-2\)/.test(css41) ? ok : fail)(
+      "【180】功能入口行不画小箭头（12-30）：hover 底色提示可点，展开态由 aria-expanded 表达"
     );
     /* 贴底锚：账户行高度必须**固定**（flex-basis），否则折叠时会被列表弹性带着上下跑。 */
     const css02 = readFileSync(join(ROOT, "src", "styles", "02-sidebar-threads.css"), "utf8");

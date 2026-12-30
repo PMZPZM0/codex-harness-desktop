@@ -493,22 +493,13 @@
   cursor: pointer;
   transition: color 0.15s ease;
 }
-.sidebar-options-toggle:hover { color: var(--text); }
-.sidebar-options-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sidebar-options-chevron {
-  margin-left: auto;
-  flex: none;
-  color: var(--faint);
-  transition: transform 0.15s ease, color 0.15s ease;
+/* 12-30 用户令：功能入口不再画小箭头（侧栏箭头太多）；hover 用底色提示可点，展开态看 aria-expanded。 */
+.sidebar-options-toggle:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-radius: 10px;
 }
-/* ── 10-27 用户令（第 4 次，最终）：「反了，收起朝左，展开朝右」──
-   面板是**横向**出现在侧栏右侧的（`left = 侧栏右缘 + 8`，顶部 / 底部两种位置都靠右）：
-   · 收起 ⇒ ‹（朝左）：面板此刻是收起的，箭头指回侧栏本身；
-   · 展开 ⇒ ›（朝右）：面板已经弹在右边，箭头指着它。
-   ⛔ 仍只由 `.open` 一个开关驱动；⛔ 别再按上下的思路改（前两版就错在这里）。 */
-.sidebar-options .sidebar-options-chevron { transform: rotate(90deg); }
-.sidebar-options .sidebar-options-chevron.open { transform: rotate(-90deg); }
-.sidebar-options-toggle:hover .sidebar-options-chevron { color: var(--muted); }
+.sidebar-options-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .sidebar-nav-bottom {
   /* ⛔ 可收缩（原 flex:none）：矮窗口下由它先让位并自己滚，而不是把上面的会话列表挤没、把下面的账户行顶出可视区。 */
@@ -590,7 +581,6 @@
 }
 
 /* ── 12-30 侧栏「项目看板」合并入口 + 归属气泡（AnchorPopover portal，fixed 定位由组件写） ── */
-.sidebar-quick-sub-arrow { margin-left: auto; flex: none; color: var(--faint); }
 .board-pick-bubble {
   z-index: 1001;
   display: flex;

@@ -109,40 +109,63 @@ body:has(.media-preview-backdrop:not(.is-mini)) .bc-panel { display: none; }
   animation: bc-voice-blink 1.5s ease-in-out infinite;
 }
 
-/* ══ 收纳态：**融入边框**（10-31 用户令「吸附是跟边框融入到一起，留一个展开按键就行」）══
-   中心正好落在边框线上（DOCK_INSET=0）⇒ 常态只露出朝内的半截，像边框上长出来的一条把手：
-   · 贴着边线的那一侧**不做圆角**（圆角只给朝内的两个角），所以看着是"从边框里伸出来"；
-   · 背景/描边取面板与线条色，去掉投影 ⇒ 不悬浮、不抢眼；
-   · 朝内边缘给一条 accent 细高光，提示"这里可以点"。
-   hover / 播报中 / 面板打开 / 拖动 时由 class 切换回完整圆钮（见下方 :hover 与各 is-* 态）。 */
+/* ══ 收纳态：**融入边框的灯条**（10-31 用户令「吸附是跟边框融入到一起」；12-30 用户令
+   「这种小箭头太多了，看着很不舒服」⇒ 把手不再画箭头，改成一根贴在边框内侧的发光灯条）。
+   · 点击/拖动命中面仍是 22px 宽，视觉上只有中间 4px 的灯条（透明底、无描边），不抢眼；
+   · 灯条两头渐隐、中段亮，带品牌色柔光；hover 时加长变亮并向内轻推 2px；
+   · 播报中 / 打开面板 / 拖动时 is-merged 摘掉，切回完整圆钮（见下方 is-* 态）。 */
 .bc-pod.is-merged {
   width: 22px;
-  height: 40px;
-  /* ⛔ 10-31 用户令：「贴进去，就展示一个上下左右的自适应小箭头，贴边融入效果要做好一点」
-     +「你看看现在这种样式，属实丑」——
-     上一版的问题：**蓝色内高光 + 描边 + 喇叭图标**三样挤在 26×44 里，像一块贴纸。
-     ⇒ 现在：无描边、无高光，只靠"底色比面板深一档"把轮廓托出来；里面**只放一枚箭头**。
-        箭头 muted、hover 才变 accent —— 安静，但一眼看得出能点。 */
-  background: color-mix(in srgb, var(--panel) 86%, var(--bg, #16181d));
+  height: 46px;
+  background: transparent;
   border-color: transparent;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
-  color: var(--muted);
+  box-shadow: none;
+  color: var(--accent);
 }
-.bc-pod.is-merged:hover { color: var(--accent); }
-.bc-pod.is-merged[data-edge="right"] { border-radius: 11px 0 0 11px; }
-.bc-pod.is-merged[data-edge="left"] { border-radius: 0 11px 11px 0; }
 .bc-pod.is-merged[data-edge="top"],
-.bc-pod.is-merged[data-edge="bottom"] { width: 40px; height: 22px; }
-.bc-pod.is-merged[data-edge="top"] { border-radius: 0 0 11px 11px; }
-.bc-pod.is-merged[data-edge="bottom"] { border-radius: 11px 11px 0 0; }
-/* ⛔⛔ 收纳态**只允许一枚箭头**（10-31 用户令：「吸附进去了，就不要展示喇叭，这样多丑呢」）。
-   根因：`.bc-glyph` 是 `display:grid` 单列网格 ⇒ 两个可见子元素会被排成**上下两行**，
-   箭头在上、喇叭在下，挤出 24px 高度（截图里那一坨就是这么来的）。
-   ⇒ 现在由 JSX 直接二选一渲染（merged 只有 .bc-arrow，喇叭不进 DOM），CSS 只做兜底：
-   ⛔ 别在文件后面再写 `is-merged .bc-pod-icon { display: block }` —— 同特异性靠后者胜，会把它又打开。 */
-.bc-arrow { display: none; }
-.bc-pod.is-merged .bc-arrow { display: block; }
+.bc-pod.is-merged[data-edge="bottom"] { width: 46px; height: 22px; }
 .bc-pod.is-merged .bc-pod-icon { display: none; }
+.bc-bar { display: none; }
+.bc-pod.is-merged .bc-bar {
+  display: block;
+  width: 4px;
+  height: 28px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 0%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 82%, var(--text)) 34%,
+    color-mix(in srgb, var(--accent) 90%, var(--text)) 50%,
+    color-mix(in srgb, var(--accent) 82%, var(--text)) 66%,
+    color-mix(in srgb, var(--accent) 0%, transparent) 100%
+  );
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
+  opacity: .82;
+  transition: height 0.18s ease, width 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
+  animation: bc-bar-breathe 3.2s ease-in-out infinite;
+}
+.bc-pod.is-merged[data-edge="top"] .bc-bar,
+.bc-pod.is-merged[data-edge="bottom"] .bc-bar {
+  width: 28px;
+  height: 4px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 0%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 82%, var(--text)) 34%,
+    color-mix(in srgb, var(--accent) 90%, var(--text)) 50%,
+    color-mix(in srgb, var(--accent) 82%, var(--text)) 66%,
+    color-mix(in srgb, var(--accent) 0%, transparent) 100%
+  );
+}
+@keyframes bc-bar-breathe {
+  0%, 100% { opacity: .72; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="force"]) .bc-pod.is-merged .bc-bar { animation: none; opacity: .9; }
+}
 .bc-pod.is-merged .bc-badge { top: 2px; }
 /* 未读：收纳态只留一个点（数字在窄把手里挤成一坨） */
 .bc-pod.is-merged .bc-badge {
@@ -164,19 +187,22 @@ body:has(.media-preview-backdrop:not(.is-mini)) .bc-panel { display: none; }
   transform: none;
 }
 
-/* hover：**不再变回圆钮**（用户令「吸附进去了，就不要展示喇叭」⇒ 收纳态就该一直是把手，
-   不能一碰就弹成一颗球）。只给一点点反馈：底色抬亮一档 + 箭头变品牌色 + 朝内侧轻推 2px，
-   像被手指按住、正准备拉出来。真正的"拉出"发生在拖动 / 播报中 / 打开面板时（那时 is-merged 被摘掉）。 */
-.bc-arrow { transition: transform 0.16s ease, color 0.16s ease; }
-.bc-pod.is-merged:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--panel) 88%, var(--text));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+/* hover：**不再变回圆钮**（用户令「吸附进去了，就不要展示喇叭」⇒ 收纳态就该一直是灯条，
+   不能一碰就弹成一颗球）。hover 只让灯条变亮加长、朝内侧轻推 2px，
+   真正的"拉出"发生在拖动 / 播报中 / 打开面板时（那时 is-merged 被摘掉）。 */
+.bc-pod.is-merged:hover .bc-bar {
+  opacity: 1;
+  height: 36px;
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--accent) 75%, transparent),
+    0 0 3px color-mix(in srgb, var(--accent) 90%, transparent);
 }
-.bc-pod.is-merged[data-edge="left"]:hover .bc-arrow { transform: translateX(2px); }
-.bc-pod.is-merged[data-edge="right"]:hover .bc-arrow { transform: translateX(-2px); }
-.bc-pod.is-merged[data-edge="top"]:hover .bc-arrow { transform: translateY(2px); }
-.bc-pod.is-merged[data-edge="bottom"]:hover .bc-arrow { transform: translateY(-2px); }
+.bc-pod.is-merged[data-edge="top"]:hover .bc-bar,
+.bc-pod.is-merged[data-edge="bottom"]:hover .bc-bar { width: 36px; height: 4px; }
+.bc-pod.is-merged[data-edge="left"]:hover .bc-bar { transform: translateX(2px); }
+.bc-pod.is-merged[data-edge="right"]:hover .bc-bar { transform: translateX(-2px); }
+.bc-pod.is-merged[data-edge="top"]:hover .bc-bar { transform: translateY(2px); }
+.bc-pod.is-merged[data-edge="bottom"]:hover .bc-bar { transform: translateY(-2px); }
 
 /* 播报中的呼吸光圈（只在这一条要念的时候亮） */
 .bc-pulse {
