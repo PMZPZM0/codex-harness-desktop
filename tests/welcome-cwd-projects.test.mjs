@@ -27,12 +27,17 @@ test("菜单「清空历史项目」：只清空菜单历史列表并持久化�
   assert.doesNotMatch(src, /deleteThreadsByCwd|openAppConfirm/, "清空历史项目不得走删除会话/确认弹窗（非破坏性）");
 });
 
-test("欢迎页历史项目菜单：菜单可滚动 + 分隔线样式", () => {
-  assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?max-height: min\(420px, 60vh\); overflow-y: auto;/);
+test("欢迎页历史项目菜单：向上气泡弹窗 + 两列网格可滚动 + 分隔线样式", () => {
+  assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?bottom: calc\(100% \+ 14px\);[\s\S]*?border-radius: 16px;/);
+  assert.match(css, /\.welcome-cwd-tail \{/);
+  assert.match(css, /\.welcome-cwd-grid \{[\s\S]*?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[\s\S]*?max-height:[\s\S]*?overflow-y: auto;/);
+  assert.match(css, /\.welcome-cwd-actions \{/);
   assert.match(css, /\.welcome-cwd-menu-sep \{/);
   assert.match(css, /\.welcome-cwd-menu-label \{/);
   assert.match(css, /\.welcome-cwd-menu button\.welcome-cwd-clear \{/, "清空按钮缺样式");
+  assert.match(src, /welcome-cwd-tail/, "气泡缺指向 chip 的小尾巴");
+  assert.match(src, /welcome-cwd-picker" ref=\{welcomeCwdPickerRef\}/, "缺外部点击/Esc 关闭的容器 ref");
   // 反例护栏：不许写死非语义颜色
-  const block = css.slice(css.indexOf(".welcome-cwd-picker"), css.indexOf("/* ── /plan"));
+  const block = css.slice(css.indexOf(".welcome-cwd-picker"), css.indexOf("── /plan 方案审阅卡"));
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, "welcome-cwd 样式块不许出现写死色值");
 });
