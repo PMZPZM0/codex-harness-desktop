@@ -206,8 +206,8 @@ export async function run() {
     && !/os\.homedir\(\)/.test(cliTestSrc)
     && /res\?\.exitCode === 0/.test(cliTestSrc),
     "【L1】CLI 测试：临时空目录（测完删、不落 homedir）+ 停用也能测（全量目录查，只有真删除才报找不到）+ 成功判据 exitCode===0 且真有正文（注释同步）");
-  ok(/function wakeMethodText/.test(inboxPanelSrc) && /case "partner": return "已送达工作伙伴群"/.test(inboxPanelSrc)
-    && /case "hub": return "已送达中枢会话"/.test(inboxPanelSrc)
+  ok(/function wakeMethodText/.test(inboxPanelSrc) && /case "partner": return "已送达群聊"/.test(inboxPanelSrc)
+    && /case "hub": return "已送达协作模式会话"/.test(inboxPanelSrc)
     && /wakeMethodText\(w\.method\)/.test(inboxPanelSrc),
     "【L2】收件箱唤醒提示映射 partner / hub / orca / orca-dispatch（不再笼统「已让目标会话开始处理」）");
   ok(/const hubNamed = \//.test(commCoreSrc) && /exec\(raw\)/.test(commCoreSrc)

@@ -76,7 +76,7 @@ export function PartnerFeishuButton({ groupId, member, groups, fallbackGroup, ki
         agentId={agentId}
         botCtx={botCtx}
         knownAgentIds={index.ids}
-        onOpen={() => setOpen({ id: agentId, name: member.name, engineLabel: `${kindLabel} · 工作伙伴` })}
+        onOpen={() => setOpen({ id: agentId, name: member.name, engineLabel: `${kindLabel} · 群聊` })}
       />
       {open ? (
         <AgentBotsDialog agent={open} knownAgentIds={index.ids} ctx={{ ...botCtx, agentNames: index.names }} initialChannel="feishu" onClose={() => setOpen(null)} />

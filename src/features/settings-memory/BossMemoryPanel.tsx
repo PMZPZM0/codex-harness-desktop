@@ -1,13 +1,13 @@
 /**
- * BossMemoryPanel —— 「指挥中枢记忆」板块（10-25 用户令：「记忆板块里面加一个指挥中枢记忆板块，
+ * BossMemoryPanel —— 「协作模式记忆」板块（10-25 用户令：「记忆板块里面加一个协作模式记忆板块，
  * 跟普通会话完全拆开」）。
  *
  * ── 为什么独立成一块（而不是塞进「项目共享记忆库」）──────────────────────
- *  指挥中枢的记忆**不在任何项目里**：它跑在自己的专属目录
+ *  协作模式的记忆**不在任何项目里**：它跑在自己的专属目录
  *   （`<userData>/boss-home/memories/<threadId>`），由主进程的名单
  *   （`boss-groups/session-registry.ts`，唯一真相源）指路。
  *   ⇒ 放「项目共享记忆库」里既找不到它、也会让人误以为它属于某个项目。
- *   ⇒ 独立一张卡：一个指挥中枢一行，点开看它自己的层水位。
+ *   ⇒ 独立一张卡：一个协作模式一行，点开看它自己的层水位。
  *
  * ── 数据来源（⛔ 页面不造数）─────────────────────────────────────────
  *   · 名单：`bossGroupSession({action:"list"})`（主进程；删了会话这里同步消失）
@@ -31,7 +31,7 @@ type BossSessionRow = { id: string; createdAt?: number; memoryDir?: string };
 type ThreadRow = { id?: string; name?: string; cwd?: string };
 type BossViewRow = { id: string; name: string; alive: boolean; contentCount: number; memoryDir?: string };
 
-/** 指挥中枢记忆：每个中枢一份独立记忆目录，按中枢列会话与条目。 */
+/** 协作模式记忆：每个中枢一份独立记忆目录，按中枢列会话与条目。 */
 export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
   threads?: ThreadRow[];
   onOpenThread?: (id: string) => void;
@@ -56,7 +56,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
   useEffect(() => () => { aliveRef.current = false; }, []);
 
   /* 名单：主进程是唯一真相源（⛔ 不用渲染层 localStorage 那份缓存）。
-     ⛔ 定时重读 ⇒ 用户在别处删了指挥中枢，这里也会同步消失。
+     ⛔ 定时重读 ⇒ 用户在别处删了协作模式，这里也会同步消失。
      提成 useCallback 是为了批量操作完能立刻重拉（不等 4 秒定时器）。 */
   const pullSessions = useCallback(async () => {
     try {
@@ -126,7 +126,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
   }, [active?.memoryDir, active?.id]);
 
   /* ⛔ 名字不能只取 id 的一段：codex 的 thread id 是 **uuid v7** —— 前 8 位是时间戳
-     （同一分钟内建的会话前缀**完全一样**，10-25 实测：列表里两个「指挥中枢 01a171d5」），
+     （同一分钟内建的会话前缀**完全一样**，10-25 实测：列表里两个「协作模式 01a171d5」），
      尾部也可能是连续位（同样会撞）。
      ⇒ 取 **uuid 的第 3 段 + 尾部 4 位**（v7 的随机位集中在中间，最不容易撞），
         并且同名列加序号兜底（万一还是撞，一眼能看出是两个不同条目）。 */
@@ -139,7 +139,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
     const seg = raw.split("-");
     const mid = seg.length >= 3 ? seg[2] : raw.slice(0, 4);
     const tail = raw.length > 6 ? raw.slice(-4) : "";
-    return `指挥中枢 ${mid.slice(0, 4)}…${tail}`;
+    return `协作模式 ${mid.slice(0, 4)}…${tail}`;
   };
 
   const nameOf = (id: string) => {
@@ -170,7 +170,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
     ],
   }), [rows, query, statusFilter, contentFilter]);
 
-  /* 删除该指挥中枢的记忆（⛔ 只删记忆目录，不删会话本身 —— 删会话走侧栏）。 */
+  /* 删除该协作模式的记忆（⛔ 只删记忆目录，不删会话本身 —— 删会话走侧栏）。 */
   const clearMemory = async () => {
     if (!active?.memoryDir) return;
     const dir = active.memoryDir;
@@ -212,12 +212,12 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
     }
   };
 
-  /* 批量动作交给通用工具条（含页内二次确认）；这里只定义「指挥中枢」自己的语义。
+  /* 批量动作交给通用工具条（含页内二次确认）；这里只定义「协作模式」自己的语义。
      ⛔ 逐条显式 id / memoryDir，主进程那两道安全闸照旧生效。 */
   const batchActions: MemoryListAction[] = [
     {
       key: "clear", label: "批量清空内容",
-      confirmText: (n) => `将清空选中的 ${n} 条指挥中枢的记忆内容（记录本身保留）。`,
+      confirmText: (n) => `将清空选中的 ${n} 条协作模式的记忆内容（记录本身保留）。`,
       run: async (ids) => {
         const targets = rows.filter((r) => ids.includes(r.id) && r.memoryDir);
         const results = await Promise.allSettled(targets.map((t) => window.codex.clearBossMemory({ memoryDir: t.memoryDir })));
@@ -242,8 +242,8 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
 
   return (
     <div className="boss-mem-root">
-      {/* ── 左：指挥中枢名单（每个会话一份独立记忆）────────────────── */}
-      <aside className="boss-mem-list" aria-label="指挥中枢">
+      {/* ── 左：协作模式名单（每个会话一份独立记忆）────────────────── */}
+      <aside className="boss-mem-list" aria-label="协作模式">
         {/* 11-11：四个记忆板块共用同一套工具条（搜索 / 筛选 / 批量管理）。 */}
         <MemoryListTools
           query={query} onQueryChange={setQuery} placeholder="搜名称或 ID"
@@ -256,8 +256,8 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
         />
 
         <div className="boss-mem-scroll">
-          {sessions.length === 0 && <p className="lib-empty">还没有指挥中枢 —— 点侧栏「指挥中枢」新建一个。</p>}
-          {sessions.length > 0 && visible.length === 0 && <p className="lib-empty">没有符合条件的指挥中枢（换个搜索词或筛选条件）。</p>}
+          {sessions.length === 0 && <p className="lib-empty">还没有协作模式 —— 点侧栏「协作模式」新建一个。</p>}
+          {sessions.length > 0 && visible.length === 0 && <p className="lib-empty">没有符合条件的协作模式（换个搜索词或筛选条件）。</p>}
           {visible.map((s) => (
             <div className="boss-mem-row" key={s.id}>
               <input type="checkbox" className="mlt-check" aria-label={`选择 ${s.name}`}
@@ -281,7 +281,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
         <header className="lib-head">
           <span className="lib-head-icon"><Crown size={14} /></span>
           <span className="lib-head-copy">
-            <strong>{active ? nameOf(active.id) : "未选指挥中枢"}</strong>
+            <strong>{active ? nameOf(active.id) : "未选协作模式"}</strong>
             <small title={active?.memoryDir ?? ""}>
               {active && !sessionAlive(active.id) ? "⛔ 这个会话已被删除（记忆目录仍在磁盘上，可移除）" : (active?.memoryDir || "该会话还没有专属记忆目录")}
             </small>
@@ -314,7 +314,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
                 <p className="lib-empty">
                   {snapshot && Number(snapshot.stats?.total ?? 0) > 0
                     ? `已有 ${Number(snapshot.stats.total)} 条记忆内容，存在它自己的目录里。`
-                    : "这个指挥中枢还没有记忆内容 —— 它下次干活时会自己往里记。"}
+                    : "这个协作模式还没有记忆内容 —— 它下次干活时会自己往里记。"}
                 </p>
               ) : null}
               {active.memoryDir ? <p className="boss-mem-note"><code>{active.memoryDir}</code></p> : null}
@@ -322,7 +322,7 @@ export function BossMemoryPanel({ threads, onOpenThread, onNotice }: {
             <footer className="lib-foot">
               <span className="lib-foot-note">
                 <FolderOpen size={12} />
-               指挥中枢的记忆存在它自己的目录里 —— 与任何项目、任何普通会话都互不相通。
+               协作模式的记忆存在它自己的目录里 —— 与任何项目、任何普通会话都互不相通。
               </span>
               <span className="boss-mem-actions">
                 {onOpenThread && <button className="secondary-setting" onClick={() => onOpenThread(active.id)}>打开该会话</button>}

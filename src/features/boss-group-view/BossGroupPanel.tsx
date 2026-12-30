@@ -109,9 +109,9 @@ export function BossGroupPanel({ threadId = "" }: { threadId?: string }) {
   };
 
   return (
-    <aside className="boss-panel" role="complementary" aria-label="指挥中枢群对话框">
+    <aside className="boss-panel" role="complementary" aria-label="协作模式群对话框">
       <header className="boss-panel-head">
-        <span className="boss-panel-title"><Crown size={14} aria-hidden="true" />指挥中枢</span>
+        <span className="boss-panel-title"><Crown size={14} aria-hidden="true" />协作模式</span>
         {groups.length > 1 ? (
           /* ⛔ 渲染层不许用原生 `<select>`（守卫【197】） */
           <AppSelect

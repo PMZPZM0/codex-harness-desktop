@@ -449,7 +449,7 @@ export function AgentBackupSettingsSection({ onNotice, openAppConfirm }: AgentBa
                           ))}
                         </div>
                       ) : (
-                        <div className="ab-muted-note">还没有创建的智能体；备份仍会包含专家团、子智能体、CLI 智能体与工作伙伴群配置。</div>
+                        <div className="ab-muted-note">还没有创建的智能体；备份仍会包含专家团、子智能体、CLI 智能体与群聊配置。</div>
                       )}
                     </div>
                   )}

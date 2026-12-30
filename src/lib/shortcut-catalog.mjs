@@ -47,7 +47,7 @@ export const SHORTCUT_CATALOG = [
   { id: "new-thread", group: "session", label: "新建对话", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+N", "Ctrl+Shift+N"], editable: true },
   { id: "palette", group: "session", label: "命令面板", desc: "搜索会话、项目、设置页", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+K", "Ctrl+P", "Ctrl+Shift+P"], editable: true },
   { id: "workspace", group: "session", label: "更换工作区目录", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+O"], editable: true },
-  { id: "boss-session", group: "session", label: "打开指挥中枢", desc: "mac 上 ⌘M 被系统占用，默认第二套 ⌘⇧B 同样生效", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+M", "Ctrl+Shift+B"], editable: true },
+  { id: "boss-session", group: "session", label: "打开协作模式", desc: "mac 上 ⌘M 被系统占用，默认第二套 ⌘⇧B 同样生效", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+M", "Ctrl+Shift+B"], editable: true },
 
   /* ── 界面与面板 ───────────────────────────────────────────── */
   { id: "toggle-right", group: "view", label: "右侧面板开 / 关", owner: "renderer", scope: "app", defaultKeys: ["Ctrl+B"], editable: true },

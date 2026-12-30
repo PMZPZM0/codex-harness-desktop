@@ -43,7 +43,7 @@ function WindowMap() {
       {[38, 54, 70, 86, 102].map((y) => (
         <rect key={y} x="14" y={y} width="100" height="8" rx="4" fill={panel2} />
       ))}
-      <text x="18" y="126">新建 · 指挥中枢 · 搜索</text>
+      <text x="18" y="126">新建 · 协作模式 · 搜索</text>
       <text x="18" y="142">拓展功能（可配置）</text>
       <rect x="14" y="150" width="100" height="10" rx="5" fill={accent} opacity="0.25" />
       <text x="18" y="176">项目 / 任务 视图</text>

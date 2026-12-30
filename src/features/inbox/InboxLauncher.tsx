@@ -49,8 +49,8 @@ function wakeMethodText(method?: string): string {
     case "start": return "已向目标会话发起新回合";
     case "orca": return "已投给该 CLI 会话开始执行";
     case "orca-dispatch": return "已派给该 CLI 智能体的新子会话执行";
-    case "hub": return "已送达中枢会话";
-    case "partner": return "已送达工作伙伴群";
+    case "hub": return "已送达协作模式会话";
+    case "partner": return "已送达群聊";
     default: return "已让目标会话开始处理";
   }
 }
@@ -273,7 +273,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                   默认智能体之间、默认智能体与 CLI 智能体之间的内部沟通，以及定时任务结果，都会统一出现在这里。
                   智能体用沟通工具（<code>agent_message</code> / <code>mailbox_send</code>）或 CLI 把 JSON 投到 <code>$HARNESS_INBOX_DIR/outbox/</code>
                   （字段 from / to / subject / body / kind / category / replyTo / threadId / worktree / wake，to 可写会话 id、「中枢」、
-                  「partner:工作伙伴群名」、「cli:CLI 智能体名」、「用户」），宿主会收进这里并自动投递 / 唤醒。
+                  「partner:群聊名」、「cli:CLI 智能体名」、「用户」），宿主会收进这里并自动投递 / 唤醒。
                   每条消息都标来源通道、邮件分类与同步状态（仅入箱 / 待投递 / 已送达 / 投递失败）。
                 </p>
                 <p className="inbox-empty-tip">跨电脑 AI 互通（Web 端收件箱中转）、邮件格式规范与配套邮箱工具，点上方「使用教程」查看。</p>

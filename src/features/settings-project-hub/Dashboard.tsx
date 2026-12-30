@@ -79,7 +79,7 @@ export function DashboardPanel({ snapshot, projectId, onNavigate }: {
           ))}
         </div>
         <p className="phub-onboard-note">
-          智能体协作：打开项目协同开关后，默认 Codex 与 CLI 智能体在项目工作区内会自动获得项目上下文与 project_* 工具；工作伙伴群可在群设置里绑定本项目。
+          智能体协作：打开项目协同开关后，默认 Codex 与 CLI 智能体在项目工作区内会自动获得项目上下文与 project_* 工具；群聊可在群设置里绑定本项目。
           {access?.isVendor ? " 当前为厂家视角：仅本厂家子系统、交付物、提交、风险/待办与私有记忆可见。" : ""}
         </p>
       </div>

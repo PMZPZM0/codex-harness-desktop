@@ -30,7 +30,7 @@ export const HUB_DEFAULT_SERVER_PORT = 17900;
 /** 普通账号可配置的「功能展示」目录（id 稳定；改文案不改 id）。管理员账号始终全部可见，不受此表限制。 */
 export const HUB_ACCOUNT_FEATURES = Object.freeze([
   { id: "project-hub", label: "项目协同", desc: "项目总控、提交审核、会议决议、项目设置与智能体项目工具" },
-  { id: "harness-team", label: "工作伙伴与中枢", desc: "工作伙伴群、指挥中枢、群编排与渠道机器人" },
+  { id: "harness-team", label: "群聊与协作模式", desc: "群聊、协作模式、群编排与渠道机器人" },
   { id: "agents", label: "智能体与专家", desc: "专家 / 专家团、子智能体、CLI 智能体" },
   { id: "models", label: "模型与订阅", desc: "模型、中转站、云账号、OpenAI 订阅" },
   { id: "capabilities", label: "能力与内容", desc: "技能、插件、组件库、MCP、命令、记忆 / 知识库 / 收藏夹" },

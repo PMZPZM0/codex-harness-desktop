@@ -136,7 +136,7 @@ export function GroupMemoryPanel({ workspace }: { workspace?: string }) {
   }];
 
   if (!workspace) {
-    return <p className="memory-atoms--empty">先打开一个项目 —— 工作伙伴的记忆跟着项目走。</p>;
+    return <p className="memory-atoms--empty">先打开一个项目 —— 群聊的记忆跟着项目走。</p>;
   }
 
   return (

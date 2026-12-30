@@ -104,7 +104,7 @@ export function BossGroupsSection({ openAppConfirm, onNotice }: {
     const name = snap?.group.name ?? groups.find((g) => g.id === selected)?.name ?? "这个群";
     const confirmed = await openAppConfirm(
       `删除群「${name}」？`,
-      "任务账本与事件记录会一并清空，不可撤销。\n本群成员的调度会话会一起删除（产出文件仍保留在群目录），指挥中枢会同步收到「群已删除」。",
+      "任务账本与事件记录会一并清空，不可撤销。\n本群成员的调度会话会一起删除（产出文件仍保留在群目录），协作模式会同步收到「群已删除」。",
       "删除群",
     );
     if (!confirmed) return;
@@ -182,7 +182,7 @@ export function BossGroupsSection({ openAppConfirm, onNotice }: {
                 {/* 群管理（10-27 用户令）：「方便用户删」。点它弹全站确认框（层级 950），
                     确认后走 boss-groups:delete（先回投中枢再清账本）。 */}
                 <div className="boss-groups-head-actions">
-                  <button type="button" className="boss-groups-btn" data-kind="danger" disabled={busy === "delete"} onClick={() => void askDeleteGroup()} title="删除这个群（会同步告知指挥中枢）">
+                  <button type="button" className="boss-groups-btn" data-kind="danger" disabled={busy === "delete"} onClick={() => void askDeleteGroup()} title="删除这个群（会同步告知协作模式）">
                     {busy === "delete" ? "删除中…" : "删除群"}
                   </button>
                 </div>

@@ -438,7 +438,7 @@ export function TeamChatOverlay({ onOpenModelSettings, onOpenThread, app, onClos
         <header className="team-modal__head">
           <div className="team-modal__title">
             <MessagesSquare size={16} className="ic-violet" />
-            <strong>工作伙伴</strong>
+            <strong>群聊</strong>
             <span className="team-modal__sub">把伙伴拉进一个群，@ 它就派活</span>
             <span className="esc-hint" title="按 ESC 关闭弹窗">ESC</span>
           </div>

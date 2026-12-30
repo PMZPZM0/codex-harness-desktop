@@ -22,8 +22,8 @@ import { SettingsDialog } from "../../components/SettingsDialog";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
 import { BookOpen, Cloud, Crown, Database, ListTree, Server, Users } from "lucide-react";
 import { MemoryConfigModal, MemoryInjectPreview } from "../../features/memory";
-/* ⛔⛔ 11-11 用户令：「旧版那套改掉，不使用」+「加一个工作伙伴记忆模块入口」。
-   ⇒ 主界面卡片从「项目库 / 旧版 / 中枢」改成「项目库 / 记忆条目 / 工作伙伴记忆 / 中枢」。
+/* ⛔⛔ 11-11 用户令：「旧版那套改掉，不使用」+「加一个群聊记忆模块入口」。
+   ⇒ 主界面卡片从「项目库 / 旧版 / 中枢」改成「项目库 / 记忆条目 / 群聊记忆 / 中枢」。
    ⛔ 这才是用户看的第一屏（上一轮我改的是弹窗内容，主界面一点没动 —— 被截图当场纠正）。 */
 import { GroupMemoryPanel, MemoryAtomsPanel } from "../memory-atoms";
 import type { HarnessAppApi } from "../app-view/types";
@@ -37,7 +37,7 @@ export type MemoryCenterSectionProps = {
   openThread?: (threadId: string) => void;
   memoryEnabled: any; setMemoryEnabled: any; memories: any; memoryGroups: any; memoryLayers: any; memoryMode: any; workspaceMemoryEnabled: any; threads: any; scheduledTasks: any; localSkills: any; memoryStatus: any; memoryConfigOpen: any; memoryGateway: any; setMemoryGateway: any; memoryGatewayAction: any; setMemoryConfigOpen: any; testMemoryGateway: any; saveMemoryGateway: any };
 
-/** 记忆中心：内容入口（项目库/记忆条目/工作伙伴记忆/中枢记忆）+ 各类弹窗。 */
+/** 记忆中心：内容入口（项目库/记忆条目/群聊记忆/中枢记忆）+ 各类弹窗。 */
 export function MemoryCenterSection(props: MemoryCenterSectionProps) {
   const { app, memoryEnabled, setMemoryEnabled, memories, memoryGroups, memoryLayers, memoryMode, workspaceMemoryEnabled, threads, scheduledTasks, localSkills, memoryStatus, memoryConfigOpen, memoryGateway, setMemoryGateway, memoryGatewayAction, setMemoryConfigOpen, testMemoryGateway, saveMemoryGateway, setMemoryPreview, openThread } = props;
     /* ── 两级信息架构（10-10 用户要求，与开发工具页 / 拓展接口页 / 记忆中心同一套规范）──
@@ -57,14 +57,14 @@ export function MemoryCenterSection(props: MemoryCenterSectionProps) {
   const cardMeta: Record<string, { title: string; hint: string; tab: string; detail: string }> = {
     shared: { title: "项目共享记忆库", hint: "切换项目 · 用户档案 / 项目规则 / 工作纪律", tab: "layers", detail: "按**项目**维度共享的记忆：用户档案（跨项目一致，全项目共用一份）、项目规则（项目宪法 L1 + 项目背景 L3）、工作纪律（L2，注入时排最前）。切换上面的项目即可看别的项目。" },
     atoms: { title: "记忆条目", hint: "索引 + 单条正文 · 一条一个文件", tab: "library", detail: "取代旧版分层记忆的新结构：**索引一行一条 + 每条一个独立文件**。改一条只动那一个文件，不再动整篇长文；注入时只取与本轮任务最相关的几条（不是整篇塞进去）。底部可以预览「这句话会注入哪些记忆」。" },
-    groups: { title: "工作伙伴记忆", hint: "每个群一份 · 别的群读不到", tab: "groups", detail: "工作伙伴的记忆按**群**隔离：每个群只看到自己的会话记忆（客户口径、分工约定）；项目规则与代码事实是工作区级，所有群共享。" },
-    boss: { title: "指挥中枢记忆", hint: "每个指挥中枢一份 · 与项目、普通会话完全拆开", tab: "boss", detail: "指挥中枢的记忆**不在任何项目里**：每个指挥中枢一份专属目录（<userData>/boss-home/memories/<会话id>），与项目共享记忆、普通会话记忆互不相通。删掉指挥中枢，它的记忆目录一起清掉；新建就是全新的一份。" },
+    groups: { title: "群聊记忆", hint: "每个群一份 · 别的群读不到", tab: "groups", detail: "群聊的记忆按**群**隔离：每个群只看到自己的会话记忆（客户口径、分工约定）；项目规则与代码事实是工作区级，所有群共享。" },
+    boss: { title: "协作模式记忆", hint: "每个协作模式一份 · 与项目、普通会话完全拆开", tab: "boss", detail: "协作模式的记忆**不在任何项目里**：每个协作模式一份专属目录（<userData>/boss-home/memories/<会话id>），与项目共享记忆、普通会话记忆互不相通。删掉协作模式，它的记忆目录一起清掉；新建就是全新的一份。" },
   };
   const cards = [
     { key: "shared", icon: <BookOpen size={15} />, title: "项目共享记忆库", desc: "切换项目，查看该项目的共享记忆：用户档案 · 项目规则 · 工作纪律", stat: `${(effectiveSharedProject.split(/[\\/]/).filter(Boolean).pop() || "未选项目")} · 3 类共享内容` },
     { key: "atoms", icon: <ListTree size={15} />, title: "记忆条目", desc: "索引 + 单条正文：一条一个文件，改一条只动一条", stat: "索引 · 按任务召回" },
-    { key: "groups", icon: <Users size={15} />, title: "工作伙伴记忆", desc: "按群分开：每个群只看自己的会话记忆，别的群读不到", stat: "按群查看" },
-    { key: "boss", icon: <Crown size={15} />, title: "指挥中枢记忆", desc: "每个指挥中枢一份独立记忆：与项目、普通会话完全拆开", stat: "按指挥中枢查看" },
+    { key: "groups", icon: <Users size={15} />, title: "群聊记忆", desc: "按群分开：每个群只看自己的会话记忆，别的群读不到", stat: "按群查看" },
+    { key: "boss", icon: <Crown size={15} />, title: "协作模式记忆", desc: "每个协作模式一份独立记忆：与项目、普通会话完全拆开", stat: "按协作模式查看" },
   ];
   const openMeta = openCard ? cardMeta[openCard] : null;
   const backendMeta = backendDetail === "builtin"
@@ -137,7 +137,7 @@ return (
                       </SettingsDialog>
                     )}
                     {openCard === "groups" && openMeta && (
-                      <SettingsDialog title="工作伙伴记忆" icon={<Users size={15} />} hint="每个群一份 · 别的群读不到" size="lg" onClose={() => setOpenCard(null)}>
+                      <SettingsDialog title="群聊记忆" icon={<Users size={15} />} hint="每个群一份 · 别的群读不到" size="lg" onClose={() => setOpenCard(null)}>
                         <GroupMemoryPanel workspace={app.memoryManagementWorkspace} />
                         {/* ⛔ 11-11 用户：「有点心，里面又丑，还有旧的残留」——
                             原来这里还挂着 MemorySourcesPane（它渲染 MemoryWorkbench：
@@ -146,8 +146,8 @@ return (
                       </SettingsDialog>
                     )}
                     {openCard === "boss" && openMeta && (
-                      <SettingsDialog title="指挥中枢记忆" icon={<Crown size={15} />} hint="每个指挥中枢一份 · 与项目、普通会话完全拆开" size="lg" onClose={() => setOpenCard(null)}>
-                        {/* ⛔ 独立板块（10-25 用户令）：指挥中枢的记忆不在任何项目里 ——
+                      <SettingsDialog title="协作模式记忆" icon={<Crown size={15} />} hint="每个协作模式一份 · 与项目、普通会话完全拆开" size="lg" onClose={() => setOpenCard(null)}>
+                        {/* ⛔ 独立板块（10-25 用户令）：协作模式的记忆不在任何项目里 ——
                             放「项目共享记忆库」里既找不到、也会让人误以为它属于某个项目。 */}
                         <BossMemoryPanel threads={threads} onOpenThread={(id: string) => { setOpenCard(null); openThread?.(id); }} onNotice={app.setNotice} />
                       </SettingsDialog>

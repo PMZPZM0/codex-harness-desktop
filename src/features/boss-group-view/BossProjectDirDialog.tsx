@@ -47,15 +47,15 @@ export function BossProjectDirDialog({
       className="boss-dir-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="选择指挥中枢的项目地址"
+      aria-label="选择协作模式的项目地址"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onChoose("cancel"); }}
     >
       <div className="boss-dir-card">
         <header className="boss-dir-head">
           <div className="boss-dir-head-copy">
-            <h3 className="boss-dir-title">指挥中枢的项目地址</h3>
+            <h3 className="boss-dir-title">协作模式的项目地址</h3>
             <p className="boss-dir-sub">
-              这个地址<strong>不跟其它会话同步</strong>，每次新建指挥中枢都要定一次。
+              这个地址<strong>不跟其它会话同步</strong>，每次新建协作模式都要定一次。
             </p>
           </div>
           <button type="button" className="boss-dir-x" onClick={() => onChoose("cancel")} aria-label="取消" disabled={busy}>

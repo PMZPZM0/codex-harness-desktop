@@ -565,7 +565,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                         {isEmpty && isBossSession && (
                           <div className="welcome-cwd-picker">
                             <button type="button" className="welcome-cwd-chip boss-cwd-chip"
-                              title={bossDir ? "指挥中枢项目地址：" + bossDir + "（点击更换）" : "指挥中枢还没选项目地址（点击选择）"}
+                              title={bossDir ? "协作模式项目地址：" + bossDir + "（点击更换）" : "协作模式还没选项目地址（点击选择）"}
                               onClick={() => openBossDirDialog()}>
                               <Crown size={12} />
                               <span>{bossDir ? bossDir.split(/[\\/]/).filter(Boolean).pop() || "项目地址" : "选择项目地址"}</span>

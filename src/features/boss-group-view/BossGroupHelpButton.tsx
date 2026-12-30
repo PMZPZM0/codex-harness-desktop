@@ -24,7 +24,7 @@ const ROWS: Array<{ title: string; body: string }> = [
   },
   {
     title: "一个群对应一条中枢会话",
-    body: "点侧栏「指挥中枢」会回到这个群的中枢会话，不会每轮另起一条；群与群、会话与会话互不串项。下面多出来的会话，是成员在干活。",
+    body: "点侧栏「协作模式」会回到这个群的协作模式会话，不会每轮另起一条；群与群、会话与会话互不串项。下面多出来的会话，是成员在干活。",
   },
   {
     title: "顶栏那个「调度」开关，这里可以不管",
@@ -71,8 +71,8 @@ export function BossGroupHelpButton() {
         ref={btnRef}
         type="button"
         className="icon-button ic-amber boss-help-btn"
-        title="指挥中枢怎么用"
-        aria-label="指挥中枢怎么用"
+        title="协作模式怎么用"
+        aria-label="协作模式怎么用"
         aria-expanded={open}
         onClick={toggle}
       >
@@ -80,11 +80,11 @@ export function BossGroupHelpButton() {
       </button>
       {open && pos
         ? createPortal(
-            <div className="boss-help-pop" role="dialog" aria-label="指挥中枢说明" style={{ top: pos.top, left: pos.left, right: "auto" }}>
+            <div className="boss-help-pop" role="dialog" aria-label="协作模式说明" style={{ top: pos.top, left: pos.left, right: "auto" }}>
               <div className="boss-help-head">
                 <span className="boss-help-ico"><HelpCircle size={14} /></span>
                 <div className="boss-help-headtext">
-                  <b>指挥中枢怎么用</b>
+                  <b>协作模式怎么用</b>
                   <span className="boss-help-sub">一个常驻会话，替你拉群、派活、验活</span>
                 </div>
                 <button type="button" className="boss-panel-mini" aria-label="关闭" onClick={() => setOpen(false)}><X size={11} /></button>

@@ -345,8 +345,8 @@ console.log("\n【mui】⑭ 设置页「记忆」内容入口 + 三块后端板"
 {
   const center2 = readFileSync(join(ROOT, "src", "features", "settings-memory", "MemoryCenterSection.tsx"), "utf8");
   const dlgIdx2 = center2.indexOf("<SettingsDialog");
-  ok(/项目共享记忆库/.test(center2) && /记忆条目/.test(center2) && /工作伙伴记忆/.test(center2) && /<MemoryBackendBoards/.test(center2),
-    "三个内容入口（项目库 / 记忆条目 / 工作伙伴记忆）+ 三块后端板都在页面上");
+  ok(/项目共享记忆库/.test(center2) && /记忆条目/.test(center2) && /群聊记忆/.test(center2) && /<MemoryBackendBoards/.test(center2),
+    "三个内容入口（项目库 / 记忆条目 / 群聊记忆）+ 三块后端板都在页面上");
   ok(/key: "shared"/.test(center2) && /key: "atoms"/.test(center2) && /key: "groups"/.test(center2)
     && !/key: "backend"/.test(center2),
     "内容卡片不含「记忆后端选项」；后端由三块板上的开关选择");

@@ -20,7 +20,7 @@ export const AGENT_BACKUP_LIMITS = { maxSourceBytes: 1024 * 1024 * 1024, maxCoun
  * `sensitive` = 含凭据/密钥（部分备份默认不勾，界面标红提醒）；`partialDefault` = 部分备份里的默认勾选状态。
  */
 export const AGENT_BACKUP_MODULES = [
-  { id: "agents", label: "智能体与配置", desc: "智能体预设（可勾选具体智能体）、专家团、子智能体、CLI 智能体与工作伙伴群", sensitive: false, partialDefault: true },
+  { id: "agents", label: "智能体与配置", desc: "智能体预设（可勾选具体智能体）、专家团、子智能体、CLI 智能体与群聊", sensitive: false, partialDefault: true },
   { id: "skills", label: "技能", desc: "全局技能目录（codex-home/skills）与已安装技能包", sensitive: false, partialDefault: true },
   { id: "memory", label: "记忆", desc: "全局记忆碎片（memory.json）、记忆目录与角色记忆索引", sensitive: false, partialDefault: true },
   { id: "workspaces", label: "项目工作区数据", desc: "已知项目下 .codex-harness 的 memory（项目记忆 / 日志 / 纠错）与 sessions（会话专属工作区）；恢复时只写回本机已知且存在的项目目录", sensitive: false, partialDefault: false },

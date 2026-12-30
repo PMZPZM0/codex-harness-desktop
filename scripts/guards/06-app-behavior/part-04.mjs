@@ -329,7 +329,7 @@ export async function run() {
     "【180】「自动化」与其它能力入口同一行样式（统一 sidebar-cap-row，不再单独一档）"
   );
   (fmSrc180.includes("function-menu-more") && fmSrc180.includes("编辑菜单")
-    && fmSrc180.includes("移到工作伙伴下面") && fmSrc180.includes("移到侧栏底部")
+    && fmSrc180.includes("移到群聊下面") && fmSrc180.includes("移到侧栏底部")
     && !/moreHubOpen/.test(side180) ? ok : fail)(
     "【180】新的「更多」只收溢出入口 + 编辑菜单/切换位置（旧 AI 画布 moreHubOpen 已删除）"
   );
@@ -349,8 +349,8 @@ export async function run() {
   /* ⛔ 10-25 用户令：「拓展功能从折叠组拉出来常驻；**搜索任务只在下方视图行的 🔍 里**」
      ⇒ 顶部快捷区现在是「新建任务 / 指挥中枢 / 拓展功能」，搜索不再是快捷区按钮。
      意图不变：新建类入口在顶部快捷区，搜索入口仍**可见且靠后**（视图行工具条）。 */
-  (nav180.includes("sidebar-quick") && nav180.includes("新建任务") && nav180.includes("指挥中枢") ? ok : fail)(
-    "【180】新建任务 / 指挥中枢在顶部快捷区（搜索任务 10-25 移到视图行 🔍）"
+  (nav180.includes("sidebar-quick") && nav180.includes("新建任务") && nav180.includes("协作模式") ? ok : fail)(
+    "【180】新建任务 / 协作模式在顶部快捷区（搜索任务 10-25 移到视图行 🔍；12-30 指挥中枢改名协作模式）"
   );
   (/view-toolbar-btn ic-cyan"><Search[\s\S]{0,400}?<span>搜索任务<\/span>/.test(side180) ? ok : fail)(
     "【180】搜索任务入口在视图行的「⋯」菜单里（🔍 + 文案，可点可发现；11-17 由悬浮工具条改为三点菜单）"

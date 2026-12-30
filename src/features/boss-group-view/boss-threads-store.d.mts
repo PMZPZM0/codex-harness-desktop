@@ -27,6 +27,10 @@ export function removeBossSessionId(id: string): void;
 /** 会话重建时把身份登记从旧 id 换成新 id */
 export function renameBossSessionId(previousId: string, nextId: string): void;
 export function setBossPending(pending: boolean): void;
+/** 12-30：协作模式入口的 home 登记意图（新建会话拿到 id 后由侧栏登记为 home） */
+export function markBossHomeIntent(): void;
+export function hasBossHomeIntent(): boolean;
+export function clearBossHomeIntent(): void;
 /**
  * 当前界面是不是「指挥中枢上下文」（顶栏图标与时间线空态共用同一份判定）。
  * 三种入口都算：① 群里的 boss 线程 ② 已登记的指挥中枢 ③ 刚点「指挥中枢」还没拿到 id。

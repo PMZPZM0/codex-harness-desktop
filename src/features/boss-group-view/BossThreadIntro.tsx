@@ -204,7 +204,7 @@ export function BossThreadIntro() {
   return (
     <div className="boss-welcome">
       <div className="boss-welcome-mark"><Crown size={64} strokeWidth={0.7} /></div>
-      <h1 className="boss-welcome-title">指挥中枢</h1>
+      <h1 className="boss-welcome-title">协作模式</h1>
       {/* 主句（由原来的小字副标题升级）：核心半句琥珀高亮 + 一条底光，视线落点在这里。
           10-27 用户定稿：「我和我的小伙伴们都准备好了」 ⇒ 比书面语的「我负责统筹规划…」更像人说话。 */}
       <p className="boss-welcome-sub boss-welcome-hero">

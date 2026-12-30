@@ -37,7 +37,7 @@ type Phase = "loading" | "idle" | "submitting" | "success" | "error";
 
 const KIND_LABELS: Record<string, string> = {
   main: "主会话",
-  boss: "指挥中枢",
+  boss: "协作模式",
   lead: "专家团主理人",
   team: "专家团调度",
   member: "团队成员",
@@ -233,7 +233,7 @@ export function SessionSyncDialog(props: {
 
         {mode === "upload" && (
           <div style={{ padding: "6px 18px", borderBottom: "1px solid var(--line-soft, #efefeb)", fontSize: 11.5, color: "var(--muted, #6a6a64)", lineHeight: 1.6 }}>
-            默认只勾 <b>主会话 / 指挥中枢 / 专家团主理人 / 专家团调度</b>；调度、成员子会话与<b>内部会话（内省/蒸馏）</b>默认不传，请按需勾选。确认上传后，后台会自动保持这些会话的增量同步（新会话需再次选择；没选过不会自动上传）。
+            默认只勾 <b>主会话 / 协作模式 / 专家团主理人 / 专家团调度</b>；调度、成员子会话与<b>内部会话（内省/蒸馏）</b>默认不传，请按需勾选。确认上传后，后台会自动保持这些会话的增量同步（新会话需再次选择；没选过不会自动上传）。
           </div>
         )}
 

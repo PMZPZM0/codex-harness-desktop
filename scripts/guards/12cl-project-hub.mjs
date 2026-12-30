@@ -590,6 +590,29 @@ ok(
   "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）、个人看板免登录/免团队模式/免开关（未开启态直接展示 + 项目选择/新建/载入示例/看板内关联本地仓库 + 个人模式工具面暴露 project_timeline）",
 );
 
+ok(
+  (() => {
+    const side = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
+    const tl = read("src/features/app-view/AppView/02-main-stage/01-timeline.tsx");
+    const sideCss = read("src/styles/41-sidebar-guide.css");
+    const welcomeCss = read("src/styles/09-settings-workspace-memory.css");
+    const p06 = read("src/features/app-state/parts/part06/03-seg/02-context-fork-backup.tsx");
+    const store = read("src/features/boss-group-view/boss-threads-store.mjs");
+    return /<span>项目看板<\/span>/.test(side) && /AnchorPopover/.test(side) && /board-pick-bubble/.test(side)
+      && /<b>个人看板<\/b>/.test(side) && /<b>项目协同<\/b>/.test(side)
+      && /setSettingsPage\("myboard"\)/.test(side) && /setSettingsPage\("project-hub"\)/.test(side)
+      && !/<span>个人看板<\/span>/.test(side) && !/<span>项目协同<\/span>/.test(side)
+      && /<span>协作模式<\/span>/.test(side) && /<span>群聊<\/span>/.test(side)
+      && /\.board-pick-bubble/.test(sideCss)
+      && /welcome-mode-switch/.test(tl) && /<span>普通会话<\/span>/.test(tl) && /<span>协作模式<\/span>/.test(tl) && /<span>进入群聊<\/span>/.test(tl)
+      && /app\.openBossSession\(\)/.test(tl) && /popoutTeam\(\)/.test(tl)
+      && /\.welcome-mode-switch/.test(welcomeCss)
+      && /function openBossSession/.test(p06) && /markBossHomeIntent\(\)/.test(p06) && /setBossPending\(true\)/.test(p06)
+      && /export function markBossHomeIntent/.test(store);
+  })(),
+  "12-30 主界面入口：项目协同+个人看板合并「项目看板」（AnchorPopover 右侧归属气泡两项）、指挥中枢→协作模式 / 工作伙伴→群聊改名、普通会话欢迎界面三键切换（普通会话 / 协作模式 / 进入群聊）"
+);
+
 if (fails > 0) {
   console.log(`\n【project-hub】${checks - fails}/${checks} 通过，${fails} 条失败`);
   process.exit(1);

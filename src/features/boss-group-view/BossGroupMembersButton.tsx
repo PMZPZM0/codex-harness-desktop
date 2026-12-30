@@ -172,7 +172,7 @@ export function BossGroupMembersButton({ threadId }: { threadId: string }) {
         ref={btnRef}
         type="button"
         className={`icon-button ic-amber boss-members-btn${open ? " boss-members-btn-open" : ""}${started ? "" : " boss-members-btn-idle"}`}
-        title={started ? `群成员（${active.length} 位）` : "还没开始对话 —— 先说需求，指挥中枢拉人建群后这里就能看成员了"}
+        title={started ? `群成员（${active.length} 位）` : "还没开始对话 —— 先说需求，协作模式拉人建群后这里就能看成员了"}
         aria-expanded={open}
         aria-disabled={!started}
         onClick={() => { if (!started) return; setOpen((v) => !v); }}

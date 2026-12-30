@@ -294,7 +294,7 @@ export function reassignGroupMemberBots(bots, groupId, removedMemberIds = null) 
 
 /** 入站消息遇到「机器人原归属的工作伙伴群/成员已失效」时的隐藏提示（⛔ 不自行扮演该角色）。 */
 export function missingGroupBotNotice(agentId, { groupExists = false } = {}) {
-  const why = groupExists ? "所属工作伙伴群里的这个成员已被移除" : "所属工作伙伴群已被解散";
-  return `【机器人连接提示】这个机器人原绑定的工作伙伴成员（${String(agentId ?? "")}）已失效：${why}。`
-    + "请直接告知用户到工作伙伴群里重新为该机器人指定归属；⛔ 不要自行扮演该角色，也不要假装仍在群里。";
+  const why = groupExists ? "所属群聊里的这个成员已被移除" : "所属群聊已被解散";
+  return `【机器人连接提示】这个机器人原绑定的群聊成员（${String(agentId ?? "")}）已失效：${why}。`
+    + "请直接告知用户到群聊里重新为该机器人指定归属；⛔ 不要自行扮演该角色，也不要假装仍在群里。";
 }

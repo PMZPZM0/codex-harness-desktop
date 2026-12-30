@@ -1289,6 +1289,8 @@ export interface Bag {
   forkThreadFromSidebar: (entry: import("../../app-view/types.ts").Thread) => Promise<void>;
   importConversationMarkdown: () => Promise<void>;
   startNewThread: (opts?: { boss?: boolean } | undefined) => void;
+  /** 12-30：打开协作模式（新建一条协作模式会话并落进它的欢迎界面；欢迎界面模式切换按钮与侧栏共用语义） */
+  openBossSession: () => void;
   runSlashCommand: (value: string) => Promise<boolean>;
   startReview: (instructions: string) => void;
   chooseWorkspace: () => Promise<void>;

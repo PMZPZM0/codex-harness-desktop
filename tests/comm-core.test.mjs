@@ -54,7 +54,7 @@ test("通道与收发方类型：白名单归一 + 中文标签", () => {
   assert.equal(normalizeCommChannel("tool"), "tool");
   assert.equal(normalizeCommChannel("nope"), "");
   assert.equal(commChannelLabel("scheduler"), "定时任务");
-  assert.equal(commChannelLabel("hub"), "指挥中枢");
+  assert.equal(commChannelLabel("hub"), "协作模式");
   assert.equal(normalizePeerKind("cli"), "cli");
   assert.equal(normalizePeerKind("??"), "");
   assert.equal(peerKindLabel("agent"), "默认智能体");

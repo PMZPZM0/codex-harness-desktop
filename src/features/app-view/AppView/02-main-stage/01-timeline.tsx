@@ -58,6 +58,7 @@ import {
   PenTool,
   MessageSquare,
   MessageSquarePlus,
+  MessagesSquare,
   Monitor,
   Moon,
   MoreHorizontal,
@@ -606,6 +607,20 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                       <div className="welcome-mark"><Code2 strokeWidth={0.5} size={96} /></div>
                       <h1 className="welcome-greet">{greeting}</h1>
                       <p className="welcome-sub">{greetSub}</p>
+                      {/* 12-30 用户令：普通会话欢迎界面三键切换模式（普通会话 / 协作模式 / 进入群聊）。
+                          协作模式走 app.openBossSession（与侧栏「协作模式」同一语义：新建一条协作模式会话 + 欢迎界面）；
+                          进入群聊打开群聊独立窗口（与侧栏「群聊」同一动作）。 */}
+                      <div className="welcome-mode-switch" role="group" aria-label="切换会话模式">
+                        <button type="button" className="welcome-mode-btn is-active" aria-pressed="true" title="当前为普通会话" onClick={() => app.composerInputRef.current?.focus()}>
+                          <MessageSquare size={13} /><span>普通会话</span>
+                        </button>
+                        <button type="button" className="welcome-mode-btn" aria-pressed="false" title="协作模式：新建一条协作模式会话（先选项目地址，群编排 / 派活 / 验收都在这里）" onClick={() => app.openBossSession()}>
+                          <Crown size={13} /><span>协作模式</span>
+                        </button>
+                        <button type="button" className="welcome-mode-btn" aria-pressed="false" title="进入群聊：打开群聊窗口（团队成员 + 伙伴，@ 一下就派活）" onClick={() => { void window.codex.popoutTeam(); }}>
+                          <MessagesSquare size={13} /><span>进入群聊</span>
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                   {/* 导入会话记录后、尚未发送首条消息：记录预览卡常驻消息区顶部；发送后转为消息内的导入卡 */}

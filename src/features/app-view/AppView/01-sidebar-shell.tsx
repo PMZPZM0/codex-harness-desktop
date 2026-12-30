@@ -12,7 +12,7 @@ import { getCliSessionThreads, pickThreadForAgent } from "../../../lib/cli-sessi
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThemeQuickSwitch } from "../../../components/ThemeQuickSwitch";
-import { BossProjectDirDialog, bossShortcutLabel, closeBossDirDialog, getBossDirDialogState, getBossThreads, setBossDirChosen, setBossHomeThreadId, setBossPending, subscribeBossDirDialog, subscribeBossThreads } from "../../boss-group-view";
+import { BossProjectDirDialog, bossShortcutLabel, clearBossHomeIntent, closeBossDirDialog, getBossDirDialogState, getBossThreads, hasBossHomeIntent, markBossHomeIntent, setBossDirChosen, setBossHomeThreadId, setBossPending, subscribeBossDirDialog, subscribeBossThreads } from "../../boss-group-view";
 /* ⛔ 中枢登记守卫要认「这是不是群聊伙伴会话」（伙伴永远不是中枢）。 */
 import { getTeamTalkThreads, subscribeTeamTalkThreads } from "../../../lib/team-talk-threads.mjs";
 import { FunctionMenu, FunctionMenuEditorHost, FunctionMenuTourHost, maybeShowFunctionMenuTour, setFunctionMenuActionHandler, setFunctionMenuSettingsOpener, setFunctionMenuSettingsTargets, useFunctionMenuConfig } from "../../function-menu";
@@ -22,6 +22,7 @@ import { getEntityTagState, openTagEditor, subscribeEntityTags } from "../../../
 import { getThreadRowColors, subscribeThreadRowColors } from "../../../lib/thread-row-colors.mjs";
 import { setDialogAnchor, type DialogAnchorRect } from "../../../lib/dialog-anchor";
 import { EntityTagEditorHost } from "../../../components/EntityTagEditor";
+import { AnchorPopover } from "../../../components/AnchorPopover";
 import { useShortcuts } from "../../shortcuts";
 import { bindingMatches } from "../../../lib/shortcut-catalog.mjs";
 import { isMacPlatform } from "../../../lib/is-mac-platform";
@@ -200,6 +201,9 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
      ⇒ 还没建群时用 localStorage 里的 `homeId` 当锚点：**同一个指挥中枢一直走**，
         ⛔ 不每点一次就多一个「未命名任务」（用户 10-25 第二点）。 */
   const bossThreads = useSyncExternalStore(subscribeBossThreads, getBossThreads);
+  /* 12-30：项目看板合并入口 —— 点击弹出「归属」气泡（个人看板 / 项目协同 两个选项，AnchorPopover portal 贴按钮右侧）。 */
+  const [boardPickOpen, setBoardPickOpen] = useState(false);
+  const boardPickBtnRef = useRef<HTMLButtonElement>(null);
   const accountAccess = useHubAccountAccess();
   /* ⛔⛔ 11-13 用户（截图外挂会话）：「外面还是会显示那个伙伴会话，就是成员艾特成员的时候，
      这里会显示调度会话，离谱」。
@@ -358,7 +362,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
          会话还没建出来（thread id 未分配）⇒ 暂存 pendingDir，会话建成后再按 id 落位。 */
       setBossDirChosen(dir, currentThreadId);
       setBossPending(true);                        // 空态继续显示中枢引导卡
-      bossHomePending.current = true;              // 这个新会话登记为指挥中枢（拿到 id 后）
+      markBossHomeIntent();              // 这个新会话登记为指挥中枢（拿到 id 后）
     } catch (error) {
       /* ⛔ 不许再静默：失败要把原因写在弹窗里（"点了没反应"是最难自查的一类故障）。
          常见两种：① 主进程那条通道没有实现（invoke 到空 handler ⇒ 直接 reject）；
@@ -376,22 +380,22 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
      选下面任意一条老指挥中枢，上面就跟着亮（前几轮已为此返工过一次），用户这次要求彻底去掉。
      ⇒ 按钮恒为普通态；当前会话的身份只由**会话列表里的选中行**表达。
      ⛔ 别再引入任何 `bossOn` 之类的派生高亮。 */
-  /* 点「指挥中枢」新建的那个会话，等它拿到 id 后记成 home（首条消息发出后引擎才分配）。 */
-  const bossHomePending = useRef(false);
+  /* 点「协作模式」新建的那个会话，等它拿到 id 后记成 home（首条消息发出后引擎才分配）。
+     12-30：意图标记挪进 boss-threads-store（普通会话欢迎界面的「协作模式」按钮也走同一份）。 */
   useEffect(() => {
-    if (!bossHomePending.current || !currentThreadId) return;
-    /* ⛔⛔ 11-09 用户截图「伙伴会话还被识别成中枢会话」：这个 ref 是**全局意图**，
-       点了中枢后改点别的已有会话时它仍为真 ⇒ 把那条会话误登记成中枢。
-       ⇒ 登记前两道闸：① 中枢过渡态已经被清掉（切过别的会话）⇒ 作废；
-                          ② 目标会话是群聊伙伴会话 ⇒ 永远不是中枢，作废。 */
+    if (!currentThreadId || !hasBossHomeIntent()) return;
+    /* ⛔⛔ 11-09 用户截图「伙伴会话还被识别成中枢会话」：这个意图是**全局**的，
+       点了协作模式后改点别的已有会话时它仍为真 ⇒ 把那条会话误登记成协作模式。
+       ⇒ 登记前两道闸：① 过渡态已经被清掉（切过别的会话）⇒ 作废；
+                          ② 目标会话是群聊伙伴会话 ⇒ 永远不是协作模式，作废。 */
     const boss = getBossThreads();
     const isPartner = Boolean(getTeamTalkThreads().byId[currentThreadId]);
     if (!boss.pending || isPartner) {
-      bossHomePending.current = false;
+      clearBossHomeIntent();
       return;
     }
     setBossHomeThreadId(currentThreadId);
-    bossHomePending.current = false;
+    clearBossHomeIntent();
   }, [currentThreadId]);
   const {
     setWorkspace,
@@ -621,7 +625,7 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
           点项目新建，标签页换了、界面却还卡在中枢引导卡）。所以中枢入口必须**在它之后**置 true，
           否则刚置上就被它清掉、按钮点了进不去欢迎界面。
        ⛔ 会话是在**选定项目地址之后**才真正建（引擎发首条消息时才分配 id），这里只把界面切过去。 */
-    bossHomePending.current = true;              // 这个新会话登记为指挥中枢（拿到 id 后）
+    markBossHomeIntent();              // 这个新会话登记为指挥中枢（拿到 id 后）
     startNewThread({ boss: true });              // ⛔ 每次都是全新会话；boss=true ⇒ 未选地址的提示用琥珀色
     setBossPending(true);                        // 必须在 startNewThread 之后（它会清这个标记）
     /* ⛔⛔ 10-25 用户令：「不要进指挥欢迎界面就弹，改成点击那个选项再弹」
@@ -946,40 +950,73 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                   <>
                     <button
                       className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                      title={`新建指挥中枢（${bossShortcutLabel()}）：先选项目地址，再进欢迎界面；可建多个、互不干扰`}
+                      title={`新建协作模式会话（${bossShortcutLabel()}）：先选项目地址，再进欢迎界面；可建多个、互不干扰`}
                       onClick={() => openBossSession()}
                     >
-                      <Crown size={15} /><span>指挥中枢</span><kbd className="quick-kbd">{bossShortcutLabel()}</kbd>
+                      <Crown size={15} /><span>协作模式</span><kbd className="quick-kbd">{bossShortcutLabel()}</kbd>
                     </button>
-                    {/* 10-05 用户令：群聊入口放在「指挥中枢」下面（独立板块 src/features/harness-team）
-                        11-07 用户令：「把群组改名为『工作伙伴』，会话标签保持不变」——
-                        只改这个入口的名字；侧栏会话上的「群调度」标记不动（那是"这条会话哪来的"）。 */}
+                    {/* 10-05 用户令：群聊入口放在「协作模式」下面（独立板块 src/features/harness-team）
+                        12-30 用户令：入口名从「工作伙伴」改回「群聊」；侧栏会话上的「群调度」标记不动（那是"这条会话哪来的"）。 */}
                     <button
                       className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                      title="工作伙伴：团队成员 + 伙伴，@ 一下就派活"
+                      title="群聊：团队成员 + 伙伴，@ 一下就派活"
                       onClick={() => { void window.codex.popoutTeam(); }}
                     >
-                      <MessagesSquare size={15} /><span>工作伙伴</span>
+                      <MessagesSquare size={15} /><span>群聊</span>
                     </button>
                   </>
                 ) : null}
-                {featureAllowed(accountAccess, "project-hub") ? (
-                  <button
-                    className="sidebar-tab sidebar-quick-btn"
-                    title="项目协同：甲方多厂家项目总控——提交审核、会议决议、里程碑/交付物、记忆治理与外部系统对账"
-                    onClick={() => { setSettingsPage("project-hub"); setSettingsOpen(true); }}
-                  >
-                    <Briefcase size={15} className="ic-cyan" /><span>项目协同</span>
-                  </button>
-                ) : null}
-                {/* 12-30 用户令：个人看板单独入口——个人能力（不依赖登录 / 团队模式 / 项目协同开关），免登录直接可用。 */}
+                {/* 12-30 用户令：项目协同 + 个人看板合并成「项目看板」一个入口 —— 点击在按钮右侧弹出归属气泡，
+                    由用户选进「个人看板」（个人能力、免登录）或「项目协同」（普通账号未开放项目协同上级联隐藏该项）。 */}
                 <button
-                  className="sidebar-tab sidebar-quick-btn"
-                  title="个人看板：个人项目可视化看板——Git 提交 + 开发时间线按天/开发者汇总、需审查高亮（免登录、不依赖团队模式）"
-                  onClick={() => { setSettingsPage("myboard"); setSettingsOpen(true); }}
+                  ref={boardPickBtnRef}
+                  className="sidebar-tab sidebar-quick-btn sidebar-quick-board"
+                  aria-haspopup="menu"
+                  aria-expanded={boardPickOpen}
+                  title="项目看板：点击选择归属 —— 个人看板（Git 提交 + 开发时间线，免登录）或 项目协同（甲方多厂家项目总控）"
+                  onClick={() => setBoardPickOpen((v) => !v)}
                 >
-                  <History size={15} className="ic-green" /><span>个人看板</span>
+                  <Briefcase size={15} className="ic-cyan" /><span>项目看板</span>
+                  <ChevronRight size={12} className="sidebar-quick-sub-arrow" />
                 </button>
+                <AnchorPopover
+                  open={boardPickOpen}
+                  anchor={boardPickBtnRef.current}
+                  onClose={() => setBoardPickOpen(false)}
+                  ignoreRef={boardPickBtnRef}
+                  axis="x"
+                  prefer="right"
+                  align="center"
+                  width={232}
+                  height={176}
+                  gap={10}
+                  className="board-pick-bubble"
+                  role="menu"
+                  ariaLabel="项目看板归属"
+                >
+                  <div className="board-pick-title">项目看板 · 选归属</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-pick-item"
+                    onClick={() => { setBoardPickOpen(false); setSettingsPage("myboard"); setSettingsOpen(true); }}
+                  >
+                    <History size={15} className="ic-green" />
+                    <span className="board-pick-text"><b>个人看板</b><small>Git 提交 + 开发时间线 · 免登录</small></span>
+                  </button>
+                  {featureAllowed(accountAccess, "project-hub") ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="board-pick-item"
+                      onClick={() => { setBoardPickOpen(false); setSettingsPage("project-hub"); setSettingsOpen(true); }}
+                    >
+                      <Briefcase size={15} className="ic-cyan" />
+                      <span className="board-pick-text"><b>项目协同</b><small>甲方多厂家项目总控 · 提交审核 / 会议 / 记忆</small></span>
+                    </button>
+                  ) : null}
+                </AnchorPopover>
+
                 {/* 12-25：收件箱（异步消息 + 唤醒），未读角标实时更新。 */}
                 {!sidebarCollapsed && <InboxLauncher onNotice={(title, detail) => showToast(title, detail)} onOpenSettings={(page) => onOpenSettings?.(page)} />}
                 {/* 11-18 用户令：「把自媒体工作台和功能拓展放到功能入口里面」

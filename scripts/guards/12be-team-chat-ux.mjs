@@ -328,8 +328,8 @@ const catalog = [
   const sidebar = codeOnly(read("src/features/app-view/AppView/01-sidebar-shell.tsx"));
   const models = read("src/lib/team-models.mjs");
   const sop = read("electron/expert-teams/06-team-tools.ts");
-  ok(/<span>工作伙伴<\/span>/.test(sidebar) && !/<span>群聊<\/span>/.test(sidebar),
-    "侧栏入口叫「工作伙伴」（⛔ 会话上的「群调度」标签不动）");
+  ok(/<span>群聊<\/span>/.test(sidebar) && !/<span>工作伙伴<\/span>/.test(sidebar),
+    "侧栏入口叫「群聊」（12-30 用户令：由「工作伙伴」改回；⛔ 会话上的「群调度」标签不动）");
   ok(/export function collaborationProtocolLines/.test(models)
     && /collaborationProtocolLines\(role\)/.test(models)
     && /const teamLike = allKids\.length > 0/.test(models),

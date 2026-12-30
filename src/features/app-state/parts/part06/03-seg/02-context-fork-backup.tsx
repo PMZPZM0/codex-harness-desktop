@@ -17,7 +17,7 @@ import type { Bag } from "../../bag-types";
 /* ⛔ 新建**普通**会话 = 离开「欢迎界面」那个过渡态（10-25 用户实测：
    「我在指挥欢迎界面，点这个项目上的新建他不会跳转到普通会话的欢迎界面」）。
    `pending` 是「下一条会话是中枢」的标记，只有中枢入口该置它 ⇒ 这里统一清掉。 */
-import { setBossPending } from "../../../../boss-group-view";
+import { getBossThreads, markBossHomeIntent, setBossPending } from "../../../../boss-group-view";
 
 /** bag 分片 06c2：上下文/分叉/备份。复制图片时本地图走主进程写剪贴板（渲染层 fetch 自定义协议拿不到 blob），http 图才用 fetch + ClipboardItem。 */
 export function usePart06c2(bag: Bag) {
@@ -346,5 +346,18 @@ bag.importConversationMarkdown = importConversationMarkdown as typeof bag.import
 bag.startNewThread = startNewThread as typeof bag.startNewThread;
 
 
-  return { copyImage, quoteMessage, cancelQuote, addContextItem, removeContextItem, addSkillReference, dispatchMentions, setDispatchMentions, addDispatchMention, removeDispatchMention, clearDispatchMentions, createDispatchSubagent, dispatchMentionBlock, onPromptChange, forkFromTurn, exportThreadsBackup, importThreadsBackup, exportThreadsMarkdown, forkThreadFromSidebar, importConversationMarkdown, startNewThread };
+  /** 12-30：协作模式入口（普通会话欢迎界面的「协作模式」按钮走这里；与侧栏「协作模式」同一套语义）：
+   *  先记 home 意图 → 起全新空会话（boss=true）→ **之后**置 pending（顺序不能反，startNewThread 会清 pending）；
+   *  已经停在「待建协作模式且还没落 id」的欢迎界面时重复点不重置（保留输入）。 */
+  function openBossSession() {
+    const current = String(bag.threadRef.current?.id ?? "");
+    if (getBossThreads().pending && !current) return;
+    markBossHomeIntent();
+    startNewThread({ boss: true });
+    setBossPending(true);
+  }
+bag.openBossSession = openBossSession as typeof bag.openBossSession;
+
+
+  return { copyImage, quoteMessage, cancelQuote, addContextItem, removeContextItem, addSkillReference, dispatchMentions, setDispatchMentions, addDispatchMention, removeDispatchMention, clearDispatchMentions, createDispatchSubagent, dispatchMentionBlock, onPromptChange, forkFromTurn, exportThreadsBackup, importThreadsBackup, exportThreadsMarkdown, forkThreadFromSidebar, importConversationMarkdown, startNewThread, openBossSession };
 }

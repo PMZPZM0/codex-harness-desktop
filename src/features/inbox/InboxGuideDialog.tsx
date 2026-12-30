@@ -22,12 +22,12 @@ const TABS: Array<{ id: GuideTab; label: string }> = [
 ];
 
 const TOOLS_DOC: Array<{ name: string; desc: string }> = [
-  { name: "mailbox_send", desc: "规范发信：校验收件人 / 分类 / 主题前缀 / 标准正文分节，再走统一收件箱路由（可唤醒目标会话 / 派活 CLI / 落工作伙伴群 / 仅入箱）。" },
+  { name: "mailbox_send", desc: "规范发信：校验收件人 / 分类 / 主题前缀 / 标准正文分节，再走统一收件箱路由（可唤醒目标会话 / 派活 CLI / 落群聊 / 仅入箱）。" },
   { name: "mailbox_list", desc: "列出本机收件箱邮件：按分类（category）、未读（unreadOnly）、时间（since）、条数过滤，返回 id / 状态 / 分类 / 发件人 / 主题 / 时间。" },
   { name: "mailbox_read", desc: "按 id 读一封邮件全文（发件人、分类、主题、正文、关联线索），默认顺手标已读。" },
   { name: "mailbox_reply", desc: "回复某封邮件：自动 to=原发件人、主题加 Re:、replyTo 关联原邮件（保持线程）；回复任务/提问默认用 [回执] 规范。" },
   { name: "mailbox_status", desc: "改邮件状态：标已读 / 未读，或改分类（如把误分类邮件改为 [项目]）。" },
-  { name: "agent_message", desc: "既有通用沟通工具（仍可用）：发到中枢 / 工作伙伴群 / 会话 / CLI 智能体 / 用户，默认唤醒对方；日常规范发信优先用 mailbox_send。" },
+  { name: "agent_message", desc: "既有通用沟通工具（仍可用）：发到协作模式 / 群聊 / 会话 / CLI 智能体 / 用户，默认唤醒对方；日常规范发信优先用 mailbox_send。" },
 ];
 
 const THIRD_PARTY: Array<{ name: string; mode: string; free: string; connect: string; good: string; caution: string }> = [

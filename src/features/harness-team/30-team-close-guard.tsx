@@ -50,17 +50,17 @@ export function TeamCloseGuard({ busyByGroup, liveByGroup }: {
     void window.codex.windowClose?.();
   };
   return createPortal(
-    <div className="close-confirm-backdrop" role="dialog" aria-modal="true" aria-label="关闭工作伙伴窗口">
+    <div className="close-confirm-backdrop" role="dialog" aria-modal="true" aria-label="关闭群聊窗口">
       <div className="close-confirm-card">
         <div className="close-confirm-head">
-          <span className="close-confirm-title">关闭工作伙伴窗口？</span>
+          <span className="close-confirm-title">关闭群聊窗口？</span>
           <button type="button" className="close-confirm-x" onClick={() => setOpen(false)} aria-label="取消">
             <X size={15} />
           </button>
         </div>
         <p className="close-confirm-desc">
           还有 <strong>{active.length}</strong> 个群的任务在运行。关闭这个窗口<strong>不会中断</strong>它们（后台继续跑），
-          只是暂时看不到进度；重新打开工作伙伴就能接着看。
+          只是暂时看不到进度；重新打开群聊就能接着看。
         </p>
         <div className="close-confirm-actions">
           <button type="button" className="close-confirm-btn" onClick={() => setOpen(false)}>取消</button>

@@ -37,20 +37,20 @@ export const SESSION_KINDS = ["normal", "hub", "expertTeam", "expert", "workPart
 /** 类型 → 展示文案（顶栏限制提示 / 记忆中心 / 日志共用，⛔ 别在别处再写一份）。 */
 export const SESSION_KIND_LABEL = {
   normal: "普通会话",
-  hub: "指挥中枢",
+  hub: "协作模式",
   expertTeam: "专家团会话",
   expert: "专家会话",
-  workPartner: "工作伙伴会话",
+  workPartner: "群聊会话",
   delegate: "被调度的子会话",
 };
 
 /** 类型 → 一句话说明（给用户看的「为什么这里没有那个能力」）。 */
 export const SESSION_KIND_HINT = {
   normal: "你自己的项目会话：可派活、可建群、可建定时任务、可写知识库",
-  hub: "指挥中枢：普通会话 + boss 角色 + 群归属；记忆与工作区走自己的中枢目录",
+  hub: "协作模式：普通会话 + boss 角色 + 群归属；记忆与工作区走自己的中枢目录",
   expertTeam: "专家团里的会话：只在团内协作，不对外派活、不建定时、不写知识库",
   expert: "单个专家的直达会话：专家自己的记忆独立一份，不对外派活",
-  workPartner: "工作伙伴群的伙伴会话：只关对外派活；团内节奏（定时任务）与知识库照旧",
+  workPartner: "群聊里的伙伴会话：只关对外派活；团内节奏（定时任务）与知识库照旧",
   delegate: "被派活开的临时子会话：只干这一件活，不派活、不建定时、不写知识库",
 };
 

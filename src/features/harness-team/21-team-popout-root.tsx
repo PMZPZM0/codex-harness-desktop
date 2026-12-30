@@ -20,7 +20,7 @@ export function TeamPopoutRoot({ app }: { app: HarnessAppApi }) {
   useEffect(() => {
     teamChatOpen.set(true);
     document.body.classList.add("is-team-popout");
-    document.title = "工作伙伴";
+    document.title = "群聊";
     return () => {
       document.body.classList.remove("is-team-popout");
       teamChatOpen.set(false);

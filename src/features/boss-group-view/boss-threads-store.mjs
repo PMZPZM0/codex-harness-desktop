@@ -91,6 +91,14 @@ export function renameBossSessionId(previousId, nextId) {
   } catch { /* 隐私模式：忽略 */ }
 }
 
+/* 12-30：点「协作模式」（侧栏入口或普通会话欢迎界面的模式切换按钮）后的过渡意图：
+   新建的空会话拿到 id 后要登记成协作模式 home。原先是侧栏组件内的 ref，
+   欢迎界面也要能进协作模式 ⇒ 挪成 store 模块级标记，两处入口共用同一份。 */
+let homeIntent = false;
+export function markBossHomeIntent() { homeIntent = true; }
+export function hasBossHomeIntent() { return homeIntent; }
+export function clearBossHomeIntent() { homeIntent = false; }
+
 /** 「刚点指挥中枢、还没群也没 home」的过渡态：空会话要显示中枢欢迎语（10-25 用户令）。 */
 export function setBossPending(pending) {
   state = { ...state, pending: Boolean(pending) };

@@ -30,8 +30,8 @@ export const COMM_CHANNELS = ["tool", "outbox", "hub", "partner", "cli", "schedu
 export const COMM_CHANNEL_LABELS = {
   tool: "智能体工具",
   outbox: "CLI 投递",
-  hub: "指挥中枢",
-  partner: "工作伙伴",
+  hub: "协作模式",
+  partner: "群聊",
   cli: "CLI 智能体",
   scheduler: "定时任务",
   projecthub: "项目协同",
@@ -43,8 +43,8 @@ export const COMM_PEER_KIND_LABELS = {
   user: "用户",
   agent: "默认智能体",
   cli: "CLI 智能体",
-  hub: "中枢会话",
-  partner: "工作伙伴",
+  hub: "协作模式会话",
+  partner: "群聊",
   scheduler: "定时任务",
   system: "系统",
 };
@@ -85,9 +85,9 @@ export function parseCommTarget(to) {
   const lower = raw.toLowerCase();
   if (!raw) return { kind: "empty", value: "" };
   if (lower === "user" || raw === "我" || raw === "用户" || raw === "管理员") return { kind: "user", value: raw };
-  if (raw === "中枢" || raw === "指挥中枢" || lower === "hub" || lower === "boss") return { kind: "hub", value: raw };
+  if (raw === "中枢" || raw === "指挥中枢" || raw === "协作模式" || lower === "hub" || lower === "boss") return { kind: "hub", value: raw };
   /* 12-26 审查 L3：带群名的精确寻址（多中枢时必须用它，⛔ 不能靠 live[0] 猜）。 */
-  const hubNamed = /^(?:中枢|指挥中枢|hub|boss)\s*[:：]\s*(.+)$/i.exec(raw);
+  const hubNamed = /^(?:中枢|指挥中枢|协作模式|hub|boss)\s*[:：]\s*(.+)$/i.exec(raw);
   if (hubNamed) return { kind: "hub", value: hubNamed[1].trim() };
   const partner = /^(?:partner|伙伴|群)\s*[:：]\s*(.+)$/i.exec(raw);
   if (partner) return { kind: "partner", value: partner[1].trim() };
@@ -104,8 +104,8 @@ const WAKE_METHOD_LABELS = {
   queue: "已进消息队列",
   orca: "已投给 CLI 会话",
   "orca-dispatch": "已派给 CLI 子会话",
-  partner: "已送达工作伙伴群",
-  hub: "已送达中枢会话",
+  partner: "已送达群聊",
+  hub: "已送达协作模式会话",
 };
 
 /**
