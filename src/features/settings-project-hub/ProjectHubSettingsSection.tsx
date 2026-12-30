@@ -270,6 +270,12 @@ export function ProjectHubSettingsSection({ onNotice, openAppConfirm, onOpenTeam
             </p>
             {onOpenTeamPage ? <button type="button" className="secondary-setting" onClick={onOpenTeamPage}>去「登录与团队」开通团队模式</button> : null}
             <button type="button" className="phub-link-btn" onClick={() => setGuideOpen(true)}>查看详细使用说明（服务器部署 / 局域网用法）</button>
+            {hasDemo ? (
+              <div className="phub-disabled-actions">
+                <button type="button" className="secondary-setting" disabled={Boolean(busy)} onClick={() => void exitDemo()}>退出示例</button>
+                <span className="phub-muted">清除示例项目（DEMO-*）及其示例 Git 仓库、开发记录与时间线；你自己的项目不受影响。</span>
+              </div>
+            ) : null}
             <p className="phub-muted">开启团队协作后页签栏会包含「<b>个人看板</b> / 提交审核 / 会议与决议 / 开发记录 / 记忆治理」等；个人看板另有独立入口（侧栏「个人看板」）。</p>
           </div>
         </div>

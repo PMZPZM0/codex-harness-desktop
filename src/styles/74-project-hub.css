@@ -580,3 +580,7 @@ button.phub-kpi:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(
 .phub-board-repo-label { flex: none; font-weight: 600; color: var(--text); }
 .phub-board-repo-input { flex: 1 1 260px; min-width: 180px; font-size: 11.5px; padding: 5px 8px; }
 .phub-board-repo .phub-head-btn { flex: none; }
+
+/* ── 12-30 项目协同未开启页也提供「退出示例」（与个人看板、已开启页一致） ── */
+.phub-disabled-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.phub-disabled-actions .phub-muted { margin: 0; font-size: 11px; }

@@ -583,6 +583,8 @@ ok(
       && /store\.timelineSummaries\.push/.test(read("electron/project-hub-demo.ts")) && /store\.reviewMarks\.push/.test(read("electron/project-hub-demo.ts"))
       && /"channel": "projecthub:exit-demo"/.test(manifest) && /projecthub:exit-demo/.test(ipc) && /projectHubExitDemo/.test(read("electron/preload.ts"))
       && /退出示例/.test(page) && /projectHubExitDemo/.test(page) && /const hasDemo =/.test(page)
+      && /phub-disabled-actions/.test(page) && /\.phub-disabled-actions/.test(css)
+      && /hasDemo \? \(\s*\n?\s*<div className="phub-disabled-actions">/.test(page)
       && /projectHubExitDemo/.test(read("electron/project-hub.ts")) && /demo\?: boolean/.test(libTypes);
   })(),
   "个人项目可视化看板：纯规则层（Git 解析/归类/审查启发式/统一时间线合并 + 暂无 Git 提交记录提示）、Git 读取（bundledGit 读本地仓库）、store 三类数据与快照/级联删除、projecthub:timeline 通道（manifest/preload/d.ts）、共享 store + AI 维护工具 project_timeline（view/add_event/set_summary/mark_review；引擎与 CLI 共用）、看板页签（切换项目即刷新、按天按开发者汇总、需审查高亮、无仓库仅开发时间线）、个人看板免登录/免团队模式/免开关（未开启态直接展示 + 项目选择/新建/载入示例/看板内关联本地仓库 + 个人模式工具面暴露 project_timeline）",
