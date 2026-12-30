@@ -37,6 +37,15 @@ test("欢迎页历史项目菜单：向上气泡弹窗 + 两列网格可滚动 +
   assert.match(css, /\.welcome-cwd-menu button\.welcome-cwd-clear \{/, "清空按钮缺样式");
   assert.match(src, /welcome-cwd-tail/, "气泡缺指向 chip 的小尾巴");
   assert.match(src, /welcome-cwd-picker" ref=\{welcomeCwdPickerRef\}/, "缺外部点击/Esc 关闭的容器 ref");
+  // 12-30 顶部展示不出：测剩余空间，放不下翻到下方并限高（网格内部滚动）
+  assert.match(src, /welcomeCwdMenuLayout/, "缺气泡自适应布局状态");
+  assert.match(src, /window\.innerHeight - rect\.bottom/, "未测 chip 下方剩余空间");
+  assert.match(src, /rect\.top - MARGIN - GAP/, "未测 chip 上方剩余空间");
+  assert.match(src, /placement === "up" \? above : below/, "未按上下剩余空间择向");
+  assert.match(src, /maxHeight: `\$\{welcomeCwdMenuLayout\.maxHeight\}px`/, "未把限高写进气泡样式");
+  assert.match(css, /\.welcome-cwd-menu\.is-down \{ top: calc\(100% \+ 14px\); bottom: auto; \}/, "缺向下展开样式");
+  assert.match(css, /\.welcome-cwd-menu \{[\s\S]*?display: flex;[\s\S]*?flex-direction: column;/, "气泡需纵向 flex 才能让网格先收缩");
+  assert.match(css, /\.welcome-cwd-grid \{[\s\S]*?flex: 0 1 auto;[\s\S]*?min-height: 0;/, "网格区缺可收缩声明");
   // 反例护栏：不许写死非语义颜色
   const block = css.slice(css.indexOf(".welcome-cwd-picker"), css.indexOf("── /plan 方案审阅卡"));
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, "welcome-cwd 样式块不许出现写死色值");

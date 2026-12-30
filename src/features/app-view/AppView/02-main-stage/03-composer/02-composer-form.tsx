@@ -528,6 +528,32 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
     for (const [cwd] of projectGroups) add(cwd);
     return list;
   })();
+  /* 12-30 用户反馈「上面容易展示不出来」：气泡默认向上弹，窗口较矮 / 输入框靠上时
+     顶部会被窗口边界裁掉。开弹窗时量 chip 上下剩余空间：上方放得下就向上（超出则
+     把高限定在剩余空间内，由网格区内部滚动），上方不够且下方更宽裕才翻到下方。 */
+  const [welcomeCwdMenuLayout, setWelcomeCwdMenuLayout] = useState<{ placement: "up" | "down"; maxHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!welcomeCwdMenuOpen) { setWelcomeCwdMenuLayout(null); return; }
+    const picker = welcomeCwdPickerRef.current;
+    const chip = picker?.querySelector<HTMLElement>(".welcome-cwd-chip");
+    if (!picker || !chip) return;
+    const update = () => {
+      const menu = picker.querySelector<HTMLElement>(".welcome-cwd-menu");
+      const rect = chip.getBoundingClientRect();
+      const MARGIN = 12; // 距窗口上下沿留白
+      const GAP = 16;    // 菜单与 chip 的间距（含小尾巴）
+      const above = Math.floor(rect.top - MARGIN - GAP);
+      const below = Math.floor(window.innerHeight - rect.bottom - MARGIN - GAP);
+      const desired = menu ? Math.ceil(menu.scrollHeight) : 320;
+      const placement: "up" | "down" = above >= desired || above >= below ? "up" : "down";
+      const space = Math.max(0, placement === "up" ? above : below);
+      const maxHeight = Math.min(desired, space);
+      setWelcomeCwdMenuLayout((prev) => (prev && prev.placement === placement && prev.maxHeight === maxHeight ? prev : { placement, maxHeight }));
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [welcomeCwdMenuOpen, historyProjects.length, workspace, welcomeScratchDir]);
   /** 项目显示名：与侧栏一致，优先本地改过的项目名，其次目录末段。 */
   const projectLabelOf = (cwd: string) => {
     try {
@@ -595,7 +621,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                             </button>
                             {welcomeCwdMenuOpen && (
                               /* 12-30 用户令：向下长列表盖住输入框，改成向上弹出的气泡弹窗（两列网格 + 底部操作区）。 */
-                              <div className="welcome-cwd-menu" role="menu" aria-label="切换项目地址">
+                              <div className={`welcome-cwd-menu${welcomeCwdMenuLayout?.placement === "down" ? " is-down" : ""}`} role="menu" aria-label="切换项目地址" style={welcomeCwdMenuLayout ? { maxHeight: `${welcomeCwdMenuLayout.maxHeight}px` } : undefined}>
                                 <span className="welcome-cwd-tail" aria-hidden />
                                 <div className="welcome-cwd-head">
                                   <span className="welcome-cwd-menu-label">历史项目地址</span>

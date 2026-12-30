@@ -1196,6 +1196,8 @@
   bottom: calc(100% + 14px);
   top: auto;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
   width: min(496px, calc(100vw - 28px));
   min-width: 0;
   padding: 10px 10px 9px;
@@ -1203,6 +1205,16 @@
   background: var(--bg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
+}
+/* 上方空间不足时由 JS 翻到下方：贴着 chip 下沿展开，尾巴改朝上。 */
+.welcome-cwd-menu.is-down { top: calc(100% + 14px); bottom: auto; }
+.welcome-cwd-menu.is-down .welcome-cwd-tail {
+  top: -6px; bottom: auto;
+  border-right: 0; border-bottom: 0;
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  border-bottom-right-radius: 0;
+  border-top-left-radius: 3px;
 }
 /* 气泡小尾巴：指向 chip（底部朝下；白底/边框与气泡同源，压住接缝） */
 .welcome-cwd-tail {
@@ -1233,6 +1245,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
+  /* 气泡被窗口高度限高时，网格区先收缩并内部滚动，标题行与底部操作按钮始终可见。 */
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: clamp(96px, 26vh, 204px);
   overflow-y: auto;
   overscroll-behavior: contain;

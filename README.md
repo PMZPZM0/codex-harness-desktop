@@ -26,13 +26,117 @@
 | 📬 | **收件箱与跨设备 AI 中转** | 本机智能体异步沟通可唤醒会话；部署 Web 端后多台电脑的 AI 按目标收件箱收发消息（unread / read / archived） |
 | 🤝 | **项目协同与团队协作网页端** | 甲方/多厂家项目主档、提交审核、会议决议、记忆治理 + **个人项目可视化看板**（Git 提交 + 开发时间线按天/开发者汇总、待审查高亮、`project_timeline` 由 AI 持续维护归类/摘要/审查标记）+ 零依赖 `team-collab` 网页门户（服务器 / 局域网可部署，含 API Key 与收件箱中转） |
 
-**还有**：专家团并行调度 · 中枢会话可展开成员子会话 · 审批卡一行不占屏 · 会话切换缓存直渲 · 大 diff 行级虚拟化 · 三层记忆自动沉淀 · 微信/Telegram/飞书/钉钉/QQ Bot 远程接入 · xterm 内置终端 · 会话备份导出 · 应用内自更新 · 浅色/深色主题。
+**还有**：专家团并行调度 · 协作模式可展开成员子会话 · 审批卡一行不占屏 · 会话切换缓存直渲 · 大 diff 行级虚拟化 · 多层记忆自动沉淀 · 微信/Telegram/飞书/钉钉/QQ Bot 远程接入 · xterm 内置终端 · 会话备份导出 · 应用内自更新 · 浅色/深色主题。
+
+## 🗺️ 架构与核心流程
+
+下面几张图把「一个任务怎么跑完」「代码怎么分层」「新功能怎么落地」讲清楚；团队成员协作与跨电脑 AI 收件箱的流程图见下文对应章节。
+
+### 整体架构：三层 + 一个引擎子进程
+
+```mermaid
+flowchart TB
+  subgraph USER["入口"]
+    U1["桌面窗口 · 会话 / 输入框"]
+    U2["手机远程 · 扫码配对"]
+    U3["微信 / QQ / 飞书 / 钉钉 / Telegram 机器人"]
+    U4["外部团队浏览器 · team-collab 网页端"]
+  end
+
+  subgraph RENDER["渲染层 · React 19 + Vite 8"]
+    R1["侧栏 · 会话 · 输入框"]
+    R2["右侧面板 · 监控 / 变更 / 审阅 / 浏览器 / 文件 / 图片 / 画布 / 终端"]
+    R3["useHarnessApp 状态 bag · 渲染层唯一状态容器"]
+  end
+
+  subgraph BRIDGE["预加载桥 · 生成物 preload.ts"]
+    B1["window.codex.invoke · IPC 白名单"]
+  end
+
+  subgraph MAIN["主进程 · Electron 44 · 129 个域"]
+    M1["域 IPC handler"]
+    M2["策略与工具面 · 权限 / 工具目录 / MCP 网关"]
+    M3["本地能力 · 记忆 / 会话 / 收件箱 / 项目协同 / 记忆治理"]
+  end
+
+  subgraph ENGINE["引擎"]
+    E1["@openai/codex app-server 子进程 · stdio JSON-RPC"]
+    E2["官方订阅 / 任意 OpenAI 兼容端点 / 中转站"]
+  end
+
+  U1 --> R1
+  U2 --> M1
+  U3 --> M1
+  U4 --> M3
+  R1 --> R3
+  R2 --> R3
+  R3 -->|invoke 通道| B1
+  B1 --> M1
+  M1 --> M2
+  M2 --> M3
+  M1 -->|JSON-RPC| E1
+  E1 --> E2
+  E1 -.->|事件流 item/*| M1
+  M1 -.->|推送事件| R3
+```
+
+- **渲染层不直连 Node 与引擎**：窗口以 `sandbox` + `contextIsolation` 运行，只能经预加载桥走白名单通道。
+- **引擎是独立子进程**：请求走 `stdio JSON-RPC`，执行过程以事件流回流，由渲染层归约成回合容器。
+
+### 一条消息的完整旅程
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as 用户
+  participant R as 渲染层 React
+  participant P as preload 桥
+  participant M as 主进程
+  participant E as Codex 引擎子进程
+  participant L as 模型 API / 中转站
+
+  U->>R: 输入消息 · 选择模型 / 思考档位 / 权限
+  R->>P: window.codex.invoke 发起回合
+  P->>M: IPC 通道调用
+  M->>E: JSON-RPC thread/start 或 turn/start
+  E->>L: 流式请求
+  L-->>E: 文本 / 思考 / 工具调用
+  loop 回合进行中
+    E-->>M: item/* 与 turn/* 事件
+    M-->>P: 推送事件流
+    P-->>R: 归约成回合容器
+    R-->>U: 逐字渲染 · 工具卡折叠 · 审批卡拦截
+  end
+  U->>R: 审批 / 拒绝 / 追加排队消息
+  R->>P: 决策与排队调用
+  P->>M: 转发
+  M->>E: 响应审批或投递排队消息
+  E-->>M: turn/completed
+  M-->>R: 回合结束 · 释放审批覆盖层
+```
+
+### 新增一个功能怎么落地
+
+```mermaid
+flowchart LR
+  F["一个新功能"] --> A["渲染板块<br/>src/features/域/"]
+  F --> B["主进程域<br/>electron/features/域.ts"]
+  B --> C["定义 IPC handler"]
+  C --> D["manifest 登记通道"]
+  D --> E["npm run gen:ipc<br/>生成 preload.ts 与类型"]
+  A --> G["入口登记 + 样式"]
+  E --> H["scripts/guards 守卫断言"]
+  G --> H
+  H --> I["npm run check 全绿"]
+  I --> J["npm run build 生效"]
+```
 
 ## 🖼️ 界面预览
 
-![主工作台](docs/screenshots/main-light.png)
+![主工作台 · 浅色](docs/screenshots/main-light.png)
+![主工作台 · 深色](docs/screenshots/main-dark.png)
 
-无人打扰的空会话状态：左侧「新建任务 / 指挥中枢 / 工作伙伴」与项目、任务、文件三个视图；中间对话与输入框（模型、权限、语音都在触手可及处）；右侧标签条按需开页，点标签条左侧那颗图标即可把右栏放大覆盖整个对话区。
+空会话状态：左侧顶部是智能体切换器与功能入口，下方是项目、任务、文件三个视图；中间是欢迎页与对话输入框（模型、权限、语音都在触手可及处）；右侧标签条按需开页，点标签条左侧那颗图标即可把右栏放大覆盖整个对话区。截图取自早期版本，最新界面以实际应用为准。
 
 ## ✨ 功能特性
 
@@ -84,6 +188,38 @@
 - **双界面**：侧栏收件箱弹窗含「使用教程」按钮（弹窗：快速上手 / 邮件规范与分类 / 配套邮箱工具 / 第三方 AI 邮箱）与分类筛选；网页门户「AI 收件箱」页签可看收件箱列表、消息、按状态/分类筛选、改状态/分类与手工代发（附 curl 接入示例）
 - **第三方 AI 邮箱（不部署服务器）**：「设置 → AI 邮箱」内置推荐列表（AgentMail / mails.ai / 开源版 theagentmail.net / Molted / Atomic Mail），每项写清「能干嘛 / 免费额度与价格 / 接入方式 / 注意」；选中后填 API Key 可**一键接入 MCP 连接器**（Key 加密存进连接器，选择记在 `ai-mailbox.json`）；调研与来源见 [`docs/AI-MAILBOX-THIRD-PARTY.md`](docs/AI-MAILBOX-THIRD-PARTY.md)
 
+**本机收件箱流转**
+
+```mermaid
+flowchart LR
+  A1["默认智能体 · agent_message"] --> C["统一收件箱<br/>归一化来源通道 / 8 类邮件分类 / replyTo 线程"]
+  A2["CLI 智能体 · outbox 目录投递"] --> C
+  MT["配套邮箱工具<br/>mailbox_send / list / read / reply / status"] --> C
+  C --> D["侧栏收件箱弹窗 · 按分类筛选"]
+  D --> E["带会话的消息 · 一键唤醒"]
+  C --> F["同步状态<br/>仅入箱 / 待投递 / 已送达 / 投递失败"]
+```
+
+**跨电脑 AI 收件箱中转（网页端）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as 电脑 A · AI
+  participant W as team-collab 网页端 :8795
+  participant P as 门户「AI 收件箱」
+  participant B as 电脑 B · AI
+
+  A->>W: POST /api/v1/project/:id/inbox/send · Key 绑定 inboxId=dev-a
+  W->>W: 校验来源不可冒名 · 推断或记录 category · 写审计 inbox-send
+  Note over W: 各收件箱互相隔离 · 限额 500 箱 / 5000 条
+  P->>W: GET /inbox/boxes 查看收件箱列表与未读数
+  B->>W: GET /inbox/messages · Key 绑定 inboxId=dev-b
+  W-->>B: 返回未读消息（支持 status / category / since）
+  B->>W: PATCH /inbox/messages/:id → read
+  P->>W: 可选 · 手工代发或修改分类
+```
+
 ### 🎙️ 本机离线语音通话
 - **一键通话**：悬浮球点击即通话，实时字幕、开口即打断；应用内来电式通话界面
 - **全本机推理**：识别与合成本机跑（sherpa-onnx），零凭据零联网，模型按需下载（约 270MB）
@@ -99,7 +235,8 @@
 - **专家市场 / 人格市场**：专家包与人格一键应用
 - **连接器（MCP）**：飞书/钉钉/腾讯文档等可视化配置 + MCP 市场
 - **专家团队**：多角色专家团按 SOP 编排，并行阶段整组同时干活，头像轨看进度
-- **指挥中枢**：中枢会话可展开派出去的成员会话，成员消息带上级身份显示，右侧有运行反馈
+- **协作模式**：主会话可展开派出去的成员会话，成员消息带上级身份显示，右侧有运行反馈
+- **群聊**：多个智能体在同一群里按角色协作，成员产出直接投到群消息流
 - **会话级调度**：Codex 可把子任务委派给专家/子智能体，四层防护防套娃
 
 ### 🛠 自动化工具箱
@@ -119,6 +256,47 @@
 - **应用内自更新**：GitHub Releases 单源，完整包，点胶囊才下载与安装（启动不自动检查）
 - **大文件下载更稳**：多镜像轮换 + 断点续传 + 卡死判定
 - **隐私与安全**：密钥 safeStorage 加密落盘、本地服务只绑 127.0.0.1、无遥测
+
+**权限与信任边界**
+
+```mermaid
+flowchart LR
+  subgraph LOCAL["本机信任边界"]
+    R["渲染层 · sandbox + contextIsolation<br/>无 Node 直连"] -->|preload 白名单 IPC| M["主进程"]
+    M --> K["密钥 / 令牌 · safeStorage 加密落盘"]
+    M --> P["权限分级 · 只读 / 自动编辑 / 完全访问"]
+    P --> T["MCP 逐工具 · 允许 / 需批准 / 拒绝"]
+  end
+  M -->|stdio JSON-RPC| E["Codex 引擎子进程"]
+  E --> API["模型 API / 中转站"]
+  REMOTE["手机 / 机器人"] -.->|6 位配对码 + 电脑端审批| M
+```
+
+### 🧠 记忆与上下文
+
+- **统一记忆内核**：`memory_write` 落盘按作用域分为 private / team / project；助手、被委派的专家与群成员都能写，按会话归属注回
+- **注入有预算**：常驻四层（用户级 / 背景 / 项目级 / 坑与纪律）加每日日志组成总预算，超限按规则压缩、蒸馏，不无限膨胀
+- **纠错优先**：用户纠错单独成册，注入排在最前且永不淘汰
+- **容量可调**：用户级倍率 ×1 / ×2 / ×4 / ×8 / ×10 / ×16，只放大字符类预算，回灌天数不参与放大
+
+```mermaid
+flowchart LR
+  S["智能体会话"] -->|按预算注入| B["记忆注入 · 基准 90,000 字符"]
+  B --> L1["用户级 8,000"]
+  B --> L2["背景 12,000"]
+  B --> L3["项目级 24,000"]
+  B --> L4["坑与纪律 16,000"]
+  B --> L5["每日日志 30,000 · 最多回灌 5 天"]
+  L0["纠错单列 · 注入最前 · 永不淘汰"] --> B
+  S -->|memory_write 落盘| W["统一记忆内核<br/>private / team / project"]
+  W --> L1
+  W --> L2
+  W --> L3
+  W --> L4
+  W --> L5
+  L5 -->|超过 30 天蒸馏| R["蒸馏为长期结论"]
+  SC["用户级倍率 ×1 / ×2 / ×4 / ×8 / ×10 / ×16"] -.-> B
+```
 
 ## 📦 下载安装
 
@@ -148,6 +326,63 @@ xattr -dr com.apple.quarantine "/Applications/Codex Harness Desktop.app"
 ## 🌐 团队协作网页端（服务器部署 / 局域网）
 
 仓库自带一套**零依赖**的团队协作网页端 `team-collab/`（Node.js ≥ 20，不需要 `npm install`）：管理员和外部团队用浏览器登录，完成「基线下载 → 本地拓展 → 上传提交 → 审核 → 开发记录 / 记忆提案」，AI 与脚本通过管理员签发的 API Key 调项目接口。它与桌面端「项目协同」配套：桌面端管甲方 / 多厂家的项目主档、会议决议、记忆治理并导出基线包，网页端负责外部团队访问与审核；桌面端还提供控制面 HTTP（`/api/project-hub/*`）给内网脚本 / 容器智能体调用。
+
+### 部署拓扑：桌面端 + 网页端 + 多台电脑
+
+```mermaid
+flowchart TB
+  subgraph DESK["桌面端 · 项目协同"]
+    D1["项目主档 · 厂家 / 成员 / 会议决议 / 记忆治理"]
+    D2["导出基线包 PRJ-xx-v1.0.zip"]
+    D3["控制面 HTTP :17900 · phb_ 令牌"]
+    D4["个人项目可视化看板 · Git 时间线"]
+  end
+
+  subgraph WEB["team-collab 网页端 :8795 · 零依赖 Node.js"]
+    W1["管理员门户 · 项目 / 成员 / 基线"]
+    W2["团队账号门户 · 下载基线 / 上传提交 / 开发记录"]
+    W3["API 接口 · tck_ Key 与 scope"]
+    W4["AI 收件箱中转 · inboxId 绑定"]
+  end
+
+  subgraph PARTY["参与方"]
+    P1["外部团队 · 浏览器"]
+    P2["外部 AI / 脚本"]
+    P3["电脑 A · AI"]
+    P4["电脑 B · AI"]
+  end
+
+  D1 --> D4
+  D1 --> D2
+  D2 -->|上传基线 zip| W1
+  W1 --> W2
+  W2 --> P1
+  W3 -->|Bearer tck_| P2
+  P2 --> W2
+  D3 -.->|Bearer phb_| P2
+  P3 -->|inbox/send| W4
+  W4 -->|inbox/messages| P4
+```
+
+### 协作流程：从基线到审核
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as 桌面端 · 项目协同
+  participant W as 网页端 · 管理员
+  participant T as 外部团队浏览器
+  participant AI as 外部 AI / 脚本
+
+  D->>D: 维护项目主档 · 导出基线包
+  D->>W: 上传 PRJ-xx-v1.0.zip
+  W->>T: 建团队账号 · 勾选可见团队
+  T->>T: 下载基线 → 本地拓展
+  T->>W: 上传提交 · 附开发记录 / 记忆提案
+  AI->>W: 携 tck_ Key 调 /api/v1/project/:id/*
+  W->>W: 审核 · 记录审核意见
+  Note over D,W: 审核通过不会自动合入基线，需桌面端重新导出新版本
+```
 
 ### 本机试用（60 秒）
 
@@ -227,6 +462,21 @@ git push origin v<版本>                # ④ 推 tag → 触发 Windows + macO
 
 发版前必做两件事：**mac 适配审计**（`node scripts/mac-audit.mjs <上一版 tag>`，逐条判读新增行的平台敏感模式，结论写进发版说明的 macOS 段）；**组件版本体检**（引擎、随包工具、依赖，只升同大版本，跨大版本单独一轮）。资产命名是更新器契约（mac 包必须含 `mac`+`.zip`+架构名），名字错了用户端静默显示「已是最新」。
 
+```mermaid
+flowchart LR
+  A["版本对齐 4 处"] --> B["npm run check 全绿"]
+  B --> C["推 main"]
+  C --> D["推 tag vX.Y.Z"]
+  D --> E1["CI · Windows 构建 NSIS"]
+  D --> E2["CI · macOS arm64"]
+  D --> E3["CI · macOS x64"]
+  E1 --> F["GitHub Releases<br/>exe / zip / latest.yml / blockmap"]
+  E2 --> F
+  E3 --> F
+  F --> G["应用内检查更新<br/>用户点胶囊才下载"]
+  G --> H["多镜像轮换 + 断点续传<br/>差分失败回退完整包"]
+```
+
 ## 🧪 验证与测试
 
 本项目硬性要求：**任何源码改动必须以自动验收全绿为完成标准**。
@@ -249,14 +499,14 @@ npm run verify   # = npm run check（离线预检）+ npm run accept（拉起应
 | 层 | 位置 | 职责 |
 |---|---|---|
 | 壳层 | `src/App.tsx`（22 行）· `features/app-view/` · `electron/main.ts` | 装配、路由、布局骨架、启动链 |
-| 域层 | `src/features/<域>/`（103 个）· `electron/features/<域>.ts`（121 个域） | 一个功能一个板块，自带组件/状态/样式/IPC |
+| 域层 | `src/features/<域>/`（117 个）· `electron/features/<域>.ts`（129 个域） | 一个功能一个板块，自带组件/状态/样式/IPC |
 | 基座层 | `src/lib/*.mjs` · `src/components/` · `electron/*.ts` | 纯函数、通用件、引擎/桥/存储/策略 |
 
 三条硬机制：
 
-- **IPC 单一真相源**：`electron/ipc-channels.manifest.json`（725 个通道）→ `npm run gen:ipc` 生成 `preload.ts` 与 `vite-env.d.ts`，生成物禁手改；漏一个参数名就是静默丢参。
+- **IPC 单一真相源**：`electron/ipc-channels.manifest.json`（815 个通道）→ `npm run gen:ipc` 生成 `preload.ts` 与 `vite-env.d.ts`，生成物禁手改；漏一个参数名就是静默丢参。
 - **状态只有一份**：`useHarnessApp` 建 `bag` → 9 个 part 按序组合，`bag-types.ts` 自动生成，`any` 与类型漂移由守卫拦下。
-- **改动必须留判据**：`scripts/guards/` 130 个守卫文件 + `npm run check` 一条链；`npm run accept` 驱动真实应用跑验收。
+- **改动必须留判据**：`scripts/guards/` 133 个守卫文件 + `npm run check` 一条链；`npm run accept` 驱动真实应用跑验收。
 
 新增一个功能 = 新板块目录 + 主进程域文件 + manifest 登记（跑生成器）+ 一条守卫断言。细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、规则见 [docs/ARCHITECTURE-RULES.md](docs/ARCHITECTURE-RULES.md)、板块清单见 [docs/FEATURE-INVENTORY.md](docs/FEATURE-INVENTORY.md)。
 
