@@ -171,9 +171,10 @@ ok(/HUB_ACCOUNT_FEATURES/.test(settingsSection) && /HUB_ACCOUNT_PERMISSIONS/.tes
 ok(/setHubAccountAccess\(next\.accountAccess\)/.test(gate) && /export function useHubAccountAccess/.test(gateStore)
   && /export function settingsPageLockReason/.test(gateStore) && /PAGE_FEATURE/.test(gateStore) && /PAGE_PERMISSION/.test(gateStore)
   && /settingsPageLockReason\(key, accountAccess\)/.test(navSrc) && /settingsPageLockReason\(settingsPage, accountAccess\)/.test(contentSrc)
-  && /featureAllowed\(accountAccess, "harness-team"\)/.test(sidebarSrc) && /featureAllowed\(accountAccess, "project-hub"\)/.test(sidebarSrc)
+  && /featureAllowed\(accountAccess, "project-hub"\)/.test(sidebarSrc)
+  && /featureAllowed\(accountAccess, "harness-team"\)/.test(read("src/features/app-view/AppView/02-main-stage/WelcomeModeSwitch.tsx"))
   && /该功能暂未对你的账号开放/.test(contentSrc),
-  "渲染层执行：HubAuthGate 写入生效范围；设置导航按范围隐藏未开放页并隐藏空分组；直达未开放页显示锁定说明；侧栏工作伙伴/中枢/项目协同入口按功能隐藏");
+  "渲染层执行：HubAuthGate 写入生效范围；设置导航按范围隐藏未开放页并隐藏空分组；直达未开放页显示锁定说明；侧栏项目看板气泡的项目协同项、首页三键（协作模式/进入群聊）按功能隐藏");
 
 const recoverSrc = read("scripts/hub-recover.mjs");
 ok(/reset-password/.test(recoverSrc) && /hashPassword\(password\)/.test(recoverSrc) && /validatePassword\(password\)/.test(recoverSrc)

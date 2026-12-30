@@ -433,8 +433,8 @@ if (state) {
   /* ⛔ 快捷键键位**单一真相源**：侧栏行尾 kbd 徽标 + 快捷键清单共用 boss-shortcut.ts
      （欢迎界面上一轮已按用户要求撤掉那行小字提示 ⇒ 只剩这两处消费方）。 */
   ok(/export function bossShortcutLabel/.test(read("src/features/boss-group-view/boss-shortcut.ts"))
-    && /bossShortcutLabel\(\)/.test(read("src/features/app-view/AppView/01-sidebar-shell.tsx")),
-    "BOSS 会话快捷键是**单一真相源**（侧栏 kbd 徽标走 boss-shortcut.ts）");
+    && /打开协作模式/.test(read("src/lib/shortcut-catalog.mjs")),
+    "协作模式快捷键是**单一真相源**（快捷键目录 label 打开协作模式 + boss-shortcut.ts；侧栏按钮已撤）");
   /* ⛔⛔ 10-25 用户令：「记忆板块里面加一个BOSS会话记忆板块，跟普通会话完全拆开」
      +「删除了BOSS会话，这里就同步更新，新建了就是新的」。
 
@@ -529,12 +529,13 @@ if (state) {
   ok(/ipcErrorMessageOf\(error/.test(codeOnly(read("src/features/app-view/AppView/01-sidebar-shell.tsx"))),
     "新建失败原因去掉 IPC 三层壳（`[ERR_INVOKE_FAILED] … 通道 … Error invoking remote method`）");
   const bossSideSrc = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
-  const bossBlock = bossSideSrc.slice(Math.max(0, bossSideSrc.indexOf("sidebar-quick-boss") - 2600), bossSideSrc.indexOf("sidebar-quick-boss") + 400);
+  const bossFnAnchor = bossSideSrc.indexOf("const openBossSession");
+  const bossBlock = bossFnAnchor >= 0 ? bossSideSrc.slice(Math.max(0, bossFnAnchor - 2600), bossFnAnchor + 900) : "";
   /* ⛔ 注释嵌套检测：**正则里不能出现块注释起始符**（那会把本守卫自己的注释提前闭合，
      表现为 SyntaxError: Unexpected identifier）⇒ 用字符类拼出来。 */
   const blockStart = new RegExp("\\/" + "\\*", "g");
   const nestedComment = new RegExp("\\/" + "\\*[^\\n]*\\/" + "\\*[^\\n]*\\*" + "\\/", "g");
-  ok(!(blockStart.test(bossBlock) && nestedComment.test(bossBlock)),
+  ok(bossBlock.length > 0 && !(blockStart.test(bossBlock) && nestedComment.test(bossBlock)),
     "⛔ 侧栏 BOSS 那段注释没有嵌套坏掉（之前两段块注释套在一起）");
   ok(!/openThread\(groupBoss\)/.test(bossSideSrc),
     "⛔ 点「BOSS 会话」不再「有群就跳旧群」⇒ 行为不随有没有群而变（用户实测：主仓不弹、PPcode 弹）");

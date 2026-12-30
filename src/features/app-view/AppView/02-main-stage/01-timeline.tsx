@@ -8,6 +8,7 @@ import { compactionRecordFor, compactionVersion, subscribeCompactions } from "..
 import { resolveCompactionAnchor } from "../../../../lib/compaction-anchor.mjs";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { BossThreadIntro, getBossPanelState, getBossThreads, resolveSelectedGroup, subscribeBossPanel, subscribeBossThreads } from "../../../boss-group-view";
+import { WelcomeModeSwitch } from "./WelcomeModeSwitch";
 import { avatarToneOf, AVATAR_GRADIENTS, registerThreadTeam, unregisterThreadTeam, resolveTeamMember } from "../../../../lib/entity-avatar";
 import { getCliSessionThreads, isCliSessionId, subscribeCliSession } from "../../../../lib/cli-session-store.mjs";
 import { AgentAvatar } from "../../../../components/AgentAvatar";
@@ -58,7 +59,6 @@ import {
   PenTool,
   MessageSquare,
   MessageSquarePlus,
-  MessagesSquare,
   Monitor,
   Moon,
   MoreHorizontal,
@@ -136,7 +136,6 @@ import {
   ClipboardList,
   DraftingCompass,
   FlaskConical,
-  Crown,
   TrendingUp,
   Microscope,
   Calculator,
@@ -598,7 +597,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                   {/*指挥中枢的空白态：与 timeline 同级（绝对定位相对 .timeline-wrap），
                      不进滚动内容流 —— 普通会话完全不受影响。
                      ⛔ 传入**本会话自己的 cwd** ⇒ 多个指挥中枢各显示各的项目地址（不串项）。 */}
-                  {isBossEmpty ? <BossThreadIntro /> : null}
+                  {isBossEmpty ? <BossThreadIntro modeSwitch={<WelcomeModeSwitch active="collab" onNormal={() => app.startNewThread()} onCollab={() => app.openBossSession()} onChat={() => { void window.codex.popoutTeam(); }} />} /> : null}
                   <div className={`timeline ${isEmpty ? "empty-state" : ""}`} ref={scrollRef} onScroll={onTimelineScroll} data-history-hidden={historyPlan.hiddenCount} data-history-below={historyPlan.hiddenBelow} data-history-total={historyPlan.hiddenStubs + timelineWindow.ordered.length}>
                   {/*指挥中枢的空白态是**它自己的一套**（10-25 用户令：跟欢迎界面没关系）——
                      普通会话仍走 welcome-state，这里两者互不影响。 */}
@@ -607,20 +606,14 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                       <div className="welcome-mark"><Code2 strokeWidth={0.5} size={96} /></div>
                       <h1 className="welcome-greet">{greeting}</h1>
                       <p className="welcome-sub">{greetSub}</p>
-                      {/* 12-30 用户令：普通会话欢迎界面三键切换模式（普通会话 / 协作模式 / 进入群聊）。
-                          协作模式走 app.openBossSession（与侧栏「协作模式」同一语义：新建一条协作模式会话 + 欢迎界面）；
-                          进入群聊打开群聊独立窗口（与侧栏「群聊」同一动作）。 */}
-                      <div className="welcome-mode-switch" role="group" aria-label="切换会话模式">
-                        <button type="button" className="welcome-mode-btn is-active" aria-pressed="true" title="当前为普通会话" onClick={() => app.composerInputRef.current?.focus()}>
-                          <MessageSquare size={13} /><span>普通会话</span>
-                        </button>
-                        <button type="button" className="welcome-mode-btn" aria-pressed="false" title="协作模式：新建一条协作模式会话（先选项目地址，群编排 / 派活 / 验收都在这里）" onClick={() => app.openBossSession()}>
-                          <Crown size={13} /><span>协作模式</span>
-                        </button>
-                        <button type="button" className="welcome-mode-btn" aria-pressed="false" title="进入群聊：打开群聊窗口（团队成员 + 伙伴，@ 一下就派活）" onClick={() => { void window.codex.popoutTeam(); }}>
-                          <MessagesSquare size={13} /><span>进入群聊</span>
-                        </button>
-                      </div>
+                      {/* 12-30 用户令：首页不管怎么切换三键都在（普通会话 / 协作模式 / 进入群聊）；
+                          组件 WelcomeModeSwitch 与协作模式欢迎页共用同一份。 */}
+                      <WelcomeModeSwitch
+                        active="normal"
+                        onNormal={() => app.composerInputRef.current?.focus()}
+                        onCollab={() => app.openBossSession()}
+                        onChat={() => { void window.codex.popoutTeam(); }}
+                      />
                     </div>
                   ) : null}
                   {/* 导入会话记录后、尚未发送首条消息：记录预览卡常驻消息区顶部；发送后转为消息内的导入卡 */}

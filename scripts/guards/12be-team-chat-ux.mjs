@@ -328,8 +328,9 @@ const catalog = [
   const sidebar = codeOnly(read("src/features/app-view/AppView/01-sidebar-shell.tsx"));
   const models = read("src/lib/team-models.mjs");
   const sop = read("electron/expert-teams/06-team-tools.ts");
-  ok(/<span>群聊<\/span>/.test(sidebar) && !/<span>工作伙伴<\/span>/.test(sidebar),
-    "侧栏入口叫「群聊」（12-30 用户令：由「工作伙伴」改回；⛔ 会话上的「群调度」标签不动）");
+  ok(!/<span>工作伙伴<\/span>/.test(sidebar) && !/<span>群聊<\/span>/.test(sidebar)
+    && /<span>进入群聊<\/span>/.test(read("src/features/app-view/AppView/02-main-stage/WelcomeModeSwitch.tsx")),
+    "侧栏不再展示群聊/协作模式快捷入口（12-30 用户令：改到普通会话与协作模式两个首页的三键切换，侧栏也不叫「工作伙伴」；⛔ 会话上的「群调度」标签不动）");
   ok(/export function collaborationProtocolLines/.test(models)
     && /collaborationProtocolLines\(role\)/.test(models)
     && /const teamLike = allKids\.length > 0/.test(models),
@@ -760,8 +761,8 @@ const catalog = [
   ok(/isTeamPopoutWindow\(\)/.test(appSrc) && /TeamPopoutRoot/.test(appSrc)
     && /onCloseWindow/.test(popoutRoot) && /is-team-popout/.test(popoutRoot),
     "独立窗口首帧分流到群聊根组件，关闭键走关窗通道");
-  ok(/popoutTeam\(\)/.test(sidebar) && /\.is-team-popout \.team-backdrop/.test(popoutCss),
-    "侧栏入口改为打开独立窗口；窗口内铺满、不留模态遮罩");
+  ok(/popoutTeam\(\)/.test(read("src/features/app-view/AppView/02-main-stage/WelcomeModeSwitch.tsx")) && /\.is-team-popout \.team-backdrop/.test(popoutCss),
+    "首页三键「进入群聊」打开独立窗口；窗口内铺满、不留模态遮罩");
   /* ⛔⛔ 11-08 用户截图「你这都三层系统按键」：原生标题栏 + 自绘窗口钮 + 卡片头 X 三层叠一起。
      ⇒ 与会话独立弹窗同一套窗框（frame:false），系统钮只由 `.window-controls` 画一次。 */
   const at = winFactory.indexOf("export function createTeamPopoutWindow");

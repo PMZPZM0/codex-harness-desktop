@@ -31,7 +31,7 @@
  *    ⛔ 轮播必须尊重 `prefers-reduced-motion`：关动画且**不自动翻**（否则会晃到阅读障碍 / 光敏用户）。
  */
 import { Crown } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 /** 语气分类（只决定胶囊配色，样式见 `.boss-mood-*`；⛔ 不再渲染分类文字标签）。 */
 type MoodTone = "hype" | "coax" | "funny" | "angry" | "bored";
@@ -161,7 +161,8 @@ function shuffledIndices(n: number): number[] {
 }
 
 /** 中枢会话的引导块：⛔ 进会话不自动弹，点「项目地址」那个选项才弹（位置贴输入框左上角，与普通会话一致）。 */
-export function BossThreadIntro() {
+/** modeSwitch：12-30 用户令「首页不管怎么切换三个按键都要在」—— 由宿主（时间线）传入模式切换三键，渲染在情绪句下方。 */
+export function BossThreadIntro({ modeSwitch }: { modeSwitch?: ReactNode } = {}) {
   /* ⛔⛔ 10-25 用户令：「这个弹窗逻辑改一下吧，不要进指挥中枢就弹，改成点击那个选项再弹，
      然后把那个项目选项位置改一下，贴着输入框左上角，跟普通会话欢迎界面的位置和逻辑」
      ⇒ 本组件**只剩文案**：不再自动弹项目地址对话框，也不放「选地址」按钮
@@ -218,6 +219,7 @@ export function BossThreadIntro() {
           <span className="boss-mood-text">{mood.text}</span>
         </span>
       </div>
+      {modeSwitch}
     </div>
   );
 }

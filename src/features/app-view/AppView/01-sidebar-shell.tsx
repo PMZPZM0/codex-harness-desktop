@@ -12,7 +12,7 @@ import { getCliSessionThreads, pickThreadForAgent } from "../../../lib/cli-sessi
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThemeQuickSwitch } from "../../../components/ThemeQuickSwitch";
-import { BossProjectDirDialog, bossShortcutLabel, clearBossHomeIntent, closeBossDirDialog, getBossDirDialogState, getBossThreads, hasBossHomeIntent, markBossHomeIntent, setBossDirChosen, setBossHomeThreadId, setBossPending, subscribeBossDirDialog, subscribeBossThreads } from "../../boss-group-view";
+import { BossProjectDirDialog, clearBossHomeIntent, closeBossDirDialog, getBossDirDialogState, getBossThreads, hasBossHomeIntent, markBossHomeIntent, setBossDirChosen, setBossHomeThreadId, setBossPending, subscribeBossDirDialog, subscribeBossThreads } from "../../boss-group-view";
 /* ⛔ 中枢登记守卫要认「这是不是群聊伙伴会话」（伙伴永远不是中枢）。 */
 import { getTeamTalkThreads, subscribeTeamTalkThreads } from "../../../lib/team-talk-threads.mjs";
 import { FunctionMenu, FunctionMenuEditorHost, FunctionMenuTourHost, maybeShowFunctionMenuTour, setFunctionMenuActionHandler, setFunctionMenuSettingsOpener, setFunctionMenuSettingsTargets, useFunctionMenuConfig } from "../../function-menu";
@@ -150,7 +150,6 @@ import {
   ClipboardList,
   DraftingCompass,
   FlaskConical,
-  Crown,
   TrendingUp,
   Microscope,
   Calculator,
@@ -160,7 +159,6 @@ import {
   Video,
   Bell,
   CheckCheck,
-  MessagesSquare,
   History,
 } from "lucide-react";
 import { basename } from "../../../lib/basename";
@@ -945,27 +943,6 @@ export function AppViewSidebarShell({ app, onOpenSettings }: { app: HarnessAppAp
                 <button className="sidebar-tab sidebar-quick-btn" title={`新建任务（${hk("Ctrl+N")}）`} onClick={() => startNewThread()}>
                   <MessageCirclePlus size={16} strokeWidth={2} className="ic-blue" /><span>新建任务</span><kbd className="quick-kbd">{hk("Ctrl+N")}</kbd>
                 </button>
-                {/* 12-29：普通账号「功能展示」范围 —— 未开放的功能入口隐藏（主进程 IPC 同步拦截）。 */}
-                {featureAllowed(accountAccess, "harness-team") ? (
-                  <>
-                    <button
-                      className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                      title={`新建协作模式会话（${bossShortcutLabel()}）：先选项目地址，再进欢迎界面；可建多个、互不干扰`}
-                      onClick={() => openBossSession()}
-                    >
-                      <Crown size={15} /><span>协作模式</span><kbd className="quick-kbd">{bossShortcutLabel()}</kbd>
-                    </button>
-                    {/* 10-05 用户令：群聊入口放在「协作模式」下面（独立板块 src/features/harness-team）
-                        12-30 用户令：入口名从「工作伙伴」改回「群聊」；侧栏会话上的「群调度」标记不动（那是"这条会话哪来的"）。 */}
-                    <button
-                      className="sidebar-tab sidebar-quick-btn sidebar-quick-boss ic-accent"
-                      title="群聊：团队成员 + 伙伴，@ 一下就派活"
-                      onClick={() => { void window.codex.popoutTeam(); }}
-                    >
-                      <MessagesSquare size={15} /><span>群聊</span>
-                    </button>
-                  </>
-                ) : null}
                 {/* 12-30 用户令：项目协同 + 个人看板合并成「项目看板」一个入口 —— 点击在按钮右侧弹出归属气泡，
                     由用户选进「个人看板」（个人能力、免登录）或「项目协同」（普通账号未开放项目协同上级联隐藏该项）。 */}
                 <button

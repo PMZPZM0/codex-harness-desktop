@@ -594,6 +594,8 @@ ok(
   (() => {
     const side = read("src/features/app-view/AppView/01-sidebar-shell.tsx");
     const tl = read("src/features/app-view/AppView/02-main-stage/01-timeline.tsx");
+    const sw = read("src/features/app-view/AppView/02-main-stage/WelcomeModeSwitch.tsx");
+    const bti = read("src/features/boss-group-view/BossThreadIntro.tsx");
     const sideCss = read("src/styles/41-sidebar-guide.css");
     const welcomeCss = read("src/styles/09-settings-workspace-memory.css");
     const p06 = read("src/features/app-state/parts/part06/03-seg/02-context-fork-backup.tsx");
@@ -602,15 +604,19 @@ ok(
       && /<b>个人看板<\/b>/.test(side) && /<b>项目协同<\/b>/.test(side)
       && /setSettingsPage\("myboard"\)/.test(side) && /setSettingsPage\("project-hub"\)/.test(side)
       && !/<span>个人看板<\/span>/.test(side) && !/<span>项目协同<\/span>/.test(side)
-      && /<span>协作模式<\/span>/.test(side) && /<span>群聊<\/span>/.test(side)
+      /* 12-30 用户令：侧栏不再展示协作模式/群聊两个入口（改到首页三键切换） */
+      && !/<span>协作模式<\/span>/.test(side) && !/<span>群聊<\/span>/.test(side) && !/popoutTeam\(\)/.test(side)
       && /\.board-pick-bubble/.test(sideCss)
-      && /welcome-mode-switch/.test(tl) && /<span>普通会话<\/span>/.test(tl) && /<span>协作模式<\/span>/.test(tl) && /<span>进入群聊<\/span>/.test(tl)
-      && /app\.openBossSession\(\)/.test(tl) && /popoutTeam\(\)/.test(tl)
+      /* 12-30 用户令：首页不管怎么切换，三键（普通会话 / 协作模式 / 进入群聊）都要在 —— 普通欢迎页与协作模式欢迎页共用 WelcomeModeSwitch */
+      && /welcome-mode-switch/.test(sw) && /<span>普通会话<\/span>/.test(sw) && /<span>协作模式<\/span>/.test(sw) && /<span>进入群聊<\/span>/.test(sw)
+      && (tl.match(/<WelcomeModeSwitch/g) || []).length >= 2 && /active="normal"/.test(tl) && /active="collab"/.test(tl)
+      && /onNormal=\{\(\) => app\.startNewThread\(\)\}/.test(tl) && /app\.openBossSession\(\)/.test(tl) && /popoutTeam\(\)/.test(tl)
+      && /modeSwitch\?: ReactNode/.test(bti) && /\{modeSwitch\}/.test(bti)
       && /\.welcome-mode-switch/.test(welcomeCss)
       && /function openBossSession/.test(p06) && /markBossHomeIntent\(\)/.test(p06) && /setBossPending\(true\)/.test(p06)
       && /export function markBossHomeIntent/.test(store);
   })(),
-  "12-30 主界面入口：项目协同+个人看板合并「项目看板」（AnchorPopover 右侧归属气泡两项）、指挥中枢→协作模式 / 工作伙伴→群聊改名、普通会话欢迎界面三键切换（普通会话 / 协作模式 / 进入群聊）"
+  "12-30 主界面入口：项目协同+个人看板合并「项目看板」（AnchorPopover 右侧归属气泡两项）、指挥中枢→协作模式 / 工作伙伴→群聊改名、侧栏撤掉协作模式/群聊两入口、首页（普通会话 + 协作模式）恒有三键切换（WelcomeModeSwitch：普通会话 / 协作模式 / 进入群聊）"
 );
 
 if (fails > 0) {
