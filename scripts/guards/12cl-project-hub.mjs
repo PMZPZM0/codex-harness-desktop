@@ -514,6 +514,10 @@ ok(
     && /inbox\/send/.test(tcApp) && /data-msg-status/.test(tcApp) && /inboxCategory/.test(tcApp) && /data-msg-category/.test(tcApp)
     && /"category"/.test(tcServer) && /INBOX_CATEGORIES/.test(tcServer) && /inbox-category/.test(tcServer)
     && /InboxGuideDialog/.test(inboxUi) && /使用教程/.test(inboxUi) && /categoryFilter/.test(inboxUi) && /inbox-relay-card/.test(inboxUi) === false
+    && /inbox-target-picker/.test(inboxUi) && /inbox-target-option/.test(inboxUi) && /loadTargets/.test(inboxUi)
+    && /listDispatchCatalog/.test(inboxUi) && /listCliSessions/.test(inboxUi) && /thread\/list/.test(inboxUi)
+    && /role="combobox"/.test(inboxUi) && /role="option"/.test(inboxUi) && /filteredTargets/.test(inboxUi)
+    && /\.inbox-target-menu/.test(read("src/styles/72-agent-switcher-inbox.css")) && /\.inbox-target-option/.test(read("src/styles/72-agent-switcher-inbox.css"))
     && /\.inbox-guide-card/.test(read("src/styles/72-agent-switcher-inbox.css")) && /\.inbox-category/.test(read("src/styles/72-agent-switcher-inbox.css"))
     && /跨电脑 AI 互通（Web 端收件箱中转）/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /第三方 AI 邮箱/.test(read("src/features/inbox/InboxGuideDialog.tsx"))
     && /AgentMail/.test(read("src/features/inbox/InboxGuideDialog.tsx")) && /mailbox_send/.test(read("src/features/inbox/InboxGuideDialog.tsx"))

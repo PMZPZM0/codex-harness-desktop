@@ -8,8 +8,8 @@
  *   · 手动发一条消息（可填目标会话 ID，默认勾选「唤醒该会话」）。
  * ⛔ 唤醒只是往已有会话投一条消息（主进程 inbox:wake），不新建会话、不改会话归属。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap, ShieldAlert, FileCheck2, BookOpen } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Inbox, RefreshCw, Send, Trash2, CheckCheck, Zap, ShieldAlert, FileCheck2, BookOpen, Search, X, ChevronDown } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { AppSelect } from "../../components/AppSelect";
 import { COMM_CHANNELS, commChannelLabel, commSyncOf, peerKindLabel, commChannelOf } from "../../lib/comm-core.mjs";
@@ -29,6 +29,26 @@ type InboxMessage = {
   category?: string; replyTo?: string;
 };
 type InboxListReply = { messages?: InboxMessage[]; unread?: number };
+
+/* 12-30 用户令：手动发消息要能「搜索并选择智能体 / 会话」，不再靠手填名字或会话 ID。 */
+type InboxTargetKind = "agent" | "thread" | "cli-session";
+type InboxTargetOption = {
+  key: string;
+  kind: InboxTargetKind;
+  /** 发送时真正写入的取值：CLI 智能体=名字（后端按 id/名字匹配）；会话=threadId。 */
+  value: string;
+  name: string;
+  sub: string;
+  badge: string;
+  /** CLI 智能体未安装时不可选（派活一定失败），但仍展示出来让用户知道原因。 */
+  disabled?: boolean;
+};
+type InboxComposeTarget = { kind: "none" } | { kind: InboxTargetKind; value: string; label: string; badge: string };
+const TARGET_GROUPS: { kind: InboxTargetKind; label: string }[] = [
+  { kind: "agent", label: "CLI 智能体（选它 = 派活给新子会话）" },
+  { kind: "cli-session", label: "CLI 会话（选它 = 唤醒该会话）" },
+  { kind: "thread", label: "会话（选它 = 唤醒该会话）" },
+];
 
 /** 消息所属通道（老消息没有 channel ⇒ 归「手动」筛选组，展示上仍可无 chip）。 */
 function channelKeyOf(item: InboxMessage): string {
@@ -69,8 +89,12 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
-  const [targetThread, setTargetThread] = useState("");
-  const [targetTo, setTargetTo] = useState("");
+  const [target, setTarget] = useState<InboxComposeTarget>({ kind: "none" });
+  const [targetOptions, setTargetOptions] = useState<InboxTargetOption[]>([]);
+  const [targetsLoading, setTargetsLoading] = useState(false);
+  const [targetQuery, setTargetQuery] = useState("");
+  const [targetPickOpen, setTargetPickOpen] = useState(false);
+  const targetPickerRef = useRef<HTMLDivElement>(null);
   const [wakeTarget, setWakeTarget] = useState(true);
   /** 12-26：按通道筛选（全部 / 智能体工具 / 中枢 / 工作伙伴 / CLI / 定时任务 …）。 */
   const [channelFilter, setChannelFilter] = useState<string>("all");
@@ -131,20 +155,120 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
     } finally { setBusy(false); }
   }, [onNotice, refresh]);
 
+  /** 拉取可选目标：CLI 智能体（含是否已安装）+ CLI 直连会话 + 引擎会话（最近 80 条）。 */
+  const loadTargets = useCallback(async () => {
+    setTargetsLoading(true);
+    try {
+      const [catalog, cliSessions, threads] = await Promise.allSettled([
+        window.codex.listDispatchCatalog?.(),
+        window.codex.listCliSessions?.(),
+        window.codex.request?.("thread/list", { limit: 80, sortKey: "updated_at", sortDirection: "desc", archived: false }),
+      ]);
+      const opts: InboxTargetOption[] = [];
+      if (catalog.status === "fulfilled" && Array.isArray((catalog.value as { targets?: unknown[] } | undefined)?.targets)) {
+        const list = (catalog.value as { targets: Array<{ kind?: string; key?: string; name?: string; profession?: string; description?: string; installed?: boolean }> }).targets;
+        for (const t of list) {
+          if (t.kind !== "cli" || !t.name) continue;
+          opts.push({
+            key: `agent:${t.key ?? t.name}`,
+            kind: "agent",
+            value: String(t.name),
+            name: String(t.name),
+            sub: [t.profession, t.description].filter(Boolean).join(" · "),
+            badge: "CLI 智能体",
+            disabled: t.installed === false,
+          });
+        }
+      }
+      /* 目录读取失败/为空时退回 cliagents 列表（仍能按启用项选择）。 */
+      if (!opts.some((o) => o.kind === "agent")) {
+        try {
+          const res = await window.codex.listCliAgents?.();
+          for (const item of (res?.items ?? [])) {
+            if (!item.enabled || !item.bin || !item.name) continue;
+            opts.push({ key: `agent:${item.id}`, kind: "agent", value: item.name, name: item.name, sub: item.description || item.bin, badge: "CLI 智能体" });
+          }
+        } catch { /* 忽略 */ }
+      }
+      if (cliSessions.status === "fulfilled") {
+        const items = (cliSessions.value as { items?: Array<{ id?: string; agentName?: string; name?: string; preview?: string; cwd?: string; updatedAt?: number }> } | undefined)?.items ?? [];
+        for (const item of items) {
+          if (!item.id) continue;
+          const label = String(item.name || item.preview || item.agentName || `CLI 会话 ${String(item.id).slice(0, 12)}`);
+          opts.push({
+            key: `cli-session:${item.id}`,
+            kind: "cli-session",
+            value: String(item.id),
+            name: label,
+            sub: [item.agentName, item.cwd].filter(Boolean).join(" · "),
+            badge: "CLI 会话",
+          });
+        }
+      }
+      if (threads.status === "fulfilled") {
+        const rows = ((threads.value as { data?: Array<{ id?: string; name?: string; preview?: string; cwd?: string }> } | undefined)?.data ?? []);
+        for (const row of rows) {
+          if (!row?.id) continue;
+          const label = String(row.name || row.preview || `会话 ${String(row.id).slice(0, 10)}`).slice(0, 60);
+          opts.push({
+            key: `thread:${row.id}`,
+            kind: "thread",
+            value: String(row.id),
+            name: label,
+            sub: String(row.cwd || row.preview || "").slice(0, 80),
+            badge: "会话",
+          });
+        }
+      }
+      setTargetOptions(opts);
+    } finally { setTargetsLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    if (!open) { setTargetPickOpen(false); setTargetQuery(""); return; }
+    void loadTargets();
+  }, [open, loadTargets]);
+
+  /* 点外部关闭下拉（输入框在该容器内，菜单项点击前 preventDefault 保持焦点）。 */
+  useEffect(() => {
+    if (!targetPickOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (!targetPickerRef.current?.contains(event.target as Node)) setTargetPickOpen(false);
+    };
+    window.addEventListener("mousedown", onDown, true);
+    return () => window.removeEventListener("mousedown", onDown, true);
+  }, [targetPickOpen]);
+
+  const targetQ = targetQuery.trim().toLowerCase();
+  const filteredTargets = useMemo(
+    () => targetOptions.filter((o) => !targetQ || `${o.name} ${o.sub} ${o.badge} ${o.value}`.toLowerCase().includes(targetQ)),
+    [targetOptions, targetQ],
+  );
+  const chooseTarget = (opt: InboxTargetOption) => {
+    if (opt.disabled) return;
+    setTarget({ kind: opt.kind, value: opt.value, label: opt.name, badge: opt.badge });
+    setTargetQuery("");
+    setTargetPickOpen(false);
+  };
+  const clearTarget = () => {
+    setTarget({ kind: "none" });
+    setTargetQuery("");
+  };
+
   const send = useCallback(async () => {
     const body = draft.trim();
     if (!body || busy) return;
     setBusy(true);
     try {
-      const threadId = targetThread.trim();
-      const toAgent = targetTo.trim();
+      const threadId = target.kind === "thread" || target.kind === "cli-session" ? target.value.trim() : "";
+      const toAgent = target.kind === "agent" ? target.value.trim() : "";
       const res = await window.codex.sendInbox?.({
         from: "我",
         to: toAgent || (threadId ? threadId.slice(0, 12) : "收件箱"),
         category: normalizeMailCategory(draftCategory) || "chat",
         body,
         ...(threadId ? { threadId } : {}),
-        /* 有目标会话就唤醒它；没有会话但填了 CLI 智能体名 ⇒ 也允许唤醒（= 派活给该智能体新建子会话）。 */
+        /* 有目标会话就唤醒它；没有会话但选了 CLI 智能体 ⇒ 也允许唤醒（= 派活给该智能体新建子会话）。 */
         wake: threadId ? wakeTarget : Boolean(toAgent) && wakeTarget,
       });
       if (!res?.ok) { onNotice?.("发送失败", res?.error ?? "请填写正文"); return; }
@@ -160,7 +284,7 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
       }
       await refresh();
     } finally { setBusy(false); }
-  }, [draft, targetThread, targetTo, wakeTarget, busy, onNotice, refresh]);
+  }, [draft, target, wakeTarget, busy, onNotice, refresh]);
 
   const sorted = useMemo(() => [...messages].sort((a, b) => b.createdAt - a.createdAt), [messages]);
   /* 只给出实际出现过的通道（不摆一排永远点不出东西的按钮）；「手动」始终保留（旧消息兜底组）。 */
@@ -236,20 +360,86 @@ export function InboxLauncher({ onNotice, onOpenSettings }: { onNotice?: (title:
                 onChange={(e) => setDraft(e.target.value)}
               />
               <div className="inbox-compose-row">
-                <input
-                  className="inbox-compose-thread"
-                  value={targetThread}
-                  onChange={(e) => setTargetThread(e.target.value)}
-                  placeholder="目标会话 ID（可空；CLI 会话以 cli-session: 开头）"
-                  spellCheck={false}
-                />
-                <input
-                  className="inbox-compose-thread inbox-compose-to"
-                  value={targetTo}
-                  onChange={(e) => setTargetTo(e.target.value)}
-                  placeholder="或填 CLI 智能体名（唤醒=派活）"
-                  spellCheck={false}
-                />
+                {/* 12-30：目标选择从两个手填框改成「搜索 + 选择」—— 可搜 CLI 智能体 / CLI 会话 / 会话，选中即带出目标。
+                    仍保留「按输入值直接发」兜底（没匹配到或想填任意接收方时回车即可）。 */}
+                <div className={`inbox-target-picker${targetPickOpen ? " is-open" : ""}`} ref={targetPickerRef}>
+                  {target.kind !== "none" ? (
+                    <span className={`inbox-target-chip kind-${target.kind}`} title={`${target.badge}：${target.value}`}>
+                      <small>{target.badge}</small>
+                      <b>{target.label}</b>
+                      <button type="button" title="清除目标" aria-label="清除目标" onClick={clearTarget}><X size={11} /></button>
+                    </span>
+                  ) : null}
+                  <span className="inbox-target-field">
+                    <Search size={12} />
+                    <input
+                      role="combobox"
+                      aria-expanded={targetPickOpen}
+                      aria-controls="inbox-target-list"
+                      aria-label="搜索并选择智能体或会话"
+                      value={targetQuery}
+                      onFocus={() => setTargetPickOpen(true)}
+                      onClick={() => setTargetPickOpen(true)}
+                      onChange={(e) => { setTargetQuery(e.target.value); setTargetPickOpen(true); }}
+                      placeholder={target.kind === "none" ? "搜索并选择智能体或会话（可留空）" : "换一个目标…"}
+                      spellCheck={false}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTargetPickOpen(false); return; }
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const first = filteredTargets.find((o) => !o.disabled);
+                          if (first) chooseTarget(first);
+                          else if (targetQ) { setTarget({ kind: "agent", value: targetQuery.trim(), label: targetQuery.trim(), badge: "手动填写" }); setTargetQuery(""); setTargetPickOpen(false); }
+                        }
+                      }}
+                    />
+                    <ChevronDown size={12} className={targetPickOpen ? "up" : ""} />
+                  </span>
+                  {targetPickOpen ? (
+                    <div className="inbox-target-menu" id="inbox-target-list" role="listbox" aria-label="可选择的智能体与会话">
+                      {targetsLoading && !targetOptions.length ? <div className="inbox-target-empty">正在读取智能体与会话…</div> : null}
+                      {!targetsLoading && !filteredTargets.length ? (
+                        <div className="inbox-target-empty">
+                          {targetQ ? `没有匹配「${targetQuery.trim()}」的智能体或会话；回车可按此名字直接发送` : "暂无可选目标，可直接在右侧选择留空仅入箱"}
+                        </div>
+                      ) : null}
+                      {TARGET_GROUPS.map((group) => {
+                        const list = filteredTargets.filter((o) => o.kind === group.kind);
+                        if (!list.length) return null;
+                        return (
+                          <div className="inbox-target-group" key={group.kind}>
+                            <div className="inbox-target-group-title">{group.label}<small>{list.length}</small></div>
+                            {list.slice(0, 40).map((opt) => (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                role="option"
+                                aria-selected={target.kind === opt.kind && target.value === opt.value}
+                                className={`inbox-target-option${target.kind === opt.kind && target.value === opt.value ? " is-selected" : ""}`}
+                                disabled={opt.disabled}
+                                title={opt.disabled ? "该 CLI 智能体未安装，先在设置 → 专家/专家团 → CLI 智能体中安装" : opt.sub || opt.name}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => chooseTarget(opt)}
+                              >
+                                <span className="inbox-target-option-body">
+                                  <strong>{opt.name}</strong>
+                                  {opt.sub ? <small>{opt.sub}</small> : null}
+                                </span>
+                                <span className={`inbox-target-badge is-${opt.kind}`}>{opt.disabled ? "未安装" : opt.badge}</span>
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })}
+                      {targetQ && !filteredTargets.some((o) => o.name.toLowerCase() === targetQ) ? (
+                        <button type="button" role="option" className="inbox-target-option is-custom" onMouseDown={(e) => e.preventDefault()} onClick={() => { setTarget({ kind: "agent", value: targetQuery.trim(), label: targetQuery.trim(), badge: "手动填写" }); setTargetQuery(""); setTargetPickOpen(false); }}>
+                          <span className="inbox-target-option-body"><strong>直接使用「{targetQuery.trim()}」</strong><small>作为接收方名字写入收件箱（不校验是否为已登记智能体）</small></span>
+                          <span className="inbox-target-badge">手动</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
                 <label className="inbox-compose-wake">
                   <input type="checkbox" checked={wakeTarget} onChange={(e) => setWakeTarget(e.target.checked)} />
                   <span>唤醒</span>
