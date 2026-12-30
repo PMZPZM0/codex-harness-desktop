@@ -624,6 +624,7 @@ export function leanDevInstructions(input: DevInstructionsInput = {}): string {
 - 找文件/搜内容/读片段优先用 harness_tools 的 files_search（按文件名 glob 或内容正则）与 files_read（按行读片段）；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData（会卡几十分钟）；必须搜目录时用 rg --files -g "<glob>" 并限定目录。
 - 同一目标的多个检查/读取/导出操作合并成一条命令或一个临时脚本一次跑完；互不依赖的工具调用在同一回复里并行发出；⛔ 不要一条 Get-ChildItem 一步、一次 Get-Content 一步地试探。
 - 读文件只看需要的片段（先 files_read 或 Get-Content -TotalCount 80，输出保持简洁）；改文件用 apply_patch（工具表有它时），不要用 shell 重写整个文件。
+- 导出/复制文件：用 files_search 定位到确切路径后，直接用一条 Copy-Item -LiteralPath 复制到目标目录（多文件用数组一次复制）；⛔ 不要先读全文、不要重复列目录核对，任务只要求导出就导完即停。
 - 可能耗时的命令（下载/安装/构建）用分离进程 + 输出重定向文件，下一轮只读尾部；⛔ 不要用 30s 轮询等几十分钟；同一条命令失败一次就换方法，不要原样重试。
 
 技能沉淀：写/改技能前先读 skill-authoring 指南并按 skill-audit 五查自审；未经审查的技能不要安装。

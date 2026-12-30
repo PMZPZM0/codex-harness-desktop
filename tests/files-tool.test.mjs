@@ -78,6 +78,7 @@ test("接线：工具 schema / 网关分流 / 能力清单 / 开发者指令都�
   assert.match(seg, /files_read（按行读文件片段）/);
   assert.match(dev, /files_search/);
   assert.match(dev, /禁止用 Get-ChildItem -Recurse/);
+  assert.match(dev, /导出\/复制文件：用 files_search 定位/);
 });
 
 test("同义参数兼容（12-31 实测模型会传 root/pattern/limit/start/end）", { skip: !rgReady }, async () => {
