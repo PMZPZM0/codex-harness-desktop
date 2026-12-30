@@ -283,6 +283,39 @@ function dispatchMcpTools(): unknown[] {
         required: ["id"],
       },
     },
+    /* ── 文件快查（12-31）：Windows 上查文件/搜内容/读片段的宿主快路径（随包 rg，毫秒级、有上限）。
+       ⛔ 目的：不让模型逐条 PowerShell 扫盘/读文件（Get-ChildItem -Recurse 可卡几十分钟，慢反馈主因）。 */
+    {
+      name: "files_search",
+      description: "按文件名 glob 或内容正则快速查找（Windows 上查文件首选；宿主用随包 ripgrep，毫秒级、有上限）。"
+        + "给 name 按文件名查（如 *.ex5、*GoldTrend*）；给 content 搜内容（返回 路径:行号: 文本）；可同时给二者（先按 name 过滤再搜 content）。"
+        + "path 缺省当前会话目录；maxResults 默认 40、上限 100。⛔ 不要用 PowerShell Get-ChildItem -Recurse / dir /s 扫盘；只读。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "可选：要查的目录（绝对路径或相对当前会话目录；缺省当前会话目录）" },
+          name: { type: "string", description: "文件名 glob，例如 *.ex5、*.mq5、*GoldTrend*" },
+          content: { type: "string", description: "文件内容正则（rg 语法），例如 最大回撤|class CStrategy" },
+          maxResults: { type: "number", description: "最多返回条数（默认 40，上限 100）" },
+        },
+        required: [],
+      },
+    },
+    {
+      name: "files_read",
+      description: "读取文件片段（带行号，默认前 120 行、最多 200 行）。"
+        + "path 可为绝对路径或相对当前会话目录；offset 起始行（从 1 起）、limit 行数；二进制文件会拒绝读取。"
+        + "⛔ 大文件先用 files_search 定位再读片段，不要用 Get-Content 打印整个文件。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "文件路径（绝对路径，或相对当前会话目录）" },
+          offset: { type: "number", description: "起始行号，从 1 开始（缺省 1）" },
+          limit: { type: "number", description: "读取行数（缺省 120，上限 200）" },
+        },
+        required: ["path"],
+      },
+    },
     {
       name: "agent_archive_sessions",
       description: "征得用户同意后，归档本次调度产生的临时会话。",

@@ -80,6 +80,12 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     if (!callerThreadId) return { ok: false, error: "安全校验失败：引擎事件里找不到这次调用" };
   }
 
+  /* 12-31 文件快查（files_search / files_read）：Windows 上查文件/搜内容/读片段走宿主快路径（随包 rg），
+     避免模型逐条 PowerShell 递归扫盘；workspace 只取宿主注入的会话 cwd（参数 path 可覆盖到其它绝对目录）。 */
+  if (name === "files_search" || name === "files_read") {
+    const { runFilesTool } = await import("../files-tool");
+    return runFilesTool(String(name), args && typeof args === "object" ? args as Record<string, unknown> : {}, threadCwd.get(callerThreadId) ?? "");
+  }
   /* 12-29 项目协同工具（project_status / project_submit / project_submission_action / project_knowledge / project_timeline）：
      Codex（harness_tools 网关）与 CLI（原生 MCP / harness-tool 垫片）共用同一执行端；
      身份 = 主进程登录者（或 HTTP actor 上下文/项目令牌），权限仍走项目 RBAC。 */

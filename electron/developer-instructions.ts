@@ -59,7 +59,7 @@ const CONTINUITY_INSTRUCTIONS =
   "\n\nTURN CONTINUITY & LONG COMMANDS (hard rule — 10-12 加，修「任务跑到一半自己断」):\n" +
   "   (a) **The moment you end a reply that contains NO tool call, the engine marks the turn COMPLETED and hands control back to the user.** From their side the task \"stopped by itself\". So NEVER end a reply with a promise of future work — 「我接下来…」「继续…」「改串行重跑」「继续压 X 通道」 — that text does nothing and looks like a crash. Either emit the next tool call in the SAME reply and keep working, or, if you are genuinely blocked, write the concrete blocker plus what you need from the user, and only then stop.\n" +
   "   (b) A local command that runs past its yield window returns `Process running with session ID <id>` with only PARTIAL output. **That is not a result and the step is NOT done** — never summarize it as success, never treat the partial text as the answer, and never stop there. The engine keeps that process alive: go back to that session id and read its remaining output until you see the final line or the exit code.\n" +
-  "   (c) For anything that can take minutes (OCR model downloads, browser launches, npm installs, builds): do NOT fire it synchronously and hope it fits in one window. Launch it DETACHED with its output redirected to a file — on Windows PowerShell `Start-Process -FilePath <exe> -ArgumentList <args> -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru` returns immediately — then read `Get-Content out.txt -Tail 40` on the next step until the end marker shows up. Prefer several short commands over one long one.\n" +
+  "   (c) For anything that can take minutes (OCR model downloads, browser launches, npm installs, builds): do NOT fire it synchronously and hope it fits in one window. Launch it DETACHED with its output redirected to a file — on Windows PowerShell `Start-Process -FilePath <exe> -ArgumentList <args> -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru` returns immediately — then read `Get-Content out.txt -Tail 40` on the next step until the end marker shows up. Batch a series of quick read/inspect steps into ONE command or script (or use files_search / files_read) instead of spending a whole round-trip per tiny command.\n" +
   "   (d) Before you stop, re-read your own last sentence: if it says you WILL do something, you have not done it yet — do it now.";
 
 /** 桌面自动化说明（nuphus 的 desktop_* 工具；`nuphus-call` 是等价命令行兜底）
@@ -619,6 +619,12 @@ export function leanDevInstructions(input: DevInstructionsInput = {}): string {
 - 平台级长清单走内置技能 harness-api（通道 / 扩展点 / 示例）；本地技能用 find_skills 搜索后读其 SKILL.md。
 - 技能清单常驻只给名字与 SKILL.md 路径（省 token）：按用途找技能先 \`find_skills\`（返回描述与路径），已确定名字就直接读它的 SKILL.md 再照做；⛔ 不要因为清单里没有描述就说没有这个技能。
 - 详细工作细则（安装 / 记忆分层 / 语音 / 各外部工具的完整用法）全文在 \`$CODEX_HOME/harness-dev-guide.md\`，需要时用命令读取对应小节，不要凭记忆猜。
+
+文件与执行效率（每个工具往返都要等模型一轮，步数越少越快）：
+- 找文件/搜内容/读片段优先用 harness_tools 的 files_search（按文件名 glob 或内容正则）与 files_read（按行读片段）；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData（会卡几十分钟）；必须搜目录时用 rg --files -g "<glob>" 并限定目录。
+- 同一目标的多个检查/读取/导出操作合并成一条命令或一个临时脚本一次跑完；互不依赖的工具调用在同一回复里并行发出；⛔ 不要一条 Get-ChildItem 一步、一次 Get-Content 一步地试探。
+- 读文件只看需要的片段（先 files_read 或 Get-Content -TotalCount 80，输出保持简洁）；改文件用 apply_patch（工具表有它时），不要用 shell 重写整个文件。
+- 可能耗时的命令（下载/安装/构建）用分离进程 + 输出重定向文件，下一轮只读尾部；⛔ 不要用 30s 轮询等几十分钟；同一条命令失败一次就换方法，不要原样重试。
 
 技能沉淀：写/改技能前先读 skill-authoring 指南并按 skill-audit 五查自审；未经审查的技能不要安装。
 可交互卡片：用户要「能点/能填」的卡片（表单、计算器、选择器、对比表、带按钮的决策卡）时，在回复里放一个 \`\`\`openui 围栏（OpenUI Lang）；组件表、动作语法与示例先读内置技能 openui-cards（普通问答/代码/汇总不要用卡片）。

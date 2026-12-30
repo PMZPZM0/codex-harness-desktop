@@ -1,0 +1,162 @@
+/**
+ * 文件快查工具核心（12-31）：files_search / files_read 的纯 Node 实现（不 import electron）。
+ *
+ * 目的：Windows 会话里模型找文件/搜内容/读片段，由宿主用随包 ripgrep + fs 直接完成并返回**紧凑、有上限**的结果；
+ * 不再让模型逐条 PowerShell 扫盘（`Get-ChildItem -Recurse` 可卡几十分钟，是「导个文件 1 小时」的主要来源）。
+ * ⛔ 不引入新依赖：rg 由调用方传入路径（随包 resources/tools/rg/rg.exe，mac 为 rg；缺失回落 PATH 的 rg）。
+ */
+import { spawn } from "node:child_process";
+import { createReadStream, promises as fsp } from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+
+const MAX_LINE_CHARS = 300;
+const DEFAULT_MAX_RESULTS = 40;
+const MAX_RESULTS_CAP = 100;
+const RG_TIMEOUT_MS = 8000;
+const READ_DEFAULT_LINES = 120;
+const READ_MAX_LINES = 200;
+const READ_MAX_CHARS = 14000;
+
+function clipLine(line) {
+  const s = String(line ?? "").replace(/\r$/, "");
+  return s.length > MAX_LINE_CHARS ? `${s.slice(0, MAX_LINE_CHARS)}…` : s;
+}
+
+function splitLines(text) {
+  return String(text ?? "").split(/\r?\n/).filter((line) => line.length > 0);
+}
+
+/** 把工具传入的路径解析成绝对路径：相对路径按会话目录 base 解析，缺省即 base。 */
+export function resolveToolPath(base, input) {
+  const raw = String(input ?? "").trim();
+  if (!raw) return path.normalize(String(base || process.cwd()));
+  return path.normalize(path.isAbsolute(raw) ? raw : path.resolve(String(base || process.cwd()), raw));
+}
+
+/** 启动 ripgrep 收集输出：到 maxLines 或超时就杀进程（避免大目录扫盘拖住整轮）。 */
+function runRg(rgPath, args, cwd, { maxLines = 60, timeoutMs = RG_TIMEOUT_MS } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(rgPath, args, { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      resolve({ ok: false, error: `无法启动 ripgrep（${rgPath}）：${error?.message ?? error}` });
+      return;
+    }
+    let out = "";
+    let err = "";
+    let done = false;
+    let timer = null;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      try { child.kill(); } catch { /* 已退出 */ }
+      resolve(result);
+    };
+    timer = setTimeout(() => {
+      const lines = splitLines(out);
+      finish({ ok: true, lines: lines.slice(0, maxLines), truncated: lines.length > maxLines, timedOut: true });
+    }, timeoutMs);
+    child.stdout?.on("data", (chunk) => {
+      out += String(chunk);
+      const lines = splitLines(out);
+      if (lines.length > maxLines) {
+        finish({ ok: true, lines: lines.slice(0, maxLines), truncated: true, timedOut: false });
+      }
+    });
+    child.stderr?.on("data", (chunk) => { err = (err + String(chunk)).slice(-1200); });
+    child.on("error", (error) => {
+      finish({ ok: false, error: `ripgrep 启动失败：${error?.message ?? error}` });
+    });
+    child.on("close", (code) => {
+      const lines = splitLines(out);
+      if (code === 0 || code === 1) {
+        finish({ ok: true, lines: lines.slice(0, maxLines), truncated: lines.length > maxLines, timedOut: false });
+        return;
+      }
+      finish({ ok: false, error: (err.trim() || `ripgrep 退出码 ${code}`).slice(0, 500) });
+    });
+  });
+}
+
+/**
+ * files_search：按文件名 glob（name）或文件内容正则（content）在指定目录下快查，返回紧凑结果。
+ * @returns {{ ok: boolean, output?: string, error?: string }}
+ */
+export async function runFilesSearch(args, base, rgPath) {
+  const input = args && typeof args === "object" ? args : {};
+  const name = String(input.name ?? "").trim();
+  const content = String(input.content ?? "").trim();
+  if (!name && !content) return { ok: false, error: "缺参数：至少提供 name（文件名 glob，如 *.ex5）或 content（内容正则）。" };
+  const dir = resolveToolPath(base, input.path);
+  let stat;
+  try { stat = await fsp.stat(dir); } catch { return { ok: false, error: `目录不存在：${dir}` }; }
+  if (!stat.isDirectory()) return { ok: false, error: `不是目录：${dir}（读文件请用 files_read）` };
+  const maxResults = Math.min(MAX_RESULTS_CAP, Math.max(1, Math.round(Number(input.maxResults) || DEFAULT_MAX_RESULTS)));
+  const rgArgs = content
+    ? ["--line-number", "--no-heading", "--color", "never", "--max-count", "5", "--no-messages", "-e", content, ...(name ? ["-g", name] : []), "."]
+    : ["--files", "--color", "never", "--no-messages", ...(name ? ["-g", name] : []), "."];
+  const ran = await runRg(rgPath, rgArgs, dir, { maxLines: maxResults, timeoutMs: RG_TIMEOUT_MS });
+  if (!ran.ok) return { ok: false, error: ran.error ?? "搜索失败" };
+  const lines = (ran.lines ?? []).map((line) => clipLine(line.replace(/^\.([\\/])/, "")));
+  if (!lines.length) {
+    return { ok: true, output: `在 ${dir} 下没有匹配${content ? ` content=${content}` : ""}${name ? ` name=${name}` : ""}（已限定该目录；不要改去扫整个磁盘，换个目录或更宽的通配符再试）。` };
+  }
+  const head = `在 ${dir} 下找到 ${lines.length} 条${ran.truncated ? `（已达上限 ${maxResults}${ran.timedOut ? "，超时提前停止" : ""}，可能还有更多）` : ""}：`;
+  return { ok: true, output: [head, ...lines].join("\n") };
+}
+
+/**
+ * files_read：按行读取文件片段（带行号，有行数与字符上限）；二进制文件拒绝读取。
+ * @returns {Promise<{ ok: boolean, output?: string, error?: string }>}
+ */
+export async function runFilesRead(args, base) {
+  const input = args && typeof args === "object" ? args : {};
+  const rawPath = String(input.path ?? input.file ?? "").trim();
+  if (!rawPath) return { ok: false, error: "缺参数：path（文件路径，可为相对会话目录的路径）。" };
+  const file = resolveToolPath(base, rawPath);
+  let stat;
+  try { stat = await fsp.stat(file); } catch { return { ok: false, error: `文件不存在：${file}（找文件先用 files_search）` }; }
+  if (!stat.isFile()) return { ok: false, error: `不是文件：${file}` };
+  const offset = Math.max(1, Math.round(Number(input.offset) || 1));
+  const limit = Math.min(READ_MAX_LINES, Math.max(1, Math.round(Number(input.limit) || READ_DEFAULT_LINES)));
+  /* 二进制探测：读开头 4KB，出现 NUL 就拒绝（避免把二进制吐进上下文）。 */
+  try {
+    const fh = await fsp.open(file, "r");
+    try {
+      const probe = Buffer.alloc(Math.min(4096, stat.size));
+      await fh.read(probe, 0, probe.length, 0);
+      if (probe.includes(0)) return { ok: false, error: `二进制文件，不读取：${file}（${Math.round(stat.size / 1024)} KB）` };
+    } finally { await fh.close(); }
+  } catch (error) { return { ok: false, error: `读取失败：${error?.message ?? error}` }; }
+
+  const collected = [];
+  let lineNo = 0;
+  let chars = 0;
+  let cutByChars = false;
+  let existsAfter = false;
+  await new Promise((resolve) => {
+    const stream = createReadStream(file, { encoding: "utf8" });
+    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    rl.on("line", (line) => {
+      lineNo += 1;
+      if (lineNo < offset) return;
+      if (collected.length >= limit) { existsAfter = true; rl.close(); stream.destroy(); return; }
+      const text = clipLine(line);
+      if (chars + text.length > READ_MAX_CHARS) { cutByChars = true; existsAfter = true; rl.close(); stream.destroy(); return; }
+      chars += text.length + 1;
+      collected.push(`${String(lineNo).padStart(5, " ")}| ${text}`);
+    });
+    rl.on("close", resolve);
+    rl.on("error", resolve);
+    stream.on("error", resolve);
+  });
+  if (!collected.length) {
+    return { ok: true, output: `${file}：第 ${offset} 行起没有内容（文件共 ${lineNo} 行以内）。` };
+  }
+  const lastLine = offset + collected.length - 1;
+  const head = `${file}（显示第 ${offset}–${lastLine} 行${existsAfter ? "，后面还有内容，可调 offset 继续读" : ""}${cutByChars ? "；已到单次读取字符上限" : ""}）：`;
+  return { ok: true, output: [head, ...collected].join("\n") };
+}
