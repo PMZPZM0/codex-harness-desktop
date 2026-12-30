@@ -43,16 +43,16 @@ function WindowMap() {
       {[38, 54, 70, 86, 102].map((y) => (
         <rect key={y} x="14" y={y} width="100" height="8" rx="4" fill={panel2} />
       ))}
-      <text x="18" y="126">新建 · 协作模式 · 搜索</text>
-      <text x="18" y="142">拓展功能（可配置）</text>
+      <text x="18" y="126">智能体 · 新建任务</text>
+      <text x="18" y="142">项目看板 · 收件箱</text>
       <rect x="14" y="150" width="100" height="10" rx="5" fill={accent} opacity="0.25" />
-      <text x="18" y="176">项目 / 任务 视图</text>
+      <text x="18" y="176">功能入口 · 项目 / 任务</text>
       {[184, 200, 216].map((y) => (
         <rect key={y} x="14" y={y} width="100" height="8" rx="4" fill={panel2} />
       ))}
       <text x="18" y="246">会话：标签 · 名称 · 时间</text>
       <rect x="14" y="262" width="100" height="16" rx="6" fill={panel2} />
-      <text x="18" y="274">新手教程 / 设置</text>
+      <text x="18" y="274">账户 · 手机 · 设置</text>
       {/* ② 顶栏 */}
       <rect x="125" y="3" width="392" height="34" fill={panel} stroke={line} />
       <text className="w-title" x="137" y="24">② 顶栏</text>
@@ -77,12 +77,13 @@ function WindowMap() {
       {/* ⑤ 右栏 */}
       <rect x="421" y="37" width="96" height="239" fill={panel} stroke={line} />
       <text className="w-title" x="432" y="56">⑤ 右栏</text>
-      <text x="432" y="74">变更 / 终端</text>
-      <text x="432" y="90">浏览器 / 项目树</text>
-      <text x="432" y="112">（头像轨末尾</text>
-      <text x="432" y="126">有「办公室」：</text>
-      <text x="432" y="140">每间 6 人，</text>
-      <text x="432" y="154">可切间看）</text>
+      <text x="432" y="74">监控 / 变更 / 审阅</text>
+      <text x="432" y="90">浏览器 / 文件 / 图片</text>
+      <text x="432" y="106">画布 / 终端</text>
+      <text x="432" y="128">（头像轨末尾</text>
+      <text x="432" y="142">有「办公室」：</text>
+      <text x="432" y="156">每间 6 人，</text>
+      <text x="432" y="170">可切间看）</text>
     </svg>
   );
 }

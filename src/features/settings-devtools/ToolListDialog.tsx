@@ -33,10 +33,14 @@ const special: Record<string, string> = {
   'cheat-on-content': '影音与创作',
   artcraft: '创作套件', moekoe: '影音与创作', 'feishu-cli': '协作办公', filee: '协作办公', openmaic: '教育与课堂',
   apkstart: '移动设备', husk: '移动设备', 'husk-tipa': '移动设备', 'platform-tools': '移动设备', 'phone-harness': '移动设备', laya: '本地智能',
+  /* 12-30：新卡片补进正确用途——否则 CrossDesk / Freefall / 抖音 CLI / 3D 建模全落「其他工具」 */
+  freefall: '桌面后端', crossdesk: '桌面后端',
+  'douyin-cli': '影音与创作', sculta: '影音与创作', blender: '影音与创作',
 };
 const external: Item[] = [
   { id: 'ego-lite', name: 'Ego Lite', desc: '浏览器自动化', group: '桌面与浏览器自动化', method: '外部安装器', prompt: '请帮我安装 Ego Lite。先检测 ego-browser；若尚未安装，从开发工具的「桌面与浏览器自动化 → Ego Lite」打开对应平台的官方下载入口。请让我完成安装器和首次浏览器引导，再重新检测 CLI 版本。' },
   { id: 'openfilm', name: 'OpenFilm 视频剪辑', desc: '剪辑 CLI 与渲染引擎', group: '影音与创作', method: '专用安装器', prompt: '请帮我配置 OpenFilm 视频剪辑。先在开发工具的 OpenFilm 卡片检查 CLI 和渲染引擎；缺失时使用该卡片的「下载并安装」，下载源选自动镜像，保留校验。完成后重新检测 CLI 和浏览器并报告结果。桌面编辑器是单独的可选安装包，请先询问我。' },
+  { id: 'orencut', name: 'OrenCut 动效组件库', desc: '33 个可编辑的静音 Remotion 动效组件', group: '影音与创作', method: '按需下载', prompt: '请帮我安装 OrenCut 动效组件库。在开发工具的 OrenCut 卡片点击下载（约 57 MB，MIT 许可，github.com/OrenFang/orencut）；装好后右栏「动效」页可直接预览，Codex 也能通过 orencut 工具调用。' },
 ];
 /** 清单保留专用卡片和隐藏的安装变体；同一运行时只展示一次。 */
 function runtimeItem(row: RuntimeRow): Item {
@@ -60,8 +64,8 @@ export function ToolListDialog({ onClose }: { onClose: () => void }) {
     setStatus('读取中…');
     void Promise.allSettled([
       window.codex.listRuntimes(), window.codex.listSkillPacks(), window.codex.egoStatus(), window.codex.openfilmStatus(), window.codex.artcraftStatus(),
-      window.codex.toolStatus(), window.codex.feishuCliStatus(), window.codex.fileeStatus(), window.codex.openmaicStatus(),
-    ]).then(([rt, packs, ego, film, suite, desktop, feishu, filee, classroom]) => {
+      window.codex.toolStatus(), window.codex.feishuCliStatus(), window.codex.fileeStatus(), window.codex.openmaicStatus(), window.codex.orencutStatus?.(),
+    ]).then(([rt, packs, ego, film, suite, desktop, feishu, filee, classroom, orencut]) => {
       if (!alive) return;
       const rows = rt.status === 'fulfilled' ? rt.value : [];
       const craft: Item[] = CRAFT_APPS.map(a => ({ id: 'craft:'+a.key, group: 'Craft 创作应用', name: a.name, desc: a.zh, method: 'Launcher 内安装', prompt: `请帮我安装 Craft 应用「${a.name}」。从开发工具的 Craft 全家桶检查并打开 ArtCraft Launcher；在 Launcher 目录中安装这一项，不单独下载替代包。需要授权时由我确认，完成后回到 Craft 卡片重新检测安装位置。` }));
@@ -77,6 +81,10 @@ export function ToolListDialog({ onClose }: { onClose: () => void }) {
           const s = film.status === 'fulfilled' ? film.value : null;
           target = s?.installRoot || s?.cli?.path || '由 OpenFilm 安装器写入应用工具目录的 openfilm 子目录';
           if (s) state = s.phase === 'ready' ? '已就绪' : s.phase === 'broken' ? '缺少依赖' : s.phase === 'installing' ? '安装中' : '未检测到';
+        } else if (i.id === 'orencut') {
+          const s = orencut?.status === 'fulfilled' ? (orencut.value as { installed?: boolean } | null) : null;
+          target = '用户数据目录/orencut（Studio、33 个组件、预览 mp4 与 SKILL.md）';
+          if (s) state = s.installed ? '已安装' : '未检测到';
         } else if (i.id.startsWith('craft:')) {
           const app = apps?.installedApps.find(a => normalizeCraftKey(a.id) === normalizeCraftKey(i.id.slice(6)));
           target = app?.dir || apps?.customRoot || apps?.roots?.join('；') || '由 Launcher 管理；若选择自定义目录，请在 Craft 卡片「安装位置」指定该目录';
