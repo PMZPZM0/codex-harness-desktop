@@ -4,6 +4,8 @@
  * 目的：Windows 会话里模型找文件/搜内容/读片段，由宿主用随包 ripgrep + fs 直接完成并返回**紧凑、有上限**的结果；
  * 不再让模型逐条 PowerShell 扫盘（`Get-ChildItem -Recurse` 可卡几十分钟，是「导个文件 1 小时」的主要来源）。
  * ⛔ 不引入新依赖：rg 由调用方传入路径（随包 resources/tools/rg/rg.exe，mac 为 rg；缺失回落 PATH 的 rg）。
+ * ⛔ 12-31 增强：文件搜索带大小/修改时间并按最新在前、默认跳过依赖/缓存目录（node_modules/.git/__pycache__/.venv）；
+ *    CLIs 与 Codex 引擎**同一执行端**（CLI 经 harness-tool 垫片），口径只此一份。
  */
 import { spawn } from "node:child_process";
 import { createReadStream, promises as fsp } from "node:fs";
@@ -17,10 +19,30 @@ const RG_TIMEOUT_MS = 8000;
 const READ_DEFAULT_LINES = 120;
 const READ_MAX_LINES = 200;
 const READ_MAX_CHARS = 14000;
+/* 12-31：默认跳过的依赖/缓存目录（模型最常从项目根或用户目录搜，扫进去只会拖慢且全是噪声）。
+   搜索根本身就在这些目录里时不跳过（用户/模型明确指定了它们）。 */
+const NOISE_DIRS = ["node_modules", "__pycache__", ".venv", ".git"];
 
 function clipLine(line) {
   const s = String(line ?? "").replace(/\r$/, "");
   return s.length > MAX_LINE_CHARS ? `${s.slice(0, MAX_LINE_CHARS)}…` : s;
+}
+
+/** 人类可读字节数（B / KB / MB），给搜索结果与文件头部的紧凑展示用。 */
+function formatSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return "?";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** 本地时间 MM-DD HH:mm（紧凑、一眼比较新旧；搜索头部会注明「按修改时间最新在前」）。 */
+function formatMtime(ms) {
+  const d = new Date(Number(ms));
+  if (Number.isNaN(d.getTime())) return "?";
+  const p = (v) => String(v).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function splitLines(text) {
@@ -100,16 +122,40 @@ export async function runFilesSearch(args, base, rgPath) {
   try { stat = await fsp.stat(dir); } catch { return { ok: false, error: `目录不存在：${dir}` }; }
   if (!stat.isDirectory()) return { ok: false, error: `不是目录：${dir}（读文件请用 files_read）` };
   const maxResults = Math.min(MAX_RESULTS_CAP, Math.max(1, Math.round(Number(rawMax) || DEFAULT_MAX_RESULTS)));
+  const dirSegs = dir.split(/[\\/]/).map((seg) => seg.toLowerCase());
+  const noiseArgs = NOISE_DIRS.some((d) => dirSegs.includes(d))
+    ? []
+    : NOISE_DIRS.flatMap((d) => ["-g", `!**/${d}/**`]);
   const rgArgs = content
-    ? ["--line-number", "--no-heading", "--color", "never", "--max-count", "5", "--no-messages", "-e", content, ...(name ? ["-g", name] : []), "."]
-    : ["--files", "--color", "never", "--no-messages", ...(name ? ["-g", name] : []), "."];
+    ? ["--line-number", "--no-heading", "--color", "never", "--max-count", "5", "--no-messages", ...noiseArgs, "-e", content, ...(name ? ["-g", name] : []), "."]
+    : ["--files", "--color", "never", "--no-messages", ...noiseArgs, ...(name ? ["-g", name] : []), "."];
   const ran = await runRg(rgPath, rgArgs, dir, { maxLines: maxResults, timeoutMs: RG_TIMEOUT_MS });
   if (!ran.ok) return { ok: false, error: ran.error ?? "搜索失败" };
-  const lines = (ran.lines ?? []).map((line) => clipLine(line.replace(/^\.([\\/])/, "")));
-  if (!lines.length) {
+  const relFiles = (ran.lines ?? []).map((line) => String(line).replace(/\r$/, "").replace(/^\.([\\/])/, ""));
+  if (!relFiles.length) {
     return { ok: true, output: `在 ${dir} 下没有匹配${content ? ` content=${content}` : ""}${name ? ` name=${name}` : ""}（已限定该目录；不要改去扫整个磁盘，换个目录或更宽的通配符再试）。` };
   }
-  const head = `在 ${dir} 下找到 ${lines.length} 条${ran.truncated ? `（已达上限 ${maxResults}${ran.timedOut ? "，超时提前停止" : ""}，可能还有更多）` : ""}：`;
+  if (content) {
+    /* 内容搜索：保持 rg 的 `路径:行号: 文本` 紧凑格式，不 stat（否则每行一次盘操作）。 */
+    const lines = relFiles.map(clipLine);
+    const head = `在 ${dir} 下找到 ${lines.length} 条${ran.truncated ? `（已达上限 ${maxResults}${ran.timedOut ? "，超时提前停止" : ""}，可能还有更多）` : ""}：`;
+    return { ok: true, output: [head, ...lines].join("\n") };
+  }
+  /* 12-31 实测：模型为判断「哪个最新/最优」还会再跑一条 Get-ChildItem 列大小与时间（白耗一轮模型往返）。
+     这里直接附上大小 + 修改时间，并按修改时间最新在前 —— 省掉那次列目录。 */
+  const decorated = await Promise.all(relFiles.map(async (rel) => {
+    try {
+      const st = await fsp.stat(path.join(dir, rel));
+      return { rel, size: st.size, mtime: st.mtimeMs };
+    } catch {
+      return { rel, size: -1, mtime: 0 };
+    }
+  }));
+  decorated.sort((a, b) => (b.mtime - a.mtime) || a.rel.localeCompare(b.rel));
+  const lines = decorated.map((it) => (it.size >= 0
+    ? `${clipLine(it.rel)} ｜ ${formatSize(it.size)} ｜ ${formatMtime(it.mtime)}`
+    : clipLine(it.rel)));
+  const head = `在 ${dir} 下找到 ${lines.length} 条（按修改时间最新在前${ran.truncated ? `；已达上限 ${maxResults}${ran.timedOut ? "，超时提前停止" : ""}，可能还有更多` : ""}）：`;
   return { ok: true, output: [head, ...lines].join("\n") };
 }
 
@@ -170,6 +216,6 @@ export async function runFilesRead(args, base) {
     return { ok: true, output: `${file}：第 ${offset} 行起没有内容（文件共 ${lineNo} 行以内）。` };
   }
   const lastLine = offset + collected.length - 1;
-  const head = `${file}（显示第 ${offset}–${lastLine} 行${existsAfter ? "，后面还有内容，可调 offset 继续读" : ""}${cutByChars ? "；已到单次读取字符上限" : ""}）：`;
+  const head = `${file}（${formatSize(stat.size)}；显示第 ${offset}–${lastLine} 行${existsAfter ? "，后面还有内容，可调 offset 继续读" : ""}${cutByChars ? "；已到单次读取字符上限" : ""}）：`;
   return { ok: true, output: [head, ...collected].join("\n") };
 }

@@ -287,8 +287,9 @@ function dispatchMcpTools(): unknown[] {
        ⛔ 目的：不让模型逐条 PowerShell 扫盘/读文件（Get-ChildItem -Recurse 可卡几十分钟，慢反馈主因）。 */
     {
       name: "files_search",
-      description: "按文件名 glob 或内容正则快速查找（Windows 上查文件首选；宿主用随包 ripgrep，毫秒级、有上限）。"
+      description: "按文件名 glob 或内容正则快速查找（查文件/搜内容首选；宿主用随包 ripgrep，毫秒级、有上限）。"
         + "给 name 按文件名查（如 *.ex5、*GoldTrend*）；给 content 搜内容（返回 路径:行号: 文本）；可同时给二者（先按 name 过滤再搜 content）。"
+        + "按文件名查时：结果带「大小 ｜ 修改时间」并按修改时间最新在前，默认跳过 node_modules/.git/__pycache__/.venv —— 判断哪个最新/最优直接看结果，⛔ 不要再列目录。"
         + "path 缺省当前会话目录（也接受 root/dir 别名）；name 也接受 pattern/glob 别名；maxResults 默认 40、上限 100（也接受 limit）。⛔ 不要用 PowerShell Get-ChildItem -Recurse / dir /s 扫盘；只读。",
       inputSchema: {
         type: "object",
@@ -303,7 +304,7 @@ function dispatchMcpTools(): unknown[] {
     },
     {
       name: "files_read",
-      description: "读取文件片段（带行号，默认前 120 行、最多 200 行）。"
+      description: "读取文件片段（带行号，默认前 120 行、最多 200 行；头部标出文件大小与行范围）。"
         + "path 可为绝对路径或相对当前会话目录；offset 起始行（从 1 起，也接受 start）、limit 行数（也接受 end 行区间 / lines）；二进制文件会拒绝读取。"
         + "⛔ 大文件先用 files_search 定位再读片段，不要用 Get-Content 打印整个文件。",
       inputSchema: {

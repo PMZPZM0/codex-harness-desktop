@@ -925,7 +925,7 @@ export function buildCliRolePrompt(cli: Pick<CliAgentDef, "name" | "bin" | "desc
       + "宿主会按 threadId / worktree / 中枢 / 工作伙伴群 自动投递并按需唤醒对方；发完即可继续，不用等回复。"
       +     "⛔ 只在 outbox 写文件，不要改收件箱自己的存储文件。",
     "宿主工具库：被调起的 CLI 子进程 shell 里有 `harness-tool` 命令（`harness-tool list` 看全部宿主能力，`harness-tool <工具名> '<JSON 参数>'` 调用）——"
-      + "CLI 自己做不到的宿主能力（生图 / 编辑 / 记忆 / 定时任务 / 知识库 …）让它用这个调，⛔ 不要凭空编工具名。",
+      + "CLI 自己做不到的宿主能力（生图 / 编辑 / 记忆 / 定时任务 / 知识库 …）让它用这个调；找文件 / 搜内容 / 读片段优先用宿主快查 `harness-tool files_search` / `harness-tool files_read`（毫秒级，结果带大小与修改时间），⛔ 不要用 PowerShell 递归扫盘；⛔ 不要凭空编工具名。",
     "⛔ 不要调用其他专家 / 专家团 / 子智能体，也不要再派另一个 CLI。",
   ].filter(Boolean).join("\n");
 }

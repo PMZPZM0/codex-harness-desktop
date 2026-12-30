@@ -318,6 +318,13 @@ export async function run() {
     && /harness-tool-bridge\.py/.test(bridgeShimSrc) && /HARNESS_BRIDGE_CALLER/.test(bridgePySrc) && /ProxyHandler/.test(bridgePySrc)
     && /HARNESS_BRIDGE_CALLER/.test(cliRunSrc) && /CLI_HOST_TOOL_HINT/.test(sharedCtxSrc),
     "CLI 共享宿主工具库：本地桥接环境（令牌 + 调用者/目录）→ /rpc 透传 caller 与 @catalog 能力目录 → harness-tool 垫片（任意 CLI 经 shell 调宿主能力网关）");
+  /* 12-31：CLI 智能体同步工具效率 —— 与 Codex 引擎共用 tool-efficiency-hint 单一真相源 + files_search/files_read 用法。 */
+  const efficiencyHintSrc = readFileSync(join(ROOT, "src/lib/tool-efficiency-hint.mjs"), "utf8");
+  ok(/efficiencyHint\("cli"\)/.test(sharedCtxSrc) && /tool-efficiency-hint\.mjs/.test(sharedCtxSrc)
+    && /harness-tool files_search/.test(sharedCtxSrc) && /harness-tool files_read/.test(sharedCtxSrc)
+    && /efficiencyHint\("engine"\)/.test(readFileSync(join(ROOT, "electron/developer-instructions.ts"), "utf8"))
+    && /禁止用 Get-ChildItem -Recurse/.test(efficiencyHintSrc),
+    "CLI 智能体同步工具效率：共享上下文注入与引擎同一份效率纪律（tool-efficiency-hint 单一真相源）+ files_search/files_read 用法");
   /* 12-26：原生 MCP 配置注入（/mcp 的 caller/cwd 身份通道写进各 CLI 自己的 MCP 配置）。 */
   const nativeMcpLib = readFileSync(join(ROOT, "src/lib/cli-native-mcp.mjs"), "utf8");
   const nativeMcpMain = readFileSync(join(ROOT, "electron/cli-native-mcp.ts"), "utf8");

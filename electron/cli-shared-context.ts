@@ -14,6 +14,8 @@ import path from "node:path";
 import { codexHome } from "./runtime-refs";
 import { codexMarketDir, listInstalledMarketPlugins } from "./codex-market";
 import { parseReferencedSkillNames } from "../src/lib/cli-tool-parse.mjs";
+/* 12-31：工具效率纪律与 Codex 引擎共用同一份文案（⛔ 不要在此另写一份，改 src/lib/tool-efficiency-hint.mjs 一处）。 */
+import { efficiencyHint } from "../src/lib/tool-efficiency-hint.mjs";
 
 /** 一条可共享给 CLI 的技能（与 Codex 技能目录同源）。 */
 export type CliSharedSkill = { name: string; description: string; path: string; scope: "global" | "project" };
@@ -35,7 +37,8 @@ export const CLI_HOST_TOOL_HINT =
   + "CLI 自带工具能做的照旧用它自己的。⛔ 不要凭空编工具名，先 `list` 看清再调。\n"
   + "建模 / 代码视频快查：3D 零件/CAD/3D 打印 → `sculta_cli`（先读技能 sculta）；场景/灯光/渲染 → `blender_cli`（技能 blender）；拿到 .glb 立刻 `preview_3d`；"
   + "代码视频（HTML/CSS/JS 动画 → 本地 MP4）→ 写 .html 后 `video_render_html` → `media_preview` 播放（技能 code-video 有模板）；视频成片剪辑 → `openfilm_*`（技能 openfilm-video-editing）。\n"
-  + "若本轮已接入原生 MCP，还会直接看到 harness 服务器的 MCP 工具（与 harness-tool 同一套能力），两种入口任选。";
+  + "若本轮已接入原生 MCP，还会直接看到 harness 服务器的 MCP 工具（与 harness-tool 同一套能力），两种入口任选。"
+  + "\n文件快查（12-31，与引擎同一执行端、宿主随包 rg，毫秒级）：找文件/搜内容 `harness-tool files_search '{\"name\":\"*.ex5\"}'`、`'{\"content\":\"关键词\"}'`（可带 path 指定目录；结果带大小与修改时间、最新在前，已跳过 node_modules/.git/__pycache__/.venv）；读片段 `harness-tool files_read '{\"path\":\"某文件\",\"offset\":1,\"limit\":120}'`（相对路径按当前会话目录解析）。";
 
 function clip(value: string, max: number): string {
   const text = String(value ?? "");
@@ -226,6 +229,8 @@ export async function buildCliSharedContext(input: { cwd?: string; text?: string
 
   /* 12-26：宿主工具库固定段（不依赖技能/指令/插件有没有装）。 */
   sections.push(CLI_HOST_TOOL_HINT);
+  /* 12-31：文件快查与执行效率纪律（与 Codex 引擎同一份文案；CLI 用自带检索工具或 harness-tool files_search/files_read，禁递归扫盘）。 */
+  sections.push(efficiencyHint("cli"));
 
   return sections.length ? `【Codex Harness 共享库（与 Codex 引擎同一套技能 / 指令 / 插件 / 工具库）】\n${sections.join("\n\n")}` : "";
 }

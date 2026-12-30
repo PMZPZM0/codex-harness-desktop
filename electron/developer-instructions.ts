@@ -1,6 +1,8 @@
 import type { PersonalizationConfig } from "./personalization";
 import { HARNESS_API_SKILL_NAME, MEMORY_CLASSIFY_SKILL, MEMORY_HYGIENE_SKILL, MEMORY_MCP_BACKEND_SKILL, PROJECT_SKILLS_SUBDIR, SELF_REVIEW_SKILL, SKILL_AUDIT_SKILL, SKILL_AUTHORING_NAME } from "./skill-pack";
 import { effectiveMemoryBackend } from "./memory-backend";
+/* 12-31：工具效率纪律与 CLI 智能体共用同一份文案（改动同步两条通道，⛔ 不要在这里再写第二份）。 */
+import { efficiencyHint } from "../src/lib/tool-efficiency-hint.mjs";
 /* 10-20：后端路由的**唯一真相源**（记忆三态 / 知识库两态 / 工具名生成）。
    ⛔ 本文件不再自己判后端、也不许手写 MCP 工具名 —— 名字必须由 `mcpToolName` 算出，
       与桥接暴露的完全一致，否则模型拿着不存在的名字去调，失败后退回手写文件（= 写错位置）。 */
@@ -620,12 +622,7 @@ export function leanDevInstructions(input: DevInstructionsInput = {}): string {
 - 技能清单常驻只给名字与 SKILL.md 路径（省 token）：按用途找技能先 \`find_skills\`（返回描述与路径），已确定名字就直接读它的 SKILL.md 再照做；⛔ 不要因为清单里没有描述就说没有这个技能。
 - 详细工作细则（安装 / 记忆分层 / 语音 / 各外部工具的完整用法）全文在 \`$CODEX_HOME/harness-dev-guide.md\`，需要时用命令读取对应小节，不要凭记忆猜。
 
-文件与执行效率（每个工具往返都要等模型一轮，步数越少越快）：
-- 找文件/搜内容/读片段优先用 harness_tools 的 files_search（按文件名 glob 或内容正则）与 files_read（按行读片段）；⛔ 禁止用 Get-ChildItem -Recurse / dir /s 扫整个磁盘、用户目录或 AppData（会卡几十分钟）；必须搜目录时用 rg --files -g "<glob>" 并限定目录。
-- 同一目标的多个检查/读取/导出操作合并成一条命令或一个临时脚本一次跑完；互不依赖的工具调用在同一回复里并行发出；⛔ 不要一条 Get-ChildItem 一步、一次 Get-Content 一步地试探。
-- 读文件只看需要的片段（先 files_read 或 Get-Content -TotalCount 80，输出保持简洁）；改文件用 apply_patch（工具表有它时），不要用 shell 重写整个文件。
-- 导出/复制文件：用 files_search 定位到确切路径后，直接用一条 Copy-Item -LiteralPath 复制到目标目录（多文件用数组一次复制）；⛔ 不要先读全文、不要重复列目录核对，任务只要求导出就导完即停。
-- 可能耗时的命令（下载/安装/构建）用分离进程 + 输出重定向文件，下一轮只读尾部；⛔ 不要用 30s 轮询等几十分钟；同一条命令失败一次就换方法，不要原样重试。
+${efficiencyHint("engine")}
 
 技能沉淀：写/改技能前先读 skill-authoring 指南并按 skill-audit 五查自审；未经审查的技能不要安装。
 可交互卡片：用户要「能点/能填」的卡片（表单、计算器、选择器、对比表、带按钮的决策卡）时，在回复里放一个 \`\`\`openui 围栏（OpenUI Lang）；组件表、动作语法与示例先读内置技能 openui-cards（普通问答/代码/汇总不要用卡片）。
