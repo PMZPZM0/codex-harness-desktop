@@ -581,7 +581,8 @@ export async function send(bag: Bag, event?: FormEvent) {
       const bossMemWs = await ensureBossMemoryWorkspace(String(bag.thread?.id ?? bag.threadRef.current?.id ?? ""));
       const memWorkspace = bossMemWs || bag.workspace || undefined;
       try {
-        const standing = await window.codex.readMemoryContext(memWorkspace, bag.workspaceMemoryEnabled, bag.thread?.id ?? "");
+        /* 第 4 参 = 本轮问题文本：按**记忆索引**召回历史工作日志 / 记忆命中（索引写入即建，见 memory-index）。 */
+        const standing = await window.codex.readMemoryContext(memWorkspace, bag.workspaceMemoryEnabled, bag.thread?.id ?? "", messageText.slice(0, 400));
         if (standing.text) memoryPrefix += standing.text;
       } catch (error: any) { bag.setMemoryStatus(`常驻记忆读取失败：${error.message}`); }
       if (bag.workspaceMemoryEnabled) {

@@ -719,8 +719,8 @@ contextBridge.exposeInMainWorld("codex", {
   /* 执行清理动作：⛔ 必须 confirm: true（UI 二次确认后才置位） */
   applyMemoryHygiene: (input: { action: "purge-archive" | "prune-pool" | "tidy-lessons"; workspace?: string; confirm: true }) => __ipc("memory:hygiene:apply", 1, [input]),
   planMemoryHygiene: (workspace?: string) => __ipc("memory:hygiene:plan", 0, [workspace]),
-  /* 常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区） */
-  readMemoryContext: (workspace?: string, includeWorkspace = true, threadId?: string) => __ipc("memory:layers:context", 0, [workspace, includeWorkspace, threadId]),
+  /* 常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区）；query = 本轮问题，用于按记忆索引召回历史日志/记忆 */
+  readMemoryContext: (workspace?: string, includeWorkspace = true, threadId?: string, query?: string) => __ipc("memory:layers:context", 0, [workspace, includeWorkspace, threadId, query]),
   readMemoryLayers: (workspace?: string) => __ipc("memory:layers:read", 0, [workspace]),
   writeMemoryLayer: (input: { scope: "user" | "background" | "project" | "lessons"; content: string; workspace?: string }) => __ipc("memory:layers:write", 1, [input]),
   listMemory: (category?: string) => __ipc("memory:list", 0, [category]),

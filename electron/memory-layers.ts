@@ -17,6 +17,9 @@ import { isInjectable } from "./memory/atoms-format";
 export * from "./memory/layers-budget";
 import { MEMORY_DIR, MEMORY_SUB, ARCHIVE_DIR, PROJECT_DIR, LESSONS_DIR, LOGS_DIR, ROLLUP_DIR, MEMORY_FILE, BACKGROUND_FILE, LESSON_FILES, LESSON_MISC_FILE, PENDING_MCP_SECTION, LEGACY_LESSONS, LEGACY_MARK, MEMORY_BUDGET, DEFAULT_MEMORY_SCALE, normalizeMemoryScale, scaledMemoryBudget, LESSONS_MAX_LINES, DISTILL_AFTER_DAYS, AUTO_DISTILL_INTERVAL_MS, DISTILL_MIN_CHARS, MEMORY_DISTILL_THRESHOLD, ROLLUP_BUDGET, splitDistill, DISTILL_PROMPT, today, daysBetween, clamp, isScratchWorkspace } from "./memory/layers-budget";
 import type { MemoryBudget, MemoryLayersSnapshot, DistillPick, DistillResult } from "./memory/layers-budget";
+/* 记忆索引（12-31 用户令「存工作日志和记忆都要加索引」）：纯函数在 src/lib/memory-index.mjs，
+   这里只做 IO —— 写后重建索引、按查询查索引命中（口径与 QwenPaw 关键词索引一致）。 */
+import { MEMORY_INDEX_DIR, MEMORY_INDEX_FILE, buildMemoryIndex, searchMemoryIndex } from "../src/lib/memory-index.mjs";
 
 /**
  * 记忆分层（对齐 WorkBuddy 的三层 + 碎片池）
@@ -85,6 +88,74 @@ export class MemoryLayers {
   private async writeText(file: string, content: string): Promise<void> {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, content, "utf8");
+  }
+
+  // ── 记忆索引（<memory>/index/memory-index.json）：写入即重建 + 按查询命中 ──────────
+  /** 索引文件路径（与记忆目录同级，进不了注入层也不参与预算）。 */
+  private indexFile(dir: string): string { return path.join(dir, MEMORY_INDEX_DIR, MEMORY_INDEX_FILE); }
+
+  /**
+   * 重建该项目工作区的记忆索引：读 logs/ + lessons/ + project/ + background/ 的原文，
+   * 生成「条目表 + 关键词倒排」并原子落盘（tmp + rename，崩了不会留半截索引）。
+   * ⛔ 每次写入后调用（写少读多），扫描量是本项目几十 KB 文本，耗时毫秒级；坏索引读取时兜底重建。
+   */
+  async rebuildMemoryIndex(workspace?: string): Promise<void> {
+    const dir = this.projectDir(workspace);
+    if (!dir) return;
+    try {
+      await this.migrateLayout(dir);
+      const logs: { date: string; file: string; text: string }[] = [];
+      for (const date of await this.listLogDates(dir)) {
+        const text = await this.readText(await this.logFilePath(dir, date));
+        if (text.trim()) logs.push({ date, file: `logs/${date}.md`, text });
+      }
+      const lessons: { file: string; text: string }[] = [];
+      for (const name of await this.lessonFiles(dir)) lessons.push({ file: `lessons/${name}`, text: await this.readText(path.join(this.lessonsDir(dir), name)) });
+      const project = { file: `project/${MEMORY_FILE}`, text: await this.readProject(workspace) };
+      const background = { file: `project/${BACKGROUND_FILE}`, text: await this.readBackground(workspace) };
+      const index = buildMemoryIndex({ logs, lessons, project, background });
+      const file = this.indexFile(dir);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(index), "utf8");
+      await fs.rename(tmp, file);
+    } catch { /* 索引失败不阻塞写入本身（索引可随时重建） */ }
+  }
+
+  /** 写后重建的静默壳：所有记忆写入点末尾统一调它（失败吞掉，不影响写入结果）。 */
+  private async reindexQuiet(workspace?: string): Promise<void> {
+    await this.rebuildMemoryIndex(workspace).catch(() => undefined);
+  }
+
+  /** lessons 目录下实际存在的 md 文件名（分类文件 + misc）。 */
+  private async lessonFiles(dir: string): Promise<string[]> {
+    try {
+      return (await fs.readdir(this.lessonsDir(dir))).filter((name) => name.endsWith(".md")).sort();
+    } catch { return []; }
+  }
+
+  /**
+   * 按查询从记忆索引取相关条目（工作日志 / 纪律与坑 / 项目记忆 / 项目背景），返回 markdown 段。
+   * ⛔ 先查索引文件；缺失或损坏就重建一次再查（老项目不必先手动建索引）。
+   */
+  async searchMemoryIndex(workspace: string | undefined, query: string, opts?: { limit?: number; maxChars?: number; kinds?: string[] }): Promise<string> {
+    if (!workspace || !String(query ?? "").trim()) return "";
+    const dir = this.projectDir(workspace);
+    if (!dir) return "";
+    const file = this.indexFile(dir);
+    const read = async () => {
+      try {
+        const parsed = JSON.parse(await fs.readFile(file, "utf8"));
+        return parsed && Array.isArray(parsed.entries) ? parsed : null;
+      } catch { return null; }
+    };
+    let index = await read();
+    if (!index) {
+      await this.rebuildMemoryIndex(workspace);
+      index = await read();
+    }
+    if (!index) return "";
+    return searchMemoryIndex(index, query, opts);
   }
 
   // ── L0 用户档案 ────────────────────────────────────────────────
@@ -213,6 +284,7 @@ export class MemoryLayers {
     if (!dir) throw new Error("尚未选择工作区，无法保存项目背景");
     await this.migrateLayout(dir);
     await this.writeText(this.backgroundFile(dir), content.trim() ? content.trim() + "\n" : "");
+    await this.reindexQuiet(workspace);
   }
 
   async writeProject(workspace: string, content: string): Promise<void> {
@@ -220,6 +292,7 @@ export class MemoryLayers {
     if (!dir) throw new Error("尚未选择工作区，无法保存项目记忆");
     await this.migrateLayout(dir);
     await this.writeText(this.projectFile(dir), content.trim() ? content.trim() + "\n" : "");
+    await this.reindexQuiet(workspace);
   }
 
   // ── L2 纪律与记忆（lessons/<分类>.md，一个分类一个文件）────────────
@@ -266,6 +339,7 @@ export class MemoryLayers {
       const file = this.lessonFile(dir, category);
       if (await fs.access(file).then(() => true).catch(() => false)) await this.writeText(file, "");
     }
+    await this.reindexQuiet(workspace);
   }
 
   /**
@@ -332,6 +406,7 @@ export class MemoryLayers {
       ? body.replace("# 纪律与记忆", `# 纪律与记忆\n\n> ⚠️ 条目已超过 ${LESSONS_MAX_LINES} 行，请在设置 → 记忆里整理/并入 MEMORY.md（不自动删除）。`)
       : body;
     await this.writeText(file, out);
+    await this.reindexQuiet(workspace);
     return true;
   }
 
@@ -440,6 +515,7 @@ export class MemoryLayers {
       });
       if (kept.length !== lines.length) await this.writeText(file, kept.join("\n"));
     }
+    if (removed) await this.reindexQuiet(workspace);
     return removed;
   }
 
@@ -456,9 +532,11 @@ export class MemoryLayers {
     const existing = await this.readText(file);
     if (!existing.trim()) {
       await this.writeText(file, `# ${today()}\n${line}`);
+      await this.reindexQuiet(workspace);
       return;
     }
     await fs.appendFile(file, line, "utf8");
+    await this.reindexQuiet(workspace);
   }
 
   /** 日志日期（v2 在 `logs/`；迁移未完成时并上 `memory/` 根的旧日志，保证不丢） */
@@ -582,6 +660,7 @@ export class MemoryLayers {
         changed += 1;
       }
     }
+    if (changed) await this.reindexQuiet(workspace);
     return { files, changed };
   }
 
@@ -786,6 +865,7 @@ export class MemoryLayers {
       catch (error: any) { if (error.code !== "ENOENT") throw error; }
     }
     await this.writeState(workspace, { lastDistillAt: Date.now() });
+    await this.reindexQuiet(workspace);
     return { ok: true, dates: pick.dates, added: split.core.length, trigger: pick.trigger, rollup: rollupRel };
   }
 
@@ -831,6 +911,7 @@ export class MemoryLayers {
     const section = `## 蒸馏 ${today()}（L5 月卷下沉：${month}）\n${split.core}${split.digest ? `\n\n${split.digest}` : ""}\n`;
     await this.writeText(memoryFile, existing ? `${existing}\n\n${section}` : `# 项目记忆\n\n${section}`);
     await this.writeState(workspace, { lastDistillAt: Date.now() });
+    await this.reindexQuiet(workspace);
     return { ok: true, dates: [month], added: split.core.length + (split.digest?.length ?? 0), trigger: "watermark", rollup: `${ROLLUP_DIR}/${month}.md` };
   }
 

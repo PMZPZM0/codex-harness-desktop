@@ -3765,12 +3765,12 @@
     {
       "name": "readMemoryContext",
       "channel": "memory:layers:context",
-      "paramsImpl": "workspace?: string, includeWorkspace = true, threadId?: string",
-      "paramsDecl": "workspace?: string, includeWorkspace?: boolean, threadId?: string",
+      "paramsImpl": "workspace?: string, includeWorkspace = true, threadId?: string, query?: string",
+      "paramsDecl": "workspace?: string, includeWorkspace?: boolean, threadId?: string, query?: string",
       "returns": "Promise<{ text: string; stats: { chars: number; over: boolean } }>",
-      "invokeArgs": "workspace, includeWorkspace, threadId",
+      "invokeArgs": "workspace, includeWorkspace, threadId, query",
       "cast": null,
-      "note": "常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区）"
+      "note": "常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区）；query = 本轮问题，用于按记忆索引召回历史日志/记忆"
     },
     {
       "name": "readMemoryLayers",

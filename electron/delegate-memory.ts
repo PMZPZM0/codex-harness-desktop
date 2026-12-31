@@ -32,6 +32,7 @@
 import { memoryLayers, memoryStore, threadCwd, workspaceMemoryEnabled } from "./main";
 import { type RoleRef } from "./role-memory";
 import { buildContext, getMemoryHandles, type MemorySourceAgent } from "./memory-fabric";
+import { pickLessonsHits } from "../src/lib/lessons-recall.mjs";
 
 export type DelegateMemory = {
   /** 可直接追加到出站文本尾部的记忆段（空串 = 这次没拿到记忆） */
@@ -160,8 +161,21 @@ export async function buildDelegateMemory(input: {
   if (includeWorkspace && query) {
     try {
       const recalled = await memoryStore.recall(query, { workspace });
-      if (recalled?.context) {
-        const block = `\n\n[Harness 相关记忆，仅供参考]\n${recalled.context}\n[记忆结束]\n`;
+      /* 12-31：与主会话 memory:role-context 同口径 —— 补 lessons 命中行 + 记忆索引命中
+         （工作日志 / 纪律与坑 / 项目记忆 / 项目背景，写入即建索引）。子智能体也走同一份召回。 */
+      const extra: string[] = [];
+      try {
+        const lessonsRaw = await memoryLayers.readLessons(workspace).catch(() => "");
+        const lessons = lessonsRaw ? pickLessonsHits(lessonsRaw, query) : "";
+        if (lessons) extra.push(lessons);
+      } catch { /* 降级 */ }
+      try {
+        const indexed = await memoryLayers.searchMemoryIndex(workspace, query, { limit: 6, maxChars: 1000 }).catch(() => "");
+        if (indexed) extra.push(indexed);
+      } catch { /* 降级 */ }
+      const context = [recalled?.context, ...extra].filter(Boolean).join("\n\n");
+      if (context) {
+        const block = `\n\n[Harness 相关记忆，仅供参考]\n${context}\n[记忆结束]\n`;
         body += block;
         recalledChars = block.length;
       }

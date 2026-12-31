@@ -573,7 +573,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
       ...imageToolDefs(),
       // 10-20：MCP 后端自带 memory-write/read，宿主 fabric 工具在 MCP 模式不再暴露（避免同名双写）。
       ...(bag.memoryEnabled && bag.memoryBackend !== "mcp" && bag.memoryBackend !== "cloud" ? [
-        { type: "function", name: "memory_recall", description: "按当前任务查询相关的分类记忆。", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+        { type: "function", name: "memory_recall", description: "按当前任务查询相关的分类记忆（含记忆索引：历史工作日志 / 纪律与坑 / 项目记忆与背景，按关键词快速命中）。", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
         /* ⛔⛔ 10-05 统一记忆：工具名从 `memory_save` 改成 `memory_write`，**与被调度角色同名**。
            改造前主会话用 memory_save、角色用 role_memory_save（两套语义、两份说明书），
            模型得自己判断这次该用哪个 —— 那是「两套同名能力」的变体（项目踩过：

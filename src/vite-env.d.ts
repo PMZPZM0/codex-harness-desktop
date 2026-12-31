@@ -1139,8 +1139,8 @@ interface Window {
     /* 执行清理动作：⛔ 必须 confirm: true（UI 二次确认后才置位） */
     applyMemoryHygiene(input: { action: "purge-archive" | "prune-pool" | "tidy-lessons"; workspace?: string; confirm: true }): Promise<{ action: string; result: any }>;
     planMemoryHygiene(workspace?: string): Promise<{ rules: { target: string; name: string; when: string; action: string; protect: string; trace: string }[]; labels: Record<string, { title: string; danger: string }>; actions: string[]; issues: { severity: "info" | "warn"; target: string; code: string; message: string; count?: number }[]; archive: { files: number; bytes: number }; pool: { total: number; pinned: number; expiring: number; max: number; ttlDays: number }; }>;
-    /* 常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区） */
-    readMemoryContext(workspace?: string, includeWorkspace?: boolean, threadId?: string): Promise<{ text: string; stats: { chars: number; over: boolean } }>;
+    /* 常驻记忆（L 层）；threadId 仅供注入审计（隔离仍按工作区）；query = 本轮问题，用于按记忆索引召回历史日志/记忆 */
+    readMemoryContext(workspace?: string, includeWorkspace?: boolean, threadId?: string, query?: string): Promise<{ text: string; stats: { chars: number; over: boolean } }>;
     readMemoryLayers(workspace?: string): Promise<MemoryLayersSnapshot>;
     writeMemoryLayer(input: { scope: "user" | "background" | "project" | "lessons"; content: string; workspace?: string }): Promise<MemoryLayersSnapshot>;
     listMemory(category?: string): Promise<any[]>;

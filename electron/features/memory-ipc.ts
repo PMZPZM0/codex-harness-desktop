@@ -64,6 +64,13 @@ async function recallLessonsLines(workspace: string, query: string): Promise<str
   return raw ? pickLessonsHits(raw, query) : "";
 }
 
+/** 12-31：按查询从**记忆索引**（工作日志 / 纪律与坑 / 项目记忆 / 项目背景，写入即建）取命中段。 */
+async function recallIndexLines(workspace: string, query: string): Promise<string> {
+  const ws = String(workspace ?? "").trim();
+  if (!ws || !String(query ?? "").trim()) return "";
+  return await memoryLayers.searchMemoryIndex(ws, query, { limit: 6, maxChars: 1000 }).catch(() => "");
+}
+
 /**
  * 让云端记忆**真正接通**（拉 `/integrations` → 写加密凭据 → 切对话上游）。
  * 与云账号页「获取 / 刷新记忆凭据」调用同一个函数 —— ⛔ 不在这里重写一套取凭据逻辑。
@@ -347,7 +354,9 @@ export const memoryFeature = defineFeature<null>({
        ⇒ 别的项目的记忆混进本会话）。threadId 只用于审计，不参与检索（检索仍按工作区）。 */
     ipcHost.handle("memory:recall", async (_event, query: string, workspace?: string, threadId?: string) => {
       const result = await memoryStore.recall(query, { workspace, strictWorkspace: true, threadId: String(threadId ?? "") || undefined, blockOrphan: blockOrphanRecall() });
-      /* 12-31：旧池没命中时补 lessons 命中行（与 role-context 同一口径；否则「已有记录查不到」）。 */
+      /* 12-31：旧池没命中时补 lessons 命中行（与 role-context 同一口径；否则「已有记录查不到」）。
+         ⛔ 记忆索引命中只在 role-context 与 delegate-memory 拼（同轮 send 路径两处都会跑 ⇒
+            都在这里加会让命中段重复注入；memory_recall 工具与每轮自动召回都以 role-context 为主路）。 */
       const lessons = await recallLessonsLines(String(workspace ?? ""), query);
       if (lessons) result.context = [result.context, lessons].filter(Boolean).join("\n\n");
       void auditMemoryInjection({
@@ -558,8 +567,8 @@ export const memoryFeature = defineFeature<null>({
       await saveAppSettings(app.getPath("userData"), { memoryScale: applied });
       return memoryScalePayload();
     });
-    ipcHost.handle("memory:layers:context", async (_event, workspace?: string, includeWorkspace = true, threadId?: string) => {
-      const out = await memoryLayers.context(workspace, includeWorkspace);
+    ipcHost.handle("memory:layers:context", async (_event, workspace?: string, includeWorkspace = true, threadId?: string, query?: string) => {
+      const out = await memoryLayers.context(workspace, includeWorkspace, query);
       void auditMemoryInjection({
         kind: "context",
         threadId: String(threadId ?? ""),
@@ -593,9 +602,11 @@ export const memoryFeature = defineFeature<null>({
       const handles = await getMemoryHandles({ sessionId: threadId, workspace: ws || undefined, agent });
       const built = await buildContext({ handles, query: input?.query, legacyRole: found?.ref ?? null, workspace: ws || undefined });
       /* 12-31：自动沉淀的 lessons（纪律与坑）不在 fabric / 碎片池里 ⇒ 按查询补一段命中行，
-         否则「已有记录却 memory_recall 查不到」（体检里被判长期记忆检索异常）。 */
+         否则「已有记录却 memory_recall 查不到」（体检里被判长期记忆检索异常）。
+         同日再加记忆索引命中（历史工作日志 / 项目记忆等）—— 与 memory:recall 同一口径。 */
       const lessons = await recallLessonsLines(ws, String(input?.query ?? ""));
-      const text = [built.text, lessons].filter(Boolean).join("\n\n");
+      const indexed = await recallIndexLines(ws, String(input?.query ?? ""));
+      const text = [built.text, lessons, indexed].filter(Boolean).join("\n\n");
       return { text, key: handles.private?.namespace ?? "", counts: built.counts };
     });
 
