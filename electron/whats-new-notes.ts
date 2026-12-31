@@ -43,7 +43,7 @@ export type WhatsNewEntry = {
 /** 全部版本的要点，**最新在最前**（弹窗按数组顺序展示）。 */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
-    version: "0.0.91",
+    version: "0.0.92",
     date: "2026-12-31",
     items: [
       { t: "查文件快十倍", d: "新增文件快查（files_search / files_read）：按文件名或内容毫秒级定位，结果带大小与修改时间，一次可查多类文件、一次读多文件。" },
