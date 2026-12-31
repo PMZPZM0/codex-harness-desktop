@@ -1,6 +1,6 @@
 {
   "name": "codex-harness-desktop",
-  "version": "0.0.90",
+  "version": "0.0.91",
   "private": true,
   "description": "Independent desktop harness for OpenAI Codex",
   "main": "dist-electron/main.js",
@@ -54,7 +54,7 @@
     "electron-updater": "^6.8.11",
     "hls.js": "^1.7.5",
     "jimp": "^1.7.0",
-    "katex": "^0.19.5",
+    "katex": "^0.19.6",
     "koffi": "^3.6.0",
     "lucide-react": "^1.97.0",
     "mermaid": "^12.4.1",
