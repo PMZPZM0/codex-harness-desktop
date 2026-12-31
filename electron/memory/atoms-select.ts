@@ -59,17 +59,21 @@ export function tokenize(text: unknown): string[] {
   const out = new Set<string>();
   for (const chunk of src.split(/\s+/)) {
     if (!chunk) continue;
-    /* 英文/数字：整词（≥ 3 字符） */
-    if (/^[a-z0-9]+$/.test(chunk)) {
-      if (chunk.length >= 3 && !STOP.has(chunk)) out.add(chunk);
-      continue;
+    /* ⛔ 12-31：英文/数字整词（≥3）必须能从中文粘连块里拆出来 —— 原来整块含中文就走 bigram，
+       「你看看apkstart你可以用了吗」里的 apkstart 被切成 bigram 碎片 ⇒ 查 apkstart 零命中
+       （与 src/lib/lessons-recall.mjs 同一口径，两边一起改）。 */
+    for (const run of chunk.match(/[a-z0-9]+/g) ?? []) {
+      if (run.length >= 3 && !STOP.has(run)) out.add(run);
     }
-    /* 中文：单字没区分度，按 2 字滑窗 */
-    const chars = [...chunk];
-    if (chars.length === 1) { out.add(chunk); continue; }
-    for (let i = 0; i + 1 < chars.length; i += 1) {
-      const bi = chars[i] + chars[i + 1];
-      if (!STOP.has(bi)) out.add(bi);
+    /* 中文：剩余串按 2 字滑窗（单字保留）。 */
+    for (const piece of chunk.replace(/[a-z0-9]+/g, " ").split(/\s+/)) {
+      if (!piece) continue;
+      const chars = [...piece];
+      if (chars.length === 1) { out.add(piece); continue; }
+      for (let i = 0; i + 1 < chars.length; i += 1) {
+        const bi = chars[i] + chars[i + 1];
+        if (!STOP.has(bi)) out.add(bi);
+      }
     }
   }
   return [...out];

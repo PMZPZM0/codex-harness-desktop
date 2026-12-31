@@ -54,6 +54,15 @@ import { readCloudMemoryActivation } from "../cloud-memory-activation";
 import { refreshEngineInstructions } from "../backend-routing";
 import type { IpcHost } from "../ipc-host";
 import type { HostCaps } from "../runtime/seams";
+import { pickLessonsHits } from "../../src/lib/lessons-recall.mjs";
+
+/** 12-31：按查询从项目 lessons（纪律与坑）取命中行；读取与纯匹配分两头（纯函数在 src/lib/lessons-recall.mjs）。 */
+async function recallLessonsLines(workspace: string, query: string): Promise<string> {
+  const ws = String(workspace ?? "").trim();
+  if (!ws || !String(query ?? "").trim()) return "";
+  const raw = await memoryLayers.readLessons(ws).catch(() => "");
+  return raw ? pickLessonsHits(raw, query) : "";
+}
 
 /**
  * 让云端记忆**真正接通**（拉 `/integrations` → 写加密凭据 → 切对话上游）。
@@ -338,6 +347,9 @@ export const memoryFeature = defineFeature<null>({
        ⇒ 别的项目的记忆混进本会话）。threadId 只用于审计，不参与检索（检索仍按工作区）。 */
     ipcHost.handle("memory:recall", async (_event, query: string, workspace?: string, threadId?: string) => {
       const result = await memoryStore.recall(query, { workspace, strictWorkspace: true, threadId: String(threadId ?? "") || undefined, blockOrphan: blockOrphanRecall() });
+      /* 12-31：旧池没命中时补 lessons 命中行（与 role-context 同一口径；否则「已有记录查不到」）。 */
+      const lessons = await recallLessonsLines(String(workspace ?? ""), query);
+      if (lessons) result.context = [result.context, lessons].filter(Boolean).join("\n\n");
       void auditMemoryInjection({
         kind: "recall",
         threadId: String(threadId ?? ""),
@@ -580,7 +592,11 @@ export const memoryFeature = defineFeature<null>({
       const agent = found ? agentOfRoleRef(found.ref) : { kind: "main" as const, id: "main", label: "主会话" };
       const handles = await getMemoryHandles({ sessionId: threadId, workspace: ws || undefined, agent });
       const built = await buildContext({ handles, query: input?.query, legacyRole: found?.ref ?? null, workspace: ws || undefined });
-      return { text: built.text, key: handles.private?.namespace ?? "", counts: built.counts };
+      /* 12-31：自动沉淀的 lessons（纪律与坑）不在 fabric / 碎片池里 ⇒ 按查询补一段命中行，
+         否则「已有记录却 memory_recall 查不到」（体检里被判长期记忆检索异常）。 */
+      const lessons = await recallLessonsLines(ws, String(input?.query ?? ""));
+      const text = [built.text, lessons].filter(Boolean).join("\n\n");
+      return { text, key: handles.private?.namespace ?? "", counts: built.counts };
     });
 
     /* ⛔⛔ 统一记忆的**写**入口（10-05 架构改造）：主会话的 `memory_write` 与被调度角色的
