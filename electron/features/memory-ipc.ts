@@ -68,7 +68,9 @@ async function recallLessonsLines(workspace: string, query: string): Promise<str
 async function recallIndexLines(workspace: string, query: string): Promise<string> {
   const ws = String(workspace ?? "").trim();
   if (!ws || !String(query ?? "").trim()) return "";
-  return await memoryLayers.searchMemoryIndex(ws, query, { limit: 6, maxChars: 1000 }).catch(() => "");
+  /* 12-31 实测：索引也收录 lessons，但 role-context 已用 pickLessonsHits 单独给出「纪律与坑」段
+     ⇒ 索引命中排除 lesson，避免同一行出现两次（实测重复 ~350 字）。 */
+  return await memoryLayers.searchMemoryIndex(ws, query, { limit: 6, maxChars: 1000, kinds: ["log", "project", "background"] }).catch(() => "");
 }
 
 /**

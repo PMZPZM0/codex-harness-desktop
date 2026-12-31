@@ -18,8 +18,9 @@ export const MEMORY_INDEX_VERSION = 1;
 
 /** 单条索引文本上限（索引只存可检索的摘要片段；命中后模型可按 file/date 去读原文）。 */
 export const INDEX_ENTRY_MAX_CHARS = 400;
-/** 每条目最多登记多少个关键词（防倒排表被长文撑爆；取文本前部最相关的一段）。 */
-export const INDEX_MAX_TOKENS_PER_ENTRY = 120;
+/** 每条目最多登记多少个关键词。12-31 实测：120 会把 400 字条目的后半段词全部丢掉
+ *  （「优先修复长期记忆功能」在 followups 末尾 ⇒ 查「长期/记忆」零命中）⇒ 放到 500（≈400 字全量覆盖）。 */
+export const INDEX_MAX_TOKENS_PER_ENTRY = 500;
 
 const STOP = new Set(["的", "了", "是", "在", "和", "与", "就", "都", "也", "很", "把", "被", "这", "那", "一个", "我们", "你们", "他们", "the", "and", "for", "with", "that", "this"]);
 
@@ -30,7 +31,8 @@ const clip = (value, max = INDEX_ENTRY_MAX_CHARS) => {
 
 const dedupeTokens = (text) => {
   const out = [];
-  for (const token of tokenizeForRecall(text)) {
+  /* ⛔ 不剥代码块：lessons 的 followups 在 ``` 里，剥掉就查不到（实测「优先修复长期记忆功能」零命中）。 */
+  for (const token of tokenizeForRecall(text, { stripCode: false })) {
     if (token.length > 32) continue;
     if (!out.includes(token)) out.push(token);
     if (out.length >= INDEX_MAX_TOKENS_PER_ENTRY) break;
@@ -138,7 +140,7 @@ const KIND_WEIGHT = { lesson: 1.15, log: 1.0, project: 1.06, background: 0.95 };
  * @param {{ limit?: number, maxChars?: number, kinds?: string[], requireAll?: boolean }} [opts]
  */
 export function searchMemoryIndex(index, query, opts = {}) {
-  const tokens = tokenizeForRecall(query);
+  const tokens = tokenizeForRecall(query, { stripCode: false });
   if (!tokens.length || !Array.isArray(index?.entries) || !index.entries.length) return "";
   const limit = Math.max(1, Math.min(20, Math.round(Number(opts.limit) || 6)));
   const maxChars = Math.max(200, Math.min(4000, Math.round(Number(opts.maxChars) || 1000)));
@@ -161,6 +163,15 @@ export function searchMemoryIndex(index, query, opts = {}) {
     }
   }
   if (!hits.size) return "";
+
+  /* 相对命中门槛：向量 12-30 的实测里「把最好策略导到桌面」会带出 1 词命中的弱相关条目
+     （09:56 附件日志、00:45 桌面搜索）⇒ 只保留至少命中最高分条目 1/3 的候选。
+       · 单关键词查询（如 apkstart）maxHit=1 ⇒ floor=1，仍保留 1 词命中的「apkstart 能不能用」日志；
+       · 长查询（maxHit=7）⇒ floor=3，1~2 词的弱相关被滤掉。 */
+  let maxHit = 0;
+  for (const row of hits.values()) if (row.hit > maxHit) maxHit = row.hit;
+  const floor = Math.max(1, Math.ceil(maxHit / 3));
+  for (const [id, row] of [...hits]) if (row.hit < floor) hits.delete(id);
 
   const compactQuery = String(query ?? "").toLowerCase().replace(/\s+/g, "");
   const scored = [...hits.values()].map(({ entry, hit }) => {

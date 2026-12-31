@@ -120,6 +120,48 @@ test("searchMemoryIndex：空 query / 无命中 / 空索引返回空串；pickIn
   assert.equal(one[0].file, "logs/2026-12-31.md");
 });
 
+test("长条目后半段的关键词同样进倒排（token 上限放大到 500，不被前 120 个词截断）", () => {
+  /* 12-31 实测：400 字条目的 followups 在第 ~200 字之后，token 上限 120 时查「优先修复长期记忆功能」零命中。 */
+  const long = `- ${"背景说明".repeat(60)} 最后提到超导量子芯片校准流程。`;
+  const index = buildMemoryIndex({ lessons: [{ file: "lessons/pitfalls.md", text: long }] });
+  assert.ok(index.entries[0].text.includes("超导量子芯片"));
+  assert.ok(index.keywords["超导"]?.length > 0 || index.keywords["量子"]?.length > 0, "后半段关键词必须进倒排");
+  const hit = searchMemoryIndex(index, "超导量子芯片");
+  assert.match(hit, /超导量子芯片/);
+});
+
+test("弱相关过滤：相对命中门槛保留 maxHit 的 1/3 以上，单关键词查询仍保留 1 词命中", () => {
+  const index = buildMemoryIndex({
+    logs: [
+      { date: "2026-12-30", file: "logs/2026-12-30.md", text: "## 01:00\n把最好策略导来放桌面，结论是 GoldTrendEA 最优版。" },
+      { date: "2026-12-31", file: "logs/2026-12-31.md", text: "## 02:00\n今天桌面很乱，只整理了一下文件。" },
+    ],
+  });
+  const hit = searchMemoryIndex(index, "把最好策略导到桌面");
+  assert.match(hit, /GoldTrendEA/);
+  assert.doesNotMatch(hit, /桌面很乱/, "1 词弱相关的条目应被相对门槛滤掉");
+
+  const single = buildMemoryIndex({
+    logs: [
+      { date: "2026-12-30", file: "logs/b.md", text: "## 17:25\n可以了，你看看 apkstart 你可以用了吗" },
+      { date: "2026-12-31", file: "logs/b.md", text: "## 09:59\n工具自检一切正常" },
+    ],
+  });
+  assert.match(searchMemoryIndex(single, "apkstart"), /apkstart/, "单关键词查询 maxHit=1，仍应保留命中条目");
+  const multi = searchMemoryIndex(single, "apkstart 闪命令框怎么修");
+  assert.match(multi, /apkstart/, "核心词命中（apkstart）即使其余词没命中，也应保留");
+  assert.doesNotMatch(multi, /工具自检/, "未命中任何词的条目不得被带出");
+});
+
+test("代码块（```followups [...]）内的词同样进倒排并可被查询命中", () => {
+  const doc = "# 纪律与坑\n## 任务经验\n- 2026-12-31 ⚠️ 坑：工具自检一下 → ```followups [\"把异常项全部排查修复\",\"优先修复长期记忆功能\"] ```\n";
+  const index = buildMemoryIndex({ lessons: [{ file: "lessons/pitfalls.md", text: doc }] });
+  assert.ok(index.keywords["长期"]?.length > 0, "代码块内中文词必须进倒排");
+  assert.ok(index.keywords["记忆"]?.length > 0);
+  const hit = searchMemoryIndex(index, "优先修复长期记忆功能");
+  assert.match(hit, /优先修复长期记忆功能/);
+});
+
 test("接线：记忆写入后重建索引、role-context / 委派召回查索引、常驻上下文透传本轮 query", () => {
   const layers = read("electron/memory-layers.ts");
   assert.match(layers, /import \{ MEMORY_INDEX_DIR, MEMORY_INDEX_FILE, buildMemoryIndex, searchMemoryIndex \} from "\.\.\/src\/lib\/memory-index\.mjs"/);
@@ -138,6 +180,8 @@ test("接线：记忆写入后重建索引、role-context / 委派召回查索�
   const ipc = read("electron/features/memory-ipc.ts");
   assert.match(ipc, /async function recallIndexLines/);
   assert.match(ipc, /memoryLayers\.searchMemoryIndex\(ws, query/);
+  // 12-31 实测去重：role-context 已有 lessons 专段 ⇒ 索引命中排除 lesson（否则同一行出现两次）
+  assert.match(ipc, /searchMemoryIndex\(ws, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background"\] \}\)/);
   const roleCtxBlock = ipc.slice(ipc.indexOf('ipcHost.handle("memory:role-context"'), ipc.indexOf('ipcHost.handle("memory:fabric-write"'));
   assert.match(roleCtxBlock, /recallIndexLines\(ws, String\(input\?\.query \?\? ""\)\)/);
   assert.match(roleCtxBlock, /\[built\.text, lessons, indexed\]/);
@@ -147,7 +191,7 @@ test("接线：记忆写入后重建索引、role-context / 委派召回查索�
 
   const delegate = read("electron/delegate-memory.ts");
   assert.match(delegate, /import \{ pickLessonsHits \} from "\.\.\/src\/lib\/lessons-recall\.mjs"/);
-  assert.match(delegate, /memoryLayers\.searchMemoryIndex\(workspace, query/);
+  assert.match(delegate, /memoryLayers\.searchMemoryIndex\(workspace, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background"\] \}\)/);
   assert.match(delegate, /pickLessonsHits\(lessonsRaw, query\)/);
 
   const send = read("src/features/app-state/parts/part08/02-seg/send.tsx");

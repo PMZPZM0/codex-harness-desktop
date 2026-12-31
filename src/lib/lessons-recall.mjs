@@ -11,11 +11,13 @@
  */
 const STOP = new Set(["的", "了", "是", "在", "和", "与", "就", "都", "也", "很", "把", "被", "这", "那", "一个", "我们", "你们", "他们", "the", "and", "for", "with", "that", "this"]);
 
-/** 与 atoms-select 同口径的分词：中文 2 字滑窗 + 英文/数字整词（≥3）去停用词。 */
-export function tokenizeForRecall(text) {
-  const src = String(text ?? "")
-    .toLowerCase()
-    .replace(/```[\s\S]*?```/g, " ")
+/** 与 atoms-select 同口径的分词：中文 2 字滑窗 + 英文/数字整词（≥3）去停用词。
+ *  opts.stripCode=false 保留 ``` 代码块内的文本 —— 12-31 实测：自动沉淀的 lessons 行把 followups 放在
+ *  ``` 里，剥掉后「优先修复长期记忆功能」这类词在倒排表里零命中 ⇒ 记忆索引必须用不剥的版本。 */
+export function tokenizeForRecall(text, opts = {}) {
+  const stripCode = opts?.stripCode !== false;
+  const normalized = String(text ?? "").toLowerCase();
+  const src = (stripCode ? normalized.replace(/```[\s\S]*?```/g, " ") : normalized)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
   if (!src) return [];
@@ -47,7 +49,10 @@ export function pickLessonsHits(raw, query, maxLines = 6, maxChars = 1200) {
   if (!qTokens.length) return "";
   const rows = [];
   for (const line of String(raw ?? "").split(/\r?\n/)) {
-    const text = line.replace(/^[-*>\s]+/, "").replace(/^#+\s*/, "").trim();
+    /* 12-31 实测：`# 纪律与记忆` 标题行与 `> 按分类分节…` 引用提示行会被拆成命中行（如查「记忆」时
+       命中一行「- 纪律与记忆」）⇒ 只认列表/正文行，标题与引用行不算条目。 */
+    if (/^\s*(?:#|>)/.test(line)) continue;
+    const text = line.replace(/^[-*>\s]+/, "").trim();
     if (text.length < 4) continue;
     const hay = new Set(tokenizeForRecall(line));
     let hit = 0;
