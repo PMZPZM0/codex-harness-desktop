@@ -10,11 +10,10 @@ export const GROUP_CREATE_TOOL = {
   type: "function",
   name: "group_create",
   description:
-    "建一个「群」：你当 boss，成员各自是一条常驻会话（有名字、岗位、模型，能记住自己做过什么）。"
+    "建一个「群」：你当 boss，成员各是一条常驻会话（有名字、岗位、模型）。"
     + "⛔⛔ 建之前先 `group_status`（不传 groupId）看现有群：老群里有人能接就直接 `group_assign` 派进去，"
     + "别每来一个需求就新建群（成员是常驻的，连续性比新建强）；只有缺岗位/缺人，或用户明确要新群才建。"
-    + "⛔ 岗位（role）和 systemPrompt 要在这一步写清 —— 成员会话的工具面在建会话那一刻定死，之后改不了。"
-    + "成员默认 1~6 个；建完返回群 id 与成员 id（后续派活要用）。",
+    + "⛔ role 与 systemPrompt 在这一步写清 —— 成员会话的工具面建后定死、改不了。成员 1~6 个；返回群 id 与成员 id。",
   inputSchema: {
     type: "object",
     properties: {
@@ -45,9 +44,9 @@ export const GROUP_ASSIGN_TOOL = {
   type: "function",
   name: "group_assign",
   description:
-    "给群里某个成员派一条任务。**立刻返回**（成员在它自己的会话里异步干活；交活、审查、打回都会回到你这里）。"
-    + "⛔ criteria（验收标准）必填 —— 验收按它判，打回理由也必须对得上它；没有标准就等于没法判。"
-    + "⛔ 不要在一次回复里派完就等结果：派完先继续你的话，结果到了会有一条 [群事件] 找你。",
+    "给某成员派一条任务，**立刻返回**（它异步干活，交活/审查/打回会回到你这里）。"
+    + "⛔ criteria（验收标准）必填 —— 验收与打回理由都按它判。"
+    + "⛔ 派完不要等结果：先继续你的话，结果到了会有 [群事件] 找你。",
   inputSchema: {
     type: "object",
     properties: {
@@ -75,8 +74,8 @@ export const GROUP_REVIEW_TOOL = {
   type: "function",
   name: "group_review",
   description:
-    "对某条已交活的任务记结论（通过 / 打回 + 理由）。⛔ 评审由**会话自己用技能**做，这条只是把结论记回来。"
-    + "⛔ verdict=rejected 必须给 reasons，且要指向验收标准里的具体条；空理由会被宿主直接拒绝。",
+    "对已交活的任务记结论（通过 / 打回 + 理由）；⛔ 评审由你按技能自己做，这里只把结论记回来。"
+    + "⛔ verdict=rejected 必须给 reasons 且指向验收标准具体条；空理由会被拒。",
   inputSchema: {
     type: "object",
     properties: {
@@ -92,8 +91,7 @@ export const GROUP_ESCALATE_TOOL = {
   type: "function",
   name: "group_escalate",
   description:
-    "任务升级后的三选一（打回超限 / 全群都被锁时用）：retry（清锁重排：解锁作者 + 清零打回计数后按原样重做，⛔ 不换模型）、"
-    + "relax-criteria（放宽标准：必须给 note 写新标准）、user-takeover（用户自己接手）。",
+    "升级三选一（打回超限/全群被锁时）：retry（清锁重排按原样重做，⛔ 不换模型）/ relax-criteria（放宽标准，必须给 note 写新标准）/ user-takeover（用户接手）。",
   inputSchema: {
     type: "object",
     properties: {
@@ -109,8 +107,7 @@ export const GROUP_BROWSER_TOOL = {
   type: "function",
   name: "group_browser_setup",
   description:
-    "检查成员能不能用浏览器（ego lite）。每个成员**各自一个独立 TaskSpace**（codex-<它的线程>），同群并行不冲突。"
-    + "没装就调它：会打开官方下载页并告诉你装完怎么回来复查（⛔ 不要自己编安装命令）。",
+    "检查成员能不能用浏览器（ego lite；每成员独立 TaskSpace，并行不冲突）。没装就调它：打开官方下载页并说明复查方式（⛔ 不要自己编安装命令）。",
   inputSchema: { type: "object", properties: {} },
 };
 
@@ -118,21 +115,19 @@ export const GROUP_ADD_MEMBER_TOOL = {
   type: "function",
   name: "group_add_member",
   description:
-    "给已有的群加一个成员（动态拉人）。三种来源："
-    + "① from=\"expert\"：从专家/专家团登记表拉（expertTeamId + expertMemberId，或直接给 name 按花名匹配）——"
-    + "带 TA 的人设/模型/思考档；② from=\"cli\"：拉本机命令行 agent 进群（cliName = 可执行名，如 qwenpaw/claude/codex/gemini/aider/qwen/iflow/kimi，"
-    + "以 group_status 的可拉名单为准）—— ⛔ 只传 cliName，命令模板由宿主按该 CLI 的规范单轮参数自动配好；"
-    + "不要自己猜 -p/-i 这类开关（猜错 = 任务一个字都跑不起来）；派遣时宿主起子进程跑它，stdout 就是 TA 的成品；"
-    + "③ 缺省：自定义成员（name+role）。只建档，不立刻建执行体。先 group_status 看可拉名单。返回成员 id。",
+    "给已有的群加一个成员（先 group_status 看可拉名单）。三种来源："
+    + "① from=\"expert\"：从专家/专家团登记表拉（expertTeamId + expertMemberId，或给 name 按花名匹配），带人设/模型/思考档；"
+    + "② from=\"cli\"：拉本机命令行 agent 进群 —— ⛔ 只传 cliName，命令模板宿主按该 CLI 规范自动配好，不要自己猜 -p/-i 开关；stdout 就是它的成品；"
+    + "③ 缺省：自定义成员（name+role）。只建档不建执行体。返回成员 id。",
   inputSchema: {
     type: "object",
     properties: {
       groupId: { type: "string" },
       from: { type: "string", description: "拉人来源：expert / cli，缺省=自定义", enum: ["expert", "cli"] },
-      expertTeamId: { type: "string", description: "from=expert 时：专家团 id（group_status 的可拉名单里有）" },
-      expertMemberId: { type: "string", description: "from=expert 时：专家成员 id（或用 name 按花名匹配）" },
-      cliName: { type: "string", description: "from=cli 时：可执行名（qwenpaw / claude / codex / gemini / aider / qwen / iflow / kimi …；以 group_status 名单为准）" },
-      cliCommand: { type: "string", description: "from=cli 时一般不用传：宿主按 CLI 规范模板自动配；只有自定义 CLI 才需要写（{prompt} 替换任务全文）" },
+      expertTeamId: { type: "string", description: "from=expert：专家团 id（见 group_status 可拉名单）" },
+      expertMemberId: { type: "string", description: "from=expert：成员 id（或用 name 按花名匹配）" },
+      cliName: { type: "string", description: "from=cli：可执行名（qwenpaw / claude / codex / gemini / aider / qwen / iflow / kimi …；以 group_status 名单为准）" },
+      cliCommand: { type: "string", description: "from=cli 一般不用传：宿主自动配模板；仅自定义 CLI 才写（{prompt} 替换任务全文）" },
       name: { type: "string", description: "成员名（from=expert 时可只给花名）" },
       role: { type: "string", description: "岗位（一句话；expert/cli 来源可省略）" },
       systemPrompt: { type: "string", description: "可选：风格与边界交代" },
@@ -147,8 +142,7 @@ export const GROUP_REMOVE_MEMBER_TOOL = {
   type: "function",
   name: "group_remove_member",
   description:
-    "把成员移出群。⛔ 移出即**删掉 TA 的成员会话**（用户令 10-27：会话同步清理），正在跑的活随之终止；"
-    + "TA 的未派任务会自动换人（被移出视同锁死）。移出后 TA 不会出现在成员名单/办公室/成员轨里。",
+    "把成员移出群：⛔ 移出即删掉 TA 的成员会话（正在跑的活随之终止）；TA 的未派任务自动换人（视同锁死）；不再出现在成员名单/办公室。",
   inputSchema: {
     type: "object",
     properties: {
@@ -167,10 +161,8 @@ export const GROUP_DELETE_TOOL = {
   type: "function",
   name: "group_delete",
   description:
-    "删除一个群：清掉该群的任务账本与事件记录，并回投一条 [群事件] 告知本会话。"
-    + "⛔ 不可撤销，且只在用户明确要求删群时调用（用户说「删掉」「不要这个群了」）；"
-    + "⚠️ 成员会话与产出文件**保留**（侧栏仍能看到那些会话），只是不再属于任何群。"
-    + "删完若要继续，必须重新 group_create。",
+    "删除一个群（清该群任务账本与事件，并回投一条 [群事件]）。"
+    + "⛔ 不可撤销，只在用户明确要求删群时调用；⚠️ 成员会话与产出文件**保留**（不再属于任何群）；之后要继续须重新 group_create。",
   inputSchema: {
     type: "object",
     properties: {

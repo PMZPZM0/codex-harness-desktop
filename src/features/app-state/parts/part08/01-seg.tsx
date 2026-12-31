@@ -89,9 +89,7 @@ function imageToolDefs(): any[] {
       type: "function",
       name: "image_generate",
       description:
-        "生成一张**全新的**图片（凭空造内容），落盘并返回本地文件路径。只在需要**新内容**时用（换主体 / 风格 / 构图 / 姿势）；"
-        + "⛔ 对已有图做局部修改（裁剪/调色/加水印/打码）用 image_edit，不要重画；刚生成过且只想改局部时先用 agent_ask 问「修图（保留这张只改局部）还是重新生成」。"
-        + "展示给用户用 markdown 图片语法 ![描述](路径)。",
+        "生成**全新**图片（换主体/风格/构图），落盘并返回本地路径。⛔ 对已有图做裁剪/调色/水印/打码用 image_edit（不是重画）；刚生成过只想改局部先用 agent_ask 问清「修图还是重新生成」。展示给用户用 ![描述](路径)。",
       inputSchema: {
         type: "object",
         properties: {
@@ -100,10 +98,10 @@ function imageToolDefs(): any[] {
           model: { type: "string", description: "覆盖默认模型（一般不用填，留空走「设置 → 插件」里配的模型）" },
           workspace: { type: "string", description: "落盘到哪个工作目录的 .drama-canvas/assets/image（缺省 = 调用者会话的工作目录）" },
           name: { type: "string", description: "文件名前缀（缺省 img）" },
-          size: { type: "string", description: "画幅尺寸。**推荐值（网关的 9 个连接）**：2048x2048（默认方图）/ 1440x1440（1:1）/ 1440x1920（3:4 海报·详情页）/ 1920x1440（4:3 横版）/ 1080x1920（9:16 竖屏）/ 1920x1080（16:9 横幅）/ 1440x2160（2:3 长图）/ 2560x1440（2K 横版）/ 3840x2160（4K 横版）。⛔ 不给就走网关默认；报错就把这个参数去掉" },
-          negative: { type: "string", description: "负面提示词（不想要什么：文字、畸形手指、水印…）。⛔ 不是每个网关都支持，无效时改用正面描述" },
+          size: { type: "string", description: "画幅尺寸。常用：2048x2048（默认方图）/ 1440x1920（3:4 海报）/ 1920x1080（16:9 横幅）/ 1080x1920（9:16 竖屏）/ 3840x2160（4K）。⛔ 不给走网关默认；报错就去掉该参数" },
+          negative: { type: "string", description: "负面提示词（不想要的：文字、畸形手指、水印…）。⛔ 不是每个网关都支持，无效就改用正面描述" },
           /* 11-26 按网关文档补齐：图生图通道 + 三项生成参数。 */
-          source: { type: "string", description: "**图生图**：给一张源图的本地路径，就是「在这张图上改」（换背景 / 换风格 / 加元素，走网关 /images/edits）。不给 = 文生图。⛔ 只改形状（裁剪/调色/水印）不要用它，用 image_edit 更省" },
+          source: { type: "string", description: "**图生图**：源图本地路径（在这张图上换背景/风格/加元素）。不给 = 文生图。⛔ 只改形状（裁剪/调色/水印）不要用它，用 image_edit 更省" },
           quality: { type: "string", description: "生成质量：max（默认）/ high / medium / low。⛔ 老网关不认这个字段时会自动降级重试" },
           background: { type: "string", description: "背景：opaque（默认，不透明）/ transparent（透明，需要模型支持）/ auto" },
           outputFormat: { type: "string", description: "输出格式：png（默认）/ jpeg / webp" },
@@ -184,14 +182,10 @@ function imageToolDefs(): any[] {
       type: "function",
       name: "image_view",
       description:
-        "在应用内弹出「图像工坊」浮层，把图片**展示给用户看**（可放大）。"
-        + "⛔⛔ 先读这条：image_generate / image_edit 完成时，产物**已经在右下角「图像工坊」里展示给用户了**"
-        + "（生成中就在，完成后还会停留一会儿再自动收起）——**不需要**再调本工具重复展示，那只是让用户看第二遍。"
-        + "【什么时候才该调】① 用户说「给我看看这张图 / 重新打开一下」；② 用户已经把浮窗关掉了；"
-        + "③ 要展示的图从没在浮窗里出现过（历史图、别人的图、用户给的图）。"
-        + "【职责边界】只读展示、**不自动关闭**（由用户自己关 —— 自动收掉等于没看）。"
-        + "⛔ 若本工具回了「刚刚已经展示过」，说明用户已经看过，不要再调；用户明确要求再看一次时才传 force:true。"
-        + "⛔ 不要在回复里内联 base64 图片，本工具就是用来替代它的。",
+        "在应用内弹出「图像工坊」浮层，把图片展示给用户看（可放大）。"
+        + "⛔⛔ 先读：image_generate / image_edit 的产物**已在右下角「图像工坊」自动展示**（生成中就在，完成后还会停留一会儿）——不需要**再调本工具重复展示**。"
+        + "【何时才调】① 用户说「给我看看 / 再打开一下」；② 浮窗已被用户关掉；③ 该图从没在浮窗出现过（历史图/别人的图/用户给的图）。"
+        + "⛔ 本工具已提示「刚刚已经展示过」就不要再调（用户明确要求才传 force:true）；不要在回复里内联 base64 图片。",
       inputSchema: {
         type: "object",
         properties: {
@@ -206,12 +200,9 @@ function imageToolDefs(): any[] {
       type: "function",
       name: "video_read",
       description:
-        "看本地视频：按时长均匀抽若干帧返回**帧文件路径**，需要时还能抽出音轨。"
-        + "【适用场景】用户给了 mp4/mov 等视频，问「这视频讲了什么 / 画面里有什么 / 这段发生了什么」；"
-        + "或宿主发送时只附了视频路径（模型看不到画面）时主动抽帧。"
-        + "【使用时机】先 probe 拿时长再用；看完帧想细看某一帧，直接调 image_view(path=帧路径)。"
-        + "【职责边界】只读本地文件、不剪辑不转码成片（出片用 video_generate）；"
-        + "⛔ 帧数上限 12，别一次抽几十帧把上下文撑爆。",
+        "看本地视频：按时长均匀抽若干帧（≤12）返回**帧文件路径**，可额外抽音轨。"
+        + "【何时用】用户给了 mp4/mov 等问「讲了什么 / 画面里有什么」，或只附了视频路径时主动抽帧；先 probe 拿时长，细看某一帧用 image_view(帧路径)。"
+        + "【边界】只读本地文件、不剪辑不转码（出片用 video_generate）；⛔ 别一次抽几十帧把上下文撑爆。",
       inputSchema: {
         type: "object",
         properties: {
@@ -589,7 +580,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
            agent_invoke 与 subagent_invoke 并存 ⇒ 专家团被绕过）。
            ⛔ 旧名 `memory_save` 仍可调用（主进程同一 handler），只是**不再出现在工具面里** ——
               留着的唯一理由是老会话的上下文里记着它。 */
-        { type: "function", name: "memory_write", description: "保存一条记忆。scope=private（默认，本会话/本执行体私有）或 project（全项目共享，子智能体/专家都能读到；⛔ 别写一次性中间结论）。category 用五类，别自造；相同内容自动去重。⛔「你叫什么名字 / 该怎么称呼用户」不属于记忆，必须调 identity_update。", inputSchema: { type: "object", properties: { scope: { type: "string", enum: ["private", "project"], description: "private=本会话私有（默认），project=全项目共享" }, category: { type: "string", enum: ["用户偏好", "项目背景", "工作流/SOP", "任务经验", "临时上下文"] }, content: { type: "string", description: "记忆正文（单条上限 2000 字）" }, weight: { type: "number", description: "重要性 0..1（省略按分类默认）" }, pinned: { type: "boolean", description: "钉住：蒸馏与裁剪时永不删除" } }, required: ["content"] } },
+        { type: "function", name: "memory_write", description: "保存一条记忆（同内容自动去重；单条 ≤2000 字）。scope=private 默认（本会话私有）或 project（全项目共享，⛔ 别写一次性中间结论）；category 用枚举五类别自造。⛔ 名字/称呼不属于记忆，用 identity_update。", inputSchema: { type: "object", properties: { scope: { type: "string", enum: ["private", "project"], description: "private=本会话私有（默认），project=全项目共享" }, category: { type: "string", enum: ["用户偏好", "项目背景", "工作流/SOP", "任务经验", "临时上下文"] }, content: { type: "string", description: "记忆正文（单条上限 2000 字）" }, weight: { type: "number", description: "重要性 0..1（省略按分类默认）" }, pinned: { type: "boolean", description: "钉住：蒸馏与裁剪时永不删除" } }, required: ["content"] } },
       ] : []),
       /* Laya 局部判断工具：**装了才出现**（用户 10-18 明确要求；未装时连 schema 都不占工具面）。
          它是短文本多选一分类器（本地 ~几十 ms、零生成），不是生成/核查模型：
@@ -682,10 +673,8 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
         type: "function",
         name: "agent_list_children",
         description:
-          "列出**你（当前主会话）派出的子会话**：调度产生的专家 / 专家团 / 团队成员 / 子智能体 / CLI 会话，以及团队成员的工作会话。"
-          + "每条包含 threadId、类别、名称、状态、最近任务。派活前先查一次，避免重复派同一个人。"
-          + "⛔ 同一对象再次 agent_invoke 会**自动复用**它的已有会话（正在运行或已归档的除外），不会每次新建。"
-          + "⛔ 只返回你自己派出的，看不到别的会话的子会话。",
+          "列出**你（当前主会话）派出的子会话**（专家 / 专家团 / 团队成员 / 子智能体 / CLI 会话及其工作会话）：threadId、类别、名称、状态、最近任务。"
+          + "派活前先查一次避免重复派同一个人；⛔ 同一对象再次 agent_invoke 会自动复用已有会话（运行中/已归档除外）。只返回你自己派出的。",
         inputSchema: {
           type: "object",
           properties: {
@@ -881,9 +870,9 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
           action: { type: "string", enum: ["status", "device", "download", "guide", "reveal"], description: "要执行的动作" },
           kind: { type: "string", enum: ["ipa", "tipa"], description: "download 用：ipa（SideStore/AltStore）或 tipa（TrollStore），默认 ipa" },
         }, required: ["action"] } },
-      { type: "function", name: "agent_ask", description: "在对话里向用户展示一组选项并等待选择（提问时必须给出选项）。**单选还是多选由你根据问题性质决定**：答案互斥（选一条就够）传 multiple=false 或省略；多项可以并存（要改哪几个文件 / 勾选要处理的项）传 multiple=true 让用户勾选多条。用户先选中、再点确认按钮提交，勾选与自定义输入会用「；」拼接返回。options 里第一项会作为推荐项高亮，也可以留空让用户自由输入。", inputSchema: { type: "object", properties: { question: { type: "string", description: "要问用户的问题" }, options: { type: "array", items: { type: "string" }, description: "2-4 个候选选项，第一项为推荐" }, multiple: { type: "boolean", description: "true = 多选（用户可勾选多项）；false/省略 = 单选（只能选一项）。两种都是：用户先选中、再点「确认/提交」按钮才把答案回给你" }, allowFree: { type: "boolean", description: "是否允许自由输入，默认允许" } }, required: ["question", "options"] } },
+      { type: "function", name: "agent_ask", description: "向用户展示一组选项并等待选择（提问时给选项）。答案互斥传 multiple=false（默认，单选）；多项可并存传 multiple=true（多选）。options 第一项为推荐项。用户先选中再点确认提交；勾选与自定义输入用「；」拼接返回。", inputSchema: { type: "object", properties: { question: { type: "string", description: "要问用户的问题" }, options: { type: "array", items: { type: "string" }, description: "2-4 个候选选项，第一项为推荐" }, multiple: { type: "boolean", description: "true=多选；false/省略=单选" }, allowFree: { type: "boolean", description: "是否允许自由输入，默认允许" } }, required: ["question", "options"] } },
       /* 11-24 用户令：「codex 要知道侧边栏可以展示 PPT 进度」。模型只给内容，版式由宿主渲染。 */
-      { type: "function", name: "slide_show", description: "把幻灯片推到**侧边栏实时预览**（右栏浏览器页签，用户可随时关掉）。做 PPT / 演示稿 / 汇报页时用：先 start 报总页数，每写完一页调一次 page，全部完成调 finish —— 侧栏会随每次调用显示「第 N / M 页」，用户能边看边改。⚠️ 这里只画预览，不产出 .pptx 文件；需要成品文件时另存并把路径传给 sourcePath，侧栏才会出现「用其他应用打开」。", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["start", "page", "finish"], description: "start = 开一份新稿（带 title/total）；page = 推一页；finish = 收尾" }, title: { type: "string", description: "整份稿子的标题（action=start 时给）" }, total: { type: "number", description: "预计总页数（action=start 时给；后面 page 时也可以再纠正）" }, sourcePath: { type: "string", description: "已生成的 pptx/key/odp 文件绝对路径（可选；有它侧栏才有「用其他应用打开」按钮）" }, page: { type: "object", description: "action=page 时的一页内容", properties: { index: { type: "number", description: "第几页，从 1 开始" }, title: { type: "string", description: "这一页的标题" }, bullets: { type: "array", items: { type: "string" }, description: "要点，每项一行，建议 3-6 条" }, notes: { type: "string", description: "演讲备注（可选，灰色小字显示在页底）" }, image: { type: "string", description: "配图路径或 URL（可选）" } }, required: ["index"] } }, required: ["action"] } },
+      { type: "function", name: "slide_show", description: "把幻灯片推到**侧边栏实时预览**（右栏浏览器页签）：start 报 title/total → 每写完一页调一次 page（侧栏显示「第 N / M 页」）→ 全部完成调 finish。⚠️ 只画预览，不产 .pptx；要成品文件另存后把路径传给 sourcePath，侧栏才出现「用其他应用打开」。", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["start", "page", "finish"], description: "start = 开一份新稿（带 title/total）；page = 推一页；finish = 收尾" }, title: { type: "string", description: "整份稿子的标题（action=start 时给）" }, total: { type: "number", description: "预计总页数（action=start 时给；后面 page 时也可以再纠正）" }, sourcePath: { type: "string", description: "已生成的 pptx/key/odp 文件绝对路径（可选；有它侧栏才有「用其他应用打开」按钮）" }, page: { type: "object", description: "action=page 时的一页内容", properties: { index: { type: "number", description: "第几页，从 1 开始" }, title: { type: "string", description: "这一页的标题" }, bullets: { type: "array", items: { type: "string" }, description: "要点，每项一行，建议 3-6 条" }, notes: { type: "string", description: "演讲备注（可选，灰色小字显示在页底）" }, image: { type: "string", description: "配图路径或 URL（可选）" } }, required: ["index"] } }, required: ["action"] } },
       // 技能运用纪律：缺技能自主搜市场/安装，缺连接器先查模板（安装前必须 agent_ask 征得同意）
       { type: "function", name: "skill_search", description: "在内置技能市场按关键词搜索技能（返回名称/简介/安装状态）。当任务没有合适技能、你想找现成技能提效时调用。", inputSchema: { type: "object", properties: { query: { type: "string", description: "关键词，如 excel、爬虫、pdf" } }, required: ["query"] } },
       { type: "function", name: "skill_install", description: "从技能市场安装一个技能（不重启应用，下一回合即可用）。传 query 自动匹配最相似的技能；装完先读它的 SKILL.md 再按说明书使用。", inputSchema: { type: "object", properties: { query: { type: "string", description: "技能名或关键词，优先用 skill_search 结果里的准确名称" } }, required: ["query"] } },
