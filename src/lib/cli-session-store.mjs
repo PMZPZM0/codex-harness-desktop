@@ -26,7 +26,22 @@ export function isCliSessionId(id) {
 }
 
 function emptyState() {
-  return { loaded: false, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "", messages: [] };
+  return { loaded: false, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "", messages: [], tokenUsage: null };
+}
+
+/** 01-01：CLI 会话的 token 用量（主进程 cli-sessions.ts 存的 record.tokenUsage / finished 事件带的）——容错归一，脏值返回 null。 */
+function normalizeCliTokenUsage(raw) {
+  if (!raw || typeof raw !== "object" || !raw.last || typeof raw.last !== "object") return null;
+  const n = (v) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : 0; };
+  const last = {
+    inputTokens: n(raw.last.inputTokens),
+    cachedInputTokens: n(raw.last.cachedInputTokens),
+    outputTokens: n(raw.last.outputTokens),
+    totalTokens: n(raw.last.totalTokens),
+  };
+  if (!last.inputTokens && !last.outputTokens && !last.totalTokens) return null;
+  const win = Number(raw.modelContextWindow);
+  return { ...(Number.isFinite(win) && win > 0 ? { modelContextWindow: win } : {}), last };
 }
 
 /** 归一一条工具调用（存档 / 实时事件共用；缺字段容错，⛔ 不为旧数据造假）。 */
@@ -151,7 +166,9 @@ function wire() {
           stopped: event.stopped === true,
         });
         const after = sessionOf(id);
-        setSession(id, { ...after, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
+        /* 01-01：本轮 token 用量随 finished 广播（上下文容量徽标）；没带就保留上一次的值。 */
+        const nextUsage = normalizeCliTokenUsage(event.tokenUsage);
+        setSession(id, { ...after, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "", ...(nextUsage ? { tokenUsage: nextUsage } : {}) });
         void refreshCliSessionThreads();
       }
     });
@@ -287,7 +304,8 @@ export async function ensureCliSessionLoaded(id) {
       };
     });
     // 运行中合并：保留正在流的文本，历史以存档为准
-    setSession(id, { ...cur, loaded: true, messages });
+    const savedUsage = normalizeCliTokenUsage(record.tokenUsage);
+    setSession(id, { ...cur, loaded: true, messages, ...(savedUsage ? { tokenUsage: savedUsage } : {}) });
     return sessionOf(id);
   } catch {
     setSession(id, { ...state, loaded: true });
@@ -333,8 +351,9 @@ export async function sendCliSessionMessage(input) {
     else if (res?.stopped) appendAssistantOnce(sessionId, "", res.ok !== false, Date.now(), meta);
     else if (!res?.ok && res?.error) appendAssistantOnce(sessionId, res.error, false, Date.now(), meta);
     const settled = sessionOf(sessionId);
-    if (settled.running || settled.liveText || settled.progressText || settled.liveThinking || (settled.liveTools ?? []).length) {
-      setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "" });
+    const usageNow = normalizeCliTokenUsage(res?.tokenUsage);
+    if (settled.running || settled.liveText || settled.progressText || settled.liveThinking || (settled.liveTools ?? []).length || usageNow) {
+      setSession(sessionId, { ...settled, running: false, liveText: "", progressText: "", liveTools: [], liveThinking: "", ...(usageNow ? { tokenUsage: usageNow } : {}) });
     }
     return res ?? { ok: false, sessionId, error: "无响应" };
   } catch (error) {

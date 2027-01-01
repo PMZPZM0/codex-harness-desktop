@@ -117,6 +117,17 @@ bag.dispatchCwdMap = dispatchCwdMap as typeof bag.dispatchCwdMap;
       bag.threadRef.current = next;
       bag.threadCacheRef.current.set(id, next);
       bag.setThread(next);
+      /* 01-01：CLI 会话的 token 用量（上下文容量徽标）。CLI 不走引擎事件流、没有 thread/tokenUsage/updated ⇒
+         主进程 cli-sessions 把 CLI 输出的 usage 存进会话档案（record.tokenUsage）并随 finished 广播，
+         这里按引擎同一份「按会话快照」接口落进去（切会话/重启都能恢复显示）。 */
+      const usage = state.tokenUsage ?? null;
+      if (usage && bag.tokenUsageByThreadRef.current.get(id) !== usage) {
+        bag.persistTokenUsageSnapshot(id, usage);
+        if (bag.tokenUsageRef.current !== usage) {
+          bag.tokenUsageRef.current = usage;
+          bag.setTokenUsage(usage);
+        }
+      }
       if (state.running) {
         bag.markThreadRunning(id);
         /* 12-30：收件箱等外部唤醒正在打开的 CLI 会话时，store 里 running=true 但 bag.sending 还是 false

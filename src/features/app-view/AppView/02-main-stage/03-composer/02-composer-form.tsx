@@ -10,6 +10,7 @@ import { CloudPointsBadge } from "../../../../settings-cloud";
 import { OpenaiBalanceBadge, OpenaiSubscriptionPage } from "../../../../openai";
 import { avatarToneOf, AVATAR_GRADIENTS, registerThreadTeam, unregisterThreadTeam, resolveTeamMember } from "../../../../../lib/entity-avatar";
 import { bindThreadAgent, setActiveTaskAgent } from "../../../../../lib/task-agent-store.mjs";
+import { isCliSessionId } from "../../../../../lib/cli-session-store.mjs";
 /*指挥中枢上下文（域间只走 barrel）—— ⛔ 指挥中枢的项目地址由**欢迎界面**独占设置，
    输入框上方那枚「项目地址」芯片不能出现（它读的是全局 workspace ⇒ 会串到别的会话的目录）。 */
 import { getBossDirDialogState, getBossThreads, isBossSessionContext, openBossDirDialog, subscribeBossDirDialog, subscribeBossThreads } from "../../../../boss-group-view";
@@ -847,7 +848,7 @@ export function ComposerComposerForm({ app }: { app: HarnessAppApi }) {
                               {/* ⛔ 10-17：只有**云端模型是当前供应商**时才占位（与其他两枚余额徽标同规则）；
                                   停用或切到别的供应商 ⇒ 组件返回 null，不占位也不轮询。 */}
                               <CloudPointsBadge active={customModel?.provider === "cloud"} />
-                              <ContextUsageBadge tokenUsage={tokenUsage} fallbackWindow={customModel?.models?.find((m) => m.id === customModel?.model)?.contextWindow ?? customModel?.contextWindow} recentCompaction={recentCompaction} running={activeThreadRunning} compacting={app.compactToast?.state === "running" && app.compactToast.threadId === (thread?.id ?? "")} onCompact={() => { if (thread?.id) { compactPendingRef.current.add(thread.id); setCompactEventState("running"); window.codex.request("thread/compact/start", { threadId: thread.id }).catch((error: any) => { compactPendingRef.current.delete(thread.id); setCompactEventState("error", error.message); }); } }} />
+                              <ContextUsageBadge tokenUsage={tokenUsage} fallbackWindow={customModel?.models?.find((m) => m.id === customModel?.model)?.contextWindow ?? customModel?.contextWindow} recentCompaction={recentCompaction} running={activeThreadRunning} compacting={app.compactToast?.state === "running" && app.compactToast.threadId === (thread?.id ?? "")} onCompact={isCliSessionId(thread?.id) ? undefined : () => { if (thread?.id) { compactPendingRef.current.add(thread.id); setCompactEventState("running"); window.codex.request("thread/compact/start", { threadId: thread.id }).catch((error: any) => { compactPendingRef.current.delete(thread.id); setCompactEventState("error", error.message); }); } }} />
                               <ComposerMenu icon={Bot} label="模型" title="模型" disabled={!customModel} value={modelId} width={400} onOpen={() => {
                                 /* 打开下拉顺手拉一次云目录：source/倍率可能还没同步过（10-25 用户「没看见倍率」）。 */
                                 if (customModel?.provider !== "cloud") return;

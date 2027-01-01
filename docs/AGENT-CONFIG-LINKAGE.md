@@ -291,3 +291,27 @@
 - 批量创建 `agent_preset_save`：`electron/agent-presets.ts` 的 `upsertPresetInList` 同名同类型匹配改用 `agentPresetTypeOf(input?.type, input?.engine)`（与归一同口径；`type` 缺省 + `engine` 为 CLI id ⇒ 按 `cli` 匹配/新建）；`dispatch-core.ts` schema 描述改为「引擎就是类型……codex 型传 CLI 引擎 id 不生效；type 不填会自动识别为 cli」；`dispatch-rpc.ts` 回执写明中文类型 + 引擎 id（`CLI 引擎智能体 · 引擎 <id>` / `Codex 引擎智能体`）。
 
 **验证**：`npm run build` 通过；`tests/agent-presets.test.mjs` 10/10（新增「类型即引擎」用例 + 归一/校验断言）；`npm run check` 通过（exit=0）；ElectronHarness 隔离 profile 真机 12/12：新建弹窗初始只读「Codex 引擎」无下拉 → 切 CLI 类型出现下拉（仅 CLI 引擎，无「Codex 引擎（默认）」）→ 切专家类型下拉含「Codex 引擎（默认）」+ CLI → 切回 Codex 类型引擎归位只读「Codex 引擎」（不再残留 Claude Code）→ 保存落盘 `type=codex, engine=codex`、卡片标签「Codex 引擎智能体 / Codex 引擎」→ 手工写入旧错配数据（`type=codex, engine=builtin-claude-code`）重载后卡片自愈为「Codex 引擎智能体 / Codex 引擎」。
+
+### 7.10 CLI 智能体会话的「上下文容量」徽标接线（2027-01-01 第三轮，用户截图「cli 智能体这里一直是空的」）
+
+**根因**：右下「上下文容量」徽标（`ContextUsageBadge` / `ContextRing`）读的是 `bag.tokenUsage`（按会话快照 `tokenUsageByThreadRef`）；引擎会话由 `thread/tokenUsage/updated` 事件驱动，而 CLI 直连会话（`cli-session:` 前缀）**不走引擎事件流**、主进程也没从 CLI 输出里解析 usage ⇒ 该会话 `tokenUsage` 恒为 null ⇒ 环空、弹层显示「0.0万/窗口（—%）」「已用 0%」。
+
+**落地**：
+- 解析纯函数 `src/lib/cli-usage.mjs`（+ `.d.mts`）：`cliUsageOfEvent(parsed)` → `{ modelContextWindow?, last? }`，`mergeCliUsage(current, piece)` 合并；`last` 与引擎 `tokenUsage.last` 同口径（`{ inputTokens, cachedInputTokens, outputTokens, totalTokens }` = **当前上下文规模**不是累计）。认的来源：
+  - Claude Code `stream-json`：`assistant.message.usage`（Anthropic 口径：总输入 = input_tokens + cache_read + cache_creation；逐次覆盖 = 最后一次模型调用）；`result.modelUsage[model].contextWindow` 给窗口（多个取最大）；⛔ `result.usage` 是回合累计，不当 last（有 Claude 特征的 result 不再落入通用拾取）。
+  - Codex CLI `--json`：`turn.completed.usage`（OpenAI 口径：input_tokens 已含 cached_input_tokens）。
+  - Hermes Agent `stream-json`：`result.tokens`（`{ input, output, total, cache_read, cache_write }`，01-01 本机实测确认形状）。
+  - 最终 JSON 信封（QwenPaw / OpenClaw 等）：顶层 `usage` / `stats` / `tokens`（通用 OpenAI / Anthropic 字段名，含 `prompt_tokens_details.cached_tokens`）。
+  - ⛔ 认不出 / 全零返回 null（不编数字，也不写 0 覆盖上一次真实值）。
+- 主进程：
+  - `electron/features/group-talk/04-cli.ts` 的 `runTalkCliDirect`：闭包 `usageSnap` + `feedUsage`，每条 NDJSON 事件在 `emitJsonLine` 里喂一次；`finish` 时若还没认到，把整段 stdout `tryJson` 再喂一次（多行 pretty JSON 的最终信封）；返回值加 `usage?`。
+  - `electron/cli-sessions.ts`：`CliSessionRecord.tokenUsage?: CliUsageSnapshot`；`runCliSessionTurn` 本轮 `res.usage` 有效（有 last）时写进存档（`appendSessionMessages` 的 patch，和助手消息同一笔写盘，并发安全），并随 `cli-session-live` 的 `finished` 广播 + 返回值带 `tokenUsage`；没认到就保持原值（不清空）。
+  - IPC 类型：`electron/ipc-channels.manifest.json` 的 `readCliSession` / `sendCliSessionMessage` 的 `returns` 补 `tokenUsage?`，重跑 `npm run gen:ipc`（`vite-env.d.ts` / `preload.ts` 生成物更新）。
+- 渲染层：
+  - `src/lib/cli-session-store.mjs`：state 加 `tokenUsage: null`（`normalizeCliTokenUsage` 容错归一）；`finished` 事件带 `tokenUsage` 时写入；`ensureCliSessionLoaded` 读存档时带入；`sendCliSessionMessage` 结束时带入返回值里的 `tokenUsage`。
+  - `src/features/app-state/parts/part03/04-project-groups-cwd-names.tsx`（CLI 会话 sync 订阅）：`state.tokenUsage` 变化时走引擎同一份「按会话快照」接口 —— `persistTokenUsageSnapshot(id, usage)` + 当前会话 `setTokenUsage(usage)`（引用比较，不每帧写盘）；`open-thread.tsx` CLI 分支打开会话时先把存档里的 `cliState.tokenUsage` 写进按会话快照表（`part05` 的切会话 effect 随即显示；刷新/重启从 localStorage 快照恢复）。
+  - `src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx`：CLI 会话不传 `onCompact`（`thread/compact/start` 走引擎 thread，CLI 会话没有引擎 thread；压缩按钮对 CLI 无意义，隐藏）。
+  - `ContextUsageBadge` / `ContextRing` 不改（同口径：`last.totalTokens` 作分子、`modelContextWindow ?? fallbackWindow` 作分母；缓存命中率 = `cachedInputTokens / inputTokens`）。
+
+**验证**：`npm run build` 通过；`tests/cli-usage.test.mjs` 6/6（Claude assistant/result、Codex turn.completed、Hermes result.tokens 实测形状、通用信封、merge 容错、接线断言）；ElectronHarness 隔离 profile 真机 8/8（seed 一条 `tokenUsage: { modelContextWindow: 200000, last: { 12300 / 8000 / 350 / 12650 } }` 的 CLI 会话）：切到 CLI 引擎型智能体 → 点开会话 → 环 `aria-valuenow=6`、title「上下文 6% · 12,650 / 200,000 Token」→ 弹层「1.3万/20万（6.3% · 累计 65% 缓存）· 已用 6.3% · 本轮缓存命中率 65% · 缓存输入 8,000 / 12,300」、无压缩按钮 → reload 后再开仍 6% → 切到无 usage 的老 CLI 会话不残留上一会话数字（「上下文窗口 1,050,000 Token · 用量未同步」）。真实 CLI：Hermes `result.tokens` 形状本机实测；QwenPaw 真机跑通一轮（返回「好」）但本机 QwenPaw 输出未带可识别 usage ⇒ `tokenUsage` 保持 null（不写 0）；Claude Code 二进制在本机开发沙箱被拒（拒绝访问）⇒ 真实 Claude 输出未能在本轮真机复跑，其事件形状按公开 stream-json 格式 + 单测样本覆盖。
+**边界**：纯文本输出、无 usage 的 CLI 会话保持「用量未同步」空态（与引擎会话无用量时一致）；Claude Code 版本若 `result.modelUsage` 不带 `contextWindow`，分母回落主界面当前模型窗口（`fallbackWindow`，可能偏大，百分比仅作参考）；`last` 对 CLI 是「本轮发出去的上下文输入」（CLI 单轮无状态、每轮重建 prompt），不是累计计费量。

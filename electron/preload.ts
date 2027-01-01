@@ -305,11 +305,11 @@ contextBridge.exposeInMainWorld("codex", {
   deleteCliSession: (id: string) => __ipc("cliagents:session-delete", 1, [id]),
   /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */
   listCliSessions: () => __ipc("cliagents:session-list", 0, []),
-  /* 12-25 读取一条 CLI 直连会话的消息记录 */
+  /* 12-25 读取一条 CLI 直连会话的消息记录（01-01 加 tokenUsage：CLI 输出的 token 用量，上下文容量徽标用） */
   readCliSession: (id: string) => __ipc("cliagents:session-read", 1, [id]),
   /* 12-25 重命名 CLI 直连会话 */
   renameCliSession: (input?: { id?: string; name?: string }) => __ipc("cliagents:session-rename", 0, [input]),
-  /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型） */
+  /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型）；01-01 返回带 tokenUsage */
   sendCliSessionMessage: (input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }) => __ipc("cliagents:session-send", 0, [input]),
   /* 12-25 停止 CLI 直连会话正在跑的子进程 */
   stopCliSession: (id: string) => __ipc("cliagents:session-stop", 1, [id]),

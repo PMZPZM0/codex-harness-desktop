@@ -19,6 +19,7 @@ import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { registerCliRunScope, type CliRunScope } from "../../cli-scope-registry";
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
+import { cliUsageOfEvent, mergeCliUsage, type CliUsageSnapshot } from "../../../src/lib/cli-usage.mjs";
 import { resolveTalkTargetEngine } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
@@ -291,7 +292,7 @@ export async function runTalkCliDirect(
     dispatchScope?: CliRunScope;
     timeoutMs?: number;
   },
-): Promise<{ ok: boolean; text: string; exitCode: number | null }> {
+): Promise<{ ok: boolean; text: string; exitCode: number | null; usage?: CliUsageSnapshot }> {
   const tier = cliPermissionTierOf(cli.permissionTier);
   /* 12-26 修复：Claude / Codex / Hermes 默认模板切结构化输出（stream-json / --json），工具卡与思考才能真被采集。 */
   const baseTemplate = applyStructuredCliOutput(cliPromptCommandFor(cli.bin, tier) || `${cli.bin} -p "{prompt}"`, cli.bin);
@@ -361,6 +362,12 @@ export async function runTalkCliDirect(
     let streamedText = "";
     /** 12-26：流里出现过结构化事件（Claude stream-json / Codex --json）⇒ 最终正文只认已汇总的正文事件。 */
     let sawStructured = false;
+    /** 01-01：CLI 输出的 token 用量（上下文容量徽标接线；各 CLI 事件流 / 最终 JSON 信封的 usage 汇总）。 */
+    let usageSnap: CliUsageSnapshot | null = null;
+    const feedUsage = (parsed: unknown) => {
+      const piece = cliUsageOfEvent(parsed);
+      if (piece) usageSnap = mergeCliUsage(usageSnap, piece);
+    };
     let lastProgress = "";
     /** 结构化工具标记（@@HARNESS_TOOL@@）出现过 ⇒ 不再拿 stderr 治理日志兜底造重复工具。
      *  ⚠️ 声明必须早于 child spawn 回调闭包使用（hoist：let 在下方声明会 TDZ，故提到这里）。 */
@@ -421,6 +428,8 @@ export async function runTalkCliDirect(
     const emitJsonLine = (line: string) => {
       let parsed: unknown;
       try { parsed = JSON.parse(line); } catch { return; }
+      /* 01-01：先从事件里收 token 用量（Claude assistant.usage / result.modelUsage、Codex turn.completed、Hermes result.tokens…）。 */
+      feedUsage(parsed);
       /* 12-26：先认工具事件（Claude Code / Codex CLI / Gemini 等事件流），再按正文处理。 */
       for (const signal of toolSignalsFromJson(parsed)) {
         if (signal.phase === "start") sawToolMarker = true;
@@ -533,6 +542,8 @@ export async function runTalkCliDirect(
       if (errTail) errLineBuf += errTail;
       const tail = errLineBuf.replace(/\r$/, "");
       if (tail && !markerText(tail, MARK_DELTA) && !markerText(tail, MARK_STATUS) && errOut.length < MAX_OUT) errOut += tail;
+      /* 01-01：整段 JSON 信封（QwenPaw / OpenClaw `--json` 等，可能多行 pretty JSON 没被逐行解析）再兜底认一次 usage。 */
+      if (!usageSnap) feedUsage(tryJson(stripAnsi(out).trim()));
       /* 12-26：出现大量 U+FFFD 说明上游字节不是 UTF-8（Windows cmd 的中文错误是 GBK）⇒ 用原始字节回退 GBK 纠错。 */
       const outBase = (out.match(/\uFFFD/g) || []).length >= 2 && rawOutBytes && !rawOutCut
         ? decodeCliOutputBytes(Buffer.concat(rawOutChunks), out)
@@ -569,7 +580,8 @@ export async function runTalkCliDirect(
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
       const hint = ok && outBase.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errBase}`, cli);
       const body = text || "（CLI 没有输出）";
-      resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body, exitCode });
+      const usage = usageSnap;
+      resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body, exitCode, ...(usage ? { usage } : {}) });
     };
     child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false, null); });
     child.on("close", (code) => finish(code === 0, code));

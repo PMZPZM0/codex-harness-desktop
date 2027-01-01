@@ -1330,10 +1330,10 @@
       "channel": "cliagents:session-read",
       "paramsImpl": "id: string",
       "paramsDecl": "id: string",
-      "returns": "Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: \"user\" | \"assistant\"; text: string; at: number; ok?: boolean }> } | null>",
+      "returns": "Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: \"user\" | \"assistant\"; text: string; at: number; ok?: boolean }>; tokenUsage?: { modelContextWindow?: number; last: { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } } } | null>",
       "invokeArgs": "id",
       "cast": null,
-      "note": "12-25 读取一条 CLI 直连会话的消息记录"
+      "note": "12-25 读取一条 CLI 直连会话的消息记录（01-01 加 tokenUsage：CLI 输出的 token 用量，上下文容量徽标用）"
     },
     {
       "name": "renameCliSession",
@@ -1350,10 +1350,10 @@
       "channel": "cliagents:session-send",
       "paramsImpl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }",
       "paramsDecl": "input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }",
-      "returns": "Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>",
+      "returns": "Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tokenUsage?: { modelContextWindow?: number; last: { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } } }>",
       "invokeArgs": "input",
       "cast": null,
-      "note": "12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型）"
+      "note": "12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型）；01-01 返回带 tokenUsage"
     },
     {
       "name": "stopCliSession",

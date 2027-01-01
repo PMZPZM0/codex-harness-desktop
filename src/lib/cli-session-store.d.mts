@@ -1,4 +1,5 @@
-/** CLI 直连会话渲染层状态的类型声明（12-25；12-26 加工具/思考/耗时的过程项）。 */
+/** CLI 直连会话渲染层状态的类型声明（12-25；12-26 加工具/思考/耗时的过程项；01-01 加 tokenUsage）。 */
+import type { CliUsageSnapshot } from "./cli-usage.mjs";
 export type CliToolCallView = {
   id: string;
   name: string;
@@ -9,7 +10,7 @@ export type CliToolCallView = {
   durationMs?: number;
 };
 export type CliSessionMessageView = { id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean; images?: string[]; tools?: CliToolCallView[]; thinking?: string; durationMs?: number; stopped?: boolean };
-export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; liveTools: CliToolCallView[]; liveThinking: string; messages: CliSessionMessageView[] };
+export type CliSessionStateView = { loaded: boolean; running: boolean; liveText: string; progressText: string; liveTools: CliToolCallView[]; liveThinking: string; messages: CliSessionMessageView[]; tokenUsage: CliUsageSnapshot | null };
 export type CliSessionThreadView = {
   id: string;
   name: string;
@@ -38,7 +39,7 @@ export declare function registerCliSessionThread(input: { id?: string; agentId?:
 export declare function renameCliSessionLocal(id: string, name: string): void;
 export declare function removeCliSessionLocal(id: string): void;
 export declare function ensureCliSessionLoaded(id: string): Promise<CliSessionStateView>;
-export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCallView[]; thinking?: string; durationMs?: number; stopped?: boolean }>;
+export declare function sendCliSessionMessage(input: { sessionId?: string; agentId?: string; agentName?: string; text?: string; images?: string[]; cwd?: string; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCallView[]; thinking?: string; durationMs?: number; stopped?: boolean; tokenUsage?: CliUsageSnapshot }>;
 export declare function stopCliSessionRun(id: string): Promise<{ ok: boolean; killed: number; error: string }>;
 export declare function cliTurnIdForSession(id: string): string;
 export type CliWorktreeInfoView = { isolated: boolean; branch: string; baseBranch: string; worktree: string; cwd: string; files: string[]; stat: string; diff: string };

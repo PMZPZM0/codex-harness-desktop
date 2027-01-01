@@ -148,6 +148,9 @@ export async function openThread(bag: Bag, id: string, freshThread?: Thread | nu
       await ensureCliSessionLoaded(id).catch(() => undefined);
       if (seq !== bag.switchSeqRef.current) return;
       const cliState = getCliSessionState(id);
+      /* 01-01：CLI 会话的 token 用量快照（上下文容量徽标）——先写进按会话的用量表，part05 切会话 effect 会读它显示。 */
+      const cliUsage = cliState.tokenUsage ?? null;
+      if (cliUsage) bag.persistTokenUsageSnapshot(id, cliUsage);
       const turns = buildCliConversationTurns({ messages: cliState.messages, running: cliState.running, liveText: cliState.liveText, liveTools: cliState.liveTools, liveThinking: cliState.liveThinking }) as unknown as Thread["turns"];
       const local: Thread = {
         id,

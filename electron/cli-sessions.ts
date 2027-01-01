@@ -31,6 +31,7 @@ import { personalNormsPrompt } from "../src/lib/engineering-norms.mjs";
 import { agentPresetPersonaPrompt, agentPresetSoulBlock } from "../src/lib/agent-presets.mjs";
 import { readAgentPresets } from "./agent-presets";
 import { appendAgentMemoryDigest, ensureAgentFiles, readAgentFilesInjection } from "./agent-files";
+import type { CliUsageSnapshot } from "../src/lib/cli-usage.mjs";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -87,6 +88,9 @@ export type CliSessionRecord = {
   teamId?: string;
   teamRole?: "lead" | "member";
   teamMemberId?: string;
+  /** 01-01：最近一轮 CLI 输出的 token 用量（与引擎 tokenUsage 同口径：{ modelContextWindow?, last }）——
+   *  渲染层「上下文容量」徽标按会话读它（CLI 会话不走引擎事件流，没有 thread/tokenUsage/updated）。 */
+  tokenUsage?: CliUsageSnapshot;
   createdAt: number;
   updatedAt: number;
   messages: CliSessionMessage[];
@@ -289,7 +293,7 @@ export async function runCliSessionTurn(input: {
   rolePrompt?: string;
   roleLabel?: string;
   customAgentId?: string;
-}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCall[]; thinking?: string; durationMs?: number; stopped?: boolean }> {
+}): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tools?: CliToolCall[]; thinking?: string; durationMs?: number; stopped?: boolean; tokenUsage?: CliUsageSnapshot }> {
   const text = String(input?.text ?? "").trim();
   if (!text) return { ok: false, sessionId: String(input?.sessionId ?? ""), error: "消息为空" };
   const sessionId = isSessionId(input?.sessionId) ? String(input?.sessionId) : `${CLI_SESSION_PREFIX}${randomUUID()}`;
@@ -543,12 +547,14 @@ export async function runCliSessionTurn(input: {
     const finalText = rawText;
     const extras = { ...finishTurnExtras(), ...(stopped ? { stopped: true } : {}) };
     const ok = stopped ? true : res.ok;
+    /* 01-01：本轮 CLI 输出的 token 用量（上下文容量徽标）。没认到就保持 null（⛔ 不用 0 覆盖上一次的真实值）。 */
+    const tokenUsage = res.usage && res.usage.last ? res.usage : null;
     /* ⛔ 不能 `record.messages.push(...); writeRecord(record)`：那是开局快照，会覆盖本轮运行期间
        并发写入的内容（派活回执 / 重命名等）。重读最新记录，只追加本轮这条助手消息（按 id 去重）。 */
     await appendSessionMessages(
       sessionId,
       [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok, ...extras }],
-      { agentId: activeCli.id, agentName: activeCli.name },
+      { agentId: activeCli.id, agentName: activeCli.name, ...(tokenUsage ? { tokenUsage } : {}) },
     );
     /* 12-31 跨引擎记忆：CLI 回合结束把本轮摘要写进该智能体（归属预设或默认）MEMORY.md 自动沉淀区 ——
        与飞书 / 群聊回合同一份文件，Codex 引擎与 CLI 智能体的记忆互通。 */
@@ -559,9 +565,9 @@ export async function runCliSessionTurn(input: {
         answer: finalText,
       }).catch(() => undefined);
     }
-    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok, stopped, text: finalText, at: Date.now(), ...extras });
+    broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok, stopped, text: finalText, at: Date.now(), ...extras, ...(tokenUsage ? { tokenUsage } : {}) });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
-    return { ok, sessionId, text: finalText, ...extras, ...(ok ? {} : { error: finalText }) };
+    return { ok, sessionId, text: finalText, ...extras, ...(tokenUsage ? { tokenUsage } : {}), ...(ok ? {} : { error: finalText }) };
   } catch (error: any) {
     const stopped = stoppedSessions.has(sessionId);
     const message = stopped ? "" : (String(error?.message ?? error).slice(0, 400) || "CLI 执行失败");

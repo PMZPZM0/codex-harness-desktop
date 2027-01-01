@@ -727,12 +727,12 @@ interface Window {
     deleteCliSession(id: string): Promise<{ ok: boolean; error?: string }>;
     /* 12-25 侧栏合并 CLI 直连会话列表（本地存档，不经引擎 thread/list） */
     listCliSessions(): Promise<{ items: Array<{ id: string; agentId: string; agentName: string; name: string; preview: string; cwd: string; updatedAt: number; messageCount: number }> }>;
-    /* 12-25 读取一条 CLI 直连会话的消息记录 */
-    readCliSession(id: string): Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean }> } | null>;
+    /* 12-25 读取一条 CLI 直连会话的消息记录（01-01 加 tokenUsage：CLI 输出的 token 用量，上下文容量徽标用） */
+    readCliSession(id: string): Promise<{ id: string; agentId: string; agentName: string; name: string; cwd: string; createdAt: number; updatedAt: number; messages: Array<{ id: string; role: "user" | "assistant"; text: string; at: number; ok?: boolean }>; tokenUsage?: { modelContextWindow?: number; last: { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } } } | null>;
     /* 12-25 重命名 CLI 直连会话 */
     renameCliSession(input?: { id?: string; name?: string }): Promise<{ ok: boolean; error?: string }>;
-    /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型） */
-    sendCliSessionMessage(input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string }>;
+    /* 12-25 CLI 直连发送：直接起本机 CLI 子进程（不经引擎、不转派），流式事件 cli-session-live；12-26 加 images / rolePrompt / roleLabel / customAgentId（新建智能体 CLI 引擎型）；01-01 返回带 tokenUsage */
+    sendCliSessionMessage(input?: { sessionId?: string; agentId?: string; agentName?: string; text?: string; cwd?: string; images?: string[]; rolePrompt?: string; roleLabel?: string; customAgentId?: string }): Promise<{ ok: boolean; sessionId: string; text?: string; error?: string; tokenUsage?: { modelContextWindow?: number; last: { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } } }>;
     /* 12-25 停止 CLI 直连会话正在跑的子进程 */
     stopCliSession(id: string): Promise<{ ok: boolean; killed: number }>;
     /* 12-25 会话 worktree 隔离状态与改动概览（每任务独立 worktree + 分支） */

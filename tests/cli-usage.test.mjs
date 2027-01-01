@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { cliUsageOfEvent, mergeCliUsage } from "../src/lib/cli-usage.mjs";
+
+/* 01-01：CLI 智能体会话的「上下文容量」徽标一直显示 0.0万/—%（没接线）——
+   解析层把各 CLI 事件流 / 最终 JSON 信封的 usage 归成引擎 tokenUsage 同口径快照。 */
+
+test("Claude Code stream-json：assistant.message.usage 逐次更新 last（Anthropic 口径 input 不含缓存），result.modelUsage 给窗口", () => {
+  const assistant1 = {
+    type: "assistant",
+    message: { id: "msg_1", model: "claude-sonnet-4-5", usage: { input_tokens: 10, cache_creation_input_tokens: 900, cache_read_input_tokens: 3000, output_tokens: 50 } },
+  };
+  const assistant2 = {
+    type: "assistant",
+    message: { id: "msg_2", model: "claude-sonnet-4-5", usage: { input_tokens: 4, cache_creation_input_tokens: 200, cache_read_input_tokens: 5200, output_tokens: 120 } },
+  };
+  const result = {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "好了",
+    total_cost_usd: 0.01,
+    usage: { input_tokens: 14, cache_creation_input_tokens: 1100, cache_read_input_tokens: 8200, output_tokens: 170 },
+    modelUsage: { "claude-sonnet-4-5": { inputTokens: 14, outputTokens: 170, cacheReadInputTokens: 8200, cacheCreationInputTokens: 1100, contextWindow: 200000 } },
+  };
+  let snap = null;
+  snap = mergeCliUsage(snap, cliUsageOfEvent(assistant1));
+  assert.deepEqual(snap.last, { inputTokens: 3910, cachedInputTokens: 3000, outputTokens: 50, totalTokens: 3960 });
+  snap = mergeCliUsage(snap, cliUsageOfEvent(assistant2));
+  assert.deepEqual(snap.last, { inputTokens: 5404, cachedInputTokens: 5200, outputTokens: 120, totalTokens: 5524 });
+  snap = mergeCliUsage(snap, cliUsageOfEvent(result));
+  assert.equal(snap.modelContextWindow, 200000);
+  /* ⛔ result.usage 是回合累计（14+1100+8200），不能顶掉 last（当前上下文规模） */
+  assert.deepEqual(snap.last, { inputTokens: 5404, cachedInputTokens: 5200, outputTokens: 120, totalTokens: 5524 });
+  /* 没有 modelUsage 的旧 result 也不把累计 usage 当 last */
+  const oldResult = { type: "result", subtype: "success", result: "好了", usage: { input_tokens: 14, cache_read_input_tokens: 8200, output_tokens: 170 } };
+  assert.equal(cliUsageOfEvent(oldResult), null);
+});
+
+test("Codex CLI --json：turn.completed.usage（OpenAI 口径 input_tokens 已含 cached_input_tokens）", () => {
+  const u = cliUsageOfEvent({ type: "turn.completed", usage: { input_tokens: 5000, cached_input_tokens: 4000, output_tokens: 120 } });
+  assert.deepEqual(u, { last: { inputTokens: 5000, cachedInputTokens: 4000, outputTokens: 120, totalTokens: 5120 } });
+  assert.equal(cliUsageOfEvent({ type: "turn.started" }), null);
+});
+
+test("Hermes Agent stream-json：result.tokens（input / output / total / cache_read）", () => {
+  const u = cliUsageOfEvent({ type: "result", session_id: "s1", exit_code: 0, text: "你好", tokens: { input: 3000, output: 50, total: 3050, cache_read: 2000, cache_write: 0 } });
+  assert.deepEqual(u, { last: { inputTokens: 3000, cachedInputTokens: 2000, outputTokens: 50, totalTokens: 3050 } });
+  /* 失败回执全零 ⇒ 不写 0 覆盖上一次真实用量 */
+  assert.equal(cliUsageOfEvent({ type: "result", exit_code: 1, text: "", tokens: { input: 0, output: 0, total: 0, cache_read: 0, cache_write: 0 } }), null);
+});
+
+test("最终 JSON 信封（QwenPaw / OpenClaw 等）：顶层 usage 通用字段名（含嵌套 cached_tokens 与 Anthropic 字段）", () => {
+  const openai = cliUsageOfEvent({ status: "success", response: "好", usage: { prompt_tokens: 1200, completion_tokens: 30, total_tokens: 1230, prompt_tokens_details: { cached_tokens: 1000 } } });
+  assert.deepEqual(openai, { last: { inputTokens: 1200, cachedInputTokens: 1000, outputTokens: 30, totalTokens: 1230 } });
+  const anthropic = cliUsageOfEvent({ usage: { input_tokens: 10, cache_read_input_tokens: 900, cache_creation_input_tokens: 100, output_tokens: 5 } });
+  assert.deepEqual(anthropic, { last: { inputTokens: 1010, cachedInputTokens: 900, outputTokens: 5, totalTokens: 1015 } });
+  const gemini = cliUsageOfEvent({ type: "result", stats: { input_tokens: 800, output_tokens: 20, total_tokens: 820 } });
+  assert.deepEqual(gemini, { last: { inputTokens: 800, cachedInputTokens: 0, outputTokens: 20, totalTokens: 820 } });
+  assert.equal(cliUsageOfEvent({ type: "system", subtype: "init" }), null);
+  assert.equal(cliUsageOfEvent(null), null);
+  assert.equal(cliUsageOfEvent("plain text"), null);
+});
+
+test("mergeCliUsage：空 / 非法片段的容错（不改入参）", () => {
+  const base = { modelContextWindow: 128000, last: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 1, totalTokens: 11 } };
+  const frozen = JSON.stringify(base);
+  assert.equal(mergeCliUsage(null, null), null);
+  assert.equal(mergeCliUsage(base, { modelContextWindow: 200000 }).modelContextWindow, 200000);
+  assert.deepEqual(mergeCliUsage(base, { last: { inputTokens: 20, cachedInputTokens: 5, outputTokens: 2, totalTokens: 22 } }).last, { inputTokens: 20, cachedInputTokens: 5, outputTokens: 2, totalTokens: 22 });
+  assert.equal(JSON.stringify(base), frozen);
+});
+
+test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染层按会话快照喂上下文徽标；CLI 会话不显引擎压缩按钮", () => {
+  const cliRun = fs.readFileSync("electron/features/group-talk/04-cli.ts", "utf8");
+  assert.match(cliRun, /import \{ cliUsageOfEvent, mergeCliUsage, type CliUsageSnapshot \} from "\.\.\/\.\.\/\.\.\/src\/lib\/cli-usage\.mjs"/);
+  assert.match(cliRun, /feedUsage\(parsed\);\s*\n\s*\/\* 12-26：先认工具事件/);
+  assert.match(cliRun, /if \(!usageSnap\) feedUsage\(tryJson\(stripAnsi\(out\)\.trim\(\)\)\)/);
+  assert.match(cliRun, /\.\.\.\(usage \? \{ usage \} : \{\}\) \}\);/);
+
+  const sessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
+  assert.match(sessions, /tokenUsage\?: CliUsageSnapshot;/);
+  assert.match(sessions, /const tokenUsage = res\.usage && res\.usage\.last \? res\.usage : null;/);
+  assert.match(sessions, /\.\.\.\(tokenUsage \? \{ tokenUsage \} : \{\}\) \},\s*\n\s*\);/);
+  assert.match(sessions, /phase: "finished"[^\n]*\.\.\.\(tokenUsage \? \{ tokenUsage \} : \{\}\) \}\);/);
+  assert.match(sessions, /\.\.\.\(tokenUsage \? \{ tokenUsage \} : \{\}\), \.\.\.\(ok \? \{\} : \{ error: finalText \}\) \};/);
+
+  const store = fs.readFileSync("src/lib/cli-session-store.mjs", "utf8");
+  assert.match(store, /tokenUsage: null \};/);
+  assert.match(store, /const nextUsage = normalizeCliTokenUsage\(event\.tokenUsage\);/);
+  assert.match(store, /const savedUsage = normalizeCliTokenUsage\(record\.tokenUsage\);/);
+  assert.match(store, /const usageNow = normalizeCliTokenUsage\(res\?\.tokenUsage\);/);
+
+  const part03 = fs.readFileSync("src/features/app-state/parts/part03/04-project-groups-cwd-names.tsx", "utf8");
+  assert.match(part03, /const usage = state\.tokenUsage \?\? null;/);
+  assert.match(part03, /bag\.persistTokenUsageSnapshot\(id, usage\);/);
+  const openThread = fs.readFileSync("src/features/app-state/parts/part08/01-seg/open-thread.tsx", "utf8");
+  assert.match(openThread, /const cliUsage = cliState\.tokenUsage \?\? null;\s*\n\s*if \(cliUsage\) bag\.persistTokenUsageSnapshot\(id, cliUsage\);/);
+
+  /* 引擎压缩按钮对 CLI 会话无意义（thread/compact/start 走引擎，CLI 会话没有引擎 thread）⇒ 不传 onCompact */
+  const composer = fs.readFileSync("src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx", "utf8");
+  assert.match(composer, /onCompact=\{isCliSessionId\(thread\?\.id\) \? undefined : \(\) =>/);
+  assert.match(composer, /import \{ isCliSessionId \} from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/cli-session-store\.mjs";/);
+
+  const manifest = JSON.parse(fs.readFileSync("electron/ipc-channels.manifest.json", "utf8"));
+  const flat = JSON.stringify(manifest);
+  assert.ok(flat.includes("tokenUsage?: { modelContextWindow?: number; last: { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } }"));
+});
