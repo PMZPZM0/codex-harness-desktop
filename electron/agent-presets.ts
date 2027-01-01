@@ -16,6 +16,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { broadcastHarnessEvent } from "./features/window-bus";
 import { readUsableCliAgents } from "./cli-agents";
+import { archiveAgentFiles, ensureAgentFiles } from "./agent-files";
 import { readExpertTeams } from "./expert-teams";
 import {
   AGENT_PRESET_DESC_MAX,
@@ -120,6 +121,8 @@ export async function saveAgentPreset(input?: Record<string, unknown>): Promise<
     };
     const next = existing ? items.map((entry) => (entry.id === id ? item : entry)) : [...items, item];
     await writePresets(next);
+    /* 12-31 个人智能体文件：新建时初始化六个固定模板（已有文件不覆盖，改名不影响内容）。 */
+    await ensureAgentFiles(id, item.name).catch(() => undefined);
     return { ok: true, item };
   });
 }
@@ -132,6 +135,8 @@ export async function removeAgentPreset(id?: string): Promise<{ ok: boolean; err
     const items = await readAgentPresets();
     if (!items.some((entry) => entry.id === target)) return { ok: false, error: "没有找到这个智能体（可能已被删除）" };
     await writePresets(items.filter((entry) => entry.id !== target));
+    /* 12-31：删除智能体时把它的个人文件归档到 agents/_removed/（可恢复，不直接删）。 */
+    await archiveAgentFiles(target).catch(() => undefined);
     return { ok: true };
   });
 }

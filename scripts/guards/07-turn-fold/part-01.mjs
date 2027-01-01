@@ -972,10 +972,11 @@ export async function run() {
           && /cardkit\.v1\.card\.create/.test(gw) && /cardkit\.v1\.cardElement\.content/.test(gw) && /cardkit\.v1\.card\.settings/.test(gw)
           ? ok : fail)("【38】飞书流式卡片：过程进 collapsible_panel、正文 markdown 流式（CardKit create/content/settings，收尾关流式）；创建/更新失败自动降级纯文本正文");
       }
-      (/channelBotBindings\[channel\]\?\.threadId !== threadId/.test(mainSrc)
+      (/Object\.entries\(channelBotBindings\)/.test(mainSrc)
+        && /key\.startsWith\("feishu:"\)/.test(mainSrc)
         && /const chatId = channelThreadChat\.get\(threadId\)/.test(mainSrc)
         && /\^\(tg\|fs\|dd\|qq\|wecom\):/.test(mainSrc))
-        ? ok("【38】流式计划按渠道分发（chatId 登记 + 微信分支排除 fs:/dd:/qq: 前缀，不截胡）")
+        ? ok("【38】流式计划按绑定键分发（飞书 feishu:<botId> 与渠道键都覆盖；chatId 登记 + 微信分支排除 fs:/dd:/qq: 前缀，不截胡）")
         : fail("【38】三渠道流式分发有问题 —— 渠道前缀不排除时飞书/钉钉/QQ 会被微信分支截胡");
     }
   }

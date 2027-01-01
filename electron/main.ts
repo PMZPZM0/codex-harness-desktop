@@ -80,7 +80,7 @@ import { createPopoutWindow, createTeamPopoutWindow, createWindow } from "./feat
 import { dispatchRpcCall, ensureDispatchHttp } from "./features/dispatch-rpc";
 import { broadcastChannelThreadAgents, handleChannelMessage, handleTelegramMessage, handleWeixinMessage } from "./features/im-inbound";
 import { collectSessionProviderIds } from "./features/provider-sessions";
-import { botStreamPlanFor, botStreamSessions, botsFile, channelBotBindings, channelLog, channelThreadChat, dingtalkGateway, feishuGateway, loadBotBindings, persistChannelLog, qqGateway, qqReplyContexts, setWeixinGateway, startWeixinTyping, stopWeixinTyping, telegramBindings, telegramGateway, wecomWebhookGateway, weixinBindings, weixinGateway, writeBotBindings } from "./features/im-gateways";
+import { botStreamPlanFor, botStreamSessions, botsFile, channelBotBindings, channelLog, channelThreadChat, dingtalkGateway, resumeFeishuBots, loadBotBindings, persistChannelLog, qqGateway, qqReplyContexts, setWeixinGateway, startWeixinTyping, stopWeixinTyping, telegramBindings, telegramGateway, wecomWebhookGateway, weixinBindings, weixinGateway, writeBotBindings } from "./features/im-gateways";
 import { EVENT_FILTER_ENABLED, eventThreadId, filterForRenderer, rendererDroppedEventCount } from "./features/renderer-fuse";
 /* 运行时单例与路径（09-24 P2-9 下沉）：构造仍在下方启动链，赋值走 setXxx（见 runtime-refs.ts）。 */
 import {
@@ -1501,7 +1501,7 @@ app.on("activate", () => {
 // ── 依赖注入给 features/boot.ts（必须在所有顶层声明之后调用：它按值取这些单例）──
 bindBoot({
   codexHome, loadDeletedThreads, deletedThreadIds, responsesBridge, userSkillsDir, refreshSkillDiscipline, readCustomModel, server, placeholderPngResponse, createWindow, filterForRenderer, channelBot, voiceService, syncEngineWatchdog, eventThreadId, purgeDeletedThread, threadRuntimeStore, teamRunStore, delegateRegistry, dispatchProbes, stableKey, engineActiveTurnIds, botStreamSessions, stopWeixinTyping, botStreamPlanFor, botStreamFile, startWeixinTyping, captureBuffers, threadCwd, remoteEventForwarders, internalThreads, workspaceMemoryEnabled, memoryStore, memoryLayers, distillSummarize, resolveLiveProxy, connectorEnv, readConnectors, migrateLegacyRolloutHome, healRolloutLineage, readCustomModels, ensureDispatchHttp, writeModelCatalogToml, devInstructionsInput, ensureDispatchToken, applyMemoryMode, scheduler, remote,
-  DISPATCH_FIXED_PORT, mcpOverrideEnabled, readMcpOverrides, escapeToml, applyCustomModel, readMemoryMode, autoInstallGitIfNeeded, healReservedProviderConfig, handleWeixinMessage, channelLogs, persistChannelLog, telegramGateway, feishuGateway, dingtalkGateway, qqGateway, wecomWebhookGateway, readChannelBot, broadcastChannelThreadAgents,
+  DISPATCH_FIXED_PORT, mcpOverrideEnabled, readMcpOverrides, escapeToml, applyCustomModel, readMemoryMode, autoInstallGitIfNeeded, healReservedProviderConfig, handleWeixinMessage, channelLogs, persistChannelLog, telegramGateway, resumeFeishuBots, dingtalkGateway, qqGateway, wecomWebhookGateway, readChannelBot, broadcastChannelThreadAgents,
   setWeixinGateway,
   // dispatchToken 是 let 且运行时才赋值 ⇒ 必须给 getter（按值 bind 会拿到旧值）
   getDispatchToken: () => dispatchToken,
@@ -1569,7 +1569,7 @@ export const mutableState = {
 // 动机：它们原先交错在顶层声明之间，机械删定义时会被「定义体切片」连带吃掉。
 export { decryptSecret } from "./main/07-connectors-io";
 export { readStoredChannelBot } from "./main/08-channel-bot-io";
-export { botPairing, botStreamFile, botsFile, channelBot, channelBotBindings, channelBotFile, channelLogs, dingtalkGateway, feishuGateway, loadBotBindings, qqGateway, qrSvg, readChannelBot, remote, server, telegramBindings, telegramGateway, wecomWebhookGateway, weixinBindings, weixinGateway, writeBotBindings };
+export { botPairing, botStreamFile, botsFile, channelBot, channelBotBindings, channelBotFile, channelLogs, dingtalkGateway, resumeFeishuBots, loadBotBindings, qqGateway, qrSvg, readChannelBot, remote, server, telegramBindings, telegramGateway, wecomWebhookGateway, weixinBindings, weixinGateway, writeBotBindings };
 export { bridgeDial, buildDispatchCatalog, codexHome, delegateRegistry, readCustomModel, restrictedThreadRole, runDelegatedTask, teamRunStore, threadCwd, turnOutputText, waitForTurnCompletion };
 export { engineActiveTurnIds, mainWindow, responsesBridge, threadRuntimeStore };
 export { applyCustomModel, builtinPluginsFile, describeNetworkError, dirEntries, refreshSkillDiscipline, skillsRegistryFile, userSkillsDir };

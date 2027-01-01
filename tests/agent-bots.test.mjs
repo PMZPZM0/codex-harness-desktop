@@ -7,6 +7,7 @@ import {
   BUILTIN_AGENT_ID,
   BUILTIN_AGENT_NAME,
   botAgentIdOf,
+  botBindKeyOf,
   botChannelLabel,
   botChannelOnlineOf,
   botChannelStatusKeyOf,
@@ -86,7 +87,15 @@ test("渠道占用：同一渠道只认第一条启用中的机器人；停用/�
   // 停用的同渠道机器人不算占用
   const idle = [AGENT_A, AGENT_B];
   assert.equal(channelOccupantFor(idle, "wechat", "someone-else"), null);
-  assert.equal(channelOccupantFor(idle, "feishu", "b-a").id, "b-b");
+  /* 12-31 飞书多机器人：每个成员各自一个机器人同群应答 ⇒ 不判渠道占用；按 botId 精确取归属。 */
+  assert.equal(channelOccupantFor(idle, "feishu", "b-a"), null);
+  const feishuB = { id: "b-f2", name: "B2 飞书", channel: "feishu", enabled: true, agentId: "agent:b2" };
+  const twoFeishu = [...BOTS, feishuB];
+  assert.equal(channelOwnerBotOf(twoFeishu, "feishu", "b-b")?.id, "b-b");
+  assert.equal(channelOwnerBotOf(twoFeishu, "feishu", "b-f2")?.id, "b-f2");
+  assert.equal(channelOwnerBotOf(twoFeishu, "feishu")?.id, "b-b");
+  assert.equal(botBindKeyOf(AGENT_B), "feishu:b-b");
+  assert.equal(botBindKeyOf(LEGACY), "wechat");
 });
 
 test("连接状态判定：已连接 / 已启用未连接 / 未启用 / 未选择渠道 / 渠道被占用", () => {
@@ -95,6 +104,12 @@ test("连接状态判定：已连接 / 已启用未连接 / 未启用 / 未选�
   assert.equal(botConnectionStateOf(LEGACY, BOTS, ONLINE), "connected");
   assert.equal(botConnectionStateOf(AGENT_B, BOTS, ONLINE), "connected");
   assert.equal(botConnectionStateOf(AGENT_B, BOTS, { ...ONLINE, feishu: false }), "enabled");
+  /* 飞书按机器人级在线键（feishu:<botId>）判定，缺省回退渠道级 feishu；两个飞书成员可同时在线。 */
+  const perBot = { ...ONLINE, "feishu:b-b": true, "feishu:b-f2": false };
+  const twoFeishu = [...BOTS, { id: "b-f2", name: "B2 飞书", channel: "feishu", enabled: true, agentId: "agent:b2" }];
+  assert.equal(botConnectionStateOf(AGENT_B, twoFeishu, perBot), "connected");
+  assert.equal(botConnectionStateOf(twoFeishu[3], twoFeishu, perBot), "enabled");
+  assert.equal(botChannelOnlineOf(AGENT_B, { feishu: true, "feishu:b-b": false }), false);
   // 同一渠道被第一条启用机器人占用 ⇒ 后面的同渠道启用机器人显示「渠道被占用」
   const dup = { id: "b-dup", name: "重复微信", channel: "wechat", enabled: true, agentId: "agent:c" };
   const withDup = [...BOTS, dup];

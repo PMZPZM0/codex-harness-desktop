@@ -34,9 +34,12 @@ export function botChannelStatusKeyOf(channel: unknown): string;
 export function botAgentIdOf(bot: unknown): string;
 export function normalizeBotEntry(raw: unknown): AgentBotEntry | null;
 export function botsOfAgent(bots: unknown, agentId: string, knownAgentIds?: Iterable<string> | null): AgentBotEntry[];
-export function channelOwnerBotOf(bots: unknown, channel: unknown): AgentBotEntry | null;
+export function channelOwnerBotOf(bots: unknown, channel: unknown, botId?: string): AgentBotEntry | null;
 export function channelOccupantFor(bots: unknown, channel: unknown, exceptBotId?: string): AgentBotEntry | null;
+export function botChannelOnlineKeyOf(bot: unknown): string;
 export function botChannelOnlineOf(bot: unknown, channelOnline: Record<string, boolean | undefined> | null | undefined): boolean;
+/** 飞书按机器人分绑定键 `feishu:<botId>`，其它渠道为渠道名。 */
+export function botBindKeyOf(bot: unknown): string;
 export function botConnectionStateOf(bot: unknown, bots: unknown, channelOnline: Record<string, boolean | undefined> | null | undefined): BotConnectionState;
 export function botConnectionLabel(state: string): string;
 export function botConnectionIsOnline(state: string): boolean;

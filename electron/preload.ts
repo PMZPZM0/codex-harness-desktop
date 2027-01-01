@@ -260,6 +260,38 @@ contextBridge.exposeInMainWorld("codex", {
   saveAgentPreset: (input?: Record<string, unknown>) => __ipc("agentpresets:save", 0, [input]),
   /* 12-26 删除智能体预设 */
   removeAgentPreset: (id?: string) => __ipc("agentpresets:remove", 0, [id]),
+  /* 12-31 智能体文件：列表 */
+  listAgentFiles: (agentId?: string) => __ipc("agentfiles:list", 0, [agentId]),
+  /* 12-31 智能体文件：读单个 */
+  readAgentFile: (agentId?: string, rel?: string) => __ipc("agentfiles:read", 0, [agentId, rel]),
+  /* 12-31 智能体文件：写（新建/保存） */
+  writeAgentFile: (agentId?: string, rel?: string, input?: { title?: string; summary?: string; readWhen?: string; body?: string }) => __ipc("agentfiles:write", 0, [agentId, rel, input]),
+  /* 12-31 智能体文件：删除自定义文件（固定文件拒删） */
+  removeAgentFile: (agentId?: string, rel?: string) => __ipc("agentfiles:remove", 0, [agentId, rel]),
+  /* 12-31 智能体文件：补建缺失的固定模板 */
+  ensureAgentFiles: (agentId?: string, agentName?: string) => __ipc("agentfiles:ensure", 0, [agentId, agentName]),
+  /* 12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装） */
+  agentFilesInjection: (agentId?: string) => __ipc("agentfiles:injection", 0, [agentId]),
+  /* 12-31 团队共享文件夹：列表 + ACL（本地用户视角） */
+  listTeamShared: (groupId?: string) => __ipc("teamshared:list", 0, [groupId]),
+  /* 12-31 团队共享文件夹：读单个 */
+  readTeamShared: (groupId?: string, rel?: string) => __ipc("teamshared:read", 0, [groupId, rel]),
+  /* 12-31 团队共享文件夹：写（ACL edit 判定 + 审计） */
+  writeTeamShared: (groupId?: string, rel?: string, input?: { title?: string; summary?: string; body?: string }) => __ipc("teamshared:write", 0, [groupId, rel, input]),
+  /* 12-31 团队共享文件夹：删除（需 edit） */
+  removeTeamShared: (groupId?: string, rel?: string) => __ipc("teamshared:remove", 0, [groupId, rel]),
+  /* 12-31 团队共享文件夹：建目录 + 模板 + 默认 ACL */
+  ensureTeamShared: (groupId?: string, teamName?: string) => __ipc("teamshared:ensure", 0, [groupId, teamName]),
+  /* 12-31 团队共享文件夹：读 ACL */
+  getTeamSharedAcl: (groupId?: string) => __ipc("teamshared:acl-get", 0, [groupId]),
+  /* 12-31 团队共享文件夹：最近审计 */
+  readTeamSharedAudit: (groupId?: string, limit?: number) => __ipc("teamshared:audit", 0, [groupId, limit]),
+  /* 12-31 一键组团：用成员机器人建飞书团队群并拉其它成员机器人入群 */
+  createFeishuTeamChat: (input?: { botId?: string; name?: string; memberBotIds?: string[] }) => __ipc("teamsetup:create-feishu-chat", 0, [input]),
+  /* 12-31 一键组团：把 chatIds 与成员机器人写进 TeamGroup */
+  linkTeamFeishu: (groupId?: string, patch?: { chatIds?: string[]; members?: Array<{ memberId: string; botId: string }> }) => __ipc("teamsetup:link-feishu", 0, [groupId, patch]),
+  /* 12-31 刷新各智能体 CONTACTS.md 自动段（组团/改上下级后） */
+  refreshTeamContacts: () => __ipc("teamsetup:refresh-contacts", 0, []),
   /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
   listCliAgents: () => __ipc("cliagents:list", 0, []),
   /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
@@ -505,10 +537,10 @@ contextBridge.exposeInMainWorld("codex", {
   cliToolsDouyinLogout: () => __ipc("cli-tools:douyin-logout", 0, []),
   /* 10-29 飞书官方 CLI（@larksuite/cli）状态：是否安装 / 是否配置应用 / 是否已登录 */
   feishuCliStatus: () => __ipc("feishu-cli:status", 0, []),
-  feishuConnect: (appId: string, appSecret: string) => __ipc("feishu:connect", 2, [appId, appSecret]),
-  feishuLogout: () => __ipc("feishu:logout", 0, []) as Promise<{ ok: boolean }>,
+  feishuConnect: (appId: string, appSecret: string, botId?: string) => __ipc("feishu:connect", 2, [appId, appSecret, botId]),
+  feishuLogout: (botId?: string) => __ipc("feishu:logout", 0, [botId]) as Promise<{ ok: boolean }>,
   feishuQrCancel: () => __ipc("feishu:qr-cancel", 0, []) as Promise<{ ok: boolean }>,
-  feishuQrStart: () => __ipc("feishu:qr-start", 0, []),
+  feishuQrStart: (botId?: string) => __ipc("feishu:qr-start", 0, [botId]),
   feishuQrStatus: () => __ipc("feishu:qr-status", 0, []),
   /* 10-30 Filee 转换：spawn filee-cli.exe convert … --json（参数数组不进 shell）；exit 0=无失败 1=有文件失败（report.failed 给明细）2=参数错 3=无内容 */
   fileeConvert: (input: { inputs: string[]; to: string; outputDir?: string; quality?: number; overwrite?: boolean; recursive?: boolean; keepDates?: boolean; timeoutMs?: number }) => __ipc("filee:convert", 1, [input]),

@@ -12,10 +12,12 @@
  *   · 删除智能体时，它名下的机器人转给内置默认智能体（不中断连接、不丢配置）。
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Bot, Link2, PencilLine, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, FileText, Link2, PencilLine, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { CodexAvatar } from "../../components/CodexAvatar";
 import { AgentPresetAvatar, AgentPresetDialog } from "../agent-presets";
+import { AgentFilesDialog } from "../agent-files";
+import { TeamSetupWizard, TeamSharedDialog } from "../team-setup";
 import { AgentBotsDialog, AgentTeamBotsSection, type AgentBotsContext, type AgentBotsTarget } from "../agent-bots";
 import {
   AGENT_PRESET_TYPE_LABELS,
@@ -55,9 +57,24 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   const [editor, setEditor] = useState<{ mode: "create" } | { mode: "edit"; item: AgentPreset } | null>(null);
   const [removing, setRemoving] = useState<AgentPreset | null>(null);
   const [botAgent, setBotAgent] = useState<AgentBotsTarget | null>(null);
+  /** 12-31 智能体文件工作台：当前在编辑文件的智能体（null = 关闭）。 */
+  const [filesAgent, setFilesAgent] = useState<{ id: string; name: string } | null>(null);
+  /** 12-31 一键组团向导 + 团队共享文件夹弹窗 + 已有团队列表（来自 harnessTeamList）。 */
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [sharedTeam, setSharedTeam] = useState<{ id: string; name: string } | null>(null);
+  const [teams, setTeams] = useState<Array<{ id: string; name: string; members: number }>>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { void refreshAgentPresetContext(); }, []);
+
+  const loadTeams = async () => {
+    try {
+      const res = await window.codex.harnessTeamList();
+      const groups = (Array.isArray(res?.groups) ? res.groups : []) as Array<{ id?: unknown; name?: unknown; members?: unknown }>;
+      setTeams(groups.map((g) => ({ id: String(g?.id ?? ""), name: String(g?.name ?? g?.id ?? "团队"), members: Array.isArray(g?.members) ? g.members.length : 0 })).filter((t) => t.id));
+    } catch { /* 读取失败保留旧列表 */ }
+  };
+  useEffect(() => { void loadTeams(); }, []);
 
   const cliInstalled = useMemo(() => agentPresetCliInstalledOf(snapshot), [snapshot]);
   const expertsKeys = useMemo(() => expertSourceKeysOf(snapshot.experts), [snapshot.experts]);
@@ -132,7 +149,8 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
         {onBack ? <button type="button" className="settings-back-row" onClick={onBack}><ArrowLeft size={14} />返回智能体团队</button> : null}
         <div className="settings-heading-actions">
           <button type="button" className="primary-setting" onClick={() => setEditor({ mode: "create" })}><Plus size={14} />新建智能体</button>
-          <button type="button" className="icon-button" title="刷新智能体列表" onClick={() => void refreshAgentPresetContext()}><RefreshCw size={14} /></button>
+          <button type="button" className="secondary-setting" title="选人 → 定上下级 → 建飞书群与共享文件夹" onClick={() => setWizardOpen(true)}><Users size={14} />一键组团</button>
+          <button type="button" className="icon-button" title="刷新智能体列表" onClick={() => { void refreshAgentPresetContext(); void loadTeams(); }}><RefreshCw size={14} /></button>
         </div>
       </div>
 
@@ -151,6 +169,14 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
                 <span className="agent-preset-tag">内置</span>
               </div>
               <div className="agent-preset-card-actions">
+                <button
+                  type="button"
+                  className="secondary-setting agent-files-card-btn"
+                  title="管理内置默认智能体的个人文件（SOUL / AGENTS / PROFILE 等）"
+                  onClick={() => setFilesAgent({ id: BUILTIN_AGENT_ID, name: BUILTIN_AGENT_NAME })}
+                >
+                  <FileText size={12} />文件
+                </button>
                 <button
                   type="button"
                   className="secondary-setting is-bot-action"
@@ -182,6 +208,14 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
                   {!avail.ok ? <span className="agent-preset-tag is-warn">{avail.reason}</span> : null}
                 </div>
                 <div className="agent-preset-card-actions">
+                  <button
+                    type="button"
+                    className="secondary-setting agent-files-card-btn"
+                    title={`管理「${item.name}」的个人文件（SOUL / AGENTS / PROFILE 等）`}
+                    onClick={() => setFilesAgent({ id: item.id, name: item.name })}
+                  >
+                    <FileText size={12} />文件
+                  </button>
                   {botCtx ? (
                     <button
                       type="button"
@@ -217,7 +251,49 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
         </div>
       ) : null}
 
+      {teams.length ? (
+        <>
+          <div className="agent-bots-manage-head">
+            <h3>我的团队</h3>
+            <p>团队里每个成员保留自己的飞书机器人（同群应答）；共享文件夹存放团队规范 / SOP，可在下面打开编辑。</p>
+          </div>
+          <div className="agent-teams-overview">
+            {teams.map((t) => (
+              <div key={t.id} className="agent-teams-row">
+                <div><strong>{t.name}</strong><small>{t.members} 位成员</small></div>
+                <div className="agent-teams-row-actions">
+                  <button type="button" className="secondary-setting" onClick={() => setSharedTeam({ id: t.id, name: t.name })}>共享文件夹</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+
       {botCtx ? <AgentTeamBotsSection teams={botTeams} botCtx={botCtx} presetAgentIds={presetAgentIds} presetNames={presetNames} /> : null}
+
+      {filesAgent ? (
+        <AgentFilesDialog agentId={filesAgent.id} agentName={filesAgent.name} onClose={() => setFilesAgent(null)} />
+      ) : null}
+
+      {wizardOpen ? (
+        <TeamSetupWizard
+          agents={[{ id: BUILTIN_AGENT_ID, name: BUILTIN_AGENT_NAME }, ...items.map((it) => ({ id: it.id, name: it.name }))]}
+          bots={allBots}
+          channelOnline={channelOnline}
+          existingNames={teams.map((t) => t.name)}
+          onClose={() => setWizardOpen(false)}
+          onDone={(info) => {
+            setWizardOpen(false);
+            void loadTeams();
+            setNotice?.("已创建团队", `「${info.groupName}」：${info.shared ? "共享文件夹已建；" : ""}${info.chatId ? `飞书群已建（拉入 ${info.added} 个机器人${info.failed ? `，${info.failed} 个失败` : ""}）` : "未建飞书群"}`);
+          }}
+        />
+      ) : null}
+
+      {sharedTeam ? (
+        <TeamSharedDialog groupId={sharedTeam.id} groupName={sharedTeam.name} onClose={() => setSharedTeam(null)} />
+      ) : null}
 
       {botAgent && botCtx ? (
         <AgentBotsDialog agent={botAgent} knownAgentIds={knownIds} ctx={{ ...botCtx, agentNames }} onClose={() => setBotAgent(null)} />

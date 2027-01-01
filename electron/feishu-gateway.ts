@@ -14,15 +14,17 @@ import * as lark from "@larksuiteoapi/node-sdk";
 import { guardedFetch } from "./net-guard";
 import { FEISHU_CARD_ELEMENT_ACTIONS, FEISHU_CARD_ELEMENT_ANSWER, FEISHU_CARD_ELEMENT_PROCESS, FEISHU_CARD_ELEMENT_STATUS, FEISHU_CARD_ELEMENT_TOOLS, buildFeishuStreamingCard } from "../src/lib/feishu-stream-card.mjs";
 
-/** 凭据落点：**惰性**取 userData ——
+/** 凭据落点：**惰性**取 userData，且按机器人分文件（多成员各自一个飞书机器人，同群应答）——
+ *  `botId` 缺省/`default` 仍用老文件 `feishu-account.json`（不丢已有连接），其余用 `feishu-bots/<botId>.json`。
  *  ⛔ 模块顶层求值会早于 main.ts 的 `app.setPath("userData")` ⇒ 拿到默认目录（路径静默漂移）。
  *  ⛔ 也不许写死 `AppData\Roaming\<应用名>`：mac 是 `~/Library/Application Support/`，
  *     且 PPcode 的 userData 目录名与本仓不同 ⇒ 写死会读写到**另一个应用**的数据。
- *  （11-04 审查：本文件原来是顶层 const + 写死路径 ⇒ 自定义目录 / mac / PPcode 的「重启自动恢复」全废）
  *  `CODEX_HARNESS_USER_DATA` 是测试开关（隔离 profile 用），优先级最高。 */
-function stateFile(): string {
+function stateFile(botId?: string): string {
   const dir = process.env.CODEX_HARNESS_USER_DATA || app.getPath("userData");
-  return path.join(dir, "feishu-account.json");
+  const id = String(botId ?? "").trim();
+  if (!id || id === "default") return path.join(dir, "feishu-account.json");
+  return path.join(dir, "feishu-bots", `${id.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 }
 
 /** 飞书文本消息上限（超出必须留「已截断」标记，⛔ 不许静默砍尾 —— 钉钉/企微都有标记，这里漏了） */
@@ -43,12 +45,14 @@ export type FeishuCardAction = {
 export type FeishuCardActionReply = { toast?: { type: "success" | "info" | "warning" | "error"; content: string } };
 
 export type FeishuEvents = {
-  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string; messageId: string }) => void;
+  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string; messageId: string; fromApp?: boolean }) => void;
   /** 飞书语音消息：上层负责下载后 ASR，避免网关耦合语音模型。 */
   onAudio?: (message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }) => void;
   /** 卡片按钮回调（card.action.trigger，长连接）：返回 toast 回显给点击者；3 秒内必须返回。 */
   onCardAction?: (action: FeishuCardAction) => Promise<FeishuCardActionReply | void> | FeishuCardActionReply | void;
   log?: (level: "info" | "error", message: string) => void;
+  /** 这个网关实例对应的机器人 id（bots.json 里的机器人卡片 id；缺省 = 老单机器人 `default`）。 */
+  botId?: string;
 };
 
 export class FeishuGateway {
@@ -57,6 +61,7 @@ export class FeishuGateway {
   private appId = "";
   private appSecret = "";
   private botName = "";
+  private botId = "default";
   private running = false;
   /** 已处理过的 message_id → 时间。飞书是**至少一次**投递（超时按 15s/5min/1h/6h 最多重推 4 次），
    *  不去重就是同一个问题跑两遍回合、回两遍（11-04 审查对照 QQ 的同族缺陷补齐）。 */
@@ -65,6 +70,7 @@ export class FeishuGateway {
 
   constructor(events: FeishuEvents) {
     this.events = events;
+    this.botId = String(events.botId ?? "").trim() || "default";
   }
 
   private log(level: "info" | "error", message: string) { this.events.log?.(level, message); }
@@ -99,6 +105,9 @@ export class FeishuGateway {
           const chatId = String(msg.chat_id ?? "");
           const messageId = String(msg.message_id ?? "");
           const from = String(data?.sender?.sender_id?.open_id ?? "飞书用户");
+          /* 12-31 多机器人同群：成员机器人互相 @ 交棒时，入站 sender_type = app（企业自建应用机器人）。
+           * 这类事件不走人类配对门卫（机器人之间不需要授权），由群纪律 + 活跃回合检查防乒乓。 */
+          const fromApp = String(data?.sender?.sender_type ?? "").toLowerCase() === "app";
           // 至少一次投递：同 message_id 十分钟内见过就算重推（语音分支同样要判，否则转写两遍）
           if (messageId && this.isDuplicate(messageId)) {
             this.log("info", `飞书事件 ${messageId.slice(0, 12)}… 是重推 ⇒ 只处理一次`);
@@ -150,7 +159,7 @@ export class FeishuGateway {
             return;
           }
           this.log("info", `收到 飞书消息（聊天 ${chatId.slice(0, 8)}…，${text.length} 字）`);
-          this.events.onMessage({ from, chatId, text, replyHint: chatId, messageId });
+          this.events.onMessage({ from, chatId, text, replyHint: chatId, messageId, fromApp });
         } catch (error: any) {
           this.log("error", `飞书消息处理异常：${error?.message ?? error}`);
         }
@@ -169,7 +178,7 @@ export class FeishuGateway {
       const me = await this.client.bot.info.get();
       this.botName = String(me?.data?.bot?.app_name ?? "");
     } catch { this.botName = ""; }
-    try { fs.mkdirSync(path.dirname(stateFile()), { recursive: true }); writeSecretJson(stateFile(), { appId: id, appSecret: secret }); } catch { /* 持久化失败不阻塞 */ }
+    try { fs.mkdirSync(path.dirname(stateFile(this.botId)), { recursive: true }); writeSecretJson(stateFile(this.botId), { appId: id, appSecret: secret }); } catch { /* 持久化失败不阻塞 */ }
     // 措辞如实：SDK 连不上时 start() 也不会 reject ⇒ 这里只报「已启动」，
     // 「到底活着没有」由 hasSession() 读 getConnectionStatus（⛔ 别写「已连接」骗人）
     this.log("info", `飞书机器人${this.botName ? `「${this.botName}」` : ""}长连接已启动（凭据校验通过）`);
@@ -361,6 +370,49 @@ export class FeishuGateway {
     await apply({ streaming_mode: enabled }, sequence);
   }
 
+  /** 建团队群（12-31 一键组团）：以本机器人为群主新建群，并把其它成员机器人的 app_id 一次拉进群；
+   *  返回 chat_id（业务错误显式抛出）。`botAppIds` 是其它成员机器人的应用 id（不含本机器人）。 */
+  async createTeamChat(name: string, botAppIds: string[]): Promise<{ chatId: string }> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const created: any = await this.client.im.chat.create({
+      data: { name: String(name || "团队").slice(0, 60), bot_id_list: (Array.isArray(botAppIds) ? botAppIds : []).filter(Boolean) },
+      params: { user_id_type: "open_id" },
+    });
+    if (Number(created?.code ?? 0) !== 0) {
+      throw new Error(`创建飞书群失败（code ${created?.code}）：${created?.msg ?? "请确认应用已开通 im:chat 权限并发布版本"}`);
+    }
+    const chatId = String(created?.data?.chat_id ?? "");
+    if (!chatId) throw new Error("创建飞书群失败：未返回 chat_id");
+    return { chatId };
+  }
+
+  /** 把若干机器人/用户拉进已有群（按 app_id 串行调用，避免同群并发报 232019）；返回逐个结果。 */
+  async addChatMembersByAppIds(chatId: string, appIds: string[]): Promise<Array<{ appId: string; ok: boolean; error?: string }>> {
+    if (!this.client) throw new Error("飞书机器人未连接");
+    const out: Array<{ appId: string; ok: boolean; error?: string }> = [];
+    for (const appId of Array.isArray(appIds) ? appIds : []) {
+      const id = String(appId ?? "").trim();
+      if (!id) continue;
+      try {
+        const res: any = await this.client.im.chatMembers.create({
+          path: { chat_id: chatId },
+          params: { member_id_type: "app_id" },
+          data: { id_list: [id] },
+        });
+        const code = Number(res?.code ?? 0);
+        out.push(code === 0 ? { appId: id, ok: true } : { appId: id, ok: false, error: `code ${code}：${res?.msg ?? ""}` });
+      } catch (error: any) {
+        out.push({ appId: id, ok: false, error: String(error?.message ?? error) });
+      }
+    }
+    return out;
+  }
+
+  /** 当前连接的机器人应用 id（建群/拉人时排除自己用）。 */
+  appIdOf(): string {
+    return this.appId;
+  }
+
   /** CardKit：整组件替换（收尾把含「停止生成」的按钮行换成只留反馈按钮；sequence 严格递增）。 */
   async updateCardElement(cardId: string, elementId: string, element: Record<string, unknown>, sequence: number): Promise<void> {
     if (!this.client) throw new Error("飞书机器人未连接");
@@ -398,7 +450,7 @@ export class FeishuGateway {
 
   async resume(): Promise<boolean> {
     try {
-      const raw = readSecretJson<any>(stateFile());
+      const raw = readSecretJson<any>(stateFile(this.botId));
       if (raw && raw.appId && raw.appSecret) {
         await this.connect(String(raw.appId), String(raw.appSecret));
         return true;
@@ -428,7 +480,7 @@ export class FeishuGateway {
     this.detachClient();
     this.botName = "";
     this.seenMessageIds.clear();
-    try { fs.rmSync(stateFile(), { force: true }); } catch { /* 忽略 */ }
+    try { fs.rmSync(stateFile(this.botId), { force: true }); } catch { /* 忽略 */ }
     this.log("info", "飞书登录态已清除，可重新绑定");
   }
 }

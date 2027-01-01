@@ -25,6 +25,7 @@ import {
   botChannelLabel,
   botChannelOnlineOf,
   botChannelStatusKeyOf,
+  botBindKeyOf,
   botConnectionIsOnline,
   botConnectionLabel,
   botConnectionStateOf,
@@ -49,7 +50,7 @@ export type AgentBotsContext = {
   setChannelOnline?: (next: Record<string, boolean | undefined>) => void;
   threads: AgentBotThread[];
   botBindings: Record<string, AgentBotBinding | null | undefined>;
-  setBotBinding: (channel: "wechat" | "telegram", threadId: string | null, title?: string) => Promise<void>;
+  setBotBinding: (channel: string, threadId: string | null, title?: string) => Promise<void>;
   botStream: { enabled: boolean; thinking: boolean; tools: boolean };
   updateBotStream: (next: { enabled: boolean; thinking: boolean; tools: boolean }) => void;
   openAppConfirm: (title: string, text: string, confirmLabel?: string) => Promise<boolean>;
@@ -135,18 +136,20 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
     return ctx.agentNames?.[id] || id;
   };
 
-  /** 登出某渠道网关（清凭据）并解除该渠道的会话绑定；只在该渠道没有其它启用中机器人时调用。 */
-  const logoutChannel = async (channel: string) => {
+  /** 登出某渠道网关（清凭据）并解除该渠道的会话绑定；只在该渠道没有其它启用中机器人时调用。
+   *  飞书按机器人分连接：`botId` 指定断开哪一个成员自己的机器人（不波及其它成员）。 */
+  const logoutChannel = async (channel: string, botId?: string) => {
     try {
       if (channel === "wechat") await window.codex.weixinLogout();
       else if (channel === "telegram") await window.codex.telegramLogout();
-      else if (channel === "feishu") await window.codex.feishuLogout();
+      else if (channel === "feishu") await window.codex.feishuLogout(botId);
       else if (channel === "dingtalk") await window.codex.dingtalkLogout();
       else if (channel === "qq") await window.codex.qqLogout();
       else if (channel === "wecom-webhook") await window.codex.wecomWebhookLogout();
     } catch { /* 断开失败不阻塞界面：卡片仍会标记停用 */ }
     if (channel && channel !== "wecom-webhook") {
-      try { await ctx.setBotBinding(channel as "wechat" | "telegram", null); } catch { /* 解绑失败下次覆盖 */ }
+      const bindKey = channel === "feishu" && botId ? `feishu:${botId}` : channel;
+      try { await ctx.setBotBinding(bindKey, null); } catch { /* 解绑失败下次覆盖 */ }
     }
   };
 
@@ -195,10 +198,10 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
     const prevStillUsed = allBots.some((other) => other.id !== bot.id && other.enabled && normalizeBotChannel(other.channel) === prev);
     if (prevStillUsed) return;
     if (botChannelOnlineOf({ channel: prev }, channelOnline)) {
-      await logoutChannel(prev);
+      await logoutChannel(prev, bot.id);
       await refreshChannels();
     } else if (prev !== "wecom-webhook") {
-      try { await ctx.setBotBinding(prev as "wechat" | "telegram", null); } catch { /* 旧渠道解绑失败不阻塞换渠道 */ }
+      try { await ctx.setBotBinding(prev === "feishu" ? `feishu:${bot.id}` : prev, null); } catch { /* 旧渠道解绑失败不阻塞换渠道 */ }
     }
   };
 
@@ -215,7 +218,8 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
   const disconnectBot = async (bot: AgentBotEntry) => {
     const ch = normalizeBotChannel(bot.channel);
     const label = botChannelLabel(ch) || "该渠道";
-    const others = allBots.filter((other) => other.id !== bot.id && other.enabled && normalizeBotChannel(other.channel) === ch);
+    /* 飞书每个成员各自一个机器人（各自凭据/长连接）⇒ 断开/删除只动它自己，不判渠道占用。 */
+    const others = ch === "feishu" ? [] : allBots.filter((other) => other.id !== bot.id && other.enabled && normalizeBotChannel(other.channel) === ch);
     const confirmed = await ctx.openAppConfirm(
       `断开「${bot.name}」的机器人连接？`,
       ch && !others.length
@@ -225,7 +229,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
     );
     if (!confirmed) return;
     updateBot(bot.id, { enabled: false });
-    if (ch && !others.length) await logoutChannel(ch);
+    if (ch && !others.length) await logoutChannel(ch, bot.id);
     await refreshChannels();
     ctx.showToast("已断开连接", `「${bot.name}」已断开；可随时重新连接`);
   };
@@ -234,7 +238,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
   const deleteBot = async (bot: AgentBotEntry) => {
     const ch = normalizeBotChannel(bot.channel);
     const label = botChannelLabel(ch) || "渠道";
-    const others = allBots.filter((other) => other.id !== bot.id && other.enabled && normalizeBotChannel(other.channel) === ch);
+    const others = ch === "feishu" ? [] : allBots.filter((other) => other.id !== bot.id && other.enabled && normalizeBotChannel(other.channel) === ch);
     /* 该机器人仍是渠道占用者（已启用，或停用前网关还登着且无人接管）⇒ 移除时顺手清掉渠道连接与凭据。 */
     const wasActive = Boolean(ch) && !others.length && (bot.enabled || botChannelOnlineOf(bot, channelOnline));
     const confirmed = await ctx.openAppConfirm(
@@ -246,7 +250,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
     );
     if (!confirmed) return;
     ctx.setBotsPersist((cur) => cur.filter((entry) => entry.id !== bot.id));
-    if (wasActive) await logoutChannel(ch);
+    if (wasActive) await logoutChannel(ch, bot.id);
     await refreshChannels();
     ctx.showToast("机器人已删除", "已从当前智能体移除；可随时重新新增");
   };
@@ -284,7 +288,8 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
   /** 绑定会话行（只对可收消息的渠道展示；渠道被别的机器人占用时不展示，避免改错归属）。 */
   const renderBindingRow = (bot: AgentBotEntry, ch: string) => {
     if (!BINDABLE_CHANNELS.includes(ch) || state === "occupied") return null;
-    const bound = botBindings[ch] ?? null;
+    const bindKey = botBindKeyOf(bot);
+    const bound = botBindings[bindKey] ?? null;
     const botBound = Boolean(bound);
     const boundInList = bound ? threads.some((thread) => thread.id === bound.threadId) : false;
     const takenIds = new Set(Object.values(botBindings).flatMap((item) => (item?.threadId ? [item.threadId] : [])));
@@ -302,7 +307,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
           onChange={(value: string) => {
             const next = value || null;
             const thread = threads.find((item) => item.id === next);
-            void ctx.setBotBinding(ch as "wechat" | "telegram", next, thread ? (thread.name || thread.preview || "").slice(0, 40) : undefined);
+            void ctx.setBotBinding(bindKey, next, thread ? (thread.name || thread.preview || "").slice(0, 40) : undefined);
           }}
           ariaLabel="绑定会话"
           options={[
@@ -325,7 +330,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
   return (
     <SettingsDialog
       title={`机器人连接 · ${agent.name}`}
-      hint="每个智能体独立配置机器人连接；同一渠道同一时间只连接一个机器人，智能体之间互不影响。"
+      hint="每个智能体独立配置机器人连接；飞书可多个成员各自一个机器人同群应答，其它渠道同一时间只连接一个机器人。"
       icon={<Link2 size={15} />}
       size="lg"
       onClose={onClose}
@@ -445,7 +450,7 @@ export function AgentBotsDialog({ agent, knownAgentIds, ctx, initialChannel, onC
                 <div className="bot-detail-row">
                   <div>
                     <strong>连接渠道</strong>
-                    <small>{selectedBot.enabled ? "当前机器人已启用：要换渠道请先「断开连接」或停用。" : "选择要连接的渠道；同一渠道只允许一个启用中的机器人占用。"}</small>
+                    <small>{selectedBot.enabled ? "当前机器人已启用：要换渠道请先「断开连接」或停用。" : "选择要连接的渠道；飞书支持每个成员各自一个机器人，其它渠道同一时间只允许一个启用中的机器人。"}</small>
                   </div>
                 </div>
                 <div className="bot-channel-grid">

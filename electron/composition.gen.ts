@@ -30,6 +30,9 @@ import { capabilitiesFeature as feat_capabilities } from "./features/capabilitie
 import { channelBotFeature as feat_channel_bot } from "./features/channel-bot-ipc";
 import { channelsFeature as feat_channels } from "./features/channels-ipc";
 import { agentPresetsFeature as feat_agentpresets } from "./features/agent-presets-ipc";
+import { agentFilesFeature as feat_agentfiles } from "./features/agent-files-ipc";
+import { teamSharedFeature as feat_teamshared } from "./features/team-shared-ipc";
+import { teamSetupFeature as feat_teamsetup } from "./features/team-setup-ipc";
 import { cliAgentsFeature as feat_cliagents } from "./features/cli-agents-ipc";
 import { clipboardFeature as feat_clipboard } from "./features/clipboard-ipc";
 import { closeConfirmFeature as feat_close_confirm } from "./features/close-confirm-ipc";
@@ -173,6 +176,9 @@ export const ENABLED: EnabledDomain[] = [
   { id: "channel-bot", plugin: feat_channel_bot as Plugin<unknown>, config: null },
   { id: "channels", plugin: feat_channels as Plugin<unknown>, config: null },
   { id: "agentpresets", plugin: feat_agentpresets as Plugin<unknown>, config: null },
+  { id: "agentfiles", plugin: feat_agentfiles as Plugin<unknown>, config: null },
+  { id: "teamshared", plugin: feat_teamshared as Plugin<unknown>, config: null },
+  { id: "teamsetup", plugin: feat_teamsetup as Plugin<unknown>, config: null },
   { id: "cliagents", plugin: feat_cliagents as Plugin<unknown>, config: null },
   { id: "clipboard", plugin: feat_clipboard as Plugin<unknown>, config: null },
   { id: "close-confirm", plugin: feat_close_confirm as Plugin<unknown>, config: null },

@@ -283,7 +283,7 @@ let handleWeixinMessage!: any;
 let channelLogs!: any;
 let persistChannelLog!: any;
 let telegramGateway!: any;
-let feishuGateway!: any;
+let resumeFeishuBotsFn!: any;
 let dingtalkGateway!: any;
 let qqGateway!: any;
 let wecomWebhookGateway!: any;
@@ -350,7 +350,7 @@ export function bindBoot(deps: Record<string, any>) {
   channelLogs = deps.channelLogs;
   persistChannelLog = deps.persistChannelLog;
   telegramGateway = deps.telegramGateway;
-  feishuGateway = deps.feishuGateway;
+  resumeFeishuBotsFn = deps.resumeFeishuBots;
   dingtalkGateway = deps.dingtalkGateway;
   qqGateway = deps.qqGateway;
   wecomWebhookGateway = deps.wecomWebhookGateway;
@@ -1554,7 +1554,7 @@ export async function bootApp() {
   setWeixinGateway(weixinGw);
   void weixinGw.resume();
   void telegramGateway.resume().catch(() => undefined);
-  void feishuGateway.resume().catch(() => undefined);
+  void resumeFeishuBotsFn().catch(() => undefined);
   void dingtalkGateway.resume().catch(() => undefined);
   void qqGateway.resume().catch(() => undefined);
   void wecomWebhookGateway.resume().catch(() => undefined);

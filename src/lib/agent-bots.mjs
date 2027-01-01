@@ -107,21 +107,26 @@ export function botsOfAgent(bots, agentId, knownAgentIds) {
   });
 }
 
-/** 某渠道当前「启用中」的归属机器人（列表顺序第一条；无则 null）。入站消息路由与占用判定共用。 */
-export function channelOwnerBotOf(bots, channel) {
+/** 某渠道当前「启用中」的归属机器人（列表顺序第一条；无则 null）。入站消息路由与占用判定共用。
+ *  飞书放开多机器人同渠道：传入 `botId` 时按该机器人精确取（启用中才返回），不传回退第一条（老行为）。 */
+export function channelOwnerBotOf(bots, channel, botId) {
   const want = normalizeBotChannel(channel);
   if (!want) return null;
+  const wantId = String(botId ?? "").trim();
   for (const raw of Array.isArray(bots) ? bots : []) {
     const bot = normalizeBotEntry(raw);
-    if (bot && bot.enabled && bot.channel === want) return bot;
+    if (!bot || !bot.enabled || bot.channel !== want) continue;
+    if (wantId && bot.id !== wantId) continue;
+    return bot;
   }
   return null;
 }
 
-/** 某渠道是否已被**别的**启用中机器人占用（`exceptBotId` = 当前机器人，不算它自己）。 */
+/** 某渠道是否已被**别的**启用中机器人占用（`exceptBotId` = 当前机器人，不算它自己）。
+ *  飞书允许一个智能体一个机器人同群应答（各自应用、各自长连接）⇒ 不拦；其它渠道仍单机器人占用。 */
 export function channelOccupantFor(bots, channel, exceptBotId) {
   const want = normalizeBotChannel(channel);
-  if (!want) return null;
+  if (!want || want === "feishu") return null;
   const except = String(exceptBotId ?? "").trim();
   for (const raw of Array.isArray(bots) ? bots : []) {
     const bot = normalizeBotEntry(raw);
@@ -133,11 +138,34 @@ export function channelOccupantFor(bots, channel, exceptBotId) {
   return null;
 }
 
-/** 该机器人所在渠道的网关是否在线（按 channels:status 的键映射查询）。 */
+/** 某机器人的渠道状态查询键：飞书按机器人区分（`feishu:<botId>`，主进程 channels:status 同时下发），其它按渠道。 */
+export function botChannelOnlineKeyOf(bot) {
+  const id = String(bot && typeof bot === "object" ? (bot.id ?? "") : "").trim();
+  if (normalizeBotChannel(bot && typeof bot === "object" ? bot.channel : "") === "feishu" && id) return `feishu:${id}`;
+  return botChannelStatusKeyOf(bot && typeof bot === "object" ? bot.channel : "");
+}
+
+/** 该机器人所在渠道的网关是否在线（飞书优先按机器人级 `feishu:<botId>`，缺省回退渠道级 `feishu`）。 */
 export function botChannelOnlineOf(bot, channelOnline) {
-  const key = botChannelStatusKeyOf(bot && typeof bot === "object" ? bot.channel : "");
-  if (!key) return false;
-  return Boolean(channelOnline && channelOnline[key]);
+  if (!channelOnline) return false;
+  const channel = normalizeBotChannel(bot && typeof bot === "object" ? bot.channel : "");
+  if (channel === "feishu") {
+    const perBot = channelOnline[botChannelOnlineKeyOf(bot)];
+    if (perBot !== undefined) return Boolean(perBot);
+    return Boolean(channelOnline.feishu);
+  }
+  const key = botChannelStatusKeyOf(channel);
+  return key ? Boolean(channelOnline[key]) : false;
+}
+
+/** 机器人的会话绑定键：飞书按机器人分（`feishu:<botId>`，同群多成员各自会话不串台）；其它按渠道。 */
+export function botBindKeyOf(bot) {
+  const channel = normalizeBotChannel(bot && typeof bot === "object" ? bot.channel : "");
+  if (channel === "feishu") {
+    const id = String(bot && typeof bot === "object" ? (bot.id ?? "") : "").trim();
+    return id ? `feishu:${id}` : "feishu";
+  }
+  return channel;
 }
 
 /**
@@ -152,8 +180,11 @@ export function botConnectionStateOf(bot, bots, channelOnline) {
   const self = normalizeBotEntry(bot);
   if (!self || !self.channel) return "unconfigured";
   if (!self.enabled) return "disabled";
-  const owner = channelOwnerBotOf(bots, self.channel);
-  if (owner && owner.id !== self.id) return "occupied";
+  /* 飞书每个成员各自一个机器人（同群多机器人并存）⇒ 不判占用，只看自己连上没有。 */
+  if (self.channel !== "feishu") {
+    const owner = channelOwnerBotOf(bots, self.channel);
+    if (owner && owner.id !== self.id) return "occupied";
+  }
   return botChannelOnlineOf(self, channelOnline) ? "connected" : "enabled";
 }
 

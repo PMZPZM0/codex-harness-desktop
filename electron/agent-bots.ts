@@ -12,7 +12,9 @@ import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentPresetEngineInstruction } from "../src/lib/agent-presets.mjs";
-import { BUILTIN_AGENT_ID, botAgentIdOf, channelOwnerBotOf, missingGroupBotNotice, missingTeamBotNotice, parseGroupMemberAgentId, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
+import { BUILTIN_AGENT_ID, botAgentIdOf, botsOfAgent, channelOwnerBotOf, missingGroupBotNotice, missingTeamBotNotice, parseGroupMemberAgentId, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
+import { readAgentFilesInjection } from "./agent-files";
+import { teamInjectionForAgent } from "./team-roster";
 import { formatInlineNotice } from "../src/lib/inline-notices.mjs";
 import { readAgentPresets } from "./agent-presets";
 import { readExpertTeams, readUsableExpertTeams } from "./expert-teams";
@@ -100,10 +102,11 @@ async function groupMemberInstruction(group: Record<string, unknown>, member: Re
  * 返回 null = 该渠道没有启用中的机器人（迁移前行为：无归属、不注入）；
  * 找到机器人时一定返回 route，但 `instruction` 只在它归属某个存在的智能体预设时非空
  * （内置默认智能体 / 预设已删除 ⇒ 空串，与迁移前完全一致）。
+ * 飞书传入 `botId` 按该机器人精确路由（一个成员一个机器人同群应答）。
  */
-export async function resolveChannelBotAgent(channel: string): Promise<ChannelBotAgentRoute | null> {
+async function resolveChannelBotAgentBase(channel: string, botId?: string): Promise<ChannelBotAgentRoute | null> {
   const bots = await readChannelBots().catch(() => [] as AgentBotEntry[]);
-  const bot = channelOwnerBotOf(bots, channel);
+  const bot = channelOwnerBotOf(bots, channel, botId);
   if (!bot) return null;
   const agentId = botAgentIdOf(bot);
   const base: ChannelBotAgentRoute = { botId: bot.id, botName: bot.name, agentId, agentName: "", instruction: "" };
@@ -145,6 +148,42 @@ export async function resolveChannelBotAgent(channel: string): Promise<ChannelBo
   const preset = presets.find((item) => item.id === agentId);
   if (!preset) return base;
   return { ...base, agentName: preset.name, instruction: agentPresetEngineInstruction(preset) };
+}
+
+/**
+ * 智能体预设的补充注入（12-31）：个人档案（SOUL/AGENTS/PROFILE）+ 团队意识（所在团队的花名册与上下级）。
+ * 只对智能体预设（agentId 以 `agent:` 开头）生效；文件缺失/读失败返回空串（⛔ 不阻塞入站）。
+ */
+async function agentExtrasForPreset(agentId: string, channel: string): Promise<string> {
+  const id = String(agentId ?? "").trim();
+  if (!id.startsWith("agent:")) return "";
+  const parts: string[] = [];
+  const files = await readAgentFilesInjection(id).catch(() => "");
+  if (files) parts.push(files);
+  if (channel === "feishu") {
+    const bots = await readChannelBots().catch(() => [] as AgentBotEntry[]);
+    const botNameOf = (memberAgentId: string) => {
+      const kid = String(memberAgentId ?? "").trim();
+      if (!kid) return "";
+      const hit = botsOfAgent(bots, kid, null).find((b) => b.enabled && b.channel === "feishu");
+      return String(hit?.name ?? "");
+    };
+    const team = await teamInjectionForAgent(id, { botNameOf }).catch(() => "");
+    if (team) parts.push(team);
+  }
+  return parts.join("\n\n");
+}
+
+/**
+ * 解析某渠道当前归属的机器人与智能体（入站消息用；含个人档案 + 飞书团队意识注入）。
+ * 返回 null = 该渠道没有启用中的机器人；`instruction` 为空 = 不注入任何隐藏指令（内置默认智能体 / 预设已删）。
+ */
+export async function resolveChannelBotAgent(channel: string, botId?: string): Promise<ChannelBotAgentRoute | null> {
+  const route = await resolveChannelBotAgentBase(channel, botId);
+  if (!route) return route;
+  const extra = await agentExtrasForPreset(route.agentId, channel).catch(() => "");
+  if (!extra) return route;
+  return { ...route, instruction: [route.instruction, extra].filter(Boolean).join("\n\n") };
 }
 
 /** 本轮入站正文前要拼的智能体人设隐藏指令（空串 = 不注入；marker 块桌面端显示层会整段剥掉）。 */

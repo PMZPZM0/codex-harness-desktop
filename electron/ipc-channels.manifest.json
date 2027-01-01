@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 815,
+  "count": 831,
   "channels": [
     {
       "name": "aiMailboxSet",
@@ -1021,7 +1021,7 @@
       "channel": "channels:status",
       "paramsImpl": "",
       "paramsDecl": "",
-      "returns": "Promise<{ weixin: boolean; telegram: boolean; feishu?: boolean; dingtalk?: boolean; qq?: boolean; \"wecom-webhook\"?: boolean }>",
+      "returns": "Promise<Record<string, boolean>>",
       "cast": null,
       "note": null
     },
@@ -1094,6 +1094,166 @@
       "invokeArgs": "id",
       "cast": null,
       "note": "12-26 删除智能体预设"
+    },
+    {
+      "name": "listAgentFiles",
+      "channel": "agentfiles:list",
+      "paramsImpl": "agentId?: string",
+      "paramsDecl": "agentId?: string",
+      "returns": "Promise<Array<{ name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number }>>",
+      "invokeArgs": "agentId",
+      "cast": null,
+      "note": "12-31 智能体文件：列表"
+    },
+    {
+      "name": "readAgentFile",
+      "channel": "agentfiles:read",
+      "paramsImpl": "agentId?: string, rel?: string",
+      "paramsDecl": "agentId?: string, rel?: string",
+      "returns": "Promise<{ name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number } | null>",
+      "invokeArgs": "agentId, rel",
+      "cast": null,
+      "note": "12-31 智能体文件：读单个"
+    },
+    {
+      "name": "writeAgentFile",
+      "channel": "agentfiles:write",
+      "paramsImpl": "agentId?: string, rel?: string, input?: { title?: string; summary?: string; readWhen?: string; body?: string }",
+      "paramsDecl": "agentId?: string, rel?: string, input?: { title?: string; summary?: string; readWhen?: string; body?: string }",
+      "returns": "Promise<{ ok: boolean; file?: { name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number }; error?: string }>",
+      "invokeArgs": "agentId, rel, input",
+      "cast": null,
+      "note": "12-31 智能体文件：写（新建/保存）"
+    },
+    {
+      "name": "removeAgentFile",
+      "channel": "agentfiles:remove",
+      "paramsImpl": "agentId?: string, rel?: string",
+      "paramsDecl": "agentId?: string, rel?: string",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "agentId, rel",
+      "cast": null,
+      "note": "12-31 智能体文件：删除自定义文件（固定文件拒删）"
+    },
+    {
+      "name": "ensureAgentFiles",
+      "channel": "agentfiles:ensure",
+      "paramsImpl": "agentId?: string, agentName?: string",
+      "paramsDecl": "agentId?: string, agentName?: string",
+      "returns": "Promise<{ created: string[] }>",
+      "invokeArgs": "agentId, agentName",
+      "cast": null,
+      "note": "12-31 智能体文件：补建缺失的固定模板"
+    },
+    {
+      "name": "agentFilesInjection",
+      "channel": "agentfiles:injection",
+      "paramsImpl": "agentId?: string",
+      "paramsDecl": "agentId?: string",
+      "returns": "Promise<{ text: string }>",
+      "invokeArgs": "agentId",
+      "cast": null,
+      "note": "12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装）"
+    },
+    {
+      "name": "listTeamShared",
+      "channel": "teamshared:list",
+      "paramsImpl": "groupId?: string",
+      "paramsDecl": "groupId?: string",
+      "returns": "Promise<{ files: Array<{ path: string; title: string; summary: string; body: string; updatedAt: number; size: number }>; acl: { version: number; default: Array<{ subject: string; actions: Record<string, boolean> }>; rules: Array<{ path: string; subject: string; actions: Record<string, boolean> }> } }>",
+      "invokeArgs": "groupId",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：列表 + ACL（本地用户视角）"
+    },
+    {
+      "name": "readTeamShared",
+      "channel": "teamshared:read",
+      "paramsImpl": "groupId?: string, rel?: string",
+      "paramsDecl": "groupId?: string, rel?: string",
+      "returns": "Promise<{ ok: boolean; file?: { path: string; title: string; summary: string; body: string; updatedAt: number; size: number }; code?: string; error?: string }>",
+      "invokeArgs": "groupId, rel",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：读单个"
+    },
+    {
+      "name": "writeTeamShared",
+      "channel": "teamshared:write",
+      "paramsImpl": "groupId?: string, rel?: string, input?: { title?: string; summary?: string; body?: string }",
+      "paramsDecl": "groupId?: string, rel?: string, input?: { title?: string; summary?: string; body?: string }",
+      "returns": "Promise<{ ok: boolean; file?: { path: string; title: string; summary: string; body: string; updatedAt: number; size: number }; code?: string; error?: string }>",
+      "invokeArgs": "groupId, rel, input",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：写（ACL edit 判定 + 审计）"
+    },
+    {
+      "name": "removeTeamShared",
+      "channel": "teamshared:remove",
+      "paramsImpl": "groupId?: string, rel?: string",
+      "paramsDecl": "groupId?: string, rel?: string",
+      "returns": "Promise<{ ok: boolean; code?: string; error?: string }>",
+      "invokeArgs": "groupId, rel",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：删除（需 edit）"
+    },
+    {
+      "name": "ensureTeamShared",
+      "channel": "teamshared:ensure",
+      "paramsImpl": "groupId?: string, teamName?: string",
+      "paramsDecl": "groupId?: string, teamName?: string",
+      "returns": "Promise<{ created: string[] }>",
+      "invokeArgs": "groupId, teamName",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：建目录 + 模板 + 默认 ACL"
+    },
+    {
+      "name": "getTeamSharedAcl",
+      "channel": "teamshared:acl-get",
+      "paramsImpl": "groupId?: string",
+      "paramsDecl": "groupId?: string",
+      "returns": "Promise<{ version: number; default: Array<{ subject: string; actions: Record<string, boolean> }>; rules: Array<{ path: string; subject: string; actions: Record<string, boolean> }> }>",
+      "invokeArgs": "groupId",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：读 ACL"
+    },
+    {
+      "name": "readTeamSharedAudit",
+      "channel": "teamshared:audit",
+      "paramsImpl": "groupId?: string, limit?: number",
+      "paramsDecl": "groupId?: string, limit?: number",
+      "returns": "Promise<Array<{ at: number; actor: string; action: string; path: string; ok: boolean; code?: string }>>",
+      "invokeArgs": "groupId, limit",
+      "cast": null,
+      "note": "12-31 团队共享文件夹：最近审计"
+    },
+    {
+      "name": "createFeishuTeamChat",
+      "channel": "teamsetup:create-feishu-chat",
+      "paramsImpl": "input?: { botId?: string; name?: string; memberBotIds?: string[] }",
+      "paramsDecl": "input?: { botId?: string; name?: string; memberBotIds?: string[] }",
+      "returns": "Promise<{ ok: boolean; chatId?: string; added?: string[]; failed?: Array<{ botId: string; error: string }>; error?: string }>",
+      "invokeArgs": "input",
+      "cast": null,
+      "note": "12-31 一键组团：用成员机器人建飞书团队群并拉其它成员机器人入群"
+    },
+    {
+      "name": "linkTeamFeishu",
+      "channel": "teamsetup:link-feishu",
+      "paramsImpl": "groupId?: string, patch?: { chatIds?: string[]; members?: Array<{ memberId: string; botId: string }> }",
+      "paramsDecl": "groupId?: string, patch?: { chatIds?: string[]; members?: Array<{ memberId: string; botId: string }> }",
+      "returns": "Promise<{ ok: boolean; error?: string }>",
+      "invokeArgs": "groupId, patch",
+      "cast": null,
+      "note": "12-31 一键组团：把 chatIds 与成员机器人写进 TeamGroup"
+    },
+    {
+      "name": "refreshTeamContacts",
+      "channel": "teamsetup:refresh-contacts",
+      "paramsImpl": "",
+      "paramsDecl": "",
+      "returns": "Promise<{ updated: string[] }>",
+      "invokeArgs": "",
+      "cast": null,
+      "note": "12-31 刷新各智能体 CONTACTS.md 自动段（组团/改上下级后）"
     },
     {
       "name": "listCliAgents",
@@ -2566,20 +2726,20 @@
     {
       "name": "feishuConnect",
       "channel": "feishu:connect",
-      "paramsImpl": "appId: string, appSecret: string",
-      "paramsDecl": "appId: string, appSecret: string",
+      "paramsImpl": "appId: string, appSecret: string, botId?: string",
+      "paramsDecl": "appId: string, appSecret: string, botId?: string",
       "returns": "Promise<{ ok: boolean; name?: string; error?: string }>",
-      "invokeArgs": "appId, appSecret",
+      "invokeArgs": "appId, appSecret, botId",
       "cast": null,
       "note": null
     },
     {
       "name": "feishuLogout",
       "channel": "feishu:logout",
-      "paramsImpl": "",
-      "paramsDecl": "",
+      "paramsImpl": "botId?: string",
+      "paramsDecl": "botId?: string",
       "returns": "Promise<{ ok: boolean }>",
-      "invokeArgs": "",
+      "invokeArgs": "botId",
       "cast": "Promise<{ ok: boolean }>",
       "note": null
     },
@@ -2596,9 +2756,10 @@
     {
       "name": "feishuQrStart",
       "channel": "feishu:qr-start",
-      "paramsImpl": "",
-      "paramsDecl": "",
+      "paramsImpl": "botId?: string",
+      "paramsDecl": "botId?: string",
       "returns": "Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>",
+      "invokeArgs": "botId",
       "cast": null,
       "note": null
     },

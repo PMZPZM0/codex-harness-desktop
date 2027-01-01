@@ -116,4 +116,8 @@
 @import "./styles/74-project-hub" layer(components);
 /* 12-30 设置 → 能力与内容 → AI 邮箱（独立板块） */
 @import "./styles/75-ai-mailbox" layer(components);
+/* 12-31 设置 → 智能体管理 → 文件工作台（独立板块；必须在 59-motion 之前） */
+@import "./styles/76-agent-files" layer(components);
+/* 12-31 一键组团向导 + 团队共享文件夹弹窗（独立板块；必须在 59-motion 之前） */
+@import "./styles/77-team-setup" layer(components);
 @import "./styles/59-motion" layer(components);

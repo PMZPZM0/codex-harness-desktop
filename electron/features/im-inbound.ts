@@ -10,7 +10,7 @@
 import { plainTextForChannel } from "../channel-text";
 import { HARNESS_PROVIDER_ID } from "../provider-id";
 import { app } from "electron";
-import { botStreamSessions, channelBotBindings, channelLog, channelThreadChat, dingtalkGateway, feishuGateway, loadBotBindings, qqGateway, qqReplyContexts, rotateChannelThreadOnOverflow, setChannelHandoff, takeChannelHandoff, telegramBindings, telegramGateway, weixinBindings, weixinGateway, weixinThreadChat, writeBotBindings } from "../features/im-gateways";
+import { botStreamSessions, channelBotBindings, channelLog, channelThreadChat, dingtalkGateway, feishuBotOfThread, feishuGatewayOf, loadBotBindings, qqGateway, qqReplyContexts, rotateChannelThreadOnOverflow, setChannelHandoff, setThreadFeishuBot, takeChannelHandoff, telegramBindings, telegramGateway, weixinBindings, weixinGateway, weixinThreadChat, writeBotBindings } from "../features/im-gateways";
 import { describeTurnError } from "../turn-error-text";
 import { readChannelBot } from "../main/04-connector-config";
 import { readCustomModel } from "../main/01-model-catalog";
@@ -38,11 +38,19 @@ function broadcastChannelThreadAgent(channel: string, threadId: string, agentId:
 /** 启动 / 窗口重载时把已绑定渠道会话的智能体归属重播给渲染层（存量会话不必等下一条消息才归位）。 */
 export async function broadcastChannelThreadAgents(): Promise<void> {
   try { await loadBotBindings(); } catch { return; }
-  for (const channel of ["wechat", "telegram", "feishu", "dingtalk", "qq"] as const) {
-    const threadId = String(channelBotBindings[channel]?.threadId ?? "");
+  for (const key of Object.keys(channelBotBindings)) {
+    const threadId = String(channelBotBindings[key]?.threadId ?? "");
     if (!threadId) continue;
-    const route = await resolveChannelBotAgent(channel).catch(() => null);
-    if (route?.agentId) broadcastChannelThreadAgent(channel, threadId, route.agentId);
+    /* 飞书按机器人分键（feishu:<botId>）：按各自机器人的归属智能体重播。 */
+    if (key === "feishu" || key.startsWith("feishu:")) {
+      const botId = key === "feishu" ? "default" : key.slice("feishu:".length);
+      const route = await resolveChannelBotAgent("feishu", botId).catch(() => null);
+      if (route?.agentId) broadcastChannelThreadAgent("feishu", threadId, route.agentId);
+      continue;
+    }
+    if (!["wechat", "telegram", "dingtalk", "qq"].includes(key)) continue;
+    const route = await resolveChannelBotAgent(key).catch(() => null);
+    if (route?.agentId) broadcastChannelThreadAgent(key, threadId, route.agentId);
   }
 }
 
@@ -328,8 +336,13 @@ export async function handleTelegramMessage(message: { from: string; chatId: num
 }
 /** 处理飞书/钉钉/QQ 的入站消息：按渠道取网关、统一纯文本排版后回信（三个渠道共用一套流程）。
  *  sourceMessageId = 入站消息自身的 message_id（飞书用来给用户消息加 ⌨️ Typing 表情回应）。 */
-export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string, sourceMessageId?: string) {
-  const prefix = { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[channel];
+export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string, sourceMessageId?: string, botId?: string, opts?: { fromApp?: boolean }) {
+  /* 飞书按机器人分流：一个成员一个机器人（同群多机器人各自会话不串台）。
+   * 绑定键 `feishu:<botId>`、per-user 缓存键 `fs:<botId>:<from>`、人设路由按 botId 取归属。 */
+  const feishuBotId = channel === "feishu" ? (String(botId ?? "").trim() || "default") : "";
+  const prefix = channel === "feishu" ? `fs:${feishuBotId}:` : { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[channel];
+  const bindKey = channel === "feishu" ? `feishu:${feishuBotId}` : channel;
+  const feishuGateway = feishuGatewayOf(feishuBotId);
   const gateway = { feishu: feishuGateway, dingtalk: dingtalkGateway, qq: qqGateway }[channel];
   const reply = async (content: string) => {
     try {
@@ -356,7 +369,8 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
   // 入站先记一行（配对判定之前）：没有这行 = 事件根本没到应用，问题在平台侧权限/上线/@
   channelLog("info", `${channel} 收到消息（聊天 ${String(chatId).slice(0, 8)}…，${text.length} 字）`);
   // 配对门卫（09-13）：未批准的聊天先发 6 位授权码配对（等电脑端允许），其余消息只收到配对引导
-  const gate = botPairing.onChannelMessage(channel, chatId, `${channel} ${from}`, text);
+  // ⛔ 12-31：飞书成员机器人互相 @ 交棒的事件（sender_type = app）不走人类配对（机器人不需要配对）。
+  const gate = opts?.fromApp ? { action: "allow" as const, message: "" } : botPairing.onChannelMessage(channel, chatId, `${channel} ${from}`, text);
   if (gate.action !== "allow") {
     channelLog("info", `${channel} 配对判定 = ${gate.action}（未批准 ⇒ 只回引导，不进会话）`);
     await reply(gate.message);
@@ -385,9 +399,9 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
   try {
     const model = await readCustomModel();
     if (!model) { clearFeishuTyping(); await reply("请先在应用里配置模型。"); return; }
-    let threadId = weixinBindings.get(prefix + from) ?? "";
+    let threadId = weixinBindings.get(prefix + from) ?? (channel === "feishu" ? (weixinBindings.get(`fs:${from}`) ?? "") : "");
     await loadBotBindings();
-    threadId = (channelBotBindings[channel]?.threadId ?? "") || threadId;
+    threadId = (channelBotBindings[bindKey]?.threadId ?? (channel === "feishu" ? (channelBotBindings.feishu?.threadId ?? "") : "")) || threadId;
     if (threadId) {
       let resumed = false;
       for (let attempt = 0; attempt < 2 && !resumed; attempt++) {
@@ -398,9 +412,15 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
           if (attempt === 0) { await new Promise((r) => setTimeout(r, 800)); continue; }
           threadId = "";
           weixinBindings.delete(prefix + from);
-          if (channelBotBindings[channel]?.threadId) { channelBotBindings[channel] = null; await writeBotBindings(); }
+          if (channelBotBindings[bindKey]?.threadId) { channelBotBindings[bindKey] = null; await writeBotBindings(); }
         }
       }
+    }
+    /* 12-31 防乒乓：同一会话已有活跃回合时不接新事件（飞书成员机器人互相 @ / 人类连发都不互相打断）。 */
+    if (threadId && [...engineActiveTurnIds.values()].includes(threadId)) {
+      clearFeishuTyping();
+      channelLog("info", `${channel} 上一轮还在进行中 ⇒ 这条消息暂不接（防打断/防乒乓）`);
+      return;
     }
     const createdNewCh = !threadId;
     if (!threadId) {
@@ -408,12 +428,13 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
       const started = await server.request("thread/start", { model: model.model, cwd: (botConfig?.workspace || app.getPath("home")), approvalPolicy: "never", sandbox: "danger-full-access", ...(model.provider === "openai-official" ? {} : { modelProvider: HARNESS_PROVIDER_ID }) }) as any;
       threadId = started.thread.id;
       weixinBindings.set(prefix + from, threadId);
-      channelBotBindings[channel] = { threadId, title: `${channel} 会话 ${new Date().toLocaleDateString("zh-CN")}`, updatedAt: Date.now() };
+      channelBotBindings[bindKey] = { threadId, title: `${channel} 会话 ${new Date().toLocaleDateString("zh-CN")}`, updatedAt: Date.now() };
       await writeBotBindings();
     }
     weixinBindings.set(prefix + from, threadId);
     // 流式回复目标登记（09-18）：飞书/钉钉/QQ 的 sink 需要 chatId 才能发进度消息
     channelThreadChat.set(threadId, chatId);
+    if (channel === "feishu") setThreadFeishuBot(threadId, feishuBotId);
     // 「进会话了但没有回复」与「没进会话」是两种毛病 ⇒ 交接这一步必须有行可查
     channelLog("info", `${channel} 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
     stopTurnWatch = onTurnDone(threadId, (text) => void reply(text), { onEnd: clearFeishuTyping });
@@ -421,7 +442,7 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
        卡片收尾解析成可点击的追问按钮）；其他渠道不注入，避免围栏出现在纯文本回复里。 */
     const followupPrefix = channel === "feishu" ? formatInlineNotice(followupSuggestionsInstruction()) : "";
     const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
-    const routeCh = await resolveChannelBotAgent(channel).catch(() => null);
+    const routeCh = await resolveChannelBotAgent(channel, feishuBotId || undefined).catch(() => null);
     const agentPrefixCh = channelBotAgentInputPrefix(routeCh);
     const inputCh = `${agentPrefixCh}${followupPrefix}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
     rememberChannelTurn(threadId, inputCh, model.model);
@@ -448,7 +469,7 @@ export async function startChannelFollowupTurn(threadId: string, question: strin
     const model = await readCustomModel();
     if (!model) return { ok: false, error: "还没有配置模型" };
     if (chatId) channelThreadChat.set(threadId, chatId);
-    const route = await resolveChannelBotAgent("feishu").catch(() => null);
+    const route = await resolveChannelBotAgent("feishu", feishuBotOfThread(threadId)).catch(() => null);
     const input = `${channelBotAgentInputPrefix(route)}${formatInlineNotice(followupSuggestionsInstruction())}${q}`;
     rememberChannelTurn(threadId, input, model.model);
     await server.request("turn/start", { threadId, ...CHANNEL_TURN_OVERRIDE, input: [{ type: "text", text: input, text_elements: [] }], model: model.model, effort: "high" });

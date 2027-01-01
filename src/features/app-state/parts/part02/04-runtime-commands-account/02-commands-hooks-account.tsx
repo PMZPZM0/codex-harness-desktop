@@ -300,7 +300,7 @@ bag.updateBotStream = updateBotStream as typeof bag.updateBotStream;
 
 
   // 频道机器人会话绑定：机器人消息固定在选定会话中继续（可选老会话；持久化在主进程）
-  const [botBindings, setBotBindings] = useState<{ wechat: { threadId: string; title: string; updatedAt: number } | null; telegram: { threadId: string; title: string; updatedAt: number } | null }>({ wechat: null, telegram: null });
+  const [botBindings, setBotBindings] = useState<Record<string, { threadId: string; title: string; updatedAt: number } | null>>({ wechat: null, telegram: null });
 bag.botBindings = botBindings as typeof bag.botBindings; bag.setBotBindings = setBotBindings as typeof bag.setBotBindings;
 
 
@@ -309,7 +309,7 @@ bag.botBindings = botBindings as typeof bag.botBindings; bag.setBotBindings = se
   }, []);
 
 
-  const setBotBinding = async (channel: "wechat" | "telegram", threadId: string | null, title?: string) => {
+  const setBotBinding = async (channel: string, threadId: string | null, title?: string) => {
     try {
       const next = await window.codex.botBindingSet?.({ channel, threadId, title });
       bag.setBotBindings((cur) => ({ ...cur, [channel]: next ?? null }));

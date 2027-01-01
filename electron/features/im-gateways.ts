@@ -18,6 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "nod
 import { spawn } from "node:child_process";
 import { app } from "electron";
 import { plainTextForChannel } from "../channel-text";
+import { readSecretJson } from "../secure-state";
 import { DingtalkGateway } from "../im-gateway/dingtalk-gateway";
 import { type FeishuCardAction, type FeishuCardActionReply, FeishuGateway } from "../feishu-gateway";
 import { QqGateway } from "../qq-gateway";
@@ -93,7 +94,7 @@ function stopWeixinTyping(threadId: string) {
  *  硬配额 —— 进度一开就把正文的份占掉。所以这里**只暴露 send**：bot-stream 的 finish() 会落到
  *  `send(最终正文)`，一条干净答复到位（理由与判据见守卫【38】与 12av）。
  *  转换与微信一致：发送前统一过 plainTextForChannel（这三家也是纯文本消息类型）。 */
-function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
+function feishuStreamSink(botId: string, chatId: string, threadId: string): BotStreamSink {
   /* 12-29 飞书新版流式回复（卡片 JSON 2.0 + CardKit，对齐豆包工作伙伴/AI 智能体样式）：
      · 顶行状态条 `status_md`：正在思考 → 正在调用工具 → 正在生成回复 → 已完成/已停止 · 用时 N 秒；
      · 过程（思考/工具）进折叠面板 `process_panel`（默认收起）；
@@ -102,6 +103,7 @@ function feishuStreamSink(chatId: string, threadId: string): BotStreamSink {
      · 聊天列表预览（summary）随阶段更新、收尾改写正文摘要；收尾把按钮行的停止键换成仅反馈按钮；
      · 卡片创建/更新失败（如应用没开 cardkit:card:write 权限）→ 自动降级为原来的纯文本正文。
      ⛔ sequence 必须严格递增；收尾必须把 streaming_mode 关掉 + 写最终摘要（否则列表一直显示生成中/旧摘要）。 */
+  const feishuGateway = feishuGatewayOf(botId);
   let cardId = "";
   let replyMessageId = "";
   let seq = 0;
@@ -352,15 +354,18 @@ function botStreamPlanFor(threadId: string): { sink: BotStreamSink; budget: BotS
     if (/^(tg|fs|dd|qq|wecom):/.test(user)) continue;
     return { sink: withStreamErrorLog("微信", weixinStreamSink(user)), budget: WEIXIN_STREAM_BUDGET, typingFrom: user };
   }
-  // 飞书 / 钉钉 / QQ（09-18 用户：接上流式，按各渠道限制做）：绑定表按渠道存 threadId，
+  // 飞书（按机器人分键 feishu:<botId>）/ 钉钉 / QQ：绑定表存 threadId，
   // 聊天 ID 在回合发起时记进 channelThreadChat（回复凭据随之刷新）。
-  for (const channel of ["feishu", "dingtalk", "qq"] as const) {
-    if (channelBotBindings[channel]?.threadId !== threadId) continue;
+  for (const [key, binding] of Object.entries(channelBotBindings)) {
+    if (!binding || binding.threadId !== threadId) continue;
     const chatId = channelThreadChat.get(threadId);
     if (!chatId) continue;
-    if (channel === "feishu") return { sink: withStreamErrorLog("feishu", feishuStreamSink(chatId, threadId)), budget: FEISHU_STREAM_BUDGET };
-    if (channel === "dingtalk") return { sink: withStreamErrorLog("dingtalk", dingtalkStreamSink(chatId)), budget: DINGTALK_STREAM_BUDGET };
-    if (qqReplyContexts.has(chatId)) return { sink: withStreamErrorLog("qq", qqStreamSink(chatId)), budget: QQ_STREAM_BUDGET };
+    if (key === "feishu" || key.startsWith("feishu:")) {
+      const botId = key === "feishu" ? "default" : key.slice("feishu:".length);
+      return { sink: withStreamErrorLog("feishu", feishuStreamSink(botId, chatId, threadId)), budget: FEISHU_STREAM_BUDGET };
+    }
+    if (key === "dingtalk") return { sink: withStreamErrorLog("dingtalk", dingtalkStreamSink(chatId)), budget: DINGTALK_STREAM_BUDGET };
+    if (key === "qq" && qqReplyContexts.has(chatId)) return { sink: withStreamErrorLog("qq", qqStreamSink(chatId)), budget: QQ_STREAM_BUDGET };
   }
   return null;
 }
@@ -378,7 +383,8 @@ type BotChannelBinding = { threadId: string; title: string; updatedAt: number };
 function botBindingsFile(): string {
   return path.join(app.getPath("userData"), "bot-bindings.json");
 }
-// 渠道键：wechat / telegram 为历史双键；feishu / dingtalk / qq 为 09-09 新增真实网关渠道
+// 渠道键：wechat / telegram 为历史双键；feishu / dingtalk / qq 为 09-09 新增真实网关渠道；
+// 12-31 起飞书按机器人分键 `feishu:<botId>`（同群多成员各自会话不串台），老键 `feishu` 兼容留存。
 const channelBotBindings: Record<string, BotChannelBinding | null> = { wechat: null, telegram: null, feishu: null, dingtalk: null, qq: null };
 let botBindingsLoaded = false;
 
@@ -387,8 +393,8 @@ async function loadBotBindings() {
   botBindingsLoaded = true;
   try {
     const raw = JSON.parse(await fs.readFile(botBindingsFile(), "utf8"));
-    for (const key of Object.keys(channelBotBindings)) {
-      const b = raw?.[key];
+    for (const key of Object.keys(raw ?? {})) {
+      const b = raw[key];
       if (b?.threadId) channelBotBindings[key] = { threadId: String(b.threadId), title: String(b.title ?? ""), updatedAt: Number(b.updatedAt ?? 0) };
     }
   } catch { /* 无绑定文件 */ }
@@ -513,13 +519,73 @@ async function handleFeishuCardAction(action: FeishuCardAction): Promise<FeishuC
   return { toast: { type: "info", content: "已收到" } };
 }
 
-const feishuGateway = new FeishuGateway({
-  onMessage: (message) => void handleChannelMessage("feishu", message.from, message.chatId, message.text, message.messageId),
-  // 语音消息：下载原始 opus → ffmpeg 归一 16k wav → ASR 转写 → 按普通文本走会话管线
-  onAudio: (message) => void handleChannelAudioMessage(message),
-  onCardAction: handleFeishuCardAction,
-  log: channelLog,
-});
+/* ── 飞书机器人池（12-31）：每个成员各自一个飞书机器人（各自应用/长连接）同群应答 ──
+ *  ⛔ 旧实现是模块级单例 + 固定 feishu-account.json ⇒ 一进程只能连一个飞书应用，第二个成员的机器人连不上。
+ *  现在按 botId（bots.json 的机器人卡片 id）惰性建实例；`default` 仍走老凭据文件（兼容既有连接）。 */
+const feishuGateways = new Map<string, FeishuGateway>();
+
+/** 取（或惰性创建）某飞书机器人的网关实例；botId 缺省 = `default`（老单机器人）。 */
+export function feishuGatewayOf(botId?: string): FeishuGateway {
+  const id = String(botId ?? "").trim() || "default";
+  let gw = feishuGateways.get(id);
+  if (!gw) {
+    gw = new FeishuGateway({
+      botId: id,
+      onMessage: (message) => void handleChannelMessage("feishu", message.from, message.chatId, message.text, message.messageId, id, { fromApp: Boolean(message.fromApp) }),
+      onAudio: (message) => void handleChannelAudioMessage(message, id),
+      onCardAction: handleFeishuCardAction,
+      log: (level, message) => channelLog(level, id === "default" ? message : `[${id.slice(0, 8)}] ${message}`),
+    });
+    feishuGateways.set(id, gw);
+  }
+  return gw;
+}
+
+/** 各飞书机器人连接态（botId → 是否已连接）：channels:status 的 `feishu:<botId>` 键来源。 */
+export function feishuBotOnlineMap(): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [id, gw] of feishuGateways) out[id] = gw.hasSession();
+  return out;
+}
+
+/** 启动时恢复所有飞书机器人长连接：读 bots.json 里启用中的飞书机器人逐个 resume；
+ *  一个启用的都没有才按老行为恢复 default。只有一个启用飞书 bot 且没有自己的凭据文件时，
+ *  认领老的 feishu-account.json（升级迁移一次，之后写入 feishu-bots/<botId>.json）。 */
+export async function resumeFeishuBots(): Promise<void> {
+  let feishuIds: string[] = [];
+  try {
+    const raw: any = JSON.parse(await fs.readFile(botsFile(), "utf8"));
+    if (Array.isArray(raw)) feishuIds = raw.filter((b: any) => b && b.enabled && String(b.channel ?? "") === "feishu" && b.id).map((b: any) => String(b.id));
+  } catch { /* 无 bots.json：按老行为 */ }
+  if (!feishuIds.length) { void feishuGatewayOf("default").resume().catch(() => undefined); return; }
+  for (const id of [...new Set(feishuIds)]) {
+    const gw = feishuGatewayOf(id);
+    const ok = await gw.resume().catch(() => false);
+    if (ok || feishuIds.length !== 1) continue;
+    try {
+      const legacy: any = readSecretJson(path.join(app.getPath("userData"), "feishu-account.json"));
+      if (legacy?.appId && legacy?.appSecret) await gw.connect(String(legacy.appId), String(legacy.appSecret)).catch(() => undefined);
+    } catch { /* 没有老凭据：等用户重新连接 */ }
+  }
+}
+
+/* 会话线程 → 飞书机器人 id（卡片回调/追问按钮按 threadId 反查该用哪个网关）。 */
+const threadFeishuBot = new Map<string, string>();
+/** 记「这条线程由哪个飞书机器人发起」（入站回合发起处调用）。 */
+export function setThreadFeishuBot(threadId: string, botId: string): void {
+  if (threadId) threadFeishuBot.set(threadId, String(botId || "default"));
+}
+/** 反查某线程属于哪个飞书机器人：内存表优先，其次扫 bot-bindings 的 `feishu:<botId>` 键，兜底 default。 */
+export function feishuBotOfThread(threadId: string): string {
+  const hit = threadFeishuBot.get(threadId);
+  if (hit) return hit;
+  for (const [key, binding] of Object.entries(channelBotBindings)) {
+    if (binding?.threadId !== threadId) continue;
+    if (key === "feishu") return "default";
+    if (key.startsWith("feishu:")) return key.slice("feishu:".length);
+  }
+  return "default";
+}
 
 /* ffmpeg 路径解析已抽到 electron/toolchain.ts 的 resolveFfmpegPath（09-29：视频合并也要用，
    两处私有实现必然漂移）。保留原 mac 适配结论的注记在那份实现里。 */
@@ -538,7 +604,8 @@ async function transcodeToWav16k(inputPath: string): Promise<string> {
 }
 
 /** 渠道语音消息管线：转写成功后与普通文本消息走同一条路（会话绑定/回复机制全部复用）。 */
-async function handleChannelAudioMessage(message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }) {
+async function handleChannelAudioMessage(message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }, botId = "default") {
+  const feishuGateway = feishuGatewayOf(botId);
   try {
     await feishuGateway.sendMessage(message.chatId, "🎤 收到语音，正在转写…");
     const rawPath = await feishuGateway.downloadAudio(message.messageId, message.fileKey);
@@ -562,7 +629,7 @@ async function handleChannelAudioMessage(message: { from: string; chatId: string
       await feishuGateway.sendMessage(message.chatId, "⚠️ 语音转写结果为空，请靠近麦克风再说一遍");
       return;
     }
-    await handleChannelMessage("feishu", message.from, message.chatId, text);
+    await handleChannelMessage("feishu", message.from, message.chatId, text, undefined, botId);
   } catch (error: any) {
     await feishuGateway.sendMessage(message.chatId, `⚠️ 语音处理失败：${error?.message ?? error}`).catch(() => undefined);
   }
@@ -639,7 +706,7 @@ function takeChannelHandoff(channel: string): string {
   return body;
 }
 
-export { WEIXIN_STREAM_BUDGET, TELEGRAM_STREAM_BUDGET, FEISHU_STREAM_BUDGET, DINGTALK_STREAM_BUDGET, QQ_STREAM_BUDGET, weixinStreamSink, weixinTypingStops, startWeixinTyping, stopWeixinTyping, feishuStreamSink, dingtalkStreamSink, qqStreamSink, telegramStreamSink, botStreamSessions, botStreamPlanFor, weixinBindings, weixinThreadChat, telegramBindings, botBindingsFile, botBindingsLoaded, loadBotBindings, writeBotBindings, botsFile, channelBotBindings, rotateChannelThreadOnOverflow, setChannelHandoff, takeChannelHandoff, channelLog, persistChannelLog, channelThreadChat, qqReplyContexts, qqLastMsgId, qqLastScene, recordQqContext, handleChannelAudioMessage, transcodeToWav16k, resolveFfmpegPath, weixinGateway, telegramGateway, feishuGateway, dingtalkGateway, qqGateway, wecomWebhookGateway };
+export { WEIXIN_STREAM_BUDGET, TELEGRAM_STREAM_BUDGET, FEISHU_STREAM_BUDGET, DINGTALK_STREAM_BUDGET, QQ_STREAM_BUDGET, weixinStreamSink, weixinTypingStops, startWeixinTyping, stopWeixinTyping, feishuStreamSink, dingtalkStreamSink, qqStreamSink, telegramStreamSink, botStreamSessions, botStreamPlanFor, weixinBindings, weixinThreadChat, telegramBindings, botBindingsFile, botBindingsLoaded, loadBotBindings, writeBotBindings, botsFile, channelBotBindings, rotateChannelThreadOnOverflow, setChannelHandoff, takeChannelHandoff, channelLog, persistChannelLog, channelThreadChat, qqReplyContexts, qqLastMsgId, qqLastScene, recordQqContext, handleChannelAudioMessage, transcodeToWav16k, resolveFfmpegPath, weixinGateway, telegramGateway, dingtalkGateway, qqGateway, wecomWebhookGateway };
 export type { BotChannelBinding };
 
 /** ⛔ weixinGateway 的唯一写入口：main.ts 的 bindBoot 注入 + 退出清理都会用到；

@@ -665,7 +665,7 @@ interface Window {
     getChannelBot(): Promise<any>;
     saveChannelBot(config: unknown): Promise<any>;
     testChannelBot(config: unknown): Promise<{ ok: boolean; latencyMs: number }>;
-    channelsStatus(): Promise<{ weixin: boolean; telegram: boolean; feishu?: boolean; dingtalk?: boolean; qq?: boolean; "wecom-webhook"?: boolean }>;
+    channelsStatus(): Promise<Record<string, boolean>>;
     /* 11-06 取消安装/更新：kill 子进程（真停，不是只改 UI） */
     cancelCliAgentInstall(id: string): Promise<{ ok: boolean; cancelled: boolean }>;
     /* 11-06：查最新版本（npm view / pip index），结果缓存 10 分钟 */
@@ -680,6 +680,38 @@ interface Window {
     saveAgentPreset(input?: Record<string, unknown>): Promise<{ ok: boolean; item?: AgentPreset; field?: string; error?: string }>;
     /* 12-26 删除智能体预设 */
     removeAgentPreset(id?: string): Promise<{ ok: boolean; error?: string }>;
+    /* 12-31 智能体文件：列表 */
+    listAgentFiles(agentId?: string): Promise<Array<{ name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number }>>;
+    /* 12-31 智能体文件：读单个 */
+    readAgentFile(agentId?: string, rel?: string): Promise<{ name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number } | null>;
+    /* 12-31 智能体文件：写（新建/保存） */
+    writeAgentFile(agentId?: string, rel?: string, input?: { title?: string; summary?: string; readWhen?: string; body?: string }): Promise<{ ok: boolean; file?: { name: string; kind: string; group: string; title: string; summary: string; readWhen: string; body: string; updatedAt: number; size: number }; error?: string }>;
+    /* 12-31 智能体文件：删除自定义文件（固定文件拒删） */
+    removeAgentFile(agentId?: string, rel?: string): Promise<{ ok: boolean; error?: string }>;
+    /* 12-31 智能体文件：补建缺失的固定模板 */
+    ensureAgentFiles(agentId?: string, agentName?: string): Promise<{ created: string[] }>;
+    /* 12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装） */
+    agentFilesInjection(agentId?: string): Promise<{ text: string }>;
+    /* 12-31 团队共享文件夹：列表 + ACL（本地用户视角） */
+    listTeamShared(groupId?: string): Promise<{ files: Array<{ path: string; title: string; summary: string; body: string; updatedAt: number; size: number }>; acl: { version: number; default: Array<{ subject: string; actions: Record<string, boolean> }>; rules: Array<{ path: string; subject: string; actions: Record<string, boolean> }> } }>;
+    /* 12-31 团队共享文件夹：读单个 */
+    readTeamShared(groupId?: string, rel?: string): Promise<{ ok: boolean; file?: { path: string; title: string; summary: string; body: string; updatedAt: number; size: number }; code?: string; error?: string }>;
+    /* 12-31 团队共享文件夹：写（ACL edit 判定 + 审计） */
+    writeTeamShared(groupId?: string, rel?: string, input?: { title?: string; summary?: string; body?: string }): Promise<{ ok: boolean; file?: { path: string; title: string; summary: string; body: string; updatedAt: number; size: number }; code?: string; error?: string }>;
+    /* 12-31 团队共享文件夹：删除（需 edit） */
+    removeTeamShared(groupId?: string, rel?: string): Promise<{ ok: boolean; code?: string; error?: string }>;
+    /* 12-31 团队共享文件夹：建目录 + 模板 + 默认 ACL */
+    ensureTeamShared(groupId?: string, teamName?: string): Promise<{ created: string[] }>;
+    /* 12-31 团队共享文件夹：读 ACL */
+    getTeamSharedAcl(groupId?: string): Promise<{ version: number; default: Array<{ subject: string; actions: Record<string, boolean> }>; rules: Array<{ path: string; subject: string; actions: Record<string, boolean> }> }>;
+    /* 12-31 团队共享文件夹：最近审计 */
+    readTeamSharedAudit(groupId?: string, limit?: number): Promise<Array<{ at: number; actor: string; action: string; path: string; ok: boolean; code?: string }>>;
+    /* 12-31 一键组团：用成员机器人建飞书团队群并拉其它成员机器人入群 */
+    createFeishuTeamChat(input?: { botId?: string; name?: string; memberBotIds?: string[] }): Promise<{ ok: boolean; chatId?: string; added?: string[]; failed?: Array<{ botId: string; error: string }>; error?: string }>;
+    /* 12-31 一键组团：把 chatIds 与成员机器人写进 TeamGroup */
+    linkTeamFeishu(groupId?: string, patch?: { chatIds?: string[]; members?: Array<{ memberId: string; botId: string }> }): Promise<{ ok: boolean; error?: string }>;
+    /* 12-31 刷新各智能体 CONTACTS.md 自动段（组团/改上下级后） */
+    refreshTeamContacts(): Promise<{ updated: string[] }>;
     /* 10-29 CLI 智能体板块：分类表跟着列表下发（渲染层不复制第二份分类字面量） */
     listCliAgents(): Promise<{ items: CliAgentEntry[]; categories: { key: string; label: string; hint: string }[] }>;
     /* 12-25 官方 OAuth 登录：打开可见终端执行该 CLI 的官方登录命令（浏览器/设备码由 CLI 自己完成） */
@@ -925,10 +957,10 @@ interface Window {
     cliToolsDouyinLogout(): Promise<{ ok: boolean; error: string }>;
     /* 10-29 飞书官方 CLI（@larksuite/cli）状态：是否安装 / 是否配置应用 / 是否已登录 */
     feishuCliStatus(): Promise<{ installed: boolean; path: string; version: string; configured: boolean; loggedIn: boolean; appId: string; user: string; detail: string; error: string }>;
-    feishuConnect(appId: string, appSecret: string): Promise<{ ok: boolean; name?: string; error?: string }>;
-    feishuLogout(): Promise<{ ok: boolean }>;
+    feishuConnect(appId: string, appSecret: string, botId?: string): Promise<{ ok: boolean; name?: string; error?: string }>;
+    feishuLogout(botId?: string): Promise<{ ok: boolean }>;
     feishuQrCancel(): Promise<{ ok: boolean }>;
-    feishuQrStart(): Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>;
+    feishuQrStart(botId?: string): Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>;
     feishuQrStatus(): Promise<{ state: string; qr?: string; userCode?: string; url?: string; hint?: string; name?: string; error?: string }>;
     /* 10-30 Filee 转换：spawn filee-cli.exe convert … --json（参数数组不进 shell）；exit 0=无失败 1=有文件失败（report.failed 给明细）2=参数错 3=无内容 */
     fileeConvert(input: { inputs: string[]; to: string; outputDir?: string; quality?: number; overwrite?: boolean; recursive?: boolean; keepDates?: boolean; timeoutMs?: number }): Promise<{ ok: boolean; code: number; report: { preset?: string; target?: string; converted?: number; skipped?: number; failed?: number; files?: { source?: string; state?: string; outputs?: string[]; error?: string }[] } | null; error: string; raw: string }>;

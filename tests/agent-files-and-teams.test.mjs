@@ -1,0 +1,213 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  AGENT_FILE_INJECT_MAX,
+  AGENT_FILE_SPECS,
+  agentFileKindOf,
+  agentFileSpecOf,
+  agentFileTemplates,
+  buildAgentFilesInjection,
+  parseFrontmatter,
+  safeAgentFileRelPath,
+  serializeFrontmatter,
+} from "../src/lib/agent-files.mjs";
+import {
+  defaultTeamSharedAcl,
+  matchTeamSharedPattern,
+  normalizeTeamSharedAcl,
+  safeTeamSharedRelPath,
+  teamSharedAclAllows,
+  teamSharedTemplate,
+  teamSharedUseSummaries,
+} from "../src/lib/team-shared.mjs";
+import {
+  CONTACTS_AUTO_END,
+  CONTACTS_AUTO_START,
+  agentIdOfTeamMember,
+  buildTeamRoster,
+  contactsAutoBlock,
+  replaceContactsAutoBlock,
+  teamOrgTreeLines,
+  teamRosterInjection,
+} from "../src/lib/team-roster.mjs";
+
+test("个人文件：六个固定模板齐全，kind/group 正确，自定义文件归 custom", () => {
+  assert.deepEqual(AGENT_FILE_SPECS.map((s) => s.name), ["SOUL.md", "AGENTS.md", "PROFILE.md", "MEMORY.md", "CONTACTS.md", "HEARTBEAT.md"]);
+  const templates = agentFileTemplates("小析");
+  assert.deepEqual(Object.keys(templates).sort(), [...AGENT_FILE_SPECS.map((s) => s.name)].sort());
+  assert.match(templates["SOUL.md"], /^---\ntitle: 身份\nsummary: .+\nreadWhen: .+\n---\n/);
+  assert.match(templates["AGENTS.md"], /群聊发言纪律/);
+  assert.match(templates["CONTACTS.md"], new RegExp(CONTACTS_AUTO_START));
+  assert.equal(agentFileSpecOf("SOUL.md")?.kind, "identity");
+  assert.equal(agentFileKindOf("checklists/交付.md"), "custom");
+  assert.equal(agentFileSpecOf("unknown.md"), null);
+});
+
+test("frontmatter 往返解析：只认单行 key: value，冒号值保留，无 frontmatter 原样返回", () => {
+  const text = serializeFrontmatter({ title: "标题", summary: "一句话: 带冒号", readWhen: "常驻" }, "# 正文\n内容");
+  const { meta, body } = parseFrontmatter(text);
+  assert.equal(meta.title, "标题");
+  assert.equal(meta.summary, "一句话: 带冒号");
+  assert.equal(meta.readWhen, "常驻");
+  assert.equal(body, "# 正文\n内容");
+  assert.deepEqual(parseFrontmatter("没有头").meta, {});
+  assert.equal(parseFrontmatter("没有头").body, "没有头");
+});
+
+test("路径安全：拒绝 .. / 绝对路径 / 盘符 / 非 .md / 控制字符，允许子目录", () => {
+  assert.equal(safeAgentFileRelPath("SOUL.md"), "SOUL.md");
+  assert.equal(safeAgentFileRelPath("checklists\\交付前.md"), "checklists/交付前.md");
+  assert.equal(safeAgentFileRelPath("../secret.md"), null);
+  assert.equal(safeAgentFileRelPath("/etc/a.md"), null);
+  assert.equal(safeAgentFileRelPath("C:/a.md"), null);
+  assert.equal(safeAgentFileRelPath("a.txt"), null);
+  assert.equal(safeAgentFileRelPath("a/../../b.md"), null);
+  assert.equal(safeAgentFileRelPath("a\u0000.md"), null);
+  assert.equal(safeAgentFileRelPath(""), null);
+});
+
+test("注入拼装：只取 SOUL/AGENTS/PROFILE，按上限截断并标注", () => {
+  const files = [
+    { name: "SOUL.md", body: "我是小析" + "很长的正文".repeat(60) },
+    { name: "AGENTS.md", body: "先结论后依据" },
+    { name: "PROFILE.md", body: "擅长数据分析" },
+    { name: "MEMORY.md", body: "不该进注入" },
+    { name: "custom/x.md", body: "也不该进注入" },
+  ];
+  const out = buildAgentFilesInjection(files);
+  assert.match(out, /【SOUL\.md】\n我是小析/);
+  assert.match(out, /【AGENTS\.md】\n先结论后依据/);
+  assert.match(out, /【PROFILE\.md】\n擅长数据分析/);
+  assert.doesNotMatch(out, /不该进注入/);
+  assert.ok(out.length < AGENT_FILE_INJECT_MAX + 100);
+  const small = buildAgentFilesInjection(files, { maxChars: 200 });
+  assert.ok(small.length <= 200);
+  assert.match(small, /已截断/);
+  assert.equal(buildAgentFilesInjection([{ name: "MEMORY.md", body: "x" }]), "");
+});
+
+test("团队共享：通配匹配与 ACL 判定（user/lead 恒可；member 默认可读不可改；norms/SOP 可 use；deny 优先）", () => {
+  assert.equal(matchTeamSharedPattern("norms/**", "norms/协作规范.md"), true);
+  assert.equal(matchTeamSharedPattern("SOP/*.md", "SOP/index.md"), true);
+  assert.equal(matchTeamSharedPattern("SOP/*.md", "SOP/sub/a.md"), false);
+  assert.equal(matchTeamSharedPattern("norms/**", "SOP/index.md"), false);
+  const acl = defaultTeamSharedAcl();
+  assert.equal(teamSharedAclAllows(acl, "norms/协作规范.md", "member", "read"), true);
+  assert.equal(teamSharedAclAllows(acl, "norms/协作规范.md", "member", "edit"), false);
+  assert.equal(teamSharedAclAllows(acl, "norms/协作规范.md", "member", "use"), true);
+  assert.equal(teamSharedAclAllows(acl, "SOP/index.md", "agent:agent-x", "use"), true);
+  assert.equal(teamSharedAclAllows(acl, "templates/任务卡模板.md", "member", "use"), false);
+  assert.equal(teamSharedAclAllows(acl, "README.md", "member", "edit"), false);
+  assert.equal(teamSharedAclAllows(acl, "README.md", "user", "edit"), true);
+  assert.equal(teamSharedAclAllows(acl, "README.md", "lead", "edit"), true);
+  assert.equal(teamSharedAclAllows(acl, "archive/old.md", "member", "edit"), false);
+  /* 精确规则覆盖通配（更具体优先）：给单个 agent 在 SOP 下开 edit */
+  const acl2 = normalizeTeamSharedAcl({ ...acl, rules: [...acl.rules, { path: "SOP/交付.md", subject: "agent:agent-x", actions: { edit: true } }] });
+  assert.equal(teamSharedAclAllows(acl2, "SOP/交付.md", "agent:agent-x", "edit"), true);
+  assert.equal(teamSharedAclAllows(acl2, "SOP/其他.md", "agent:agent-x", "edit"), false);
+  /* 同具体度 deny 优先 */
+  const acl3 = normalizeTeamSharedAcl({ ...acl, rules: [...acl.rules, { path: "norms/**", subject: "member", actions: { use: false } }] });
+  assert.equal(teamSharedAclAllows(acl3, "norms/协作规范.md", "member", "use"), false);
+  /* 非法路径拒绝 */
+  assert.equal(teamSharedAclAllows(acl, "../x.md", "member", "read"), false);
+  assert.equal(safeTeamSharedRelPath("SOP/index.md"), "SOP/index.md");
+  const tpl = teamSharedTemplate("交付组");
+  assert.ok(tpl["norms/协作规范.md"] && tpl["SOP/index.md"] && tpl["README.md"]);
+  const entries = Object.keys(tpl).map((path) => ({ path, summary: path }));
+  const uses = teamSharedUseSummaries(entries, acl, "member").map((e) => e.path);
+  assert.ok(uses.includes("norms/协作规范.md") && uses.includes("SOP/index.md"));
+  assert.ok(!uses.includes("README.md") && !uses.includes("templates/任务卡模板.md"));
+});
+
+test("团队花名册：上下级派生、CONTACTS 自动段替换保留手写段、花名册注入", () => {
+  const group = {
+    id: "g1",
+    name: "交付组",
+    leadId: "m1",
+    members: [
+      { id: "m1", kind: "bot", name: "负责人甲", managerId: "", targetKind: "agent", targetKey: "agent:a", targetProfession: "负责人" },
+      { id: "m2", kind: "bot", name: "成员乙", managerId: "m1", targetKind: "agent", targetKey: "agent:b", targetProfession: "数据分析" },
+      { id: "m3", kind: "bot", name: "成员丙", managerId: "m2", targetKind: "agent", targetKey: "agent:c", targetProfession: "质检" },
+      { id: "h1", kind: "human", name: "人类", managerId: "" },
+    ],
+  };
+  assert.equal(agentIdOfTeamMember(group.members[1]), "agent:b");
+  assert.equal(agentIdOfTeamMember(group.members[3]), "");
+  const roster = buildTeamRoster([group]);
+  assert.deepEqual(Object.keys(roster).sort(), ["agent:a", "agent:b", "agent:c"]);
+  assert.equal(roster["agent:a"].teams[0].isLead, true);
+  assert.deepEqual(roster["agent:a"].teams[0].reports.map((r) => r.agentId), ["agent:b"]);
+  assert.equal(roster["agent:b"].teams[0].managerId, "m1");
+  assert.equal(roster["agent:c"].teams[0].managerName, "成员乙");
+  const block = contactsAutoBlock(roster["agent:b"]);
+  assert.match(block, /「交付组」：直属上级：负责人甲；我的下级：成员丙/);
+  const withAuto = replaceContactsAutoBlock(`# 乙 · 联系人\n\n## 手写\n- 老朋友\n\n${CONTACTS_AUTO_START}\n旧内容\n${CONTACTS_AUTO_END}\n`, block);
+  assert.match(withAuto, /手写\n- 老朋友/);
+  assert.match(withAuto, /直属上级：负责人甲/);
+  assert.doesNotMatch(withAuto, /旧内容/);
+  const appended = replaceContactsAutoBlock("# 乙 · 联系人\n\n## 手写\n- 老朋友", block);
+  assert.match(appended, /老朋友[\s\S]*AUTO:team START/);
+  const tree = teamOrgTreeLines(group);
+  assert.deepEqual(tree, ["- 负责人甲（负责人） · 负责人", "  - 成员乙（数据分析）", "    - 成员丙（质检）"]);
+  const inj = teamRosterInjection(group, "agent:b", { botNameOf: (id) => (id === "agent:a" ? "甲的飞书机器人" : "") });
+  assert.match(inj, /负责人：负责人甲/);
+  assert.match(inj, /你的直属上级：负责人甲/);
+  assert.match(inj, /成员乙｜数据分析（你）/);
+  assert.match(inj, /甲的飞书机器人/);
+  assert.match(inj, /成员丙｜质检/);
+  assert.equal(teamRosterInjection(group, "agent:b").includes("负责人甲"), true);
+});
+
+test("接线：两个新域 IPC 登记、主进程注入点、智能体保存/删除钩子、能力清单", () => {
+  const manifest = JSON.parse(fs.readFileSync("electron/ipc-channels.manifest.json", "utf8"));
+  const names = new Set(manifest.channels.map((c) => c.channel));
+  for (const ch of ["agentfiles:list", "agentfiles:read", "agentfiles:write", "agentfiles:remove", "agentfiles:ensure", "agentfiles:injection",
+    "teamshared:list", "teamshared:read", "teamshared:write", "teamshared:remove", "teamshared:ensure", "teamshared:acl-get", "teamshared:audit"]) {
+    assert.ok(names.has(ch), `manifest 缺 ${ch}`);
+  }
+  for (const ch of ["teamsetup:create-feishu-chat", "teamsetup:link-feishu", "teamsetup:refresh-contacts"]) {
+    assert.ok(names.has(ch), `manifest 缺 ${ch}`);
+  }
+  const reg = fs.readFileSync("electron/ipc-registry.ts", "utf8");
+  assert.match(reg, /prefix: "agentfiles", count: 6/);
+  assert.match(reg, /prefix: "teamshared", count: 7/);
+  assert.match(reg, /prefix: "teamsetup", count: 3/);
+  const comp = JSON.parse(fs.readFileSync("electron/composition.json", "utf8"));
+  const ids = comp.domains.map((d) => d.id);
+  assert.ok(ids.includes("agentfiles") && ids.includes("teamshared") && ids.includes("teamsetup"));
+  const presets = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(presets, /ensureAgentFiles\(id, item\.name\)/);
+  assert.match(presets, /archiveAgentFiles\(target\)/);
+  const bots = fs.readFileSync("electron/agent-bots.ts", "utf8");
+  assert.match(bots, /readAgentFilesInjection/);
+  assert.match(bots, /teamInjectionForAgent/);
+  const talk = fs.readFileSync("electron/features/group-talk/06-agent.ts", "utf8");
+  assert.match(talk, /readAgentFilesInjection/);
+  const dialog = fs.readFileSync("src/features/agent-files/AgentFilesDialog.tsx", "utf8");
+  assert.match(dialog, /listAgentFiles/);
+  assert.match(dialog, /writeAgentFile/);
+  assert.match(dialog, /agentFilesInjection/);
+  const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.match(section, /AgentFilesDialog/);
+  assert.match(fs.readFileSync("src/styles.css", "utf8"), /76-agent-files/);
+  /* 一键组团 + 团队共享弹窗接线 */
+  assert.match(section, /TeamSetupWizard/);
+  assert.match(section, /TeamSharedDialog/);
+  assert.match(section, /一键组团/);
+  const wiz = fs.readFileSync("src/features/team-setup/TeamSetupWizard.tsx", "utf8");
+  assert.match(wiz, /harnessTeamCreate/);
+  assert.match(wiz, /ensureTeamShared/);
+  assert.match(wiz, /createFeishuTeamChat/);
+  assert.match(wiz, /linkTeamFeishu/);
+  assert.match(wiz, /refreshTeamContacts/);
+  const shared = fs.readFileSync("src/features/team-setup/TeamSharedDialog.tsx", "utf8");
+  assert.match(shared, /listTeamShared/);
+  assert.match(shared, /writeTeamShared/);
+  assert.match(shared, /readTeamSharedAudit/);
+  const setupTs = fs.readFileSync("electron/team-setup.ts", "utf8");
+  assert.match(setupTs, /createTeamChat/);
+  assert.match(setupTs, /addChatMembersByAppIds/);
+  assert.match(setupTs, /members\[\]\.botId|botId/);
+  assert.match(fs.readFileSync("src/styles.css", "utf8"), /77-team-setup/);
+});

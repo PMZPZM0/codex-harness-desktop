@@ -53,7 +53,7 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
     setTgBusy(true);
     setWxStatus("正在校验凭据并建立连接…");
     try {
-      const result = isFeishu ? await window.codex.feishuConnect(a, b)
+      const result = isFeishu ? await window.codex.feishuConnect(a, b, bot.id)
         : isDingtalk ? await window.codex.dingtalkConnect(a, b)
         : await window.codex.qqConnect(a, b);
       if (!result?.ok) { setWxStatus(result?.error || "连接失败，请检查凭据"); return; }
@@ -161,7 +161,7 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
     setWxStatus("");
     setFeishuQr({ state: "waiting", hint: "正在向飞书申请二维码…" });
     try {
-      const snapshot = await window.codex.feishuQrStart();
+      const snapshot = await window.codex.feishuQrStart(bot.id);
       if (snapshot.state === "failed") { setWxStatus(snapshot.error || "获取二维码失败，请重试"); setFeishuQrMode(false); return; }
       setFeishuQr(snapshot);
       window.clearInterval(timerRef.current);

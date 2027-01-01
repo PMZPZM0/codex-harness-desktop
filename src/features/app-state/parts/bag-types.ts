@@ -787,9 +787,9 @@ export interface Bag {
   botStream: { enabled: boolean; thinking: boolean; tools: boolean; };
   setBotStream: React.Dispatch<React.SetStateAction<{ enabled: boolean; thinking: boolean; tools: boolean; }>>;
   updateBotStream: (next: { enabled: boolean; thinking: boolean; tools: boolean; }) => void;
-  botBindings: { wechat: { threadId: string; title: string; updatedAt: number; } | null; telegram: { threadId: string; title: string; updatedAt: number; } | null; };
-  setBotBindings: React.Dispatch<React.SetStateAction<{ wechat: { threadId: string; title: string; updatedAt: number; } | null; telegram: { threadId: string; title: string; updatedAt: number; } | null; }>>;
-  setBotBinding: (channel: "telegram" | "wechat", threadId: string | null, title?: string | undefined) => Promise<void>;
+  botBindings: Record<string, { threadId: string; title: string; updatedAt: number; } | null>;
+  setBotBindings: React.Dispatch<React.SetStateAction<Record<string, { threadId: string; title: string; updatedAt: number; } | null>>>;
+  setBotBinding: (channel: string, threadId: string | null, title?: string | undefined) => Promise<void>;
   bots: BotEntry[];
   setBots: React.Dispatch<React.SetStateAction<BotEntry[]>>;
   setBotsPersist: (updater: BotEntry[] | ((cur: BotEntry[]) => BotEntry[])) => void;

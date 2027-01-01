@@ -14,6 +14,8 @@ import { readUsableExpertTeams } from "../../expert-teams";
 import { readSubAgents } from "../../main/09-agents-plugins";
 import { memberRosterLines } from "../../expert-teams/06-team-tools";
 import { agentPresetPersonaPrompt, findExpertSource, type AgentPreset } from "../../../src/lib/agent-presets.mjs";
+import { readAgentFilesInjection } from "../../agent-files";
+import { teamInjectionForAgent } from "../../team-roster";
 import type { TalkMember } from "./01-channel";
 
 /** 群成员对应的智能体预设（非 agent 成员 / 预设被删 返回 null）。 */
@@ -28,14 +30,19 @@ export async function findTalkAgentPreset(member: Pick<TalkMember, "targetKind" 
 /** 智能体预设 → 群聊人设提示词（专家型优先用专家中心该成员的完整角色定义 systemPrompt）。 */
 export async function talkAgentPersona(preset: AgentPreset | null | undefined): Promise<string> {
   if (!preset) return "";
+  let base = "";
   if (preset.type === "expert") {
     const teams = await readUsableExpertTeams().catch(() => []);
     const hit = findExpertSource(teams, preset.expertSource);
     /* `findExpertSource` 的声明只列展示字段；真实专家团成员还带 role prompt（systemPrompt）。 */
     const role = String((hit?.member as { systemPrompt?: string } | undefined)?.systemPrompt ?? "").trim();
-    if (role) return role;
+    if (role) base = role;
   }
-  return agentPresetPersonaPrompt(preset);
+  if (!base) base = agentPresetPersonaPrompt(preset);
+  /* 12-31：个人档案（SOUL/AGENTS/PROFILE）+ 团队意识（花名册/上下级）。失败不阻塞人设。 */
+  const files = await readAgentFilesInjection(preset.id).catch(() => "");
+  const team = await teamInjectionForAgent(preset.id).catch(() => "");
+  return [base, files, team].filter(Boolean).join("\n\n");
 }
 
 /** 群成员执行身份：在 partner + 座位 之上补「角色设定」（智能体预设）与团主理人工具标注。 */

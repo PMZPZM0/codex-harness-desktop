@@ -163,6 +163,27 @@
       "config": null
     },
     {
+      "id": "agentfiles",
+      "enabled": true,
+      "file": "features/agent-files-ipc.ts",
+      "export": "agentFilesFeature",
+      "config": null
+    },
+    {
+      "id": "teamshared",
+      "enabled": true,
+      "file": "features/team-shared-ipc.ts",
+      "export": "teamSharedFeature",
+      "config": null
+    },
+    {
+      "id": "teamsetup",
+      "enabled": true,
+      "file": "features/team-setup-ipc.ts",
+      "export": "teamSetupFeature",
+      "config": null
+    },
+    {
       "id": "cliagents",
       "enabled": true,
       "file": "features/cli-agents-ipc.ts",

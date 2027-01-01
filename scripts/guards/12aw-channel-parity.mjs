@@ -276,7 +276,7 @@ if (missing.length) {
       && /buildFeishuStreamingCard\(\{ title: title \|\| "", threadId: threadId \|\| "" \}\)/.test(gwSrc)
       && /actions: FEISHU_CARD_ELEMENT_ACTIONS/.test(gwSrc),
       "⑮飞书网关注册 card.action.trigger 长连接回调并返回 toast；建卡写入 threadId；新增 updateCardElement（CardKit 组件替换）");
-    ok(/function feishuStreamSink\(chatId: string, threadId: string\): BotStreamSink/.test(ig)
+    ok(/function feishuStreamSink\(botId: string, chatId: string, threadId: string\): BotStreamSink/.test(ig)
       && /onCardAction: handleFeishuCardAction/.test(ig)
       && /async function handleFeishuCardAction\(action: FeishuCardAction\): Promise<FeishuCardActionReply>/.test(ig)
       && /botStreamSessions\.get\(threadId\)\?\.markStopRequested\(\)/.test(ig)
@@ -286,7 +286,7 @@ if (missing.length) {
       && /await swapActionsAfterFinish\(\)/.test(ig)
       && /feishuCardActionsRow\(\{ threadId, running: false \}\)/.test(ig)
       && /feishuGateway\.updateCardElement\(cardId, elements\.actions/.test(ig)
-      && /feishuStreamSink\(chatId, threadId\)/.test(ig)
+      && /feishuStreamSink\(botId, chatId, threadId\)/.test(ig)
       && /feishuCardStatusText\(phase, \{ running, stopped, elapsedMs, process: parts\.process \}\)/.test(ig)
       && /feishuCardAnswerText\(parts\.answer, \{ running, stopped \}\)/.test(ig),
       "⑮飞书卡片交互链路：停止 → 标记流式会话 + turn/interrupt（带 turnId 重试）；反馈 → 落盘 JSONL；收尾把按钮行换成仅反馈");
@@ -363,7 +363,7 @@ if (missing.length) {
       && /async createCardElements\(cardId: string, elements: Record<string, unknown>\[\], sequence: number, targetElementId\?: string\)/.test(gwSrc)
       && /cardkit\.v1\.cardElement\.create/.test(gwSrc)
       && /createStreamingCard\(chatId: string, title\?: string, threadId\?: string\): Promise<\{ cardId: string; messageId: string \}>/.test(gwSrc)
-      && /replyHint: chatId, messageId \}\)/.test(gwSrc),
+      && /replyHint: chatId, messageId, fromApp \}\)/.test(gwSrc),
       "⑰飞书网关：addReaction/removeReaction（敲键盘 Typing / OK）、createCardElements（插 Continue-ask 按钮）、建卡返回 cardId+messageId");
     ok(/sourceMessageId\?: string/.test(inbound) && /addReaction\(sourceMessageId, "Typing"\)/.test(inbound)
       && /removeReaction\(current\.messageId, current\.reactionId\)/.test(inbound)

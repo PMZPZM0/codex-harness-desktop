@@ -25,7 +25,11 @@ export const botBindingFeature = defineFeature<null>({
     ipcHost.handle("bot-binding:get", async () => { await loadBotBindings(); return channelBotBindings; });
     ipcHost.handle("bot-binding:set", async (_e, input: { channel: string; threadId: string | null; title?: string }) => {
       await loadBotBindings();
-      const key = ["wechat", "telegram", "feishu", "dingtalk", "qq"].includes(String(input?.channel)) ? String(input.channel) : "wechat";
+      /* 键：普通渠道用渠道名；飞书按机器人分键 `feishu:<botId>`（多成员各自一个机器人同群应答）。 */
+      const rawKey = String(input?.channel ?? "");
+      const key = /^feishu:[A-Za-z0-9._-]+$/.test(rawKey)
+        ? rawKey
+        : (["wechat", "telegram", "feishu", "dingtalk", "qq"].includes(rawKey) ? rawKey : "wechat");
       if (input?.threadId) {
         // 预验证：绑定前先 resume 一次，确认该会话真实可用——否则发消息时 resume 失败
         // 会被自动重置回新会话，表现为「选了老会话又被弹回去」
@@ -40,7 +44,12 @@ export const botBindingFeature = defineFeature<null>({
         // 解绑：同步清 per-user 缓存，保证下一条消息开新会话
         if (key === "wechat") { for (const [k] of [...weixinBindings]) if (!k.startsWith("tg:")) weixinBindings.delete(k); }
         else if (key === "telegram") { for (const [k] of [...weixinBindings]) if (k.startsWith("tg:")) weixinBindings.delete(k); telegramBindings.clear(); }
-        else { const prefix = { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[key] ?? ""; if (prefix) for (const [k] of [...weixinBindings]) if (k.startsWith(prefix)) weixinBindings.delete(k); }
+        else if (key === "feishu" || key.startsWith("feishu:")) {
+          const botId = key === "feishu" ? "default" : key.slice("feishu:".length);
+          const prefix = `fs:${botId}:`;
+          for (const [k] of [...weixinBindings]) if (k.startsWith(prefix)) weixinBindings.delete(k);
+        }
+        else { const prefix = { dingtalk: "dd:", qq: "qq:" }[key] ?? ""; if (prefix) for (const [k] of [...weixinBindings]) if (k.startsWith(prefix)) weixinBindings.delete(k); }
       }
       await writeBotBindings();
       return channelBotBindings[key];
