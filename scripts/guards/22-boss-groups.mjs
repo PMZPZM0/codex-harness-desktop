@@ -702,15 +702,16 @@ if (state) {
   ok((bossIntroSrc.match(/tone: "(hype|coax|funny|angry|bored)"/g) || []).length >= 40
     && /morning:/.test(bossIntroSrc) && /noon:/.test(bossIntroSrc) && /evening:/.test(bossIntroSrc) && /night:/.test(bossIntroSrc),
     "BOSS 欢迎界面的语气句按早 / 午 / 下午 / 晚 / 深夜分池，且有 40 条以上（用户令：内容太少）");
-  /* 10-27 用户令：「前面都没有加称呼，BOSS、老板之类的」⇒ 每条必须带称呼，且不许有重复句
-     （原话「老是重复轮播一样的语句」）。数据就在源码里，直接数。 */
+  /* 12-31 用户令：「文案也更新一下，这些文案太 low 了」—— 10-27 那套「老板 + 情绪话术」整体重写：
+     不再叫「老板 / BOSS」、不自嘲不油腻；保留「≥40 条、按五时段分池、互不重复」的硬约束（数据就在源码里，直接数）。 */
   {
     const lines = [...bossIntroSrc.matchAll(/\{ text: "([^"]+)", tone: "(hype|coax|funny|angry|bored)" \}/g)];
     const texts = lines.map((m) => m[1]);
     ok(texts.length >= 40
-      && texts.every((t) => /老板|BOSS/.test(t))
-      && new Set(texts).size === texts.length,
-      `BOSS 欢迎界面的情绪句：每条都带「老板 / BOSS」称呼且互不重复（当前 ${texts.length} 条，去重 ${new Set(texts).size}）`);
+      && texts.every((t) => t.length >= 6 && t.length <= 44)
+      && new Set(texts).size === texts.length
+      && !texts.some((t) => /老板|BOSS|锅我背/.test(t)),
+      `BOSS 欢迎界面的情绪句：每条 6~44 字、互不重复、不再用油腻称呼（12-31 用户令「文案太 low」；当前 ${texts.length} 条，去重 ${new Set(texts).size}）`);
     ok(/shuffledIndices/.test(bossIntroSrc),
       "情绪句顺序每时段洗牌（⛔ 别退回固定轮转 —— 第二轮就会被记住，用户报过「老是重复」）");
     /* 10-27 用户令：「还有时间，不同时间进去，语句都要不一样」⇒ 时段键 + 本地记住最近说过的话。 */

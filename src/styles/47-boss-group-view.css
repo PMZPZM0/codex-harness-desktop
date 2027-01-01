@@ -347,124 +347,139 @@
    ⛔ **不做成大卡片**（用户令：「不要复用大卡片样式」）—— 靠留白与字号分层，不靠盒子。
    ⛔ 定位与 `.welcome-state` 同一套（absolute 相对 .timeline-wrap + 下方留 54vh 让位输入框），
       这样两屏的**垂直节奏**一致（内容浮在上半屏、输入框在下半屏），视觉上统一而不雷同。 */
+/* 12-31 视觉升级（用户：「不好看，太 low 了」）：之前是「淡皇冠 + 橙→紫三段渐变标题 + 橙黄渐变主句 + 橙字底纹
+   + 彩色胶囊」五层彩虹堆叠 ⇒ 像活动页。现在收敛为一套克制的层次：
+     ① 背景一抹极淡的琥珀柔光（氛围，不抢内容；语义色 + color-mix，暗色自动跟随）；
+     ② 皇冠收进圆角徽章（渐变底 + 细描边 + 柔光投影），一眼有「头」；
+     ③ 标题改「深色 → 淡琥珀」同色系短渐变 + 宽字距 + 下渐隐细线（去掉橙→紫彩虹）；
+     ④ 主句用正文次级色，核心半句只留淡琥珀「荧光笔下划」（去掉彩色渐变字与实心 marker 底纹）；
+     ⑤ 情绪句从彩色胶囊降为「留白引语条」：小圆点用语气色（五类语义保留），文字近正文色、边框极淡。
+   ⛔ 类名与结构为守卫锚点（.boss-welcome / -mark / -title / -sub / -hero / .boss-mood-*），不得改名或删掉。 */
 .boss-welcome {
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   justify-content: center; align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  /* ⛔ 下留白比普通会话略多（56vh + 28）：BOSS 版内容多一层（三条引导），
-     多留一点才不会被输入框压住；上面留白也给足 ⇒ 皇冠不会被顶栏裁掉。 */
   padding: clamp(20px, 5vh, 56px) 24px calc(56vh + 28px);
   animation: 0.34s cubic-bezier(0.22, 0.61, 0.36, 1) both welcome-in;
   pointer-events: none;
   overflow: hidden;
+  isolation: isolate;
 }
-.boss-welcome > * { pointer-events: auto; }
-/* 大图标：琥珀色皇冠（普通会话是灰蓝 `</>` 水印 ⇒ 一眼可分）。
-   ⛔ 11-20 用户令「这会灰色不好看了，这里字体还是彩色吧」⇒ 本块统一改用**真色板**
-   （`--amber` / `--orange` / `--purple`），不再引 `--ic-*`：那套身份色板 11-18 起按
-   「图标中性」把六色全部改成了 `color-mix(text 76%, accent)`（≈深灰），拿它当大字色必然发灰。 */
+/* 顶部柔光：琥珀 → 透明的径向渐变，一带而过（不抢标题的可读性） */
+.boss-welcome::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: min(640px, 84vw);
+  height: 320px;
+  transform: translate(-50%, -122%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--amber) 20%, transparent), transparent 72%);
+  filter: blur(10px);
+  pointer-events: none;
+  z-index: -1;
+}
+.boss-welcome > * { position: relative; pointer-events: auto; }
+/* 皇冠徽章：圆角方章（渐变底 + 细描边 + 柔光投影），取代原来 64px 半透明裸皇冠 */
 .boss-welcome-mark {
   display: flex; align-items: center; justify-content: center;
-  width: 64px; height: 64px;
+  /* ⛔ flex: none：父级是列向 flex + 大下留白，内容默认会被压缩 ⇒ 徽章高度被压成扁胶囊（实测过）。 */
+  flex: none;
+  width: 60px; height: 60px;
+  border-radius: 20px;
   color: var(--amber);
-  opacity: 0.72;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--amber) 22%, var(--panel)), color-mix(in srgb, var(--orange) 8%, var(--panel)));
+  border: 1px solid color-mix(in srgb, var(--amber) 32%, var(--line-soft));
+  box-shadow: 0 12px 28px -16px color-mix(in srgb, var(--amber) 62%, transparent);
   -webkit-user-select: none; user-select: none;
   pointer-events: none;
   margin: 0;
 }
-/* 大字标题：琥珀 → 橙 → 紫 三段渐变（彩色；三个主题各自的真色板都够饱和）。
-   ⛔ 别换回 `--ic-amber`：那是灰化后的身份色，渐变尾段落到 `--text` 会让整句看起来是黑的。 */
+.boss-welcome-mark svg { width: 28px; height: 28px; }
+/* 大字标题：深色 → 淡琥珀同色系短渐变 + 宽字距 + 下渐隐细线（去掉三段彩虹，安静但有辨识度） */
 .boss-welcome-title {
   margin: 0;
-  font-size: 30px; font-weight: 650; letter-spacing: 0.3px;
-  background: linear-gradient(100deg, var(--amber) 0%, var(--orange) 44%, var(--purple) 100%);
+  font-size: 26px; font-weight: 680; letter-spacing: 1.6px;
+  text-align: center;
+  background: linear-gradient(100deg, var(--text) 36%, color-mix(in srgb, var(--amber) 78%, var(--text)) 100%);
   background-clip: text; -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  /* 兜底：不支持 background-clip:text 时至少是琥珀色，而不是深灰。 */
-  color: var(--amber);
-  text-align: center;
+  /* 兜底：不支持 background-clip:text 时至少是正文色，而不是透明。 */
+  color: var(--text);
 }
-/* 小字副标题：一句说清这条会话干什么（与普通会话 .welcome-sub 同宽同字号 ⇒ 观感一致） */
+.boss-welcome-title::after {
+  content: "";
+  display: block;
+  width: 44px; height: 2px;
+  margin: 8px auto 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--amber) 80%, transparent), transparent);
+}
+/* 小字副标题（也承载主句）：与普通会话 .welcome-sub 同宽同字号 ⇒ 观感一致 */
 .boss-welcome-sub {
   margin: 0; max-width: 560px; text-align: center;
   font-size: 14px; line-height: 1.8; letter-spacing: 0.2px;
   color: var(--muted);
-  /* ⛔ 10-25 用户实测：「一个字换行呢？？」——副标题整句约 455px，而旧 max-width 是 440px，
-     ⇒ 最后一个「环。」被挤到第二行（孤字）。两道保险：
-       ① max-width 放到 560（整句一行装得下，不再为了 15px 之差折行）；
-       ② text-wrap: balance —— 真到窄窗口必须折行时**均分两行**，绝不出现只剩一两个字的孤行。 */
+  /* 窄窗口必须折行时均分两行，绝不出现只剩一两个字的孤行。 */
   text-wrap: balance;
 }
-/* ── 10-27 用户令：「删除当前的三排文字；把这排字号调大、视觉美化，让它醒目突出；
-   下方加一批语气词 / 情绪表达（搞笑 / 哄老板 / 生气 / 无聊），把用户当 BOSS，轮播展示，按早中晚时间」──
-   ① 三步引导清单（.boss-welcome-guide / .boss-welcome-step）**整块删除**，样式一并撤掉；
-   ② 副标题 → 主句「我和我的小伙伴们都准备好了」（21px / 600）：核心半句琥珀高亮（底纹条 = marker 效果）；
-   ③ 主句下面挂一条语气胶囊（5 类语气各一色），5.2s 换一条、淡入上浮。
-   ⛔ 仍然是「图标 / 标题 / 一句主句 / 一条情绪」四层，⛔ 不许长回卡片或多段说明。 */
+/* 主句「我和我的小伙伴们都准备好了」：去掉橙→琥珀→紫渐变字，用正文次级色 + 后半句淡琥珀高亮 */
 .boss-welcome-hero {
-  margin: 2px 0 0;
+  margin: 8px 0 0;
   max-width: 620px;
-  /* ⛔ 21px 起步：实测 1.55vw 在 1080 宽窗口只落到 17px（clamp 下界被吃到）⇒ 用户要的「字号调大」不成立。
-     改成 1.9vw 后：1080 宽 ≈ 20.5px，窄窗仍有 18px 下限、超宽屏封顶 22px。 */
   font-size: clamp(18px, 1.9vw, 22px);
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.55;
-  letter-spacing: 0.3px;
-  /* 11-20 用户令：整句要彩色（原来 color: var(--text) ⇒ 通体深灰）。
-     与标题同一套三段渐变，但起点更「金」一点，两行叠着看不腻。 */
-  background: linear-gradient(100deg, var(--orange) 0%, var(--amber) 46%, var(--purple) 100%);
-  background-clip: text; -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: var(--amber);
+  letter-spacing: 0.4px;
+  color: color-mix(in srgb, var(--text) 76%, var(--muted));
+  background: none;
+  -webkit-text-fill-color: currentColor;
 }
-/* 后半句：琥珀 marker 底纹（纯 CSS 背景条，不引入渐变元素、不额外套盒子）。
-   ⛔⛔ 父级 `.boss-welcome-hero` 用了 background-clip:text + `-webkit-text-fill-color: transparent`，
-      那个 fill-color **会被子元素继承** ⇒ 这里必须显式还原成实色，否则这半句只剩底纹、字看不见。 */
+/* 核心半句：加深到正文色 + 淡琥珀「荧光笔下划」（纯背景渐变条，不额外套盒子、不加实心 marker） */
 .boss-hero-strong {
-  padding: 0 3px;
+  padding: 0 2px;
   border-radius: 4px;
-  color: var(--orange);
-  -webkit-text-fill-color: var(--orange);
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--amber) 34%, transparent),
-    color-mix(in srgb, var(--amber) 16%, transparent)
-  );
-  background-repeat: no-repeat;
-  background-size: 100% 40%;
-  background-position: 0 94%;
+  color: var(--text);
+  font-weight: 650;
+  -webkit-text-fill-color: currentColor;
+  background-image: linear-gradient(transparent 64%, color-mix(in srgb, var(--amber) 26%, transparent) 64%);
 }
-/* 语气胶囊：固定高度容器 ⇒ 换条时整块不跳高（换行句也不会把输入框顶下去） */
+/* 情绪句容器：固定高度 ⇒ 换条时不跳高（换行句也不会把输入框顶下去） */
 .boss-welcome-mood {
   display: flex; align-items: center; justify-content: center;
   min-height: 32px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
-/* 语气胶囊：固定高度容器 ⇒ 换条时整块不跳高（换行句也不会把输入框顶下去）。
-   ⛔ 10-27 用户令：「前面这个情绪怎么还有标签，不要展示这个」⇒ 没有分类小标签了，
-      情绪只靠**胶囊配色 + 句子**表达：文字直接用语气色（与正文混到可读），边框同色淡染。 */
+/* 情绪句：留白引语条 —— 极淡底 + 极淡边框 + 语气色小圆点；文字近正文色（五类语气语义由圆点色承担） */
 .boss-mood {
-  display: inline-flex; align-items: center;
+  display: inline-flex; align-items: center; gap: 9px;
   max-width: min(560px, 86vw);
-  padding: 6px 15px;
-  border: 1px solid color-mix(in srgb, var(--mood, var(--amber)) 52%, var(--line-soft));
+  padding: 7px 16px 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--line-soft) 92%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--mood, var(--amber)) 12%, var(--panel));
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
   font-size: 13px; line-height: 1.5;
-  /* 86% 语气色 + 14% 正文色：11-20 用户令「字体还是彩色吧」⇒ 压到 62% 时整条看着像灰字，
-     这里留一点点正文色只为在极亮 / 极暗底上不刺眼，色相仍一眼可辨。 */
-  color: color-mix(in srgb, var(--mood, var(--amber)) 86%, var(--text));
+  color: color-mix(in srgb, var(--text) 74%, var(--muted));
   animation: boss-mood-in 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
+.boss-mood::before {
+  content: "";
+  flex: none;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--mood, var(--amber));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mood, var(--amber)) 15%, transparent);
+}
 .boss-mood-text { min-width: 0; text-wrap: pretty; }
-/* 五类语气一色（⛔ 全部取自真色板，别用灰化的 `--ic-*`）：
+/* 五类语气一色（真色板；只作用于圆点，不再把整句染成彩字）：
    元气=琥珀（BOSS 主色）· 哄老板=粉（红混紫）· 搞笑=紫 · 生气=红 · 无聊=青 */
 .boss-mood-hype { --mood: var(--amber); }
 .boss-mood-coax { --mood: color-mix(in srgb, var(--red) 52%, var(--purple)); }
 .boss-mood-funny { --mood: var(--purple); }
 .boss-mood-angry { --mood: var(--red); }
 .boss-mood-bored { --mood: var(--cyan); }
+
 @keyframes boss-mood-in {
   from { opacity: 0; transform: translateY(4px) scale(0.985); }
   to { opacity: 1; transform: none; }

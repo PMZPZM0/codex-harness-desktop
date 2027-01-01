@@ -603,7 +603,7 @@ export function MainStageTimeline({ app }: { app: HarnessAppApi }) {
                      普通会话仍走 welcome-state，这里两者互不影响。 */}
                   {isEmpty && !isBossEmpty ? (
                     <div className="welcome-state">
-                      <div className="welcome-mark"><Code2 strokeWidth={0.5} size={96} /></div>
+                      <div className="welcome-mark"><Code2 strokeWidth={1.5} size={28} /></div>
                       <h1 className="welcome-greet">{greeting}</h1>
                       <p className="welcome-sub">{greetSub}</p>
                       {/* 12-30 用户令：首页不管怎么切换三键都在（普通会话 / 协作模式 / 进入群聊）；

@@ -598,14 +598,23 @@
   animation: 0.34s cubic-bezier(0.22, 0.61, 0.36, 1) both welcome-in;
   display: flex;
   pointer-events: none;
+  /* 12-31 视觉升级（用户：「普通会话的那个选项也美化一下界面和文案」）：与协作模式欢迎页同一套语言 ——
+     顶部一抹极淡的品牌蓝柔光 + 圆角徽章 + 深色→蓝短渐变标题 + 下渐隐细线；副语去 emoji、更短更克制。 */
+  isolation: isolate;
 }
-/* 常见视口（850vh 以下，含最普遍的 800/768 窗口）：mark 水印占 96px 且挤不下，摘掉。
-   54% 输入框时，含水印内容底 242 ≤ 54%vh-90 → vh≥615 也安全，故摘水印主要是留视觉空间 */
-@media (max-height: 849px) {
-  .welcome-mark {
-    display: none;
-  }
+.welcome-state::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: min(640px, 84vw);
+  height: 320px;
+  transform: translate(-50%, -118%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--link) 18%, transparent), transparent 72%);
+  filter: blur(10px);
+  pointer-events: none;
+  z-index: -1;
 }
+.welcome-state > * { position: relative; }
 /* 矮窗口（660vh 以下）：输入框下移到 60%，拉开与欢迎内容的距离。
      56% 时内容底 ≈ 27vh+74，输入框顶 = 56vh-90：vh≥565 恒安全；
      textarea 撑开半高可能到 100+，取 660 断点下移输入框更有缓冲 */
@@ -654,41 +663,77 @@
 .timeline .turn-group {
   animation: 0.3s cubic-bezier(0.22, 0.61, 0.36, 1) both turn-appear;
 }
+/* 12-31：96px 半透明大水印 → 60px 圆角徽章（品牌蓝系渐变底 + 细描边 + 柔光投影），与协作模式皇冠徽章同构 */
 .welcome-mark {
-  /* 空态清爽化：默认隐藏大水印（视觉减负）。原 absolute 定位会跳出 welcome-state，
-     改 normal flow 排在主问候正上方。 */
-  display: none;
-  color: var(--text);
-  opacity: 0.07;
-  -webkit-user-select: none;
-  user-select: none;
-  pointer-events: none;
-  width: 96px;
-  height: 96px;
-  max-height: 120px;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 20px;
   margin: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--link);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--link) 20%, var(--panel)), color-mix(in srgb, var(--link) 8%, var(--panel)));
+  border: 1px solid color-mix(in srgb, var(--link) 30%, var(--line-soft));
+  box-shadow: 0 12px 28px -16px color-mix(in srgb, var(--link) 60%, transparent);
+  -webkit-user-select: none;
+  user-select: none;
+  pointer-events: none;
   position: static;
 }
+.welcome-mark svg { width: 28px; height: 28px; }
 .welcome-greet {
-  /* 品牌渐变文字：从 --link 派生，深浅主题都自然；沿用项目 shimmer-text 的
-     background-clip 模式（styles.css 2299-2315） */
+  /* 12-31：深色 → 品牌蓝的同色系短渐变（去掉原来整句蓝渐变）+ 宽字距 + 下渐隐细线 */
   background: linear-gradient(
     100deg,
-    var(--link) 0%,
-    color-mix(in srgb, var(--link) 45%, var(--text)) 55%,
-    var(--text) 100%
+    var(--text) 36%,
+    color-mix(in srgb, var(--link) 78%, var(--text)) 100%
   );
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   color: var(--text);
   margin: 0;
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: 0.3px;
+  font-size: 26px;
+  font-weight: 680;
+  letter-spacing: 1.2px;
+  text-align: center;
+}
+.welcome-greet::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin: 8px auto 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--link) 75%, transparent), transparent);
+}
+/* 副语（12-31 丰富美化）：从裸文本 → 与协作模式情绪句同款的「留白引语条」——
+   极淡底 + 极淡边框 + 品牌蓝小圆点；文案本身已去 emoji、缩短，按时段 5×14 条轮换（记住上一条不连撞）。 */
+.welcome-state .welcome-sub {
+  display: inline-block;
+  max-width: min(560px, 86vw);
+  padding: 7px 16px;
+  border: 1px solid color-mix(in srgb, var(--line-soft) 92%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: 0.2px;
+  color: color-mix(in srgb, var(--text) 74%, var(--muted));
+  text-wrap: pretty;
+}
+.welcome-state .welcome-sub::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--link);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 15%, transparent);
+  vertical-align: 2px;
 }
 .welcome-main {
   flex-direction: column;

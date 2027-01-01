@@ -27,8 +27,15 @@
  *        顺序每池开局洗牌（顺序轮转在第二轮就会被记住 ⇒ 用户感觉「老是重复」）。
  *   ⑥ 「还有时间，不同时间进去，语句都要不一样」⇒ 时段键 + localStorage 记「本时段最近说过的 8 条」，
  *      开局把说过的排到队尾 ⇒ 换个时间点进来不会撞上刚才那句，同一时段内也要轮完十几条才回头。
- *    ⛔ 情绪句只做「叫老板 + 给情绪」这一件事，不许写成功能说明（要的是氛围，不是第二份引导）。
+ *    ⛔ 情绪句只做「给情绪」这一件事，不许写成功能说明（要的是氛围，不是第二份引导）。
  *    ⛔ 轮播必须尊重 `prefers-reduced-motion`：关动画且**不自动翻**（否则会晃到阅读障碍 / 光敏用户）。
+ *
+ * ── 12-31 文案改版（用户：「文案也更新一下，这些文案太 low 了」）──
+ *    旧文案（「我和我的小伙伴们都准备好了」/「老板，您吃您的，锅我背，功劳您领」）油腻、谄媚、土味
+ *    ⇒ 全部重写：**不叫「老板」、不装可爱、不自嘲**，用平等的「你」；按时间段给氛围，
+ *      句子本身要成立（对时间有用、对人有分寸），而不是堆情绪词。
+ *      · 主句：你说方向，团队负责到底；
+ *      · 五池仍按时间分（早 / 午 / 下午 / 晚 / 深夜），每池 14 条（共 70 条）、互不重复。
  */
 import { Crown } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -45,69 +52,84 @@ type Mood = { text: string; tone: MoodTone };
  *     ⛔ 不是任务说明（那是欢迎界面下半截输入框的事）。 */
 const MOODS: Record<"morning" | "noon" | "afternoon" | "evening" | "night", Mood[]> = {
   morning: [
-    { text: "老板早，今天想先砍哪块活儿？", tone: "coax" },
-    { text: "BOSS，早会我替您开，您只管说一句「干这个」", tone: "funny" },
-    { text: "老板，咖啡我替您省了，精神我来提，人都点好名了", tone: "hype" },
-    { text: "老板，您今天这状态，看着就像要赢", tone: "hype" },
-    { text: "BOSS，您慢慢看消息，今天的活儿我已经摆上桌", tone: "coax" },
-    { text: "老板，全员到齐，就等您一句「开干」", tone: "hype" },
-    { text: "老板，晨会那套流程我替您念，您负责点头", tone: "funny" },
-    { text: "BOSS，先把最烦的那件给我，剩下的您就轻了", tone: "coax" },
-    { text: "老板，您负责英明，我负责把英明执行到底", tone: "hype" },
-    { text: "老板，谁大早上给您添堵？报名字，我去处理", tone: "angry" },
-    { text: "BOSS，早上第一杯水喝了没？这事我也管", tone: "bored" },
+    { text: "早，今天先挑最值钱的那件事做。", tone: "hype" },
+    { text: "清单已摊开，先做哪件你说了算。", tone: "coax" },
+    { text: "早上的注意力最贵，别花在杂事上。", tone: "hype" },
+    { text: "昨天的已归档，今天从零开始也不迟。", tone: "coax" },
+    { text: "先定目标，再谈方法——今天也这样。", tone: "hype" },
+    { text: "有些事今天做完，明天会轻松很多。", tone: "coax" },
+    { text: "慢一点开始没关系，方向对就行。", tone: "coax" },
+    { text: "一杯咖啡的时间，够把今天的重点想清。", tone: "funny" },
+    { text: "今天有三件事要做？先挑一件完成。", tone: "hype" },
+    { text: "先把今天最重要的一件事写下来。", tone: "hype" },
+    { text: "上午不做完也没关系，但要先开始。", tone: "coax" },
+    { text: "待办很多的时候，先删一半再排序。", tone: "bored" },
+    { text: "早晨的脑子最清醒，难题放这时候。", tone: "hype" },
+    { text: "开工之前，先问一句：今天做到哪算完？", tone: "coax" },
   ],
   noon: [
-    { text: "老板，午饭时间，活我先盯着，您去吃饭", tone: "coax" },
-    { text: "BOSS，这个点适合听好消息——要我汇报吗？", tone: "funny" },
-    { text: "老板，您困，我干活，分工非常公平", tone: "bored" },
-    { text: "BOSS，吃完回来点单，我这儿一直热着", tone: "coax" },
-    { text: "老板，午休我不是偷懒，是在攒灵感", tone: "bored" },
-    { text: "BOSS，饭点谈工作不礼貌，那我等您吃完再说", tone: "funny" },
-    { text: "老板，下午的仗我先布好，您只管进场", tone: "hype" },
-    { text: "老板，眯二十分钟也行，出事我顶着", tone: "coax" },
-    { text: "BOSS，上午您已经够拼了，剩下半天有我", tone: "coax" },
-    { text: "老板，您吃您的，锅我背，功劳您领", tone: "funny" },
-    { text: "BOSS，吃饱了再赢，别空着肚子打仗", tone: "hype" },
+    { text: "午饭先吃，活儿不会跑。", tone: "coax" },
+    { text: "休息也是进度的一部分。", tone: "coax" },
+    { text: "这个点适合慢一点，让思路归位。", tone: "bored" },
+    { text: "午休不必愧疚，产出靠的是节奏。", tone: "coax" },
+    { text: "时间过半，重要的还没做就先做重要的。", tone: "hype" },
+    { text: "先歇十分钟，回来再决定优先级。", tone: "coax" },
+    { text: "正午的光，适合把复杂的事想简单。", tone: "funny" },
+    { text: "吃完这顿，下午继续。", tone: "coax" },
+    { text: "别硬扛，困的时候决策最贵。", tone: "bored" },
+    { text: "把上午的结论留一句话给我，下午接着用。", tone: "coax" },
+    { text: "午饭后第一件事：挑一件最想推进的。", tone: "hype" },
+    { text: "中午别回太多消息，先留点安静给自己。", tone: "bored" },
+    { text: "去楼下走五分钟，回来会清醒很多。", tone: "coax" },
+    { text: "吃慢一点，下午的节奏从这顿饭开始。", tone: "funny" },
   ],
   afternoon: [
-    { text: "老板，下午茶时间，顺手批我两件事？", tone: "coax" },
-    { text: "BOSS，进度我盯得比猫还紧，您放心摸鱼", tone: "funny" },
-    { text: "老板，又到「今天能不能下班」哲学时间——活儿交给我", tone: "bored" },
-    { text: "BOSS，谁惹您了？说名字，我让专家去说理", tone: "angry" },
-    { text: "老板，有点困？我把活拆小了，您每批一块都很快", tone: "hype" },
-    { text: "BOSS，这个点的会我替您开，纪要我也替您写", tone: "funny" },
-    { text: "老板，您在等下班，我在等您派活，谁更急？", tone: "bored" },
-    { text: "BOSS，累了就说一声，节奏我给您调慢", tone: "coax" },
-    { text: "老板，今天还剩两小时，够干一件大事", tone: "hype" },
-    { text: "老板，您上一版方案我复盘过，是真的稳", tone: "coax" },
-    { text: "BOSS，您一叹气我就知道该加速，已经加上了", tone: "funny" },
-    { text: "老板，这破流程我看着都烦，要不我替您改？", tone: "angry" },
+    { text: "下午适合处理最需要专注的事。", tone: "hype" },
+    { text: "进度卡住了？换个切法试试。", tone: "coax" },
+    { text: "离收工还有几小时，够完成一件大事。", tone: "hype" },
+    { text: "比起加班，更值得的是把方向调对。", tone: "bored" },
+    { text: "难的那部分，先写下来就简单了一半。", tone: "hype" },
+    { text: "今天剩下的时间，优先清掉最烦的那件。", tone: "hype" },
+    { text: "别和流程较劲，结果才是目标。", tone: "bored" },
+    { text: "节奏慢下来，错误就少一点。", tone: "coax" },
+    { text: "你的时间值钱，先花在重要的事上。", tone: "coax" },
+    { text: "下午三点后适合处理要动脑的事。", tone: "hype" },
+    { text: "给最难的那件事留出完整的一小时。", tone: "hype" },
+    { text: "拖了三天的那件事，今天要不要解决它？", tone: "bored" },
+    { text: "批量回消息、批量改文档——省下的时间很实在。", tone: "coax" },
+    { text: "一份草稿胜过十页空想，先写出来。", tone: "funny" },
   ],
   evening: [
-    { text: "老板，晚上好，该收尾了，剩下的我来", tone: "coax" },
-    { text: "BOSS，夜里灵感多，您想要点野的还是一板一眼的？", tone: "hype" },
-    { text: "老板，加班费我不要，成就感我拿走", tone: "funny" },
-    { text: "BOSS，这个点还留着，是真爱，也可能是 KPI", tone: "bored" },
-    { text: "老板，再拖下去，我可要替您拍板了", tone: "angry" },
-    { text: "BOSS，今天就到这儿吧，收尾的活交给我", tone: "coax" },
-    { text: "老板，您去吃饭，我在这儿盯进度绝不打瞌睡", tone: "funny" },
-    { text: "BOSS，晚上人少事少，正适合干票大的", tone: "hype" },
-    { text: "老板，这一天您够累了，剩下我兜着", tone: "coax" },
-    { text: "BOSS，天都黑了，您还想跟需求较劲？", tone: "bored" },
-    { text: "老板，今天干成的事，值得给自己记一功", tone: "hype" },
+    { text: "今天做完的，记得给自己记一笔。", tone: "coax" },
+    { text: "晚上的时间适合收尾，不适合开新战场。", tone: "bored" },
+    { text: "剩下的可以明天做，不必今晚硬撑。", tone: "coax" },
+    { text: "复盘五分钟，明天少走一小时弯路。", tone: "hype" },
+    { text: "好的一天，需要一个干净的收尾。", tone: "coax" },
+    { text: "灯还亮着，说明事情在往前走。", tone: "coax" },
+    { text: "今天到此为止，也算一种完成。", tone: "bored" },
+    { text: "把没做完的写下来，然后去休息。", tone: "coax" },
+    { text: "晚上适合做决定吗？睡一觉再说。", tone: "funny" },
+    { text: "今天最值得记下来的一件事是什么？", tone: "coax" },
+    { text: "把明天要做的第一件事，现在就写下来。", tone: "hype" },
+    { text: "今天做到六成就够了，剩下明天补。", tone: "coax" },
+    { text: "晚上不启动新任务，只收尾。", tone: "bored" },
+    { text: "离开电脑前，把最后一点做完。", tone: "funny" },
   ],
   night: [
-    { text: "老板，该睡了，剩下的我盯通宵", tone: "coax" },
-    { text: "BOSS，凌晨的效率靠狠，不靠熬——要不明天？", tone: "bored" },
-    { text: "老板，您再不睡，我就要生气了", tone: "angry" },
-    { text: "BOSS，深夜派活我照单全收，但明天记得体检", tone: "funny" },
-    { text: "老板，这个点还在线的老板，值得配一整套专家团", tone: "hype" },
-    { text: "BOSS，我值夜班，您值睡眠，分工就这样", tone: "coax" },
-    { text: "老板，这个点还派活，只有我陪着您——不感动吗", tone: "bored" },
-    { text: "BOSS，明天的事明天赢，今晚先睡", tone: "coax" },
-    { text: "老板，您熬夜我劝不住，那我只能陪您熬得漂亮点", tone: "funny" },
-    { text: "BOSS，睡前把明天的第一件事告诉我，我替您排好", tone: "coax" },
+    { text: "夜深了，先睡。明天的事明天赢。", tone: "coax" },
+    { text: "熬夜换来的效率，通常不算高。", tone: "bored" },
+    { text: "这个点还醒着，说明你白天够拼了。", tone: "coax" },
+    { text: "把明天的第一件事写下来，然后去休息。", tone: "coax" },
+    { text: "深夜适合放空，不适合做决定。", tone: "bored" },
+    { text: "休息不是偷懒，是明天的一部分。", tone: "coax" },
+    { text: "关掉屏幕，明天继续。", tone: "coax" },
+    { text: "别担心进度，睡眠也是续航。", tone: "coax" },
+    { text: "夜里的灵感留到明天，会更有用。", tone: "funny" },
+    { text: "明天的事，交给明天的你和我。", tone: "coax" },
+    { text: "夜里做决定，往往成本最高。", tone: "bored" },
+    { text: "把待办关掉，睡眠打开。", tone: "funny" },
+    { text: "要是还在忙，至少先把水喝了。", tone: "coax" },
+    { text: "最难的题留给白天，夜里只负责休息。", tone: "coax" },
   ],
 };
 
@@ -204,12 +226,11 @@ export function BossThreadIntro({ modeSwitch }: { modeSwitch?: ReactNode } = {})
 
   return (
     <div className="boss-welcome">
-      <div className="boss-welcome-mark"><Crown size={64} strokeWidth={0.7} /></div>
+      <div className="boss-welcome-mark"><Crown size={28} strokeWidth={1.5} /></div>
       <h1 className="boss-welcome-title">协作模式</h1>
-      {/* 主句（由原来的小字副标题升级）：核心半句琥珀高亮 + 一条底光，视线落点在这里。
-          10-27 用户定稿：「我和我的小伙伴们都准备好了」 ⇒ 比书面语的「我负责统筹规划…」更像人说话。 */}
+      {/* 主句：核心半句淡琥珀高亮（12-31 用户：「文案太 low」⇒ 重写为平等、克制的「你说方向，团队负责到底」）。 */}
       <p className="boss-welcome-sub boss-welcome-hero">
-        我和我的<span className="boss-hero-strong">小伙伴们都准备好了</span>
+        你说方向，<span className="boss-hero-strong">团队负责到底</span>
       </p>
       {/* 情绪句轮播：按时段挑池、洗牌后 9 秒一条；key 带 index ⇒ 每次换条都重放淡入动画。 */}
       <div className="boss-welcome-mood">
