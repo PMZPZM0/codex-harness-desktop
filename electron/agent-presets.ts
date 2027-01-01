@@ -28,6 +28,7 @@ import {
   AGENT_PRESET_NAME_MAX,
   AGENT_PRESET_PERSONA_MAX,
   AGENT_PRESET_SOUL_SLUG_MAX,
+  agentPresetTypeOf,
   expertSourceKeysOf,
   normalizeAgentPreset,
   normalizeAgentSkillNames,
@@ -171,7 +172,8 @@ async function upsertPresetInList(
   /* 批量 upsert（01-01）：没给 id、且已有「同名同类型」的预设 ⇒ 更新那一条（与 subagent_save「同 name 即更新」一致）。 */
   if (!wantsId && opts.upsertByName !== false) {
     const wantName = String(input?.name ?? "").trim().slice(0, AGENT_PRESET_NAME_MAX);
-    const wantType = String(input?.type ?? "codex").trim() || "codex";
+    /* 01-01 类型即引擎：type 缺省时按 engine 推断（CLI 引擎 id ⇒ cli；否则 codex），与 normalizeAgentPreset 同口径。 */
+    const wantType = agentPresetTypeOf(input?.type, input?.engine);
     existing = wantName ? items.find((entry) => entry.name === wantName && entry.type === wantType) : undefined;
   }
   const id = existing?.id ?? (wantsId || `agent:${randomUUID()}`);

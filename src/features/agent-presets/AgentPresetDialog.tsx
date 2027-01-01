@@ -1,11 +1,11 @@
 /**
- * 新建 / 编辑智能体弹窗（12-26）。
+ * 新建 / 编辑智能体弹窗（12-26；01-01 用户令「类型即引擎」）。
  *
- * 三类（按类型动态展示字段）：
- *   · Codex 引擎智能体 —— 名称 / 描述 / 头像 / 引擎（默认 Codex，可改选现有 CLI 引擎）
- *   · 专家智能体       —— 名称 / 描述 / 专家来源（必填，选专家中心里的专家；头像跟随专家中心）/ 引擎
- *   · CLI 引擎智能体   —— 名称 / 描述 / 头像 / 引擎（必填，只能从本机 CLI 智能体里选）
- * 校验：必填项 + 专家来源合法性 + 引擎合法性（口径 = lib/agent-presets.mjs 的 validateAgentPreset，与主进程同源）。
+ * 三类（按类型动态展示字段；类型决定引擎，⛔ 不再出现「Codex 引擎智能体 · Claude Code」这种错配）：
+ *   · Codex 引擎智能体 —— 名称 / 描述 / 头像；引擎固定 Codex 引擎（只读展示，不给下拉）
+ *   · 专家智能体       —— 名称 / 描述 / 专家来源（必填，选专家中心里的专家；头像跟随专家中心）/ 引擎（默认 Codex，可改选本机 CLI 引擎）
+ *   · CLI 引擎智能体   —— 名称 / 描述 / 头像 / 引擎（必填，只能从本机 CLI 引擎里选）
+ * 切换类型时用 `defaultEngineFor` 把引擎强制归位；保存仍走 `validateAgentPreset`（lib/agent-presets.mjs，与主进程同源）。
  */
 import { useMemo, useState } from "react";
 import { Bot } from "lucide-react";
@@ -44,36 +44,30 @@ export type AgentPresetDialogProps = {
 /** 新建 / 编辑智能体弹窗：三类动态字段 + 必填项 / 专家来源 / 引擎合法性校验，保存走 agentpresets:save。 */
 export function AgentPresetDialog({ initial, experts, cliAgents, onSaved, onClose }: AgentPresetDialogProps) {
   const editing = Boolean(initial?.id);
+  const cliIds = useMemo(() => cliAgents.map((entry) => entry.id), [cliAgents]);
   const [type, setType] = useState<AgentPresetType>(initial?.type ?? "codex");
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [avatarSeed, setAvatarSeed] = useState(() => initial?.avatarSeed || AGENT_AVATAR_SEEDS[Math.floor(Math.random() * AGENT_AVATAR_SEEDS.length)]);
   const [expertKey, setExpertKey] = useState(() => expertSourceKeyOf(initial?.expertSource) || "");
-  const [engine, setEngine] = useState(initial?.engine ?? "codex");
+  const [engine, setEngine] = useState(() => defaultEngineFor(initial?.type ?? "codex", initial?.engine ?? "", cliAgents, cliIds));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   const expertOptions = useMemo(() => expertSourceOptions(experts), [experts]);
   const expertHit = useMemo(() => findExpertSource(experts, parseExpertSourceKey(expertKey)), [experts, expertKey]);
-  const cliIds = useMemo(() => cliAgents.map((entry) => entry.id), [cliAgents]);
   const engineOptions = useMemo(() => {
     const cliOptions = cliAgents.map((entry) => ({ value: entry.id, label: `${entry.name}${entry.installed ? "" : "（未安装）"}` }));
     if (type === "cli") return cliOptions;
     return [{ value: "codex", label: "Codex 引擎（默认）" }, ...cliOptions];
   }, [cliAgents, type]);
-  const engineLabel = agentPresetEngineLabel(engine, cliAgents);
+  const engineLabel = type === "codex" ? "Codex 引擎" : agentPresetEngineLabel(engine, cliAgents);
 
   const pickType = (next: AgentPresetType) => {
     setError("");
     setType(next);
-    setEngine((cur) => {
-      if (next === "cli") {
-        if (cur && cur !== "codex" && cliIds.includes(cur)) return cur;
-        const first = cliAgents.find((entry) => entry.installed) ?? cliAgents[0];
-        return first?.id ?? "";
-      }
-      return cur && cur !== "" ? cur : "codex";
-    });
+    /* 01-01 类型即引擎：切类型时引擎跟着归位（切回 Codex 引擎智能体 ⇒ 引擎回到 codex，⛔ 不再残留之前选的 CLI）。 */
+    setEngine((cur) => defaultEngineFor(next, cur, cliAgents, cliIds));
   };
 
   const pickExpert = (key: string) => {
@@ -96,7 +90,8 @@ export function AgentPresetDialog({ initial, experts, cliAgents, onSaved, onClos
       description,
       avatarSeed: type === "expert" ? "" : avatarSeed,
       expertSource: type === "expert" ? parseExpertSourceKey(expertKey) : null,
-      engine,
+      /* 01-01 类型即引擎：Codex 引擎智能体固定提交 codex（与只读展示一致）。 */
+      engine: type === "codex" ? "codex" : engine,
     };
     const check = validateAgentPreset(draft, { cliIds, experts: expertSourceKeysOf(experts) });
     if (!check.ok) {
@@ -161,10 +156,17 @@ export function AgentPresetDialog({ initial, experts, cliAgents, onSaved, onClos
               <span>名称<em>必填</em></span>
               <input value={name} maxLength={AGENT_PRESET_NAME_MAX} onChange={(event) => { setError(""); setName(event.target.value); }} placeholder="例如：小Q 编码助手 / 架构评审专家" />
             </label>
-            <label>
-              <span>引擎<em>{type === "cli" ? "必选 CLI 引擎" : "默认 Codex 引擎；可改选 CLI"}</em></span>
-              <AppSelect value={engine} onChange={(value) => { setError(""); setEngine(value); }} options={engineOptions} ariaLabel="执行引擎" />
-            </label>
+            {type === "codex" ? (
+              <div className="cli-agent-form-field">
+                <span>引擎<em>由类型决定</em></span>
+                <div className="cli-agent-form-locked" title="Codex 引擎智能体固定由 Codex 引擎执行；要走本机 CLI 引擎，请把类型改成「CLI 引擎智能体」或「专家智能体」">Codex 引擎</div>
+              </div>
+            ) : (
+              <label>
+                <span>引擎<em>{type === "cli" ? "必选 CLI 引擎" : "默认 Codex 引擎；可改选 CLI"}</em></span>
+                <AppSelect value={engine} onChange={(value) => { setError(""); setEngine(value); }} options={engineOptions} ariaLabel="执行引擎" />
+              </label>
+            )}
             <label className="wide">
               <span>描述</span>
               <textarea
@@ -225,6 +227,14 @@ export function AgentPresetDialog({ initial, experts, cliAgents, onSaved, onClos
       </div>
     </SettingsDialog>
   );
+}
+
+/** 某类型对应的引擎（01-01「类型即引擎」）：codex 型固定 codex；cli 型 = 保留合法 CLI 或第一个已安装 CLI；expert 型 = 保留合法 CLI，否则 codex。 */
+function defaultEngineFor(type: AgentPresetType, current: string, cliAgents: AgentPresetDialogProps["cliAgents"], cliIds: string[]): string {
+  if (type === "codex") return "codex";
+  const keep = current && current !== "codex" && cliIds.includes(current) ? current : "";
+  if (type === "cli") return keep || (cliAgents.find((entry) => entry.installed) ?? cliAgents[0])?.id || "";
+  return keep || "codex";
 }
 
 /** 弹窗里的头像预览草稿（不落盘）。 */

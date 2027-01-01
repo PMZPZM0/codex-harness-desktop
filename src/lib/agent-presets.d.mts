@@ -45,6 +45,8 @@ export function findExpertSource(teams: unknown, source: AgentPresetExpertSource
 export function filterExpertTeamsByPresets(teams: unknown, presets: unknown): Array<Record<string, unknown>>;
 export function expertSourceOptions(teams: unknown): Array<{ value: string; label: string }>;
 export function normalizeAgentPreset(raw: unknown): AgentPreset | null;
+/** 类型与引擎的归一口径：显式 type 原样返回；缺省时给了 CLI 引擎 id ⇒ cli，否则 codex。 */
+export function agentPresetTypeOf(rawType: unknown, engine: unknown): string;
 export function validateAgentPreset(
   raw: unknown,
   context?: { cliIds?: string[]; experts?: string[] },

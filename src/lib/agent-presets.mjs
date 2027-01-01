@@ -2,9 +2,10 @@
  * 「新建智能体」（智能体预设 / AgentPreset）的纯函数层（12-26）。
  *
  * 三类（用户令）：
- *   · codex  —— 默认 Codex 引擎智能体（默认引擎 codex；可改选其它本机 CLI 引擎）
- *   · expert —— 专家智能体（引用专家中心里的某个专家/团成员；头像跟随专家中心自动同步）
+ *   · codex  —— Codex 引擎智能体（01-01 用户令「类型即引擎」：引擎固定 codex，⛔ 不能挂 CLI 引擎）
+ *   · expert —— 专家智能体（引用专家中心里的某个专家/团成员；头像跟随专家中心自动同步；引擎默认 codex，可改选本机 CLI 引擎）
  *   · cli    —— CLI 引擎智能体（必须选一个本机 CLI 引擎）
+ * 类型与引擎的归一口径 = `agentPresetTypeOf` + `normalizeAgentPreset`（缺省 type 按 engine 推断；codex 型强制 codex 引擎）。
  *
  * 存放在主进程 `<userData>/agent-presets.json`（`electron/agent-presets.ts` 读写），
  * 渲染层（主界面智能体切换器 / 设置页「智能体管理」/ 专家选择区域）共用本模块做校验与派生展示。
@@ -144,12 +145,26 @@ export function expertSourceOptions(teams) {
 }
 
 /**
+ * 类型与引擎的一致性归一口径（01-01 用户令：「选 codex 引擎就是 codex 引擎，其他就是 cli 引擎」）：
+ *   · 显式 type（codex / expert / cli）原样返回（是否合法由 `isAgentPresetType` 判）；
+ *   · 缺省 type → 按 engine 推断：给了 CLI 引擎 id ⇒ cli，否则 codex。
+ * `normalizeAgentPreset` 与批量 upsert 的同名匹配（electron/agent-presets.ts）共用这一份。
+ */
+export function agentPresetTypeOf(rawType, engine) {
+  const t = text(rawType, 20);
+  if (t) return t;
+  const e = text(engine, 80);
+  return e && e !== "codex" ? "cli" : "codex";
+}
+
+/**
  * 归一一条智能体预设（⛔ 不判合法性：来源/引擎存在性由 `validateAgentPreset` 用实时目录判）。
  * 脏数据返回 null（非对象 / 类型不在三类里）。
  */
 export function normalizeAgentPreset(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const type = text(raw.type, 20);
+  const engineRaw = text(raw.engine, 80);
+  const type = agentPresetTypeOf(raw.type, engineRaw);
   if (!isAgentPresetType(type)) return null;
   const source = raw.expertSource && typeof raw.expertSource === "object"
     ? (() => {
@@ -157,7 +172,6 @@ export function normalizeAgentPreset(raw) {
         return parsed;
       })()
     : null;
-  const engineRaw = text(raw.engine, 80);
   return {
     id: text(raw.id, 80),
     type,
@@ -165,7 +179,8 @@ export function normalizeAgentPreset(raw) {
     description: text(raw.description, AGENT_PRESET_DESC_MAX),
     avatarSeed: text(raw.avatarSeed, 40),
     expertSource: type === "expert" ? source : null,
-    engine: engineRaw || (type === "cli" ? "" : "codex"),
+    /* 01-01 类型即引擎：codex 型固定 Codex 引擎（旧数据里挂的 CLI 值在此自愈）；cli 型保留原值交校验；expert 可 codex 或 CLI。 */
+    engine: type === "codex" ? "codex" : (engineRaw || (type === "expert" ? "codex" : "")),
     /* 智能体人格：每个智能体可单独应用一套人格（人格市场按智能体应用时写入；空 = 跟随全局人格）。 */
     soulSlug: text(raw.soulSlug, AGENT_PRESET_SOUL_SLUG_MAX),
     persona: text(raw.persona, AGENT_PRESET_PERSONA_MAX),
@@ -194,7 +209,8 @@ export function validateAgentPreset(raw, context = {}) {
   if (draft.type === "cli") {
     if (!draft.engine || draft.engine === "codex") return { ok: false, field: "engine", error: "CLI 引擎智能体必须选择一个 CLI 引擎" };
     if (!cliIds.has(draft.engine)) return { ok: false, field: "engine", error: "所选 CLI 引擎不存在或已停用，请重新选择" };
-  } else if (draft.engine && draft.engine !== "codex") {
+  } else if (draft.type === "expert" && draft.engine && draft.engine !== "codex") {
+    /* 01-01 类型即引擎：codex 型归一后 engine 恒为 "codex"（传了 CLI 引擎 id 也不生效）；只有 expert 可挂 CLI 引擎。 */
     if (!cliIds.has(draft.engine)) return { ok: false, field: "engine", error: "所选 CLI 引擎不存在或已停用，请重新选择" };
   }
   return { ok: true, preset: draft };

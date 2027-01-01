@@ -522,7 +522,8 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
       if (!row.ok || !row.item) return `✗ 失败：${row.error ?? "未知错误"}${row.field ? `（字段 ${row.field}）` : ""}`;
       const what = row.created ? "已创建" : "已更新";
       const engine = row.item.engine && row.item.engine !== "codex" ? ` · 引擎 ${row.item.engine}` : "";
-      const parts = [`✓ ${what}智能体「${row.item.name}」（${row.item.type}${engine}；id: ${row.item.id}）`];
+      /* 01-01 类型即引擎：回执写明「中文类型 + 引擎 id」，模型与用户都能一眼识别建出来的是什么。 */
+      const parts = [`✓ ${what}智能体「${row.item.name}」（${row.item.type === "cli" ? "CLI 引擎智能体" : row.item.type === "expert" ? "专家智能体" : "Codex 引擎智能体"}${engine}；id: ${row.item.id}）`];
       if (row.filesWritten?.length) parts.push(`写入 ${row.filesWritten.join("、")}`);
       if (row.missingSkills?.length) parts.push(`⚠ 技能库找不到：${row.missingSkills.join("、")}（已写进 AGENTS.md，但没有对应 SKILL.md）`);
       if (row.error) parts.push(`⚠ ${row.error}`);

@@ -69,9 +69,12 @@ test("必填项校验：名称 / 专家来源 / 引擎合法性", () => {
   assert.equal(cliNoEngine.field, "engine");
   const cliBadEngine = validateAgentPreset({ type: "cli", name: "小Q", engine: "gone-cli" }, { cliIds: CLI_IDS, experts: EXPERTS });
   assert.equal(cliBadEngine.field, "engine");
-  // codex / 专家 可选 codex 或现有 CLI 引擎；选不存在的 CLI 要报引擎错
-  const codexBad = validateAgentPreset({ type: "codex", name: "通用助手", engine: "gone-cli" }, { cliIds: CLI_IDS, experts: EXPERTS });
-  assert.equal(codexBad.field, "engine");
+  // 01-01 类型即引擎：codex 型固定 Codex 引擎（传 CLI 引擎 id 也归一为 codex、不生效）；expert 可 codex 或现有 CLI，选不存在的 CLI 要报引擎错
+  const codexCli = validateAgentPreset({ type: "codex", name: "通用助手", engine: "builtin-qwenpaw" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(codexCli.ok, true);
+  assert.equal(codexCli.preset.engine, "codex");
+  const expertBad = validateAgentPreset({ type: "expert", name: "专家甲", expertSource: { teamId: "t1", memberId: "m-1" }, engine: "gone-cli" }, { cliIds: CLI_IDS, experts: EXPERTS });
+  assert.equal(expertBad.field, "engine");
   const okCodex = validateAgentPreset({ type: "codex", name: "通用助手", description: "帮我写文档" }, { cliIds: CLI_IDS, experts: EXPERTS });
   assert.equal(okCodex.ok, true);
   assert.equal(okCodex.preset.engine, "codex");
@@ -85,6 +88,10 @@ test("必填项校验：名称 / 专家来源 / 引擎合法性", () => {
   assert.equal(clipped.preset.name.length, 40);
   assert.equal(clipped.preset.description.length, 300);
   assert.equal(normalizeAgentPreset({ type: "unknown", name: "x" }), null);
+  // 01-01 类型即引擎：type 缺省按 engine 推断（CLI 引擎 id ⇒ cli；否则 codex）；旧数据 codex 型挂的 CLI 引擎读出自愈为 codex
+  assert.equal(normalizeAgentPreset({ name: "甲", engine: "cli-abc" }).type, "cli");
+  assert.equal(normalizeAgentPreset({ name: "甲" }).type, "codex");
+  assert.equal(normalizeAgentPreset({ type: "codex", name: "甲", engine: "cli-abc" }).engine, "codex");
 });
 
 test("可用性与切换器回落判定（来源失效 / CLI 引擎未装 / 已删除）", () => {
@@ -249,4 +256,33 @@ test("批量创建智能体：宿主工具 agent_preset_save 接线（schema / �
   assert.match(presets, /writeAgentFile\(agentId, rel, \{ body: String\(bodyRaw \?\? ""\) \}\)/);
   /* ⛔ 单条保存不吃 upsertByName（保持「编辑弹窗保存」原语义） */
   assert.match(presets, /saveAgentPreset[\s\S]{0,400}upsertByName: false/);
+});
+
+/* 01-01 用户令：「选 codex 引擎就是 codex 引擎 其他就是 cli 引擎，创建出来后，也是识别到是什么」
+   ⇒ 新建弹窗切类型时引擎强制归位（codex 型只读固定 Codex 引擎、不再给下拉）；归一层与批量 upsert 同口径。 */
+test("类型即引擎（01-01）：新建弹窗引擎随类型归位 + 归一/批量按引擎识别类型", () => {
+  const dialog = fs.readFileSync("src/features/agent-presets/AgentPresetDialog.tsx", "utf8");
+  assert.match(dialog, /function defaultEngineFor\(type: AgentPresetType, current: string/);
+  assert.match(dialog, /if \(type === "codex"\) return "codex"/);
+  assert.match(dialog, /const \[engine, setEngine\] = useState\(\(\) => defaultEngineFor\(/);
+  assert.match(dialog, /setEngine\(\(cur\) => defaultEngineFor\(next, cur, cliAgents, cliIds\)\)/);
+  /* codex 型渲染只读引擎位（cli-agent-form-locked），引擎下拉只在非 codex 类型出现 */
+  assert.match(dialog, /type === "codex" \? \(\s*\n\s*<div className="cli-agent-form-field">[\s\S]{0,500}cli-agent-form-locked/);
+  assert.match(dialog, /\) : \(\s*\n\s*<label>\s*\n\s*<span>引擎<em>\{type === "cli" \? "必选 CLI 引擎" : "默认 Codex 引擎；可改选 CLI"\}<\/em><\/span>\s*\n\s*<AppSelect/);
+  assert.match(dialog, /engine: type === "codex" \? "codex" : engine/);
+  const css = fs.readFileSync("src/styles/57-cli-agents.css", "utf8");
+  assert.match(css, /\.cli-agent-form-grid \.cli-agent-form-field\s*\{/);
+  assert.match(css, /\.cli-agent-form-locked\s*\{/);
+
+  const mjs = fs.readFileSync("src/lib/agent-presets.mjs", "utf8");
+  assert.match(mjs, /export function agentPresetTypeOf\(rawType, engine\)/);
+  assert.match(mjs, /const type = agentPresetTypeOf\(raw\.type, engineRaw\)/);
+  assert.match(mjs, /engine: type === "codex" \? "codex" :/);
+
+  const presets = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(presets, /const wantType = agentPresetTypeOf\(input\?\.type, input\?\.engine\)/);
+  const rpc = fs.readFileSync("electron/features/dispatch-rpc.ts", "utf8");
+  assert.match(rpc, /row\.item\.type === "cli" \? "CLI 引擎智能体"/);
+  const core = fs.readFileSync("electron/features/dispatch-core.ts", "utf8");
+  assert.match(core, /type 不填会自动识别为 cli/);
 });

@@ -279,3 +279,15 @@
 **验证**：`agent_preset_save` 真机（ElectronHarness 隔离 profile）调用：codex 型（含 persona / files / skills）+ cli 型（`builtin-claude-code`）创建成功、坏引擎第 3 条失败并报字段；同参数重发 → 新建 0 更新 2（幂等）；`agent-presets.json`、六个固定文件、SOUL/PROFILE 覆盖、`AGENTS.md` 常用技能段均落盘。`npm run check` 通过（`tests/agent-presets.test.mjs` 9/9；棘轮 dispatch-core 1083→1119、dispatch-rpc 1110→1133）。
 
 **说明**：`skills` 只是「常用技能」引导段（写进 AGENTS.md，被注入看到），**不是**按智能体禁用其它技能 —— Codex 引擎原生枚举 `$CODEX_HOME/skills`，无 per-agent 技能子集；CLI 智能体对应 CLI 的原生 skills 目录已由技能镜像覆盖（§7.7）。
+
+### 7.9 「类型即引擎」：新建智能体不再出现「Codex 引擎智能体 · Claude Code」错配（2027-01-01 第二轮，用户截图令）
+
+**根因**：`AgentPresetDialog.tsx` 的 `pickType` 从「CLI 引擎智能体」切回「Codex 引擎智能体」时，`setEngine((cur) => cur && cur !== "" ? cur : "codex")` 保留了之前选中的 CLI 引擎；且 Codex 类型的引擎下拉仍列出全部 CLI 引擎（`engineOptions = [codex, ...cli]`），保存后落成 `type=codex` + `engine=<cliId>`；`normalizeAgentPreset` 原样保留该错配，卡片/切换器显示「Codex 引擎智能体 · Claude Code」，执行时也按 `preset.engine` 走了 CLI。
+
+**口径（用户令：「选 codex 引擎就是 codex 引擎，其他就是 cli 引擎，创建出来后，也是识别到是什么」）**：
+- **类型决定引擎**：`codex` 型固定 `codex` 引擎；`cli` 型必须选一个本机 CLI 引擎；`expert` 型默认 Codex、可改选 CLI。`type` 缺省时按 `engine` 推断：给了 CLI 引擎 id ⇒ `cli`，否则 `codex`。
+- 纯函数 `src/lib/agent-presets.mjs`：新增 `agentPresetTypeOf(rawType, engine)`；`normalizeAgentPreset` 用它推类型、`type==="codex"` 时 `engine` 强制 `"codex"`（旧数据错配读出自愈，落盘在下次保存时写回）；`validateAgentPreset` 的 CLI 引擎存在性校验只对 `cli` / `expert` 生效。
+- 弹窗 `src/features/agent-presets/AgentPresetDialog.tsx`：新增 `defaultEngineFor(type, current, cliAgents, cliIds)`（codex ⇒ codex；cli ⇒ 保留合法 CLI 或第一个已安装 CLI；expert ⇒ 保留合法 CLI 否则 codex），初始状态与 `pickType` 都用它归位；`type==="codex"` 渲染只读引擎位 `.cli-agent-form-locked`（「由类型决定 · Codex 引擎」），⛔ 不再渲染引擎下拉；保存提交 `engine: type === "codex" ? "codex" : engine`；下拉仅在 `cli`（只列 CLI）/ `expert`（Codex 引擎（默认）+ CLI）出现。样式 `src/styles/57-cli-agents.css`（`.cli-agent-form-field` / `.cli-agent-form-locked`）。
+- 批量创建 `agent_preset_save`：`electron/agent-presets.ts` 的 `upsertPresetInList` 同名同类型匹配改用 `agentPresetTypeOf(input?.type, input?.engine)`（与归一同口径；`type` 缺省 + `engine` 为 CLI id ⇒ 按 `cli` 匹配/新建）；`dispatch-core.ts` schema 描述改为「引擎就是类型……codex 型传 CLI 引擎 id 不生效；type 不填会自动识别为 cli」；`dispatch-rpc.ts` 回执写明中文类型 + 引擎 id（`CLI 引擎智能体 · 引擎 <id>` / `Codex 引擎智能体`）。
+
+**验证**：`npm run build` 通过；`tests/agent-presets.test.mjs` 10/10（新增「类型即引擎」用例 + 归一/校验断言）；`npm run check` 通过（exit=0）；ElectronHarness 隔离 profile 真机 12/12：新建弹窗初始只读「Codex 引擎」无下拉 → 切 CLI 类型出现下拉（仅 CLI 引擎，无「Codex 引擎（默认）」）→ 切专家类型下拉含「Codex 引擎（默认）」+ CLI → 切回 Codex 类型引擎归位只读「Codex 引擎」（不再残留 Claude Code）→ 保存落盘 `type=codex, engine=codex`、卡片标签「Codex 引擎智能体 / Codex 引擎」→ 手工写入旧错配数据（`type=codex, engine=builtin-claude-code`）重载后卡片自愈为「Codex 引擎智能体 / Codex 引擎」。

@@ -833,8 +833,8 @@ function dispatchMcpTools(): unknown[] {
       name: "agent_preset_save",
       description:
         "批量创建或更新「已创建的智能体」（主界面顶部智能体下拉框里那些；创建后立刻出现，不用重启）。"
-        + "agents 最多 20 条；每条 name 必填，type：codex（默认，Codex 引擎）/ cli（需 engine=CLI 引擎 id，用 cli_agent_list 查）/ expert（需 expertSource=\"teamId:memberId\"，用 expert_list 查）；"
-        + "codex 型引擎默认 codex，也可填本机 CLI 引擎 id 让它走 CLI。"
+        + "agents 最多 20 条；每条 name 必填，type：codex（Codex 引擎智能体，引擎固定 Codex）/ cli（CLI 引擎智能体，必须 engine=CLI 引擎 id，用 cli_agent_list 查）/ expert（专家智能体，需 expertSource=\"teamId:memberId\"，用 expert_list 查）；"
+        + "引擎就是类型：engine 给 codex（或省略）⇒ Codex 引擎；engine 给本机 CLI 引擎 id ⇒ CLI 引擎（type 不填会自动识别为 cli）；codex 型传 CLI 引擎 id 不生效（固定 codex，要走 CLI 请设 type=cli 或省略 type）。"
         + "persona 写身份人设；files 覆盖个人文件（如 {\"SOUL.md\":\"…\",\"AGENTS.md\":\"…\"}）；"
         + "skills 写常用技能名数组（写进它的 AGENTS.md「常用技能」段，技能库里没有的会回报）。"
         + "没给 id 时同名同类型即更新（幂等）；逐条返回成功 / 失败原因，失败的补好后重发那几条即可。",
@@ -850,8 +850,8 @@ function dispatchMcpTools(): unknown[] {
                 id: { type: "string", description: "可选：更新已有智能体时给 id（省略则按 name+type 匹配或新建）" },
                 name: { type: "string", description: "智能体名称（≤40 字）" },
                 description: { type: "string", description: "一句话职责说明" },
-                type: { type: "string", enum: ["codex", "expert", "cli"], description: "类型，缺省 codex" },
-                engine: { type: "string", description: "引擎：codex（默认）或 CLI 引擎 id（cli_agent_list 查）；type=cli 时必填" },
+                type: { type: "string", enum: ["codex", "expert", "cli"], description: "类型：codex（Codex 引擎智能体，引擎固定 codex）/ cli（CLI 引擎智能体，engine 必填 CLI 引擎 id）/ expert（专家智能体，需 expertSource）；缺省按 engine 推断：CLI 引擎 id ⇒ cli，否则 codex" },
+                engine: { type: "string", description: "引擎：codex（默认，Codex 引擎）或 CLI 引擎 id（cli_agent_list 查）；给 CLI 引擎 id 即 CLI 引擎智能体；type=cli 时必填" },
                 expertSource: { type: "string", description: "type=expert 时必填：\"teamId:memberId\"（expert_list 查）" },
                 persona: { type: "string", description: "身份/人格全文（说话风格、职责、底线）" },
                 files: { type: "object", description: "个人文件正文：{\"SOUL.md\":\"…\",\"AGENTS.md\":\"…\",\"PROFILE.md\":\"…\"}（任意 .md；CONTACTS.md 不可覆盖）" },
