@@ -115,6 +115,10 @@ export type CliAgentDef = {
   /** Claude Code 专属（12-26）：开启本地代理 —— 走应用本机的 Anthropic 兼容端点，同步当前模型
    *  （settings.json 只写本机地址 + 占位令牌，真实 Key 留在主进程）。仅 claude + inherit 时生效。 */
   localProxy?: boolean;
+  /** 人格（12-31 多智能体 / CLI 适配）：人格市场按智能体应用写入的 soulSlug + persona 全文（空 = 默认风格）。
+   *  与智能体预设的 soulSlug/persona 同一套语义；CLI 直连会话每轮现读并拼进角色提示词。 */
+  soulSlug?: string;
+  persona?: string;
   /** 内置预置（不可删除，可关停 / 改名 / 改命令） */
   builtin: boolean;
   createdAt: number;
@@ -548,6 +552,10 @@ export function normalizeCliAgent(input: unknown, opts?: { builtin?: boolean; cr
     authSource: cliAuthSourceOf(src.authSource),
     /* ⛔ 只存显式 true（缺省 undefined）：没开过的条目不会无端写进本地代理开关。 */
     localProxy: src.localProxy === true ? true : undefined,
+    /* 人格：空值不落 key —— writeDoc 对内置条目按「与预设不同的字段」做 diff，
+       若恒带 soulSlug:"" 会把每条内置 CLI 都写成 diff（升级应用时盖住预置）。 */
+    ...(String(src.soulSlug ?? "").trim() ? { soulSlug: String(src.soulSlug).trim().slice(0, 120) } : {}),
+    ...(String(src.persona ?? "").trim() ? { persona: String(src.persona).replace(/\r\n?/g, "\n").trim().slice(0, 8000) } : {}),
     builtin: opts?.builtin === true || src.builtin === true,
     createdAt: Number(src.createdAt ?? opts?.createdAt ?? Date.now()) || Date.now(),
   };
@@ -609,7 +617,7 @@ async function writeDoc(items: CliAgentDef[]): Promise<void> {
       const preset = presets.get(entry.id);
       if (!preset) return entry;
       const diff: Record<string, unknown> = { id: entry.id };
-      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier", "authSource", "localProxy"] as const) {
+      for (const key of ["name", "category", "bin", "installCmd", "installCmdMac", "docs", "loginCmd", "loginHint", "description", "promptHint", "enabled", "permissionTier", "authSource", "localProxy", "soulSlug", "persona"] as const) {
         if (entry[key] !== preset[key]) diff[key] = entry[key];
       }
       return diff;
@@ -690,6 +698,31 @@ export async function saveCliAgent(input: CliAgentInput): Promise<{ ok: boolean;
   const updated = existing ? list.map((entry) => (entry.id === next.id ? next : entry)) : [...list, next];
   await writeDoc(updated);
   return { ok: true, item: next };
+}
+
+/**
+ * 写入 / 还原某条 CLI 智能体的人格（人格市场按智能体应用时的落点，12-31 多智能体 / CLI 适配）。
+ * `soul = null` 表示还原默认（清空 soulSlug/persona）。⛔ 不碰 enabled / 权限档等其它字段。
+ */
+export async function updateCliAgentSoul(
+  id: string,
+  soul: { soulSlug?: string; persona?: string } | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const target = String(id ?? "").trim();
+  if (!target) return { ok: false, error: "缺少 CLI 智能体 id" };
+  const list = await readCliAgents();
+  if (!list.some((entry) => entry.id === target)) return { ok: false, error: "找不到这个 CLI 智能体" };
+  const nextSlug = soul ? String(soul.soulSlug ?? "").trim().slice(0, 120) : "";
+  const nextPersona = soul ? String(soul.persona ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 8000) : "";
+  const updated = list.map((entry) => {
+    if (entry.id !== target) return entry;
+    const copy: CliAgentDef = { ...entry };
+    if (nextSlug) copy.soulSlug = nextSlug; else delete copy.soulSlug;
+    if (nextPersona) copy.persona = nextPersona; else delete copy.persona;
+    return copy;
+  });
+  await writeDoc(updated);
+  return { ok: true };
 }
 
 /** 删除（内置条目只允许关停 —— 删了下次启动还会回来，删它只会让人困惑）。 */

@@ -6,7 +6,7 @@
 import { codexHome } from "../runtime-refs";
 import { defineFeature } from "../context";
 import type { IpcHost } from "../ipc-host";
-import { listSkillHubSouls, getSkillHubSoul, currentSkillHubSoul, applySkillHubSoul, resetSkillHubSoul } from "../skillhub-souls";
+import { listSkillHubSouls, getSkillHubSoul, currentSkillHubSoul, applySkillHubSoulTargets } from "../skillhub-souls";
 
 export const soulMarketFeature = defineFeature<null>({
   id: "soul-market",
@@ -18,16 +18,16 @@ export const soulMarketFeature = defineFeature<null>({
 
     ipcHost.handle("soul-market:list", () => listSkillHubSouls());
     ipcHost.handle("soul-market:get", (_event, input: { slug: string }) => getSkillHubSoul(String(input?.slug ?? "")));
-    /* 12-31 多智能体适配：`agentId` 可选 —— 给了就只作用于该智能体预设（人格随其 Codex 隐藏指令 /
-       群聊 / 渠道入站 / CLI 角色提示词生效）；不给 = 全局（Codex 主引擎的 AGENTS.md）。 */
+    /* 12-31 多智能体适配：`agentId` 可选 —— 给了就只作用于该智能体（预设或 `cli:<cliId>`）；
+       不给 = 全局（Codex 主引擎的 AGENTS.md）。
+       01-01 批量：`agentIds` 多选（`""` = 全局、`"*"` = 全局 + 全部预设 + 全部已安装 CLI，由主进程展开）；
+       返回带 `applied[]` 逐目标结果（部分失败不整体抛错）。 */
     ipcHost.handle("soul-market:current", (_event, agentId?: string) => currentSkillHubSoul(String(agentId ?? "").trim() || undefined));
-    ipcHost.handle("soul-market:apply", async (_event, input: { slug: string | null; agentId?: string }) => {
-      const agentId = String(input?.agentId ?? "").trim() || undefined;
-      if (input?.slug == null) {
-        await resetSkillHubSoul(codexHome, agentId);
-        return { slug: "", displayName: "" };
-      }
-      return applySkillHubSoul(String(input.slug), codexHome, agentId);
+    ipcHost.handle("soul-market:apply", async (_event, input: { slug: string | null; agentId?: string; agentIds?: string[] }) => {
+      const single = String(input?.agentId ?? "").trim();
+      const targets = Array.isArray(input?.agentIds) ? input.agentIds : (single ? [single] : []);
+      const slug = input?.slug == null ? null : String(input.slug);
+      return applySkillHubSoulTargets(slug, codexHome, targets);
     });
 
     // 生命期：卸载时摘掉本域四条通道（人格数据留在 personalization.json，不随卸载销毁 —— 那是用户数据）

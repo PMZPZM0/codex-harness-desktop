@@ -72,6 +72,8 @@ type CliAgentEntry = {
   enabled: boolean;
   /** 派活权限档（11-07）：safe 只读 / standard 可改文件（默认） / full 连命令一起放行 */
   permissionTier?: "safe" | "standard" | "full";
+  /** 人格（01-01 多智能体适配）：人格市场按智能体应用写入的 soulSlug + persona 全文（空 = 默认风格） */
+  soulSlug?: string; persona?: string;
   builtin: boolean; createdAt: number;
 };
 
@@ -1503,8 +1505,8 @@ interface Window {
     updateSkill(folder: string): Promise<{ ok: boolean; name: string; folder: string; discovered: boolean }>;
     /* 10-12 新增（用户要求「技能和插件加一个更新功能」）：技能市场**没有版本号** ⇒ 判据是**内容比对**（把市场当前的包下下来，与磁盘上已装的逐文件对齐，相对路径 + 内容 sha256，两侧同一函数）。三态：update / current / unresolved（市场搜不到、比对失败、或本地导入无市场来源）——⛔ unresolved 绝不演成 current */
     checkSkillUpdates(): Promise<{ folder: string; name: string; marketId?: string; marketSource?: "cocoloop" | "skillhub"; state: "update" | "current" | "unresolved"; detail: string }[]>;
-    /* 应用人格（slug=null 还原默认）：不给 agentId = 写 personalization.persona + 同步 $CODEX_HOME/AGENTS.md（全局 Codex）；给 agentId = 写该智能体预设（Codex 隐藏指令/群聊/渠道入站/CLI 角色提示词均生效） */
-    applySoulMarket(input: { slug: string | null; agentId?: string }): Promise<{ slug: string; displayName: string }>;
+    /* 应用人格（slug=null 还原默认）：agentIds 多选批量（""=全局、"cli:<id>"=已安装 CLI 智能体、其余=智能体预设、"*"=全局+全部智能体，由主进程展开）；不给则按 agentId 或全局；返回 applied[] 逐目标结果 */
+    applySoulMarket(input: { slug: string | null; agentId?: string; agentIds?: string[] }): Promise<{ slug: string; displayName: string; applied: Array<{ target: string; ok: boolean; error?: string }> }>;
     /* 当前生效人格（soulSlug 空 = 默认人格）；agentId 给了读该智能体的人格 */
     currentSoulMarket(agentId?: string): Promise<{ soulSlug: string; persona: string; displayName: string; scope: "global" | "agent"; agentId?: string }>;
     /* 人格详情（content = 完整中文人设） */

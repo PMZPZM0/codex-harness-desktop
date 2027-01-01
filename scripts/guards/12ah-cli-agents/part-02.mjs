@@ -148,7 +148,7 @@ export async function run() {
 
   const agentsSrc = readFileSync(join(ROOT, "electron/cli-agents.ts"), "utf8");
   ok(/permissionTier: src\.permissionTier === undefined \? undefined : cliPermissionTierOf\(src\.permissionTier\)/.test(agentsSrc)
-    && /"permissionTier", "authSource", "localProxy"\]/.test(agentsSrc)
+    && /"permissionTier", "authSource", "localProxy", "soulSlug", "persona"\]/.test(agentsSrc)
     && /export async function cliPermissionTierFor/.test(agentsSrc),
     "存储层：只落显式设过的档位（缺省=standard）+ localProxy 只落显式 true + 按 bin 查档");
   ok(/cliPromptCommandFor\(bin, tier\)/.test(agentsSrc), "派活提示（@ 调度路径）用带档位的命令");

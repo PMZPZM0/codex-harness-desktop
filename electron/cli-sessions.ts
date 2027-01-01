@@ -27,7 +27,7 @@ import { buildCliSessionPrompt, CLI_SESSION_PROMPT_MAX_OTHER, CLI_SESSION_PROMPT
 import { readPersonalization } from "./personalization";
 import { userProfilePrompt } from "../src/lib/user-personas.mjs";
 import { personalNormsPrompt } from "../src/lib/engineering-norms.mjs";
-import { agentPresetPersonaPrompt } from "../src/lib/agent-presets.mjs";
+import { agentPresetPersonaPrompt, agentPresetSoulBlock } from "../src/lib/agent-presets.mjs";
 import { readAgentPresets } from "./agent-presets";
 import { appendAgentMemoryDigest, ensureAgentFiles, readAgentFilesInjection } from "./agent-files";
 
@@ -383,7 +383,12 @@ export async function runCliSessionTurn(input: {
   const workerPreset = workerAgentId
     ? (await readAgentPresets().catch(() => [])).find((entry) => entry.id === workerAgentId) ?? null
     : null;
-  const effectiveRolePrompt = workerPreset ? agentPresetPersonaPrompt(workerPreset) : String(record.rolePrompt ?? "");
+  /* 12-31/01-01：已安装的 CLI 智能体自身也可以是人格市场「应用对象」（cli-agents.json 的 soulSlug/persona）——
+     预设型智能体用预设人设（含其人格）；CLI 直连会话把 CLI 自己的人格块拼在角色提示词之后（每轮现读，改完即生效）。 */
+  const cliSoulBlock = workerPreset ? "" : agentPresetSoulBlock(activeCli);
+  const effectiveRolePrompt = workerPreset
+    ? agentPresetPersonaPrompt(workerPreset)
+    : [String(record.rolePrompt ?? "").trim(), cliSoulBlock].filter(Boolean).join("\n\n");
   /* 12-31：本机 CLI 智能体也有一份自己的个人文件 / 记忆目录（`agents/cli_<id>/files`，与内置默认 Codex 同构）。
      归属优先级：预设 id（CLI 引擎型「新建智能体」）> CLI 自身（`cli:<cliId>`）> default。
      首次遇到时补建固定模板（幂等；进程内只 ensure 一次，避免每轮扫盘）。 */

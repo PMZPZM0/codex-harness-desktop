@@ -290,21 +290,35 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   assert.equal(agentPresetSoulBlock({ name: "x" }), "");
   assert.doesNotMatch(agentPresetEngineInstruction({ name: "x" }), /智能体人格/);
 
-  /* 接线：主进程按智能体写人格 / 人格市场 IPC 带 agentId / UI 有应用对象切换条 */
+  /* 接线：主进程按智能体写人格（预设 + 已安装 CLI）/ 人格市场 IPC 支持多选批量与 "*" 全部 / UI 多选下拉 */
   const presetsTs = fs.readFileSync("electron/agent-presets.ts", "utf8");
   assert.match(presetsTs, /export async function updateAgentPresetSoul/);
   assert.match(presetsTs, /soulSlug: input\?\.soulSlug === undefined/);
+  const cliTs = fs.readFileSync("electron/cli-agents.ts", "utf8");
+  assert.match(cliTs, /export async function updateCliAgentSoul/);
+  assert.match(cliTs, /"soulSlug", "persona"\] as const/);
   const soulsTs = fs.readFileSync("electron/skillhub-souls.ts", "utf8");
-  assert.match(soulsTs, /updateAgentPresetSoul\(id, \{ soulSlug: soul\.slug, persona: soul\.content \}\)/);
+  assert.match(soulsTs, /updateAgentPresetSoul\(t, \{ soulSlug: soul\.slug, persona: soul\.content \}\)/);
+  assert.match(soulsTs, /updateCliAgentSoul\(cliIdOfSoulTarget\(t\)/);
+  assert.match(soulsTs, /export async function expandSoulTargets/);
+  assert.match(soulsTs, /export async function applySkillHubSoulTargets/);
+  assert.match(soulsTs, /t === SOUL_TARGET_ALL/);
   assert.match(soulsTs, /scope: "global" \| "agent"/);
   const soulIpc = fs.readFileSync("electron/features/soul-market-ipc.ts", "utf8");
-  assert.match(soulIpc, /input: \{ slug: string \| null; agentId\?: string \}/);
-  assert.match(soulIpc, /applySkillHubSoul\(String\(input\.slug\), codexHome, agentId\)/);
+  assert.match(soulIpc, /input: \{ slug: string \| null; agentId\?: string; agentIds\?: string\[\] \}/);
+  assert.match(soulIpc, /applySkillHubSoulTargets\(slug, codexHome, targets\)/);
   const soulUi = fs.readFileSync("src/features/soul-market/SoulMarketSection.tsx", "utf8");
-  assert.match(soulUi, /soul-target-tabs/);
-  assert.match(soulUi, /agentId: target/);
+  assert.match(soulUi, /soul-target-picker/);
+  assert.match(soulUi, /aria-multiselectable="true"/);
+  assert.match(soulUi, /agentIds: targets/);
+  assert.match(soulUi, /SOUL_TARGET_ALL/);
+  assert.match(soulUi, /一键应用到全部智能体/);
+  assert.match(soulUi, /全部还原默认/);
+  assert.match(soulUi, /已安装 CLI 智能体/);
   assert.match(soulUi, /全局（Codex 主引擎）/);
   assert.match(soulUi, /CLI 引擎会话都会带上这套人格/);
+  /* CLI 直连会话：已安装 CLI 自己的人格块每轮现读并拼在角色提示词之后 */
+  assert.match(fs.readFileSync("electron/cli-sessions.ts", "utf8"), /const cliSoulBlock = workerPreset \? "" : agentPresetSoulBlock\(activeCli\)/);
 
   /* 桌面智能体会话：绑定快照保留人格，send 实时按预设目录补全 */
   const taskStore = fs.readFileSync("src/lib/task-agent-store.mjs", "utf8");
@@ -395,4 +409,20 @@ test("12-31 已安装 CLI 智能体与默认 Codex 同台展示：卡片（文�
   const af = fs.readFileSync("electron/agent-files.ts", "utf8");
   assert.ok(af.includes("agentDirName"));
   assert.ok(af.includes("replace(/[^A-Za-z0-9._-]/g"));
+});
+
+test("01-01 人格应用对象多选（soul-targets 纯函数）：全局 / 预设 / CLI / 全部", async () => {
+  const { SOUL_TARGET_ALL, SOUL_TARGET_GLOBAL, soulTargetKindOf, cliIdOfSoulTarget, soulTargetLabel } = await import("../src/lib/soul-targets.mjs");
+  assert.equal(SOUL_TARGET_GLOBAL, "");
+  assert.equal(SOUL_TARGET_ALL, "*");
+  assert.equal(soulTargetKindOf(""), "global");
+  assert.equal(soulTargetKindOf("*"), "all");
+  assert.equal(soulTargetKindOf("cli:claude"), "cli");
+  assert.equal(soulTargetKindOf("agent:agent-1"), "preset");
+  assert.equal(cliIdOfSoulTarget("cli:qoder"), "qoder");
+  assert.equal(cliIdOfSoulTarget("agent:agent-1"), "");
+  assert.equal(soulTargetLabel(""), "全局（Codex 主引擎）");
+  assert.match(soulTargetLabel("*"), /全部/);
+  assert.equal(soulTargetLabel("cli:claude", (id) => (id === "cli:claude" ? "Claude Code" : "")), "Claude Code");
+  assert.equal(soulTargetLabel("agent:x", () => ""), "agent:x");
 });

@@ -211,3 +211,23 @@
      - 无变化：不注入（不再每轮重复灌全文）；新会话首条只有「预设单独人格」才注入（全局人格由 AGENTS.md 自带）；
      - 新会话建 thread 后立即写入当前指纹（避免第二轮补发）。
    - 结果：全局人格 / 按智能体人格 / 还原默认 在**已开会话的下一次发送**即生效。
+
+### 7.6 人格市场多选批量 + 已安装 CLI 智能体（2027-01-01 第二轮，用户令）
+
+> 用户原话：「人格市场也要更新一下，现在只有两个，cli智能体没有，已安装，这里要同步展示，然后智能体做成下拉框选项，然后也可以一键应用到全部智能体，下拉框也可以多选，这样可以批量应用」+「还要有一个，全部还原默认人格功能」。
+
+**数据面（新增真相源位置）**
+- 已安装 CLI 智能体的人格落在它自己身上：`cli-agents.json` 条目新增 `soulSlug` / `persona`（`electron/cli-agents.ts` 的 `CliAgentDef` + `normalizeCliAgent` 省略空值 + `writeDoc` diff 白名单加两键 + 新增 `updateCliAgentSoul(id, soul|null)`）。
+  ⛔ 空值不落 key：内置条目在 `writeDoc` 里按「与预设不同的字段」做 diff，恒带 `soulSlug:""` 会把每条内置 CLI 都写成 diff。
+- 目标口径下沉纯函数 `src/lib/soul-targets.mjs`：`""` 全局 / `agent:<id>`（或其它非空非 cli）预设 / `cli:<cliId>` 已安装 CLI 智能体 / `"*"` 全部（全局 + 全部预设 + 全部已安装 CLI，**由主进程展开**，前端不自己拼清单）。
+
+**主进程**
+- `skillhub-souls.ts`：`currentSkillHubSoul` / `apply` / `reset` 三路分流（全局 / `cli:` → `updateCliAgentSoul` / 预设 → `updateAgentPresetSoul`），共用 `writeSoulToTarget`；新增 `expandSoulTargets` 与 `applySkillHubSoulTargets(slug|null, codexHome, targets[])`（人格内容只拉一次、逐目标写盘、失败不中断返回 `applied[]`）。
+- `soul-market:apply` 入参加 `agentIds?: string[]`（保留 `agentId` 兼容）；返回 `{ slug, displayName, applied: [{ target, ok, error? }] }`（manifest + gen:ipc）。
+- `cli-sessions.ts`：CLI 直连会话（无预设）把该 CLI 自己的人格块 `agentPresetSoulBlock(activeCli)` 每轮拼在 `record.rolePrompt` 之后 —— 改人格下一轮即生效；预设型智能体仍用预设人设（已含人格）。
+- `CliAgentEntry` 类型（`src/vite-env.d.ts`）加 `soulSlug? / persona?`（棘轮 1277→1278）。
+
+**渲染层（`SoulMarketSection.tsx` + `24-soul-market.css`）**
+- 应用对象：pill 切换条 → **多选下拉**（portal 到 body、`placePopover` 定位；`role="listbox" aria-multiselectable`），分组：全局（Codex 主引擎）/ 已创建智能体（Codex / 专家 / CLI 引擎标签）/ 已安装 CLI 智能体（`listDispatchCatalog` 的 `kind=cli && installed` + `listCliAgents` 补名与人格圆点）；面板顶部工具：全选（含全局）/ 全部智能体 / 清空。
+- 状态栏：单选沿用原「当前生效」卡；多选显示「已选 N 个对象」与名单；操作按钮：「恢复默认人格」（对所选批量还原）+ **「全部还原默认」**（清全局与全部智能体）。
+- 预览弹窗底部：「一键应用到全部智能体」（`agentIds: ["*"]`，含全局与全部智能体）+ 「应用此人格 / 应用到已选 N 个」（多选批量）；回执如实报部分失败。
