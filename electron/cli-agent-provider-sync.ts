@@ -551,6 +551,9 @@ export async function syncClaudeProvider(input: { baseUrl: string; model: string
   const env = current.env && typeof current.env === "object" ? (current.env as Record<string, unknown>) : {};
   const next = {
     ...current,
+    /* 01-01：与本地代理同一口径 —— 跳过 WebFetch 的域名安全预检（它要连 api.anthropic.com，本机常不可达
+       → Claude Code 的 WebFetch 报 "Unable to verify if domain … is safe to fetch"）。 */
+    skipWebFetchPreflight: true,
     env: {
       ...env,
       ANTHROPIC_BASE_URL: stripV1Suffix(baseUrl),

@@ -54,6 +54,8 @@ test("本机代理 env 与 settings 合并：只写本机地址 + 占位令牌 +
   assert.equal(next.env.KEEP, "1");
   assert.equal(next.env.ANTHROPIC_MODEL, "glm-4.6");
   assert.equal(JSON.stringify(next).includes("sk-"), false, "代理模式 settings 不含真实 Key 形态");
+  /* 01-01：WebFetch 的域名安全预检（api.anthropic.com）在受限网络不可达 ⇒ settings 顶层设官方键跳过它 */
+  assert.equal(next.skipWebFetchPreflight, true, "跳过 WebFetch 域名预检（否则 Claude 联网抓取全报 Unable to verify if domain）");
 
   const cleared = clearClaudeProxySettings(next);
   assert.equal(cleared.changed, true);

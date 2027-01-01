@@ -32,6 +32,15 @@ Windows 用 `node scripts/prepare-windows-tools.cjs`、macOS 用 `node scripts/p
 > npmmirror/gh 加速优先、失败回落官方源）；Git 在 Windows 上缺时会**首次启动自动补装**。
 > Node 保留随包，因为安装器引导本身就依赖它。
 >
+> **01-01：`pwsh-headless` 桥与 `CODEX_REAL_PWSH`** —— 桥自己不找 pwsh：先读 `CODEX_REAL_PWSH`，没有就回退
+> `resources/tools/pwsh/pwsh.exe`（完整 PowerShell 不随包 ⇒ 该路径不存在）。真实 PowerShell 装在
+> `<userData>/tools/pwsh/pwsh.exe`。`toolchainEnv()` 只给引擎环境设了 `CODEX_REAL_PWSH`；**CLI 子进程**（Claude Code
+> 的 PowerShell 工具等）走 `cliProcessEnv()` 原来没设 ⇒ PATH 上的 `pwsh` 命中桥后报
+> `Real PowerShell executable was not found: …\resources\tools\pwsh\pwsh.exe`（exit 127）。现在三处同源：
+> `applyProcessPath()` 写进 `process.env.CODEX_REAL_PWSH`、`cliProcessEnv()` 给每个 CLI 子进程注入、
+> `augmentedPath()` 只在 `bundledPwsh()` 非空时才把 `pwsh-headless` 放进 PATH（没装真 pwsh 时让调用方回落系统
+> `powershell.exe`，别被桥挡住）。
+>
 > **⛔ 双平台纪律（09-18）**：下载链路在 `install-runtimes.cjs` 顶部按 `IS_MAC` 分叉，两套表必须**同 id 集合**
 > （唯一例外 `mingw`：Windows 编译器，mac 用系统 clang，已在 `DARWIN_HIDDEN` 里隐藏）；
 > 「装没装」判定走 `main.ts` 的 `DARWIN_MARKERS` + `runtimeInstalledBySystem()` 系统探测（mac 的

@@ -47,11 +47,15 @@ function asObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-/** 把本地代理 env 合并进 `~/.claude/settings.json`（保留其它键与其它 env；⛔ 不写真实 Key）。 */
+/** 把本地代理 env 合并进 `~/.claude/settings.json`（保留其它键与其它 env；⛔ 不写真实 Key）。
+ *  01-01：同时设官方 settings 键 `skipWebFetchPreflight: true` —— Claude Code 的 WebFetch 抓网页前会先请求
+ *  `api.anthropic.com/api/web/domain_info` 做域名安全预检；本机网络常到不了该域名（且经本地代理也会被转发到
+ *  上游 OpenAI 网关 404）⇒ 所有 WebFetch 报 `Unable to verify if domain … is safe to fetch … blocking claude.ai`
+ *  （用户实测「联网抓取经常报错」）。跳过预检不影响 HTTP 拉取本身，目标站不可达时 WebFetch 仍会如实失败。 */
 export function applyClaudeProxySettings(current, input) {
   const cur = asObject(current);
   const env = asObject(cur.env);
-  return { ...cur, env: { ...env, ...claudeProxyEnv(input) } };
+  return { ...cur, skipWebFetchPreflight: true, env: { ...env, ...claudeProxyEnv(input) } };
 }
 
 /** 关闭代理时，把**我们写过的**代理 env 键从 settings.json 摘掉（其它键原样保留）。

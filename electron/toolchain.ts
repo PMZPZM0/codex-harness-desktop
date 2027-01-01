@@ -172,6 +172,8 @@ export function augmentedPath(options: { includeShims?: boolean } = {}) {
   const includeShims = options.includeShims !== false;
   const bundled: string[] = [];
   const discovered: string[] = [];
+  /* 01-01：真 PowerShell 存在与否决定要不要把 pwsh-headless 桥放进 PATH（见下方注释）。 */
+  const realPwsh = bundledPwsh();
   const system = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
   const egoDir = (() => { const cli = egoBrowserPath(); return cli ? path.dirname(cli) : ""; })();
   if (egoDir) bundled.push(egoDir);
@@ -199,8 +201,11 @@ export function augmentedPath(options: { includeShims?: boolean } = {}) {
     // Codex app-server 是 GUI 子进程，直接拉起控制台版 pwsh.exe 会闪黑框。
     // pwsh-headless 是透明 GUI 桥（转发 stdio/退出码）；右侧终端仍通过 bundledPwsh
     // 直接使用真实 pwsh，不受这个 PATH 顺序影响。
+    // 01-01：只有真 PowerShell 存在（bundledPwsh 非空）才把桥放进 PATH —— 否则它会被当 `pwsh`
+    // 命中却无真身可转发（默认回退的 resources/tools/pwsh 不存在）⇒ 退出码 127（Claude Code 的
+    // PowerShell 工具全挂）。没装真 pwsh 时不放桥，让调用方回落到系统自带的 powershell.exe。
     const headlessPwsh = path.join(tools, "pwsh-headless", "pwsh.exe");
-    if (fs.existsSync(headlessPwsh)) bundled.push(path.dirname(headlessPwsh));
+    if (fs.existsSync(headlessPwsh) && realPwsh) bundled.push(path.dirname(headlessPwsh));
     bundled.push(`${tools}\\node`, `${tools}\\pwsh`, `${tools}\\npm-global`);
     // MinGit 的 cmd 只是入口，真正运行时还需要 mingw64/bin 与 usr/bin。
     for (const dir of [
@@ -528,6 +533,14 @@ export function applyProcessPath(): void {
   processPathApplied = true;
   try {
     process.env.PATH = augmentedPath();
+    /* 01-01：PATH 里的 pwsh 是 pwsh-headless 桥（无窗口转发壳），它靠 CODEX_REAL_PWSH 才知道真正的 PowerShell；
+       不设就默认回退到 `resources/tools/pwsh/pwsh.exe`（按需下载不常驻仓库）⇒ 所有继承本进程环境的子进程
+       （CLI 智能体会话 / 群聊 / 终端 / hook）调 pwsh 都报 `Real PowerShell executable was not found …` exit 127
+       （用户实测：Claude Code 的 PowerShell 工具因此全挂）。这里和 toolchainEnv 同源写进本进程，全链路生效。 */
+    if (!process.env.CODEX_REAL_PWSH) {
+      const realPwsh = bundledPwsh();
+      if (realPwsh) process.env.CODEX_REAL_PWSH = realPwsh;
+    }
   } catch { /* 取不到就保持原样：后续显式传 toolchainEnv 的调用点仍是对的 */ }
 }
 

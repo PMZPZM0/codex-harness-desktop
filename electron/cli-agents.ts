@@ -25,7 +25,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
-import { augmentedPath, applyNoProxyFix, hermesGitBashPath } from "./toolchain";
+import { augmentedPath, applyNoProxyFix, bundledPwsh, hermesGitBashPath } from "./toolchain";
 import { networkProxyEnvSync } from "./network-proxy";
 import { cliAuthSourceOf, cliPermissionTierOf, cliPromptCommandFor } from "../src/lib/cli-command.mjs";
 import { CLI_KEY_ENV, stripV1Suffix } from "../src/lib/cli-provider-config.mjs";
@@ -48,6 +48,13 @@ export type CliAuthSource = ReturnType<typeof cliAuthSourceOf>;
 export function cliProcessEnv(options: { includeShims?: boolean } = {}): NodeJS.ProcessEnv {
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath(options) };
+    /* 01-01：PATH 里的 `pwsh` 是 pwsh-headless 桥，桥靠 CODEX_REAL_PWSH 找真正的 PowerShell（没有就默认
+       resources/tools/pwsh/pwsh.exe，仓库里不存在 ⇒ exit 127）。所有 CLI 子进程在这里统一拿到真实路径
+       （Claude Code 的 PowerShell 工具 / WSL 内 pwsh 调用等；Hermes / QwenPaw 等不读它，不受影响）。 */
+    if (!env.CODEX_REAL_PWSH) {
+      const realPwsh = bundledPwsh();
+      if (realPwsh) env.CODEX_REAL_PWSH = realPwsh;
+    }
     /* ⛔ NO_PROXY 里的 `[::1]` 会让 httpx 系 CLI（Python）启动即崩，见 normalizeNoProxy。 */
     applyNoProxyFix(env);
     /* 12-27 实测：Hermes 的终端工具在 Windows 必须找到 Git Bash（HERMES_GIT_BASH_PATH 是它认的覆盖变量），
