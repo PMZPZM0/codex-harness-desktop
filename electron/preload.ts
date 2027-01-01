@@ -1081,10 +1081,10 @@ contextBridge.exposeInMainWorld("codex", {
   updateSkill: (folder: string) => __ipc("skills:update", 1, [folder]),
   /* 10-12 新增（用户要求「技能和插件加一个更新功能」）：技能市场**没有版本号** ⇒ 判据是**内容比对**（把市场当前的包下下来，与磁盘上已装的逐文件对齐，相对路径 + 内容 sha256，两侧同一函数）。三态：update / current / unresolved（市场搜不到、比对失败、或本地导入无市场来源）——⛔ unresolved 绝不演成 current */
   checkSkillUpdates: () => __ipc("skills:update-check", 0, []),
-  /* 应用人格（slug=null 还原默认）：写 personalization.persona + 同步 $CODEX_HOME/AGENTS.md，新会话即生效 */
-  applySoulMarket: (input: { slug: string | null }) => __ipc("soul-market:apply", 1, [input]),
-  /* 当前生效人格（soulSlug 空 = 默认人格） */
-  currentSoulMarket: () => __ipc("soul-market:current", 0, []),
+  /* 应用人格（slug=null 还原默认）：不给 agentId = 写 personalization.persona + 同步 $CODEX_HOME/AGENTS.md（全局 Codex）；给 agentId = 写该智能体预设（Codex 隐藏指令/群聊/渠道入站/CLI 角色提示词均生效） */
+  applySoulMarket: (input: { slug: string | null; agentId?: string }) => __ipc("soul-market:apply", 1, [input]),
+  /* 当前生效人格（soulSlug 空 = 默认人格）；agentId 给了读该智能体的人格 */
+  currentSoulMarket: (agentId?: string) => __ipc("soul-market:current", 0, [agentId]),
   /* 人格详情（content = 完整中文人设） */
   getSoulMarket: (input: { slug: string }) => __ipc("soul-market:get", 1, [input]),
   /* SkillHub 人格市场（skillhub.cn/soul，16 套全量） */

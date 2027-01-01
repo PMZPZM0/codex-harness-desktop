@@ -68,3 +68,12 @@
 .expert-market-search input { border: none; outline: none; background: transparent; color: var(--text); font-size: 12px; width: 150px; }
 .expert-market-pack { font-size: 13px; }
 .expert-market-note { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; }
+
+/* 12-31 人格市场：应用对象切换条（全局 Codex / 各智能体预设；按智能体应用后 Codex/群聊/飞书/CLI 引擎都生效） */
+.soul-target-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 2px 8px; }
+.soul-target-label { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.soul-target-tab { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.soul-target-tab:hover { border-color: var(--accent); }
+.soul-target-tab.active { border-color: var(--accent); background: var(--accent-soft); }
+.soul-target-tab em { font-style: normal; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; }
+.soul-target-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }

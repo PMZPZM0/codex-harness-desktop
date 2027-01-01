@@ -181,7 +181,7 @@ test("接线：记忆写入后重建索引、role-context / 委派召回查索�
   assert.match(ipc, /async function recallIndexLines/);
   assert.match(ipc, /memoryLayers\.searchMemoryIndex\(ws, query/);
   // 12-31 实测去重：role-context 已有 lessons 专段 ⇒ 索引命中排除 lesson（否则同一行出现两次）
-  assert.match(ipc, /searchMemoryIndex\(ws, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background"\] \}\)/);
+  assert.match(ipc, /searchMemoryIndex\(ws, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background", "user"\] \}\)/);
   const roleCtxBlock = ipc.slice(ipc.indexOf('ipcHost.handle("memory:role-context"'), ipc.indexOf('ipcHost.handle("memory:fabric-write"'));
   assert.match(roleCtxBlock, /recallIndexLines\(ws, String\(input\?\.query \?\? ""\)\)/);
   assert.match(roleCtxBlock, /\[built\.text, lessons, indexed\]/);
@@ -191,7 +191,7 @@ test("接线：记忆写入后重建索引、role-context / 委派召回查索�
 
   const delegate = read("electron/delegate-memory.ts");
   assert.match(delegate, /import \{ pickLessonsHits \} from "\.\.\/src\/lib\/lessons-recall\.mjs"/);
-  assert.match(delegate, /memoryLayers\.searchMemoryIndex\(workspace, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background"\] \}\)/);
+  assert.match(delegate, /memoryLayers\.searchMemoryIndex\(workspace, query, \{ limit: 6, maxChars: 1000, kinds: \["log", "project", "background", "user"\] \}\)/);
   assert.match(delegate, /pickLessonsHits\(lessonsRaw, query\)/);
 
   const send = read("src/features/app-state/parts/part08/02-seg/send.tsx");
@@ -199,4 +199,20 @@ test("接线：记忆写入后重建索引、role-context / 委派召回查索�
 
   const manifest = read("electron/ipc-channels.manifest.json");
   assert.match(manifest, /"channel": "memory:layers:context"[\s\S]{0,700}?"invokeArgs": "workspace, includeWorkspace, threadId, query"/);
+});
+
+test("用户档案（USER.md）进索引：按行切条 + 可被「我的偏好」类查询命中 + kinds 可筛", () => {
+  const user = { file: "USER.md", text: "# 用户档案\n- 2027-01-01 画像：偏好先给结论再给证据\n> 引用行不算\n- 常用技术栈：Electron + React\n" };
+  const index = buildMemoryIndex({ user });
+  const userEntries = index.entries.filter((entry) => entry.kind === "user");
+  assert.equal(userEntries.length, 2);
+  assert.equal(index.userChars, user.text.length);
+  assert.match(searchMemoryIndex(index, "我的偏好 结论"), /用户档案/);
+  assert.match(searchMemoryIndex(index, "Electron 技术栈"), /Electron/);
+  assert.equal(searchMemoryIndex(index, "Electron", { kinds: ["log"] }), "");
+  /* 接线：重建索引时读 USER.md 并传 user；老化（userChars 不一致）查询时重建 */
+  const layers = fs.readFileSync("electron/memory-layers.ts", "utf8");
+  assert.match(layers, /const user = \{ file: "USER\.md", text: await this\.readUser\(\) \};/);
+  assert.match(layers, /buildMemoryIndex\(\{ logs, lessons, project, background, user \}\)/);
+  assert.match(layers, /index\.userChars !== userChars/);
 });

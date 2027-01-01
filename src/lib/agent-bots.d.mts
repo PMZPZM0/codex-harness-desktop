@@ -40,6 +40,8 @@ export function botChannelOnlineKeyOf(bot: unknown): string;
 export function botChannelOnlineOf(bot: unknown, channelOnline: Record<string, boolean | undefined> | null | undefined): boolean;
 /** 飞书按机器人分绑定键 `feishu:<botId>`，其它渠道为渠道名。 */
 export function botBindKeyOf(bot: unknown): string;
+/** 飞书绑定键 → 机器人 id（`feishu`→default；`feishu:<botId>` / `feishu:<botId>:<chatId>`→botId）。 */
+export function feishuBotIdOfBindKey(key: unknown): string;
 export function botConnectionStateOf(bot: unknown, bots: unknown, channelOnline: Record<string, boolean | undefined> | null | undefined): BotConnectionState;
 export function botConnectionLabel(state: string): string;
 export function botConnectionIsOnline(state: string): boolean;

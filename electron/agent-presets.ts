@@ -21,6 +21,8 @@ import { readExpertTeams } from "./expert-teams";
 import {
   AGENT_PRESET_DESC_MAX,
   AGENT_PRESET_NAME_MAX,
+  AGENT_PRESET_PERSONA_MAX,
+  AGENT_PRESET_SOUL_SLUG_MAX,
   expertSourceKeysOf,
   normalizeAgentPreset,
   validateAgentPreset,
@@ -106,6 +108,9 @@ export async function saveAgentPreset(input?: Record<string, unknown>): Promise<
       avatarSeed: String(input?.avatarSeed ?? "").trim().slice(0, 40),
       expertSource: input?.expertSource ?? null,
       engine: String(input?.engine ?? "").trim(),
+      /* 智能体人格：保存时保留已有值（编辑弹窗不传也不清空）；显式传 "" 才是清除。 */
+      soulSlug: input?.soulSlug === undefined ? existing?.soulSlug ?? "" : String(input.soulSlug ?? "").trim().slice(0, AGENT_PRESET_SOUL_SLUG_MAX),
+      persona: input?.persona === undefined ? existing?.persona ?? "" : String(input.persona ?? "").trim().slice(0, AGENT_PRESET_PERSONA_MAX),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -137,6 +142,27 @@ export async function removeAgentPreset(id?: string): Promise<{ ok: boolean; err
     await writePresets(items.filter((entry) => entry.id !== target));
     /* 12-31：删除智能体时把它的个人文件归档到 agents/_removed/（可恢复，不直接删）。 */
     await archiveAgentFiles(target).catch(() => undefined);
+    return { ok: true };
+  });
+}
+
+/** 给某个智能体应用 / 还原人格（人格市场按智能体应用时的落点；⛔ 不写全局 personalization）。 */
+export async function updateAgentPresetSoul(
+  id: string,
+  soul: { soulSlug?: string; persona?: string } | null,
+): Promise<{ ok: boolean; error?: string }> {
+  return serialize(async () => {
+    const target = String(id ?? "").trim();
+    if (!target) return { ok: false, error: "缺少智能体 id" };
+    const items = await readAgentPresets();
+    const hit = items.find((entry) => entry.id === target);
+    if (!hit) return { ok: false, error: "找不到这个智能体（可能已被删除）" };
+    const nextSoulSlug = soul ? String(soul.soulSlug ?? "").trim().slice(0, AGENT_PRESET_SOUL_SLUG_MAX) : "";
+    const nextPersona = soul ? String(soul.persona ?? "").trim().slice(0, AGENT_PRESET_PERSONA_MAX) : "";
+    const next = items.map((entry) => (entry.id === target
+      ? { ...entry, soulSlug: nextSoulSlug, persona: nextPersona, updatedAt: Date.now() }
+      : entry));
+    await writePresets(next);
     return { ok: true };
   });
 }

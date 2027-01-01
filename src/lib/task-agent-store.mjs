@@ -59,6 +59,9 @@ export function normalizeTaskAgent(raw) {
       engineName: String(raw.engineName ?? "").trim(),
       description: String(raw.description ?? "").trim().slice(0, 300),
       agentType: agentType === "expert" || agentType === "cli" || agentType === "codex" ? agentType : "codex",
+      /* 12-31 智能体人格（按智能体应用）：随绑定快照一起带；send 时还会用预设目录实时补全（改名/换人格后即刻生效）。 */
+      soulSlug: String(raw.soulSlug ?? "").trim().slice(0, 120),
+      persona: String(raw.persona ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 8000),
     };
   }
   if (kind !== "cli") return { kind: "default" };
@@ -187,8 +190,9 @@ export function fallbackDecisionAfterCatalog({ loadOk, active, availableCli } = 
 export function taskAgentInstruction(agent) {
   const a = normalizeTaskAgent(agent);
   if (a.kind === "agent") {
-    /* 12-26 新建智能体（Codex 引擎执行）：把预设的人设写进隐藏指令（CLI 引擎分支在 sendCliTask 里走角色提示词）。 */
-    return agentPresetEngineInstruction({ name: a.name, description: a.description });
+    /* 12-26 新建智能体（Codex 引擎执行）：把预设的人设写进隐藏指令（CLI 引擎分支在 sendCliTask 里走角色提示词）。
+       12-31：连同智能体人格（persona / soulSlug）一起带上。 */
+    return agentPresetEngineInstruction({ name: a.name, description: a.description, persona: a.persona, soulSlug: a.soulSlug });
   }
   if (a.kind !== "cli") return "";
   return [

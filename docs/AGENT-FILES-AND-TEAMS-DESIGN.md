@@ -266,6 +266,24 @@ _acl.json               权限表（隐藏文件）
 
 **人类权限**：飞书群成员（非本机用户）只能通过机器人拿到权限内结果；写共享文件沿用渠道确认门控（本机用户确认后才执行）。
 
+### 5.5 单聊（p2p）与群聊并存 + 跨会话记忆（2027-01-01 增补）
+
+**飞书官方（`im.message.receive_v1`，2026-08-05 版）**：
+- 单聊推送需 `im:message.p2p_msg:readonly`（或 `im:message.p2p_msg`）；群聊 @ 需 `im:message.group_at_msg:readonly`；成员机器人互 @ 再开 `im:message.group_at_msg.include_bot:readonly` —— **单聊与群聊权限分别申请**。
+- 事件体字段：`message.chat_type`（`p2p` / `group` / `topic_group`）、`sender.sender_type`（`user` / `app`）；单聊不需要 @。
+
+**开源成熟做法（GitHub 调研）**：
+- AstrBot：`session`（UMO）与 `conversation` 分离；群聊默认整群共享上下文，可开 `unique_session` 做「成员独立」；长期记忆插件按作用域（`user` = 同一用户跨群聊与私聊共享 / `channel` = 群共享不进私聊 / `isolated`）写元数据、召回时过滤，另有按人的 `speaker profile`。
+- LangBot：私聊 `person_<id>`、群聊默认「每成员独立」（可切整群共享）；LongTermMemory = L1 profile（session 群级 + speaker 人级）+ L2 情节记忆，隔离模式 `session`（每群/每私聊）或 `bot`（同 bot 跨会话共享）。
+- 共同结论：**会话上下文按聊天隔离；长期记忆按智能体/用户共享**，两者解耦。
+
+**本仓落地**：
+- 网关事件带 `chatType`（`chat_type`）→ `handleChannelMessage(..., opts.chatType)`。
+- 绑定键 `feishu:<botId>:<chatId>`：单聊与每个群各一条独立线程（上下文不互串；同时修掉此前单聊/群聊共用 `feishu:<botId>` 一条线程、`channelThreadChat` 被后写覆盖导致回错聊天的隐患）；缓存键 `fs:<botId>:<chatKey>`；旧键 `feishu:<botId>` 仍作 fallback 读取。
+- 单聊直接放行，不走 6 位码配对（飞书应用「可用范围」已限定谁能私聊机器人）；群聊仍走配对门卫；机器人互 @（sender_type=app）仍旁路配对。
+- 跨会话记忆：回合结束（含流式答复，经 `BotStreamSession.answerOf()`）把 `[时间 · 来源] 用户：… → 我：…` 写入该智能体 `agents/<id>/files/MEMORY.md` 的「自动沉淀」区（最新在前；最多 40 条 / 3200 字）；`buildAgentFilesInjection` 注入时附带自动沉淀摘要（≤1600 字）。**群聊里聊的，单聊回合的注入也读得到，反之亦然**；内置默认（default → `agents/builtin`）与预设智能体都生效。
+- 边界：`MEMORY.md` 自动段是「最近的线性摘要」，不是向量召回（更细的检索走既有 memory 索引 / `memory_recall`）；如需按发言人区分记忆（AstrBot `user` 作用域 / LangBot speaker profile）可后续再加。
+
 ## 6. 页面交互
 
 ### 6.1 智能体管理页（现有 settings: agent-presets）

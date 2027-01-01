@@ -26,3 +26,7 @@ export type ComboPack = { id: string; label: string; userPersonaId: string; soul
 export declare const COMBO_PACKS: ComboPack[];
 
 export declare function comboPackById(packId: string): ComboPack | null;
+/** 用户档案注入上限（给看不到 AGENTS.md 的会话：CLI / 渠道入站 / 派生会话）。 */
+export const USER_PROFILE_INJECT_MAX: number;
+/** 把用户档案（称呼/职业/场景/风格/习惯/指令）拼成一段中文提示；空档案返回空串。 */
+export function userProfilePrompt(personalization: Record<string, unknown> | null | undefined, options?: { maxChars?: number }): string;

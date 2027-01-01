@@ -11,6 +11,10 @@ export type AgentPreset = {
   avatarSeed: string;
   expertSource: AgentPresetExpertSource | null;
   engine: string;
+  /** 智能体人格来源 slug（人格市场内置/远端；空 = 跟随全局）。 */
+  soulSlug?: string;
+  /** 智能体人格人设全文（按智能体应用后落盘；空 = 默认风格）。 */
+  persona?: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -25,6 +29,8 @@ export const AGENT_PRESET_TYPE_LABELS: Record<AgentPresetType, string>;
 export const AGENT_AVATAR_SEEDS: string[];
 export const AGENT_PRESET_NAME_MAX: number;
 export const AGENT_PRESET_DESC_MAX: number;
+export const AGENT_PRESET_PERSONA_MAX: number;
+export const AGENT_PRESET_SOUL_SLUG_MAX: number;
 
 export function isAgentPresetType(value: unknown): value is AgentPresetType;
 export function expertSourceKeyOf(source: AgentPresetExpertSource | null | undefined): string;
@@ -55,5 +61,7 @@ export function agentPresetFallbackDecision(input?: {
   cliInstalled?: Record<string, boolean>;
   experts?: string[];
 }): { fallback: boolean; reason: string };
-export function agentPresetPersonaPrompt(agent: { name?: string; description?: string; type?: string } | null | undefined): string;
-export function agentPresetEngineInstruction(agent: { name?: string; description?: string } | null | undefined): string;
+export function agentPresetPersonaPrompt(agent: { name?: string; description?: string; type?: string; persona?: string; soulSlug?: string } | null | undefined): string;
+export function agentPresetEngineInstruction(agent: { name?: string; description?: string; persona?: string; soulSlug?: string } | null | undefined): string;
+/** 智能体人格块（人设全文；未应用返回空串）。 */
+export function agentPresetSoulBlock(agent: unknown): string;

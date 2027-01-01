@@ -18,6 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "nod
 import { spawn } from "node:child_process";
 import { app } from "electron";
 import { plainTextForChannel } from "../channel-text";
+import { feishuBotIdOfBindKey } from "../../src/lib/agent-bots.mjs";
 import { readSecretJson } from "../secure-state";
 import { DingtalkGateway } from "../im-gateway/dingtalk-gateway";
 import { type FeishuCardAction, type FeishuCardActionReply, FeishuGateway } from "../feishu-gateway";
@@ -361,7 +362,7 @@ function botStreamPlanFor(threadId: string): { sink: BotStreamSink; budget: BotS
     const chatId = channelThreadChat.get(threadId);
     if (!chatId) continue;
     if (key === "feishu" || key.startsWith("feishu:")) {
-      const botId = key === "feishu" ? "default" : key.slice("feishu:".length);
+      const botId = feishuBotIdOfBindKey(key) || "default";
       return { sink: withStreamErrorLog("feishu", feishuStreamSink(botId, chatId, threadId)), budget: FEISHU_STREAM_BUDGET };
     }
     if (key === "dingtalk") return { sink: withStreamErrorLog("dingtalk", dingtalkStreamSink(chatId)), budget: DINGTALK_STREAM_BUDGET };
@@ -531,8 +532,8 @@ export function feishuGatewayOf(botId?: string): FeishuGateway {
   if (!gw) {
     gw = new FeishuGateway({
       botId: id,
-      onMessage: (message) => void handleChannelMessage("feishu", message.from, message.chatId, message.text, message.messageId, id, { fromApp: Boolean(message.fromApp) }),
-      onAudio: (message) => void handleChannelAudioMessage(message, id),
+      onMessage: (message) => void handleChannelMessage("feishu", message.from, message.chatId, message.text, message.messageId, id, { fromApp: Boolean(message.fromApp), chatType: String(message.chatType ?? "") }),
+      onAudio: (message) => void handleChannelAudioMessage(message, id, String(message.chatType ?? "")),
       onCardAction: handleFeishuCardAction,
       log: (level, message) => channelLog(level, id === "default" ? message : `[${id.slice(0, 8)}] ${message}`),
     });
@@ -581,8 +582,7 @@ export function feishuBotOfThread(threadId: string): string {
   if (hit) return hit;
   for (const [key, binding] of Object.entries(channelBotBindings)) {
     if (binding?.threadId !== threadId) continue;
-    if (key === "feishu") return "default";
-    if (key.startsWith("feishu:")) return key.slice("feishu:".length);
+    if (key === "feishu" || key.startsWith("feishu:")) return feishuBotIdOfBindKey(key) || "default";
   }
   return "default";
 }
@@ -604,7 +604,7 @@ async function transcodeToWav16k(inputPath: string): Promise<string> {
 }
 
 /** 渠道语音消息管线：转写成功后与普通文本消息走同一条路（会话绑定/回复机制全部复用）。 */
-async function handleChannelAudioMessage(message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }, botId = "default") {
+async function handleChannelAudioMessage(message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }, botId = "default", chatType = "") {
   const feishuGateway = feishuGatewayOf(botId);
   try {
     await feishuGateway.sendMessage(message.chatId, "🎤 收到语音，正在转写…");
@@ -629,7 +629,7 @@ async function handleChannelAudioMessage(message: { from: string; chatId: string
       await feishuGateway.sendMessage(message.chatId, "⚠️ 语音转写结果为空，请靠近麦克风再说一遍");
       return;
     }
-    await handleChannelMessage("feishu", message.from, message.chatId, text, undefined, botId);
+    await handleChannelMessage("feishu", message.from, message.chatId, text, undefined, botId, { chatType });
   } catch (error: any) {
     await feishuGateway.sendMessage(message.chatId, `⚠️ 语音处理失败：${error?.message ?? error}`).catch(() => undefined);
   }

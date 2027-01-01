@@ -234,7 +234,7 @@ export function BotBindCard({ bot, onBound }: { bot: { id: string; name: string;
     const head = isTelegram
       ? { title: "连接 Telegram", desc: "在 Telegram 里找 @BotFather 发送 /newbot 创建机器人，把得到的 Bot Token（形如 123456:ABC-xxx）粘贴到下面。连接后在 Telegram 里给机器人发消息即可对话，回复实时回推。" }
       : isFeishu
-        ? { title: "连接飞书机器人", desc: "在 open.feishu.cn 创建「企业自建应用」：①添加「机器人」能力；②开通 im:message 相关权限并发布应用版本；③把「凭证与基础信息」页的 App ID / App Secret 填到下面。连接后群里 @机器人 或私聊发消息即可对话。" }
+        ? { title: "连接飞书机器人", desc: "在 open.feishu.cn 创建「企业自建应用」：①添加「机器人」能力；②开通 im:message 相关权限并发布应用版本 —— 私聊需「读取用户发给机器人的单聊消息 im:message.p2p_msg:readonly」，群聊需「接收群聊中 @ 机器人消息 im:message.group_at_msg:readonly」，成员机器人互相 @ 交棒再开「接收其他机器人 @ 消息 im:message.group_at_msg.include_bot:readonly」；③把 App ID / App Secret 填到下面。连接后**私聊直接发消息**，群里 @机器人 也都能对话（单聊与群聊各自一条会话，长期记忆按智能体共享）。" }
         : isDingtalk
           ? { title: "连接钉钉机器人", desc: "在 open-dev.dingtalk.com 创建企业内部应用：①「添加应用能力」里开通「机器人」，消息接收模式选「Stream 模式」；②发布应用；③把「应用信息」页的 Client ID / Client Secret 填到下面。连接后在群里 @机器人 发消息即可对话。" }
           : isQq

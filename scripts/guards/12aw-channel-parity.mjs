@@ -363,11 +363,11 @@ if (missing.length) {
       && /async createCardElements\(cardId: string, elements: Record<string, unknown>\[\], sequence: number, targetElementId\?: string\)/.test(gwSrc)
       && /cardkit\.v1\.cardElement\.create/.test(gwSrc)
       && /createStreamingCard\(chatId: string, title\?: string, threadId\?: string\): Promise<\{ cardId: string; messageId: string \}>/.test(gwSrc)
-      && /replyHint: chatId, messageId, fromApp \}\)/.test(gwSrc),
+      && /replyHint: chatId, messageId, fromApp, chatType \}\)/.test(gwSrc),
       "⑰飞书网关：addReaction/removeReaction（敲键盘 Typing / OK）、createCardElements（插 Continue-ask 按钮）、建卡返回 cardId+messageId");
     ok(/sourceMessageId\?: string/.test(inbound) && /addReaction\(sourceMessageId, "Typing"\)/.test(inbound)
       && /removeReaction\(current\.messageId, current\.reactionId\)/.test(inbound)
-      && /onEnd: clearFeishuTyping/.test(inbound) && /clearFeishuTyping\(\);/.test(inbound)
+      && /onEnd: \(finalText\) => \{[\s\S]{0,120}clearFeishuTyping\(\)/.test(inbound) && /clearFeishuTyping\(\);/.test(inbound)
       && /followupSuggestionsInstruction\(\)/.test(inbound) && /formatInlineNotice/.test(inbound)
       && /export async function startChannelFollowupTurn/.test(inbound)
       && /engineActiveTurnIds\.values\(\)\]\.includes\(threadId\)/.test(inbound),

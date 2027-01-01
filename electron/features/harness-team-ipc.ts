@@ -71,6 +71,7 @@ import { dutyKeyOf, parseDuty } from "../../src/lib/team-duty.mjs";
 /* ⛔ 11-10 群记忆：按「群类型 + 座位」注入（专家群 / 专家团群 / CLI 智能体群各一套）。
    ⛔ 判定与渲染都在 memory/ 域里，这里只取一段字符串 —— 群聊域不重新判一次群类型。 */
 import { buildGroupMemoryBlock } from "../memory/group-memory-inject";
+import { refreshContactsAutoBlocks } from "../team-roster";
 import { normalizeMenu, normalizeMenuPlacement, MENU_MAX_ITEMS } from "../../src/lib/team-menu.mjs";
 import {
   MAX_GROUP_SCHEDULES,
@@ -2478,6 +2479,8 @@ export const harnessTeamFeature = defineFeature<null>({
         const msg = r.reason === "limit" ? `已达上限（最多 ${r.limit} 个伙伴）` : r.reason === "invalid" ? "伙伴信息无效" : "加入失败";
         return { ok: false, error: msg, reason: r.reason, limit: r.limit, group: r.group };
       }
+      /* 01-01 反向联动：成员变化 ⇒ 智能体 CONTACTS.md 自动段（所属团队/上下级）随之刷新。 */
+      if (r.changed) void refreshContactsAutoBlocks().catch(() => undefined);
       return { ...saveOne(store, r.group), changed: r.changed };
     });
 
@@ -2494,6 +2497,7 @@ export const harnessTeamFeature = defineFeature<null>({
                 : "移除失败";
         return { ok: false, error: msg, reason: r.reason, group: r.group };
       }
+      if (r.changed) void refreshContactsAutoBlocks().catch(() => undefined);
       return { ...saveOne(store, r.group), changed: r.changed };
     });
 
@@ -2691,6 +2695,7 @@ export const harnessTeamFeature = defineFeature<null>({
                 : "设置失败";
         return { ok: false, error: msg, reason: r.reason, group: r.group };
       }
+      if (r.changed) void refreshContactsAutoBlocks().catch(() => undefined);
       return { ...saveOne(store, r.group), changed: r.changed };
     });
 

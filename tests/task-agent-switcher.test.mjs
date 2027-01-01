@@ -104,7 +104,10 @@ test("接线：侧栏切换器在新建任务上方；send 注入并绑定；会
   assert.match(sidebar, /else startNewThread\(\)/);
 
   const send = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
-  assert.match(send, /taskAgentNoticeForThread\(String\(bag\.thread\?\.id \?\? ""\)\)/);
+  /* 12-31 智能体人格：send 实时从预设目录补全 persona 后调 taskAgentInstruction；兜底仍走 taskAgentNoticeForThread */
+  assert.match(send, /taskAgentInstruction\(\{/);
+  assert.match(send, /getAgentPresetsState\(\)\.items\.find/);
+  assert.match(send, /taskAgentNoticeForThread\(tid\)/);
   assert.match(send, /bindThreadAgent\(active\.id, getActiveTaskAgent\(\)\)/);
 
   const panel = fs.readFileSync("src/features/agent-switcher/TaskAgentSwitcher.tsx", "utf8");

@@ -1,0 +1,194 @@
+# 智能体配置联动审查（2027-01-01）
+
+> 范围：智能体预设、个人档案（agents/<id>/files）、专家人设（专家中心）、个性化设置（含人格市场）、
+> 团队/群（harness-teams）、机器人归属与绑定、飞书跨会话记忆。结论 = **哪些是真相源、改一份时谁要跟着动、用增量还是全量、坑在哪**。
+
+## 1. 真相源清单（谁拥有什么）
+
+| 配置/文件 | 落点 | 写入方 | 消费/派发方 | 性质 |
+|---|---|---|---|---|
+| 智能体预设 | `userData/agent-presets.json` | 设置页/新建弹窗 → `agentpresets:save/remove` | 切换器、工具面、渠道入站人设、群聊 `talkAgentPersona`、机器人归属视图 | **被引用方**（被按 id 引用） |
+| 个人档案 | `userData/agents/<agentId>/files/*.md`（SOUL / AGENTS / PROFILE / MEMORY / CONTACTS / HEARTBEAT + 自定义） | 文件工作台 `agentfiles:write`；保存预设时 `ensureAgentFiles`；飞书回合结束写 `MEMORY.md` 自动段 | `buildAgentFilesInjection`（渠道入站、群聊人设、注入预览） | **依附预设生命周期**：建则补模板、删则归档 `agents/_removed/` |
+| 专家人设 | `userData/expert-teams.json`（lead / members 的 name / profession / systemPrompt / description / tools / skills） | 专家页 `teams:save/remove`、`expert_save` | `talkAgentPersona`（专家型预设、群成员）、渠道入站（专家型预设，本轮补齐）、专家团调度 | **被引用方**：`expertSource = teamId:memberId` |
+| 个性化设置 | `userData/personalization.json` → 派生产物 `$CODEX_HOME/AGENTS.md` | 设置页/引导 `personalization:*`；人格市场 `skillhub-souls` 写 `persona / soulSlug` | 所有引擎会话（AGENTS.md 用户消息层）；专家会话另有 `personalNormsBlock` | **全局层**，独立于智能体预设；AGENTS.md 是派生物 |
+| 团队/群 | `userData/harness-teams.json`（`leadId`、`members[].managerId / targetKey / avatar / botId`、`feishu.chatIds`） | 群设置、一键组团、`teamsetup:link-feishu` | 花名册、`CONTACTS.md` 自动段、飞书团队意识注入、团队运行 | 关系真相源；按 id 引用预设/机器人 |
+| 机器人归属 | `userData/bots.json` + `feishu-bots/<botId>.json` + `bot-bindings.json` | 智能体管理/向导/入站 | 入站路由（botId → agentId → 人设）、会话绑定 | 按 id 引用预设（`agent:<id>` / `partner:` / `team:`） |
+| 渠道会话绑定 | `bot-bindings.json` 键 `feishu:<botId>:<chatId>` | 入站首条消息、`bot-binding:set` | 流式计划、卡片回调/追问反查 botId | 由 bot + chat 派生 |
+| 跨会话记忆 | `agents/<id>/files/MEMORY.md` 自动段 | 飞书回合结束（`appendAgentMemoryDigest`） | 注入（档案 + 最近记忆） | 跨群聊/单聊共享，随智能体 |
+
+## 2. 变更触发关系
+
+### 2.1 正向（改 A → 谁必须跟着变）
+
+| 触发 | 连带变化 | 做法 | 现状 |
+|---|---|---|---|
+| 新建/保存预设 | `agents/<id>/files` 六个固定模板（已有文件不覆盖）；改名不动文件 | **增量**（`ensureAgentFiles`） | ✓ |
+| 删除预设 | 文件归档 `_removed`；机器人转默认智能体；切换器回落默认 | 归档 + 迁移 | ⚠️ 机器人迁移只在「智能体管理」页面做（直接调 `agentpresets:remove` 不迁移）；群成员 `targetKey` 未清理（只标失效） |
+| 专家团保存/删除/改名/改人设 | 专家型预设的可用性（`agentPresetAvailability` 实时判定）；群聊/渠道人设实时取专家 `systemPrompt` | 实时派生（不复制） | ✓（本轮补齐渠道入站同口径）；⚠️ `reassignTeamBots` 无调用点 |
+| 个性化保存 | `$CODEX_HOME/AGENTS.md` 重写（`buildAgentsMd` 全量）；专家会话 norms 每次拼 | **全量重写派生物** + 实时拼 | ✓ |
+| 人格市场应用/还原 | `personalization.persona/soulSlug` → 同上 | 同上 | ✓ |
+| 团队加/减成员、改直属上级 | `CONTACTS.md` 自动段、飞书团队意识 | **局部块替换**（`replaceContactsAutoBlock`） | ✓ 本轮补：`add-partner / remove-partner / set-manager` 成功后触发 `refreshContactsAutoBlocks()`（此前只在组团向导收尾刷） |
+| 一键组团 | TeamGroup + 共享文件夹 + `feishu.chatIds / members[].botId` + CONTACTS | 一次建 + 模板增量补 | ✓ |
+| 飞书机器人连接/断开 | 凭据按 botId 分文件；绑定键 `feishu:<botId>:<chatId>` | 增量 | ✓ |
+| 飞书回合结束 | `MEMORY.md` 自动段前插一条（含流式答复） | **块内增量** + 裁剪最旧 | ✓ 本轮 01-01 |
+| 单聊/群聊消息 | 会话按 chat 隔离（不串上下文）；记忆按智能体共享 | 增量 | ✓ 本轮 01-01 |
+
+### 2.2 反向（配置/文件被改 → 谁受影响 / 要不要反写）
+
+| 反向场景 | 结论 | 处理 |
+|---|---|---|
+| 用户手改 `CONTACTS.md` 自动段 | 会被下一次刷新覆盖 | 设计如此（段内标注勿手改）；AUTO 区间外的手写段保留 |
+| 用户手改 `SOUL/AGENTS/PROFILE/MEMORY` | 下一条消息生效（每轮读盘，无缓存） | 无需同步；MEMORY 手写内容保留（自动段只动 header 下、下一个 `## ` 之前） |
+| 用户手改 `$CODEX_HOME/AGENTS.md` | `personalization:verify` 逐字比对不一致 → **重写覆盖** | 设计如此（派生文件）；**风险：手写内容丢失** |
+| 专家改名/改人设 | 群聊、渠道入站、专家团调度实时取 → 立即生效；预设里的 `name` 是独立副本（不自动跟） | 派生优先：专家型预设人设 = `你是「预设名」。` + 专家 `systemPrompt`；预设名仅展示/头部 |
+| 删除专家 / 卸载 CLI | 预设不删，界面标「专家来源已失效 / CLI 引擎未安装」，切换器回落默认（`agentPresetFallbackDecision`） | 保留以便重选；不级联删 |
+| 删除机器人 / 凭据缺失 | 入站回到默认人设或提示；绑定记录保留 | 不反写配置 |
+| 团队上下级/成员变化 | 花名册与飞书团队意识每轮实时生成 | 无需同步；CONTACTS 由本轮补的钩子刷 |
+| 预设改名后模板标题里仍是旧名 | 展示残留，不影响注入（注入只取文件正文） | **不建议自动改用户文件**（SOUL 等是用户资产）；如需可在文件工作台提示 |
+
+## 3. 建议的改动策略（增量 vs 全量）
+
+- **增量（局部块 / 补齐，绝不覆盖用户内容）**——适合有手写语义的文件：
+  - `agents/<id>/files` 模板补齐（只补缺的固定文件）；
+  - `CONTACTS.md` 只替换 `<!-- AUTO:team START/END -->` 之间（`replaceContactsAutoBlock`）；
+  - `MEMORY.md` 只动「自动沉淀」header 与下一个 `## ` 之间（`appendAutoMemoryLine`：最新在前、40 条 / 3200 字裁剪）；
+  - 团队共享文件夹 `ensureTeamShared` 只补缺文件。
+- **全量重写（派生产物）**——适合无用户编辑语义、需要与配置逐字一致的：
+  - `$CODEX_HOME/AGENTS.md` 由 `buildAgentsMd(personalization)` 生成；`personalization:verify` 比对纠偏；
+  - 失败回滚：派生文件可随时重建，不要把它当真相源。
+- **实时派生（不存储、不复制）**：花名册、团队意识、专家人设、位置/归属都按 id 实时查；预设改名不需要同步文件；**不要为联动再落一份副本**（两份必漂）。
+- **一次性事务 + 串行写**：组团（建群 → 成员 → 共享 → 飞书 → CONTACTS）按序；同文件写入走队列（`agent-presets` 串行、`appendAgentMemoryDigest` 串行），避免并行写互相覆盖。
+
+## 4. 风险点（按影响排序）
+
+1. **`$CODEX_HOME/AGENTS.md` 手改会被覆盖**（真相源是 `personalization.json`）；文档/设置页应写明。
+2. **删除预设的机器人迁移在前端**：不经界面调 `agentpresets:remove` 时机器人变孤儿（会被 `botsOfAgent` 收容到默认视图）；建议移到主进程 `removeAgentPreset`。
+3. **群成员 `targetKey` 引用已删预设/专家**：仅标「失效」，无清理/替换提示；删除时建议同时清理群里的 `targetKey` 或置失效标记。
+4. **`reassignTeamBots` 无调用点**：专家团删除/成员移除时成员机器人不迁移——本次核查确认的缺口。
+5. **个人档案 vs 专家人设的优先级**：档案追加在专家 `systemPrompt` 之后（专家优先，符合 §2.1）；专家型预设头部 `你是「预设名」。` 与专家文案可能轻微重复（无害）。
+6. **MEMORY 自动段是线性最近 40 条**：无向量/无作用域（AstrBot/LangBot 有向量 + `user`/`channel` 作用域）；更早记忆靠 memory 索引/`memory_recall`；活跃群聊会把旧条目挤出——后续可做「按来源（群/私聊/人）」分池或进索引。
+7. **跨会话记忆的隐私面**：同一智能体的群聊内容会进入它的 MEMORY，单聊/他人提问也会被注入（智能体维度全局可见）；多租户/多人群混用需按「用户/群作用域」再分。
+8. **单聊免配对**：边界是飞书应用「可用范围」；若可用范围过宽（全公司），任何人私聊机器人即可驱动本机——应引导收紧应用可用范围。
+9. **绑定键迁移**：旧 `feishu:<botId>` 单线程绑定保留作 fallback；老会话历史仍在老 thread（首次新消息按 chat 开新线程），不丢数据但历史会分散。
+
+## 5. 本轮已补的两处
+
+- `electron/features/harness-team-ipc.ts`：`add-partner` / `remove-partner` / `set-manager` 成功后 `refreshContactsAutoBlocks()`（此前只在组团向导收尾调，群设置里改上下级/成员后 `CONTACTS.md` 会过时）。
+- `electron/agent-bots.ts`：专家型预设的渠道入站人设改为优先取专家中心 `systemPrompt`（与 `talkAgentPersona` 同口径；此前只给了预设名+描述）。
+
+> 未改、建议后续：删除预设的机器人迁移移到主进程；删预设/专家时清理群 `targetKey`；把 `reassignTeamBots` 接到 `teams:remove` 与成员删除处；MEMORY 自动段按来源分池。
+
+## 6. 用户信息联动（增补，同轮核查）
+
+> 用户信息分散在 **四份真相源**：`personalization.json`（身份字段 + 结构化档案）、`USER.md`（L0 长期画像）、
+> `hub` 本地账号（团队协作网页端）、群/团队的 `kind: human` 成员。另有 `agents/<id>/files/MEMORY.md`
+> 自动沉淀区会顺带记下「用户：…」。四者当前**互不写入、各自消费**，联动靠「实时读取」而不是互拷。
+
+### 6.1 用户信息真相源
+
+| 信息 | 落点 | 写入方 | 消费方 | 性质 |
+|---|---|---|---|---|
+| 称呼 `nickname` / 助手名 `assistantName` | `userData/personalization.json` | 设置页 `personalization:save`、左下角改名 `personalization:setNickname`、`identity_onboard` / `identity_update` 经 `personalization:save-identity`（`userName` 在 `writePersonalization` 收口为 `nickname`） | `buildAgentsMd` → `$CODEX_HOME/AGENTS.md`；`user:name`（回落 OS 用户名）；启动回读覆盖 `localStorage.username` 与用户消息头 `userIdentity` | **身份字段唯一落点**（⛔ 不许进 `USER.md`，`IDENTITY_NOT_PROFILE`） |
+| 结构化档案 `about / occupation / replyStyle / tone / interests / habits / userContext` | 同上 | 同上；`persona_apply` 用 `userPersonaFields` 一次写 7 栏 | `buildAgentsMd` 的 `- Address the user as…` / `- Occupation…` 等英文条目 | 设置页/引导/人格市场共用一份 |
+| L0 长期画像 `USER.md` | `userData/memory/USER.md`（跨项目） | 模型自动捕获 `appendUserProfile`（归一化去重、只追加）；设置页 `memory:layers:write(scope=user)`（全量写）；收藏转记忆 `favorites` `writeUser(appendBlock)` | `MemoryLayers.context()` 的 `## 用户档案`（受 `budget.user` 截断）；`snapshot()`；记忆卫生保护名单（永不自动清） | 手写资产为主，只增不删 |
+| 账号中心 | `hub` 本地账号（`username` / `displayName` / `role` / `policy`） | `hub:setup-admin` / `hub:create-user` / `hub:update-user` | 团队协作网页端登录与权限 | **与桌面称呼无联动**（有意：多账号 vs 个人称呼） |
+| 群/团队人类成员 | `harness-teams.json` / boss 群 `members` 的 `kind: human` 项 | 建群/加人 | 群聊发言者标注、@ 对象 | 席位名，**不读** `nickname` / `USER.md` |
+
+看起来像用户信息但不是：`agents/<id>/files/SOUL.md` 等是**智能体**的个人档案；`agents/<id>/files/MEMORY.md` 自动段是「本智能体与用户的最近对话摘要」，归属智能体而非用户画像。
+
+### 6.2 正向联动（改 A → 谁跟着变）
+
+| 触发 | 连带变化 | 做法 | 现状 |
+|---|---|---|---|
+| 设置页保存 / 引导 `identity_onboard` / `identity_update` / `persona_apply` | `$CODEX_HOME/AGENTS.md` 全量重写（`applyPersonalizationToAgentsMd`）+ `refreshSkillDiscipline`；`identity_update` 另 `applyIdentityToUi` 即时刷界面与 toast | 全量重写派生文件 + 即时刷 UI | ✓ 写入方 3 个全部收敛到 `writePersonalization` |
+| 左下角改名 `saveAccountName` | `localStorage.username` + `setNickname` → `nickname` + `AGENTS.md`；其余字段按 `pick(undefined)=保持现值` 不丢 | 增量单字段 | ✓ |
+| 启动 | `readPersonalization()` 回读 `nickname` 覆盖 localStorage、`assistantName` 灌 `codexIdentity`；`user:name` 无昵称回落 OS 用户名 | 读回 + 回退 | ✓ |
+| 写 `USER.md`（任意入口） | 下一轮 `context()` 注入（每轮读盘、无缓存）；设置页 `snapshot()` 可见 | 实时读盘 | ✓ |
+| 应用用户人格 `persona_apply` | `userPersonaFields` → `occupation / userContext / interests / habits / about / replyStyle / tone` | 多字段一次写 | ✓（不动 `nickname` / `assistantName`，不写 `USER.md`） |
+| 收藏转记忆 `scope=user` | `USER.md` 追加一段 | 增量追加 | ✓ |
+
+### 6.3 反向联动（用户信息被改/被读 → 谁受影响）
+
+| 反向场景 | 结论 | 处理 / 缺口 |
+|---|---|---|
+| 手改 `USER.md` | 下一轮注入生效；卫生流程不碰 | ✓ |
+| 手改 `$CODEX_HOME/AGENTS.md` | `personalization:verify` 逐字比对 → 重写覆盖 | 派生文件，风险同 §4.1 |
+| 改称呼后**旧会话**里的模型 | 引擎按会话启动读 `AGENTS.md`；`identity_update` 回执「立刻生效」但旧会话未必重新注入 | ⚠️ 注释两处口径冲突（`setNickname` 注「每个请求动态加载」 vs `identity_update` 注「新会话」类表述）；验收须新开会话，回执措辞宜改「新会话起」 |
+| 写 `USER.md` 后检索 | `buildMemoryIndex({ logs, lessons, project, background })` **没有 `user`**；`memory_recall` 的 `kinds` 也只放 `log / project / background` + lessons 专段 | ⚠️ **缺口**：搜「我的偏好」命中不了 `USER.md`；一旦 `budget.user` 截断，尾部在上下文里也没有、检索也搜不到 |
+| 用户信息进**非主会话** | 主会话经 `AGENTS.md` + `MemoryLayers.context()` 拿到；飞书/渠道入站（`agent-bots.ts` 的 `agentExtrasForPreset`）、群聊（`talkAgentPersona`）、专家/专家团/子智能体（`delegation.ts`、`team-invoke.ts`、`teams-ipc.ts` 仅拼 `personalNormsPrompt`）**都不带称呼与 `USER.md`** | ⚠️ **缺口**：同一用户在桌面知道、飞书群里不知道；需按 §6.4 抽 `userProfileBlock` 实时拼 |
+| 改称呼是否更新群 `human` 成员名 / hub `displayName` | 不更新，三者独立 | 有意独立；UI 文案需说明免得误解 |
+| 同一用户事实多处写 | `personalization`（结构化）+ `USER.md`（画像行）+ `agents/<id>/files/MEMORY.md` 自动段（回合摘要） | ⚠️ 漂移风险；优先级应为 身份字段 > 结构化档案 > `USER.md` 手写 > MEMORY 最近摘要 |
+| 模型把「用户自称 XX」写进 `USER.md` | prompt 已明令禁止（`IDENTITY_NOT_PROFILE`），执行端无拦截 | 残留风险：违反时界面称呼不变、画像却被污染 |
+| 备份/恢复 | `personalization.json` 与 `USER.md` 同在 `userData` 但不同文件 | 恢复需成对，否则称呼与画像分家 |
+
+### 6.4 用户信息的改动策略
+
+- **单点写**：身份字段与结构化档案只经 `writePersonalization`（`userName→nickname` 收口也在此）；界面任何入口不许绕过它直写 localStorage 当作真相源。
+- **派生全量 / 手写增量**：`AGENTS.md` 永远全量重写；`USER.md` 只追加或由设置页显式全量保存；自动捕获归一化去重、绝不删既有行。
+- **实时派生不复制**：需要「把用户信息带进别的会话」时，抽纯函数 `userProfileBlock(personalization, userMd)`（形态同 `personalNormsPrompt` / `efficiencyHint`），在 `resolveChannelBotAgent`（渠道入站）、`talkAgentPersona`（群聊）、`personalNormsBlock`（专家/团/子）三处各调一次，**限 ≤800 字**，不往各提示词里抄第二份文案、不改 `USER.md`。
+- **把 `USER.md` 纳入索引**：`buildMemoryIndex` 增 `user` 文档（按行切块）；`KIND_LABEL / KIND_WEIGHT` 各加一项；`kinds` 默认放行 `user`；写入点 `writeUser` / `appendUserProfile` / `favorites` 之后补 `reindexQuiet`（与现有写入点同做法）。
+- **称呼变更的生效口径**：验收一律新开会话；若要旧会话立刻变，需要在 `identity_update` 成功时向活跃会话补一条「称呼已改为 X」的系统注记，而不是依赖重读 `AGENTS.md`。
+
+### 6.5 用户信息专项风险（按影响排序）
+
+1. **非主会话拿不到用户信息**（飞书/群聊/专家/子会话）：称呼与长期画像缺位，体验不一致；建议按 §6.4 第二条补。
+2. **`USER.md` 搜不到**（索引与 `memory_recall` 都不覆盖）：用户写了画像、模型检索却不命中，预算截断后更彻底消失。
+3. **改名「立刻生效」的承诺与引擎会话级注入不一致**：需要实测确认并统一文案。
+4. **三处并存导致重复/矛盾**：需在设置页文案里写清各自管什么（称呼/档案 vs 长期画像 vs 智能体近期对话摘要）。
+5. **`IDENTITY_NOT_PROFILE` 仅靠 prompt 纪律**：建议在 `appendUserProfile` 侧加一条轻量过滤（拒绝含「自称/给你起名/叫你」的画像行），避免污染。
+6. **hub 账号与称呼独立**：属设计选择，风险在文档未说明导致的误解。
+
+## 7. 多智能体 / CLI 智能体适配升级（12-31 本轮落地）
+
+> 问题：用户人格、智能体人格、记忆三块长期只服务「Codex 主引擎」（靠 `$CODEX_HOME/AGENTS.md` 注入），
+> 已创建的智能体（agent preset：Codex / 专家 / CLI 引擎）与 CLI 直连会话拿不到。本轮把三块的读写面全部接到预设与 CLI 通路。
+
+### 7.1 用户人格（`user-personas.mjs`）
+
+- 抽纯函数 `userProfilePrompt(personalization)`（≤900 字：称呼 / 助手名 / 职业 / 场景 / 自述 / 兴趣 / 习惯 / 风格 / 语气 / 自定义指令）。
+- 注入面：**CLI 直连会话**（`cli-sessions.ts` → `buildCliSharedContext` 的 `userProfile` 段，放最前保预算）；
+  Codex 引擎会话继续走 `AGENTS.md`（不重复注入）；`agent-bots` 渠道入站如归属 Codex 引擎也读 AGENTS.md（不另拼）。
+- 生效：每轮 `readPersonalization()` 实时读 ⇒ 改称呼 / 职业 / 自定义指令后，CLI 智能体下一轮即生效。
+- 同时把 `personalNormsPrompt`（前端设计 / 后端工程 / 架构规范）也拼进 CLI 段，与专家 / 团会话同一份。
+
+### 7.2 智能体人格（人格市场按智能体应用）
+
+- 预设 schema：`agent-presets.json` 增 `soulSlug` + `persona`（`AGENT_PRESET_PERSONA_MAX = 8000`）；
+  `normalizeAgentPreset` 保留、`saveAgentPreset` 编辑不传不清空；新增 `updateAgentPresetSoul(id, soul|null)`（串行写盘）。
+- 注入面（都读同一份预设字段，改完即生效，不需要重开会话）：
+  - 桌面 Codex 智能体会话：`send.tsx` 实时从 `getAgentPresetsState()` 补全 `persona` → `taskAgentInstruction` → `agentPresetEngineInstruction`；
+  - 飞书 / 渠道入站：`agent-bots.ts` 的 `agentPresetEngineInstruction(preset)`（预设已带 persona）；
+  - 群聊：`talkAgentPersona` → `agentPresetPersonaPrompt(preset)`；
+  - CLI 引擎智能体 / CLI 直连会话：`cli-sessions.ts` 每轮从预设实时取 `agentPresetPersonaPrompt(workerPreset)` 覆盖 rolePrompt（旧记录无 persona 也自动补）；
+  - 桌面 CLI 快捷路径 `send.tsx` 也用预设目录实时生成 rolePrompt。
+- 应用口径：`soul-market:apply` / `soul-market:current` 增可选 `agentId`：不给 = 全局（原行为：personalization + AGENTS.md）；
+  给了 = 只写该预设（不写全局）。`skillhub-souls.ts` 的 `apply/reset/current` 同步支持。
+- UI：`SoulMarketSection` 顶部新增「应用对象」切换条（全局 Codex / 各智能体，带 CLI / 专家标签与「已应用人格」圆点），
+  状态文案区分「全局 / 某智能体 · 生效范围」；帮助与新手教程同步。
+
+### 7.3 记忆（按智能体 + CLI 文件联动）
+
+- **CLI 会话注入**（`cli-sessions.ts` → `buildCliSharedContext` 新增三段，按此顺序放最前）：
+  `userProfile`（用户档案 + 规范）、`agentMemory`（`readAgentFilesInjection(归属预设 || default)`：SOUL/AGENTS/PROFILE + MEMORY 自动沉淀）、
+  `recall`（`memoryLayers.searchMemoryIndex(projectRoot, 本轮文本, kinds=[log,project,background,lesson,user], ≤800 字)`）。
+- **CLI 回写**：回合成功结束（非停止）→ `appendAgentMemoryDigest(归属预设 || default, { source: "CLI · <CLI 名>", question, answer })` 写 `agents/<id>/files/MEMORY.md` 自动沉淀区。
+- **桌面智能体会话读取**：`send.tsx` 新会话首条消息带 `agentFilesInjection(agentId)`（隐藏指令块；随会话上下文保留，后续轮不重复）。
+- **索引纳入 USER.md**：`memory-index.mjs` 新增 `user` 层（`splitUserEntries` 按行切条；`KIND_LABEL/KIND_WEIGHT` 加项；
+  索引存 `userChars`）；`memory-layers.ts` 重建索引时读 `USER.md`，查询时 `userChars` 不一致先重建（USER.md 全局、写入时无 workspace）；
+  `memory:recall` / `delegate-memory` 的 `kinds` 加 `user`。
+- **记忆设置页**：新增「智能体记忆」卡片 + `AgentMemoryPanel`（按智能体列出文件数 / MEMORY 字节 / 自动沉淀条数 / 人格，按钮打开 `AgentFilesDialog` 文件工作台）。
+
+### 7.4 其余板块巡检（哪些仍只面向 Codex 单引擎）
+
+| 板块 | 现状 | 本轮结论 |
+|---|---|---|
+| 技能 / 插件 / 自定义指令 | `buildCliSharedContext` 已共享同一份目录（12-26） | ✓ 已适配 |
+| 个性化（风格 / 规范 / 自定义指令） | AGENTS.md（Codex）；规范已进专家 / 团；**CLI 原先没有** | ✓ 本轮补：CLI 段带 `userProfilePrompt`（含自定义指令）+ `personalNormsPrompt` |
+| 用户中心（称呼） | 写 personalization → AGENTS.md | ✓ 本轮后 CLI / 渠道之外的引擎经 `userProfilePrompt` 同步；界面回读逻辑不变 |
+| 人格市场（用户人格 / 智能体人格） | 只写全局 personalization | ✓ 本轮改为「全局 / 按智能体」双作用域，CLI 同源 |
+| 记忆（项目 / 原子 / 群聊 / 协作模式 / 后端） | 原子 / 日志 / 群聊已分域；智能体 MEMORY 仅飞书 / 群聊 | ✓ 本轮补 CLI 注入 + 回写、桌面智能体读取、USER.md 入索引、智能体记忆面板 |
+| 专家 / 专家团 / 委派子会话 | `personalNormsBlock` 已联动；人设取专家中心 | ✓ 已适配（专家人设非人格市场范畴） |
+| 定时任务 / 收件箱 / 巡检 | 与人格 / 记忆无关 | 无需适配 |
+| 新手教程 / 设置总览（HelpDialog） | 人格市场、个性化、记忆文案仍写「全局 / Codex」 | ✓ 本轮同步为多智能体 / CLI 说明 |
+| 仍需后续 | 桌面 Codex 智能体回合**回写** MEMORY.md（现在只有飞书 / 群聊 / CLI 写回；桌面侧走项目日志捕获） | 待办（需主进程知道 thread→agent 映射） |
+| 仍需后续 | 飞书渠道入站未单独注入 `userProfilePrompt`（归属 Codex 引擎会话经 AGENTS.md 已有；如未来有非 AGENTS.md 渠道再补） | 观察项 |

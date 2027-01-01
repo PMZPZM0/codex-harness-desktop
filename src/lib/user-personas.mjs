@@ -64,3 +64,37 @@ export const COMBO_PACKS = [
 export function comboPackById(packId) {
   return COMBO_PACKS.find((c) => c.id === packId) ?? null;
 }
+
+
+/** 用户档案注入上限（给 CLI / 渠道入站 / 无 AGENTS.md 的会话共用；全局 Codex 走 AGENTS.md 不重复注入）。 */
+export const USER_PROFILE_INJECT_MAX = 900;
+
+/**
+ * 把用户档案（称呼 / 职业 / 场景 / 风格 / 习惯 / 自述）拼成一段中文提示，供**看不到 AGENTS.md 的会话**使用：
+ *   · CLI 引擎智能体 / CLI 直连会话（外部进程不读 $CODEX_HOME/AGENTS.md）；
+ *   · 飞书 / 渠道入站机器人会话；
+ *   · 显式需要「用户背景」的派生会话。
+ * 空档案返回空串（不占预算）。超 `maxChars` 截断并标注。
+ */
+export function userProfilePrompt(personalization, { maxChars = USER_PROFILE_INJECT_MAX } = {}) {
+  const p = personalization && typeof personalization === "object" ? personalization : {};
+  const t = (v, max = 200) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  const lines = [];
+  const nickname = t(p.nickname, 60);
+  const assistant = t(p.assistantName, 40);
+  if (nickname) lines.push(`- 用户希望被称呼为「${nickname}」`);
+  if (assistant) lines.push(`- 你的名字是「${assistant}」（用户给你起的名字）`);
+  if (p.occupation) lines.push(`- 职业 / 技术栈：${t(p.occupation, 160)}`);
+  if (p.about) lines.push(`- 主要使用场景 / 手头项目：${t(p.about, 160)}`);
+  if (p.userContext) lines.push(`- 用户自述：${t(p.userContext, 220)}`);
+  if (p.interests) lines.push(`- 兴趣：${t(p.interests, 120)}`);
+  if (p.habits) lines.push(`- 长期习惯 / 偏好：${t(p.habits, 160)}`);
+  if (p.replyStyle) lines.push(`- 回复风格偏好：${t(p.replyStyle, 80)}`);
+  if (p.tone) lines.push(`- 语气偏好：${t(p.tone, 60)}`);
+  if (p.customInstructions) lines.push(`- 用户自定义指令（始终遵守）：${t(p.customInstructions, 400)}`);
+  if (!lines.length) return "";
+  const limit = Math.max(200, Number(maxChars) || USER_PROFILE_INJECT_MAX);
+  const head = "【用户档案（来自「设置 → 个性化 / 用户人格」，对 Codex 引擎、已创建智能体、专家与 CLI 智能体一视同仁）】";
+  const text = [head, ...lines].join("\n");
+  return text.length > limit ? `${text.slice(0, Math.max(0, limit - 16))}\n…（已截断）` : text;
+}

@@ -4,7 +4,8 @@ import { Briefcase, Check, RotateCcw, Volume2 } from "lucide-react";
 import { USER_PERSONAS, userPersonaFields } from "../../lib/user-personas.mjs";
 
 /** 用户人格（10-25 从用户中心搬到「人格市场」，与 Codex 人格同一页）：
- *  选一个行业身份，写进档案的 occupation / userContext，Codex 按这个背景配合你。 */
+ *  选一个行业身份，写进档案的 occupation / userContext 等字段；Codex 引擎经 AGENTS.md 生效，
+ *  CLI 智能体 / 渠道入站经 userProfilePrompt 每轮注入（12-31 多智能体与 CLI 适配）。 */
 export function UserPersonaPanel({ onNotice, action }: { onNotice: (message: string) => void; /** 标题行右侧的附加操作（10-27：人格市场的「刷新」放在这里） */ action?: ReactNode }) {
   const [applied, setApplied] = useState<string | null>(null);
   /* ⛔⛔ 11-01 用户实测「重新进来选中效果就没了」：applied 只是**本地 state，初值恒 null**，
@@ -45,7 +46,7 @@ export function UserPersonaPanel({ onNotice, action }: { onNotice: (message: str
     <section className="uc-panel user-persona-panel">
       <div className="uc-panel-head">
         <span className="uc-panel-icon"><Briefcase size={14} /></span>
-        <div><strong>用户人格</strong><small>与 Codex 人格放在一起：选一个行业身份，Codex 按这个背景配合你（写进档案，随时可换 / 可清空）</small></div>
+        <div><strong>用户人格</strong><small>选一个行业身份：Codex 引擎、所有已创建的智能体（Codex / 专家 / CLI 引擎）与 CLI 智能体都按这个背景配合你（写进档案，随时可换 / 可清空）</small></div>
         {action ? <div className="uc-panel-action">{action}</div> : null}
       </div>
       <div className="user-persona-grid">

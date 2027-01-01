@@ -48,7 +48,7 @@ export async function run() {
     && /export async function resolveRoleCli/.test(roleCliSrc) && /exitCode === 0/.test(roleCliSrc)
     && /resolveRoleCli/.test(delegationSrc) && /runRoleCliTurn/.test(delegationSrc)
     && /memberCliId/.test(teamInvokeSrc) && /invokeMemberViaCli/.test(teamInvokeSrc)
-    && /export async function createRoleCliSession/.test(cliSessionsSrc) && /rolePrompt: record\.rolePrompt/.test(cliSessionsSrc)
+    && /export async function createRoleCliSession/.test(cliSessionsSrc) && /rolePrompt: effectiveRolePrompt/.test(cliSessionsSrc) && /String\(record\.rolePrompt \?\? ""\)/.test(cliSessionsSrc)
     && /createRoleCliSession\(/.test(teamSessionsSrc) && /setActiveTaskAgent\(/.test(teamSessionsSrc)
     && /setActiveTaskAgent\(DEFAULT_TASK_AGENT\)/.test(teamSessionsSrc)
     && /"channel": "cliagents:session-create-role"/.test(manifestSrc),

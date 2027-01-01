@@ -160,7 +160,18 @@ export async function collectCliPlugins(home?: string): Promise<Array<{ name: st
  * 组装给 CLI 的共享库上下文（空字符串 = 没有可共享的条目 / 读取全失败）。
  * `skillNames` 可显式指定引用技能；缺省从本轮文本的 `[本轮已引用技能]` 段解析（与对话框 `#技能` 同源）。
  */
-export async function buildCliSharedContext(input: { cwd?: string; text?: string; skillNames?: string[]; home?: string } = {}): Promise<string> {
+export async function buildCliSharedContext(input: {
+  cwd?: string;
+  text?: string;
+  skillNames?: string[];
+  home?: string;
+  /** 12-31 用户档案块（userProfilePrompt；CLI 进程读不到 AGENTS.md ⇒ 必须显式喂）。放在最前，预算优先保留。 */
+  userProfile?: string;
+  /** 12-31 智能体个人档案 + 最近记忆（agents/<id>/files 注入块；含 MEMORY 自动沉淀）。 */
+  agentMemory?: string;
+  /** 12-31 宿主记忆索引按本轮问题召回（logs / project / background / lessons / user）。 */
+  recall?: string;
+} = {}): Promise<string> {
   const home = String(input.home ?? codexHome ?? "");
   const cwd = String(input.cwd ?? "").trim();
   const explicit = (Array.isArray(input.skillNames) ? input.skillNames : []).map((name) => String(name ?? "").trim()).filter(Boolean);
@@ -171,6 +182,15 @@ export async function buildCliSharedContext(input: { cwd?: string; text?: string
     collectCliPlugins(home).catch(() => [] as Array<{ name: string; description: string }>),
   ]);
   const sections: string[] = [];
+
+  /* 12-31 多智能体 / 用户人格适配：身份与记忆段放最前（共享上下文在 Windows 上只分到 ~3.2k 预算，
+     截断发生在尾部 ⇒ 最前的内容优先保住）。 */
+  const userProfile = String(input?.userProfile ?? "").trim();
+  const agentMemory = String(input?.agentMemory ?? "").trim();
+  const recall = String(input?.recall ?? "").trim();
+  if (userProfile) sections.push(userProfile);
+  if (agentMemory) sections.push(agentMemory);
+  if (recall) sections.push(recall);
 
   if (referenced.length) {
     const bodies: string[] = [];

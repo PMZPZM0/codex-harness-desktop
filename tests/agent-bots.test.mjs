@@ -8,6 +8,7 @@ import {
   BUILTIN_AGENT_NAME,
   botAgentIdOf,
   botBindKeyOf,
+  feishuBotIdOfBindKey,
   botChannelLabel,
   botChannelOnlineOf,
   botChannelStatusKeyOf,
@@ -34,6 +35,15 @@ const AGENT_A = { id: "b-a", name: "A 微信", channel: "wechat", enabled: false
 const AGENT_B = { id: "b-b", name: "B 飞书", channel: "feishu", enabled: true, agentId: "agent:b" };
 const BOTS = [LEGACY, AGENT_A, AGENT_B];
 const ONLINE = { weixin: true, telegram: false, feishu: true, dingtalk: false, qq: false, "wecom-webhook": false };
+
+test("飞书绑定键解析：feishu / feishu:<botId> / feishu:<botId>:<chatId>（单聊与群聊各一条会话）", () => {
+  assert.equal(feishuBotIdOfBindKey("feishu"), "default");
+  assert.equal(feishuBotIdOfBindKey("feishu:b-b"), "b-b");
+  assert.equal(feishuBotIdOfBindKey("feishu:b-b:oc_123"), "b-b");
+  assert.equal(feishuBotIdOfBindKey("feishu:default:oc_123"), "default");
+  assert.equal(feishuBotIdOfBindKey("wechat"), "");
+  assert.equal(feishuBotIdOfBindKey(""), "");
+});
 
 test("渠道目录齐全（微信/Telegram/飞书/钉钉/QQ/企微推送）与状态键映射", () => {
   assert.deepEqual(BOT_CHANNELS.map((entry) => entry.id), ["wechat", "telegram", "feishu", "dingtalk", "qq", "wecom-webhook"]);

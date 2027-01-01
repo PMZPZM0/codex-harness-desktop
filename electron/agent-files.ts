@@ -11,6 +11,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   AGENT_FILE_BODY_MAX,
+  AGENT_MEMORY_AUTO_HEADER,
+  appendAutoMemoryLine,
   agentFileKindOf,
   agentFileSpecOf,
   agentFileTemplates,
@@ -207,4 +209,50 @@ export async function archiveAgentFiles(agentId: string): Promise<void> {
   const dest = path.join(agentsRoot(), "_removed", `${agentDirName(agentId)}-${Date.now()}-files`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.rename(src, dest).catch(() => undefined);
+}
+
+/* 自动沉淀写入串行队列（防同一智能体并发写 MEMORY.md 互相覆盖）。 */
+let digestChain: Promise<unknown> = Promise.resolve();
+function digestSerialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = digestChain.then(task, task);
+  digestChain = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * 回合结束后把本轮问答摘要追加到该智能体 `MEMORY.md` 的「自动沉淀」区（最新在前、超上限裁旧）。
+ * 这是「群聊内容单聊也记得」的落点：任何渠道（飞书群聊 / 飞书私聊 / 桌面）的回合都写同一份，注入时一并读出。
+ * 失败静默返回 false（不阻塞回复投递）。
+ */
+export async function appendAgentMemoryDigest(agentId: string, entry: { source?: string; question?: string; answer?: string }): Promise<boolean> {
+  const q = String(entry?.question ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+  const a = String(entry?.answer ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+  if (!q && !a) return false;
+  const source = String(entry?.source ?? "").trim() || "会话";
+  const id = String(agentId ?? "").trim() || "default";
+  return digestSerialize(async () => {
+    try {
+      await ensureAgentFiles(id, "智能体");
+      const cur = await readFileView(id, "MEMORY.md");
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const when = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const line = `- [${when} · ${source}] ${q ? `用户：${q}` : ""}${q && a ? " → " : ""}${a ? `我：${a}` : ""}`;
+      const baseBody = cur?.body ?? `# ${id} · 长期记忆（MEMORY）\n\n${AGENT_MEMORY_AUTO_HEADER}`;
+      const nextBody = appendAutoMemoryLine(baseBody, line);
+      await fs.mkdir(agentFilesDir(id), { recursive: true });
+      await fs.writeFile(
+        path.join(agentFilesDir(id), "MEMORY.md"),
+        serializeFrontmatter({
+          title: cur?.title ?? "长期记忆",
+          summary: cur?.summary ?? "长期经验（自动沉淀区 + 用户补充）",
+          readWhen: cur?.readWhen ?? "按需检索（memory_recall）",
+        }, nextBody),
+        "utf8",
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }

@@ -24,6 +24,12 @@ import { mergeSessionMessages } from "./session-record-merge";
 import { buildCliSharedContext } from "./cli-shared-context";
 import { followupSuggestionsInstruction } from "../src/lib/followup-suggestions-contract.mjs";
 import { buildCliSessionPrompt, CLI_SESSION_PROMPT_MAX_OTHER, CLI_SESSION_PROMPT_MAX_WIN } from "../src/lib/cli-session-prompt.mjs";
+import { readPersonalization } from "./personalization";
+import { userProfilePrompt } from "../src/lib/user-personas.mjs";
+import { personalNormsPrompt } from "../src/lib/engineering-norms.mjs";
+import { agentPresetPersonaPrompt } from "../src/lib/agent-presets.mjs";
+import { readAgentPresets } from "./agent-presets";
+import { appendAgentMemoryDigest, readAgentFilesInjection } from "./agent-files";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -366,10 +372,35 @@ export async function runCliSessionTurn(input: {
   broadcastHarnessEvent({ type: "cli-sessions-changed" });
 
   /* 12-26 角色直连会话：每轮把角色系统提示词拼在最前（CLI 单轮无状态，不带会掉人设）。 */
+  /* 12-31 多智能体 + CLI 适配（用户令）：
+     · 智能体人格：CLI 会话每轮从预设**实时**取人格（改人格不必重开会话；旧 rolePrompt 缺人格时自动补上）；
+     · 用户档案：userProfilePrompt（CLI 进程读不到 $CODEX_HOME/AGENTS.md）；
+     · 智能体个人文件 + MEMORY 自动沉淀：readAgentFilesInjection（归属 preset 或默认智能体）；
+     · 宿主记忆检索：按本轮消息从工作区记忆索引召回（与 Codex 引擎同一份索引）。 */
+  const workerAgentId = String(record.customAgentId ?? "").trim();
+  const workerPreset = workerAgentId
+    ? (await readAgentPresets().catch(() => [])).find((entry) => entry.id === workerAgentId) ?? null
+    : null;
+  const effectiveRolePrompt = workerPreset ? agentPresetPersonaPrompt(workerPreset) : String(record.rolePrompt ?? "");
+  const personalizationSnap = await readPersonalization().catch(() => ({} as Record<string, unknown>));
+  /* 用户档案 + 个性化里的前端设计 / 后端工程 / 架构规范（与专家 / 团会话的 personalNormsBlock 同一份）。 */
+  const userProfile = [userProfilePrompt(personalizationSnap), personalNormsPrompt(personalizationSnap as never)].filter(Boolean).join("\n\n");
+  const agentMemory = await readAgentFilesInjection(workerAgentId || "default").catch(() => "");
+  const memoryRecall = await (async (): Promise<string> => {
+    try {
+      /* 懒加载 main（模块体里 setPath 早于本模块 import 求值，顶层拿不到正确实例）。 */
+      const { memoryLayers } = require("./main") as { memoryLayers?: { searchMemoryIndex?: (ws: string | undefined, q: string, o?: Record<string, unknown>) => Promise<string> } };
+      const ws = String(record?.projectRoot || record?.worktree || record?.cwd || input?.cwd || "").trim();
+      return (await memoryLayers?.searchMemoryIndex?.(ws || undefined, text, { limit: 4, maxChars: 800, kinds: ["log", "project", "background", "lesson", "user"] })) ?? "";
+    } catch { return ""; }
+  })();
   /* 12-26 共享库上下文（与 Codex 引擎同一套技能 / 指令 / 插件目录；读取失败降级为空串，不影响 CLI 执行）。 */
   const sharedContext = await buildCliSharedContext({
     cwd: record.worktree || record.cwd || String(input?.cwd ?? "").trim(),
     text,
+    userProfile,
+    agentMemory,
+    recall: memoryRecall,
   }).catch(() => "");
   /* 12-26 追问建议：CLI 进程看不到 Codex 引擎每轮作用域下发的指令 ⇒ 顶层对话把同一份契约拼进本轮提示词
      （与渲染层 ItemView 的围栏解析同源；⛔ 派活的子会话不带：它的最终回复会被包成回执写回父会话，围栏会污染回执）。 */
@@ -381,8 +412,8 @@ export async function runCliSessionTurn(input: {
     messages: history,
     agentName: activeCli.name,
     currentText: text,
-    rolePrompt: record.rolePrompt ?? "",
-    roleLabel: record.roleLabel ?? "",
+    rolePrompt: effectiveRolePrompt,
+    roleLabel: record.roleLabel || workerPreset?.name || "",
     sharedContext,
     followupBlock,
     maxChars: process.platform === "win32" ? CLI_SESSION_PROMPT_MAX_WIN : CLI_SESSION_PROMPT_MAX_OTHER,
@@ -500,6 +531,15 @@ export async function runCliSessionTurn(input: {
       [{ id: randomUUID(), role: "assistant", text: finalText, at: Date.now(), ok, ...extras }],
       { agentId: activeCli.id, agentName: activeCli.name },
     );
+    /* 12-31 跨引擎记忆：CLI 回合结束把本轮摘要写进该智能体（归属预设或默认）MEMORY.md 自动沉淀区 ——
+       与飞书 / 群聊回合同一份文件，Codex 引擎与 CLI 智能体的记忆互通。 */
+    if (finalText.trim() && !stopped) {
+      void appendAgentMemoryDigest(workerAgentId || "default", {
+        source: `CLI · ${activeCli.name}`,
+        question: text,
+        answer: finalText,
+      }).catch(() => undefined);
+    }
     broadcastHarnessEvent({ type: "cli-session-live", phase: "finished", sessionId, ok, stopped, text: finalText, at: Date.now(), ...extras });
     broadcastHarnessEvent({ type: "cli-sessions-changed" });
     return { ok, sessionId, text: finalText, ...extras, ...(ok ? {} : { error: finalText }) };

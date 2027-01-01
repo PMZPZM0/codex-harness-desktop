@@ -171,7 +171,7 @@ export async function buildDelegateMemory(input: {
       } catch { /* 降级 */ }
       try {
         /* 与 role-context 同口径：lessons 走上面的 pickLessonsHits 段，索引命中只取日志/项目/背景，避免重复。 */
-        const indexed = await memoryLayers.searchMemoryIndex(workspace, query, { limit: 6, maxChars: 1000, kinds: ["log", "project", "background"] }).catch(() => "");
+        const indexed = await memoryLayers.searchMemoryIndex(workspace, query, { limit: 6, maxChars: 1000, kinds: ["log", "project", "background", "user"] }).catch(() => "");
         if (indexed) extra.push(indexed);
       } catch { /* 降级 */ }
       const context = [recalled?.context, ...extra].filter(Boolean).join("\n\n");

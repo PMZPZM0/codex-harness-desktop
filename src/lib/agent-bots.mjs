@@ -158,6 +158,17 @@ export function botChannelOnlineOf(bot, channelOnline) {
   return key ? Boolean(channelOnline[key]) : false;
 }
 
+/** 飞书绑定键 → 机器人 id：`feishu`→default；`feishu:<botId>`→botId；`feishu:<botId>:<chatId>`→botId（聊天级绑定，单聊/群聊各一条会话）。 */
+export function feishuBotIdOfBindKey(key) {
+  const raw = String(key ?? "").trim();
+  if (raw === "feishu") return "default";
+  if (!raw.startsWith("feishu:")) return "";
+  const rest = raw.slice("feishu:".length);
+  const cut = rest.indexOf(":");
+  const id = cut > 0 ? rest.slice(0, cut) : rest;
+  return id || "default";
+}
+
 /** 机器人的会话绑定键：飞书按机器人分（`feishu:<botId>`，同群多成员各自会话不串台）；其它按渠道。 */
 export function botBindKeyOf(bot) {
   const channel = normalizeBotChannel(bot && typeof bot === "object" ? bot.channel : "");

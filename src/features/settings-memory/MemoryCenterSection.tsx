@@ -15,12 +15,13 @@
  */
 import { useState } from "react";
 import { BackendConsolePanel } from "./BackendConsolePanel";
+import { AgentMemoryPanel } from "./AgentMemoryPanel";
 import { BossMemoryPanel } from "./BossMemoryPanel";
 import { MemoryBackendBoards, type MemoryBackendId } from "./MemoryBackendBoards";
 import { MemoryModePane, MemorySearchPane } from "./MemoryPanes";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { ToggleSwitch } from "../../components/SettingsWidgets";
-import { BookOpen, Cloud, Crown, Database, ListTree, Server, Users } from "lucide-react";
+import { BookOpen, Bot, Cloud, Crown, Database, ListTree, Server, Users } from "lucide-react";
 import { MemoryConfigModal, MemoryInjectPreview } from "../../features/memory";
 /* ⛔⛔ 11-11 用户令：「旧版那套改掉，不使用」+「加一个群聊记忆模块入口」。
    ⇒ 主界面卡片从「项目库 / 旧版 / 中枢」改成「项目库 / 记忆条目 / 群聊记忆 / 中枢」。
@@ -55,12 +56,14 @@ export function MemoryCenterSection(props: MemoryCenterSectionProps) {
   const [sharedProject, setSharedProject] = useState<string>("");
   const effectiveSharedProject = sharedProject || threads.find((t: any) => t?.cwd)?.cwd || "";
   const cardMeta: Record<string, { title: string; hint: string; tab: string; detail: string }> = {
+    agentmem: { title: "智能体记忆", hint: "按智能体一份 · Codex / 群聊 / 飞书 / CLI 共享", tab: "layers", detail: "每个智能体（内置默认 + 已创建智能体，含 CLI 引擎智能体）一份个人文件：SOUL / AGENTS / PROFILE / MEMORY / CONTACTS / HEARTBEAT。MEMORY.md 的自动沉淀区由 Codex 引擎回合、群聊、飞书私聊 / 群聊、CLI 智能体回合结束统一写入；桌面智能体会话、CLI 会话、群聊、飞书机器人都读回同一份。" },
     shared: { title: "项目共享记忆库", hint: "切换项目 · 用户档案 / 项目规则 / 工作纪律", tab: "layers", detail: "按**项目**维度共享的记忆：用户档案（跨项目一致，全项目共用一份）、项目规则（项目宪法 L1 + 项目背景 L3）、工作纪律（L2，注入时排最前）。切换上面的项目即可看别的项目。" },
     atoms: { title: "记忆条目", hint: "索引 + 单条正文 · 一条一个文件", tab: "library", detail: "取代旧版分层记忆的新结构：**索引一行一条 + 每条一个独立文件**。改一条只动那一个文件，不再动整篇长文；注入时只取与本轮任务最相关的几条（不是整篇塞进去）。底部可以预览「这句话会注入哪些记忆」。" },
     groups: { title: "群聊记忆", hint: "每个群一份 · 别的群读不到", tab: "groups", detail: "群聊的记忆按**群**隔离：每个群只看到自己的会话记忆（客户口径、分工约定）；项目规则与代码事实是工作区级，所有群共享。" },
     boss: { title: "协作模式记忆", hint: "每个协作模式一份 · 与项目、普通会话完全拆开", tab: "boss", detail: "协作模式的记忆**不在任何项目里**：每个协作模式一份专属目录（<userData>/boss-home/memories/<会话id>），与项目共享记忆、普通会话记忆互不相通。删掉协作模式，它的记忆目录一起清掉；新建就是全新的一份。" },
   };
   const cards = [
+    { key: "agentmem", icon: <Bot size={15} />, title: "智能体记忆", desc: "按智能体一份个人文件：Codex 引擎 / 群聊 / 飞书 / CLI 智能体读回同一份记忆", stat: "智能体 × 文件联动" },
     { key: "shared", icon: <BookOpen size={15} />, title: "项目共享记忆库", desc: "切换项目，查看该项目的共享记忆：用户档案 · 项目规则 · 工作纪律", stat: `${(effectiveSharedProject.split(/[\\/]/).filter(Boolean).pop() || "未选项目")} · 3 类共享内容` },
     { key: "atoms", icon: <ListTree size={15} />, title: "记忆条目", desc: "索引 + 单条正文：一条一个文件，改一条只动一条", stat: "索引 · 按任务召回" },
     { key: "groups", icon: <Users size={15} />, title: "群聊记忆", desc: "按群分开：每个群只看自己的会话记忆，别的群读不到", stat: "按群查看" },
@@ -116,6 +119,11 @@ return (
                     {memoryStatus && <p className="settings-status">{memoryStatus}</p>}
                     {memoryConfigOpen && <MemoryConfigModal gateway={memoryGateway} setGateway={setMemoryGateway} action={memoryGatewayAction} onClose={() => setMemoryConfigOpen(false)} onTest={() => void testMemoryGateway()} onSave={() => void saveMemoryGateway()} />}
                     {/* ── 二级弹窗（⛔ 内容一律在这里，不得内嵌到主界面）──────────────────── */}
+                    {openCard === "agentmem" && openMeta && (
+                      <SettingsDialog title="智能体记忆" icon={<Bot size={15} />} hint="按智能体一份 · Codex / 群聊 / 飞书 / CLI 共享" size="lg" onClose={() => setOpenCard(null)}>
+                        <AgentMemoryPanel onNotice={app.setNotice} />
+                      </SettingsDialog>
+                    )}
                     {openCard === "shared" && openMeta && (
                       <SettingsDialog title="项目共享记忆库" icon={<BookOpen size={15} />} hint="索引 + 原子条目 · 项目规则与代码事实" size="lg" onClose={() => setOpenCard(null)}>
                         {/* ⛔⛔ 11-11 用户令：「外面你是更新了，里面全是旧的」——

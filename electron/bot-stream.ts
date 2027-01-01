@@ -356,6 +356,11 @@ export class BotStreamSession {
     };
   }
 
+  /** 当前已产出的正文文本（给「回合结束写跨会话记忆」用：流式会话的最终答复不走 onTurnDone 的 send）。 */
+  answerOf(): string {
+    return this.answerText;
+  }
+
   /** composed 追加规则：process=思考（同时进思考块与旧文本）、answer=正文、tools=仅旧文本（工具行/输出/标记）。 */
   private compose(text: string, part: "process" | "answer" | "tools" = "process") {
     if (!text) return;

@@ -11,7 +11,7 @@
 import { app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentPresetEngineInstruction } from "../src/lib/agent-presets.mjs";
+import { agentPresetEngineInstruction, findExpertSource } from "../src/lib/agent-presets.mjs";
 import { BUILTIN_AGENT_ID, botAgentIdOf, botsOfAgent, channelOwnerBotOf, missingGroupBotNotice, missingTeamBotNotice, parseGroupMemberAgentId, parseTeamMemberAgentId, type AgentBotEntry } from "../src/lib/agent-bots.mjs";
 import { readAgentFilesInjection } from "./agent-files";
 import { teamInjectionForAgent } from "./team-roster";
@@ -147,7 +147,15 @@ async function resolveChannelBotAgentBase(channel: string, botId?: string): Prom
   const presets = await readAgentPresets().catch(() => []);
   const preset = presets.find((item) => item.id === agentId);
   if (!preset) return base;
-  return { ...base, agentName: preset.name, instruction: agentPresetEngineInstruction(preset) };
+  /* 专家型智能体：与群聊 talkAgentPersona 同口径 —— 优先用专家中心该成员的 systemPrompt，其次预设描述。 */
+  let instruction = agentPresetEngineInstruction(preset);
+  if (preset.type === "expert") {
+    const teams = await readUsableExpertTeams().catch(() => []);
+    const hit = findExpertSource(teams, preset.expertSource);
+    const role = String((hit?.member as { systemPrompt?: string } | undefined)?.systemPrompt ?? "").trim();
+    if (role) instruction = `你是「${preset.name}」。\n${role}`;
+  }
+  return { ...base, agentName: preset.name, instruction };
 }
 
 /**
@@ -156,7 +164,8 @@ async function resolveChannelBotAgentBase(channel: string, botId?: string): Prom
  */
 async function agentExtrasForPreset(agentId: string, channel: string): Promise<string> {
   const id = String(agentId ?? "").trim();
-  if (!id.startsWith("agent:")) return "";
+  /* 预设智能体与内置默认都注入个人档案 + 最近记忆（default → agents/builtin/files）。 */
+  if (!id.startsWith("agent:") && id !== "default") return "";
   const parts: string[] = [];
   const files = await readAgentFilesInjection(id).catch(() => "");
   if (files) parts.push(files);

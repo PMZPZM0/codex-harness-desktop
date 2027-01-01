@@ -23,8 +23,9 @@ import { BOSS_ROLE_PROMPT, ensureBossMemoryWorkspace, ensureBossSessionRegistere
 import { classifyUnit, buildSegments, buildOrderedToolRuns, foldItemStatus, computeFoldSummary, topToolGroup, isTurnRunning, normalizeLoadedThread, type FoldUnit } from "../../../../../lib/turn-fold";
 import { parseUserRefs, userDisplayText, userMessageMatchesInput, firstUserTextInTurn, cleanThreadDisplayTitle, extractThreadReferenceIds, stripThreadReferenceIds, formatThreadReferenceBlock, buildThreadReferencePayload, type ParsedUserRefs, type ThreadReferencePayload } from "../../../../../lib/user-refs";
 import { formatInlineNotice, takeInlineNotices } from "../../../../../lib/inline-notices.mjs";
-import { bindThreadAgent, getActiveTaskAgent, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
+import { bindThreadAgent, getActiveTaskAgent, getThreadAgent, taskAgentInstruction, taskAgentNoticeForThread } from "../../../../../lib/task-agent-store.mjs";
 import { agentPresetPersonaPrompt } from "../../../../../lib/agent-presets.mjs";
+import { getAgentPresetsState } from "../../../../../lib/agent-presets-store.mjs";
 import { CLI_SESSION_PREFIX, getCliSessionState, getCliSessionThreads, isCliSessionId, registerCliSessionThread, sendCliSessionMessage } from "../../../../../lib/cli-session-store.mjs";
 import { BOSS_SEED_VERSION, TEAM_DISPATCH_SUPPLEMENT, TEAM_SEED_VERSION, isTeamLeadThread, markSeeded, needsSeed } from "../../../../../lib/prompt-seeds.mjs";
 import { effortLabels } from "../../../../../lib/effort-labels";
@@ -227,7 +228,11 @@ export async function send(bag: Bag, event?: FormEvent) {
           return {
             id: active.engineCliId,
             name: active.engineName || active.name,
-            rolePrompt: agentPresetPersonaPrompt({ name: active.name, description: active.description, type: active.agentType }),
+            rolePrompt: (() => {
+              /* 12-31 智能体人格：优先用预设目录里的最新预设（含 persona），CLI 会话每轮还会在主进程再取一次。 */
+              const presetRow = getAgentPresetsState().items.find((entry) => String(entry?.id ?? "") === active.id);
+              return agentPresetPersonaPrompt(presetRow ?? { name: active.name, description: active.description, type: active.agentType });
+            })(),
             roleLabel: active.name,
             customAgentId: active.id,
           };
@@ -385,12 +390,40 @@ export async function send(bag: Bag, event?: FormEvent) {
       } catch { return ""; }
     })();
     /* 12-25 任务智能体：新任务首条消息带隐藏指令（已绑定会话按其归属映射；普通旧会话为空串，
-       顶栏切换不会污染已有会话）。 */
-    const taskAgentInjection = taskAgentNoticeForThread(String(bag.thread?.id ?? ""));
+       顶栏切换不会污染已有会话）。
+       12-31 智能体人格：从预设目录**实时**补全 persona / soulSlug / description（按智能体应用人格后即刻生效，
+       不依赖 localStorage 里的旧绑定快照）。 */
+    const { taskAgentInjection, taskAgentFiles } = await (async () => {
+      const tid = String(bag.thread?.id ?? "");
+      const picked = tid ? getThreadAgent(tid) : getActiveTaskAgent();
+      if (picked && picked.kind === "agent") {
+        const presetRow: { id?: string; description?: string; type?: string; soulSlug?: string; persona?: string } | undefined =
+          getAgentPresetsState().items.find((entry) => String(entry?.id ?? "") === picked.id);
+        const base = presetRow
+          ? taskAgentInstruction({
+            ...picked,
+            description: String(presetRow.description ?? picked.description ?? ""),
+            agentType: String(presetRow.type ?? picked.agentType ?? "codex"),
+            soulSlug: String(presetRow.soulSlug ?? ""),
+            persona: String(presetRow.persona ?? ""),
+          })
+          : taskAgentNoticeForThread(tid);
+        /* 12-31 智能体文件联动（桌面侧读取）：新会话首条消息带上该智能体的个人档案
+           （SOUL / AGENTS / PROFILE + MEMORY 自动沉淀）；档案随会话上下文保留，后续轮次不重复注入。
+           与群聊 / 飞书入站 / CLI 会话读的是同一份 agents/<id>/files。 */
+        let files = "";
+        if (!tid || !bag.thread) {
+          files = String((await window.codex.agentFilesInjection(picked.id).catch(() => ({ text: "" })))?.text ?? "").trim();
+        }
+        return { taskAgentInjection: base, taskAgentFiles: files };
+      }
+      return { taskAgentInjection: taskAgentNoticeForThread(tid), taskAgentFiles: "" };
+    })();
     const inlineNotices = [
       ...takeInlineNotices(String(bag.thread?.id ?? "")).map(formatInlineNotice),
       seedInjection,
       taskAgentInjection ? formatInlineNotice(taskAgentInjection) : "",
+      taskAgentFiles ? formatInlineNotice(taskAgentFiles) : "",
     ].filter(Boolean).join("");
     if (bag.thread && bag.runningThreadIdsRef.current.has(bag.thread.id)) {
       // 排队消息与正常发送一样带上引用段（引用/文件/技能/上下文），渲染时解析成卡片

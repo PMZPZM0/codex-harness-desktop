@@ -6,8 +6,9 @@
  *    检索先查索引命中条目，再读命中正文 —— 不是每次把全部文件读一遍再逐行扫。
  * ⛔ 本模块只做**纯计算**（切条目 → 建倒排 → 按查询命中）；读盘 / 落盘 / 写后重建在
  *    `electron/memory-layers.ts`（唯一 IO 实现）。
- * 边界：索引覆盖记忆层的项目侧（工作日志 logs/、纪律与坑 lessons/、项目记忆、项目背景）；
- *      用户档案（USER.md）与会话/团内 fabric 由各自召回链路负责，不在这里重复建。
+ * 边界：索引覆盖 工作日志 logs/、纪律与坑 lessons/、项目记忆、项目背景，**以及用户档案 USER.md**
+ *      （12-31 补：用户人格 / 长期画像写进 USER.md 后，「我的偏好」这类问题要能召回）；
+ *      会话/团内 fabric 由各自召回链路负责。
  */
 import { tokenizeForRecall } from "./lessons-recall.mjs";
 
@@ -71,6 +72,22 @@ export function splitLogEntries(date, file, raw) {
  * 纪律与坑（lessons/*.md）切条目：一行一条，去掉标题行 / 空行 / 引用提示行 / `- ` 列表前缀。
  * @returns {{ kind: "lesson", id: string, date: string, file: string, anchor: string, text: string }[]}
  */
+export function splitUserEntries(file, raw) {
+  const out = [];
+  const lines = String(raw ?? "").split(/\r?\n/);
+  let n = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith(">")) continue;
+    const text = clip(trimmed.replace(/^[-*]\s+/, ""));
+    if (text.length < 4) continue;
+    out.push({ kind: "user", id: `user:${file}:${n}`, date: "", file, anchor: "", text });
+    n += 1;
+  }
+  return out;
+}
+
+/** 纪律与坑（lessons/*.md）切条目：一行一条，去掉标题行 / 空行 / 引用提示行 / `- ` 列表前缀。 */
 export function splitLessonEntries(file, raw) {
   const out = [];
   const lines = String(raw ?? "").split(/\r?\n/);
@@ -116,6 +133,8 @@ export function buildMemoryIndex(docs, now = Date.now()) {
   for (const lesson of docs?.lessons ?? []) entries.push(...splitLessonEntries(lesson.file, lesson.text));
   if (docs?.project?.text) entries.push(...splitBlockEntries("project", docs.project.file, docs.project.text));
   if (docs?.background?.text) entries.push(...splitBlockEntries("background", docs.background.file, docs.background.text));
+  /* 用户档案（USER.md，跨项目一份；每个工作区索引都带一份，便于「我的偏好」类问题召回）。 */
+  if (docs?.user?.text) entries.push(...splitUserEntries(docs.user.file || "USER.md", docs.user.text));
 
   /** @type {Record<string, string[]>} */
   const keywords = {};
@@ -125,11 +144,12 @@ export function buildMemoryIndex(docs, now = Date.now()) {
       if (!keywords[token].includes(entry.id)) keywords[token].push(entry.id);
     }
   }
-  return { version: MEMORY_INDEX_VERSION, builtAt: now, entries, keywords };
+  const userChars = String(docs?.user?.text ?? "").length;
+  return { version: MEMORY_INDEX_VERSION, builtAt: now, entries, keywords, userChars };
 }
 
-const KIND_LABEL = { log: "工作日志", lesson: "纪律与坑", project: "项目记忆", background: "项目背景" };
-const KIND_WEIGHT = { lesson: 1.15, log: 1.0, project: 1.06, background: 0.95 };
+const KIND_LABEL = { log: "工作日志", lesson: "纪律与坑", project: "项目记忆", background: "项目背景", user: "用户档案" };
+const KIND_WEIGHT = { lesson: 1.15, user: 1.12, log: 1.0, project: 1.06, background: 0.95 };
 
 /**
  * 按查询从索引取命中的前几条，返回 markdown 段（空串 = 未命中 / 索引为空 / query 空）。

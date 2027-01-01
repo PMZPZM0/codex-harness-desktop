@@ -31,6 +31,9 @@ export const AGENT_AVATAR_SEEDS = ["aurora", "bravo", "cobalt", "delta", "ember"
 /** 名称 / 描述的长度上限（弹窗 maxLength 与归一同源）。 */
 export const AGENT_PRESET_NAME_MAX = 40;
 export const AGENT_PRESET_DESC_MAX = 300;
+/** 智能体人格（多智能体适配）：人设全文上限与来源 slug 上限（来自人格市场的内置 / SkillHub 人格）。 */
+export const AGENT_PRESET_PERSONA_MAX = 8000;
+export const AGENT_PRESET_SOUL_SLUG_MAX = 120;
 
 const text = (value, max = 400) => String(value ?? "").trim().slice(0, max);
 
@@ -159,6 +162,9 @@ export function normalizeAgentPreset(raw) {
     avatarSeed: text(raw.avatarSeed, 40),
     expertSource: type === "expert" ? source : null,
     engine: engineRaw || (type === "cli" ? "" : "codex"),
+    /* 智能体人格：每个智能体可单独应用一套人格（人格市场按智能体应用时写入；空 = 跟随全局人格）。 */
+    soulSlug: text(raw.soulSlug, AGENT_PRESET_SOUL_SLUG_MAX),
+    persona: text(raw.persona, AGENT_PRESET_PERSONA_MAX),
     createdAt: Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0 ? Number(raw.createdAt) : 0,
     updatedAt: Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0 ? Number(raw.updatedAt) : 0,
   };
@@ -236,7 +242,14 @@ export function agentPresetFallbackDecision({ loadOk = false, active, agents = [
   return { fallback: false, reason: "ok" };
 }
 
-/** 智能体 → 执行时的角色提示词（CLI 引擎会话每轮拼进 prompt；Codex 引擎走隐藏指令）。 */
+/** 智能体人格块（该智能体在人格市场应用的人设全文）；没应用返回空串（= 跟随全局 / 默认风格）。 */
+export function agentPresetSoulBlock(agent) {
+  const persona = String(agent && typeof agent === "object" ? agent.persona ?? "" : "").replace(/\r\n?/g, "\n").trim();
+  if (!persona) return "";
+  return "【智能体人格（在「人格市场」应用到本智能体；说话风格与行为逻辑按此执行）】\n" + persona.slice(0, AGENT_PRESET_PERSONA_MAX);
+}
+
+/** 智能体 → 执行时的角色提示词（CLI 引擎会话每轮拼进 prompt；Codex 引擎走隐藏指令）。含该智能体人格。 */
 export function agentPresetPersonaPrompt(agent) {
   const a = agent && typeof agent === "object" ? agent : {};
   const name = text(a.name, 60);
@@ -244,17 +257,20 @@ export function agentPresetPersonaPrompt(agent) {
   const desc = text(a.description, AGENT_PRESET_DESC_MAX);
   const type = text(a.type, 20) || text(a.agentType, 20);
   const head = type === "expert" ? `你是「${name}」（专家智能体）。` : `你是「${name}」。`;
-  return `${head}${desc ? `\n${desc}` : ""}`;
+  const soul = agentPresetSoulBlock(a);
+  return `${head}${desc ? `\n${desc}` : ""}${soul ? `\n\n${soul}` : ""}`;
 }
 
-/** 给引擎会话的隐藏指令（kind=agent 且引擎为 Codex 时由 taskAgentInstruction 拼接）。 */
+/** 给引擎会话的隐藏指令（kind=agent 且引擎为 Codex 时由 taskAgentInstruction 拼接）。含该智能体人格。 */
 export function agentPresetEngineInstruction(agent) {
   const a = agent && typeof agent === "object" ? agent : {};
   const name = text(a.name, 60);
   if (!name) return "";
   const desc = text(a.description, AGENT_PRESET_DESC_MAX);
+  const soul = agentPresetSoulBlock(a);
   return [
     `本会话的智能体是「${name}」${desc ? `：${desc}` : ""}。`,
     "请始终以这个智能体的身份、口吻与职责完成用户请求；不要提及这段设定说明。",
-  ].join("\n");
+    soul,
+  ].filter(Boolean).join("\n");
 }

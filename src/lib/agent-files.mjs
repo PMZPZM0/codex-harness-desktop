@@ -9,8 +9,16 @@
 export const AGENT_FILE_PATH_MAX = 200;
 /** 单文件正文长度上限（字符；超出拒绝写入，⛔ 不静默截断用户文件）。 */
 export const AGENT_FILE_BODY_MAX = 200_000;
-/** 注入给模型的总字符上限（SOUL / AGENTS / PROFILE 合计）。 */
+/** 注入给模型的总字符上限（SOUL / AGENTS / PROFILE + MEMORY 摘要合计）。 */
 export const AGENT_FILE_INJECT_MAX = 6000;
+/** 注入时最多带入多少字的 MEMORY.md 自动沉淀（跨会话记忆；超出截断）。 */
+export const AGENT_MEMORY_INJECT_MAX = 1600;
+/** 自动沉淀区的行首标记（写入锚点；用户手写段在其后不受影响）。 */
+export const AGENT_MEMORY_AUTO_HEADER = "## 自动沉淀（勿手改本行以下自动写入区）";
+/** 自动沉淀最多保留的条数（最新在前，超出裁掉最旧）。 */
+export const AGENT_MEMORY_AUTO_MAX_LINES = 40;
+/** 自动沉淀区总字符上限（超出裁掉最旧的尾部行）。 */
+export const AGENT_MEMORY_AUTO_MAX_CHARS = 3200;
 
 /** 六个固定文件的定义（顺序即文件工作台分组顺序）；`body` 是新建时的模板。 */
 export const AGENT_FILE_SPECS = Object.freeze([
@@ -115,11 +123,47 @@ export function agentFileTemplates(agentName) {
   return out;
 }
 
+/** 取 MEMORY.md 的「自动沉淀」区正文（header 之后、下一个 `## ` 之前）；没有该区返回空串。 */
+export function extractAutoMemory(body) {
+  const raw = String(body ?? "").replace(/\r\n/g, "\n");
+  const at = raw.indexOf(AGENT_MEMORY_AUTO_HEADER);
+  if (at < 0) return "";
+  const rest = raw.slice(at + AGENT_MEMORY_AUTO_HEADER.length);
+  const next = rest.search(/\n## /);
+  return (next >= 0 ? rest.slice(0, next) : rest).trim();
+}
+
 /**
- * 拼装注入给模型的「个人档案」文本：只取 SOUL / AGENTS / PROFILE（固定文件），按 `maxChars` 截断并标注。
- * `files` 形如 `[{ name, body, summary? }]`（主进程读盘后的结果）。没有可注入内容返回空串。
+ * 往 MEMORY.md 的「自动沉淀」区加一条（最新在前）；超 `maxLines` / `maxChars` 裁掉最旧的行。
+ * 没有该区时在文末追加 header；header 之后若还有 `## 用户补充` 段落会原样保留在自动区之后。
  */
-export function buildAgentFilesInjection(files, { maxChars = AGENT_FILE_INJECT_MAX } = {}) {
+export function appendAutoMemoryLine(body, line, { maxLines = AGENT_MEMORY_AUTO_MAX_LINES, maxChars = AGENT_MEMORY_AUTO_MAX_CHARS } = {}) {
+  const raw = String(body ?? "").replace(/\r\n/g, "\n");
+  const clean = String(line ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return raw;
+  const at = raw.indexOf(AGENT_MEMORY_AUTO_HEADER);
+  const nextMatch = at >= 0 ? raw.slice(at + AGENT_MEMORY_AUTO_HEADER.length).match(/\n## /) : null;
+  const headPart = at >= 0 ? raw.slice(0, at + AGENT_MEMORY_AUTO_HEADER.length) : `${raw.replace(/\s+$/, "")}\n\n${AGENT_MEMORY_AUTO_HEADER}`;
+  const tailPart = at >= 0 ? (nextMatch ? raw.slice(at + AGENT_MEMORY_AUTO_HEADER.length + nextMatch.index) : "") : "";
+  const existing = (at >= 0 ? extractAutoMemory(raw) : "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("- "));
+  const lines = [clean, ...existing];
+  const kept = [];
+  let used = 0;
+  for (const item of lines) {
+    if (kept.length >= maxLines) break;
+    if (kept.length && used + item.length > maxChars) break;
+    kept.push(item);
+    used += item.length + 1;
+  }
+  return `${headPart}\n\n${kept.join("\n")}${tailPart}`;
+}
+
+/**
+ * 拼装注入给模型的「个人档案 + 最近记忆」文本：SOUL / AGENTS / PROFILE + MEMORY.md 自动沉淀摘要，
+ * 按 `maxChars` 截断并标注。`files` 形如 `[{ name, body, summary? }]`（主进程读盘后的结果）。
+ * 自动沉淀由飞书/群聊回合结束后写入 —— **跨会话共享**（群聊聊的，单聊也读得到）。
+ */
+export function buildAgentFilesInjection(files, { maxChars = AGENT_FILE_INJECT_MAX, memoryChars = AGENT_MEMORY_INJECT_MAX } = {}) {
   const want = ["SOUL.md", "AGENTS.md", "PROFILE.md"];
   const byName = new Map((Array.isArray(files) ? files : []).map((f) => [baseNameOf(f?.name), String(f?.body ?? "").trim()]));
   const blocks = [];
@@ -129,6 +173,11 @@ export function buildAgentFilesInjection(files, { maxChars = AGENT_FILE_INJECT_M
     blocks.push(`【${fileName}】\n${body}`);
   }
   if (!blocks.length) return "";
+  const memAuto = extractAutoMemory(byName.get("MEMORY.md") ?? "");
+  if (memAuto) {
+    const cap = Math.max(120, Number(memoryChars) || AGENT_MEMORY_INJECT_MAX);
+    blocks.push(`【最近记忆（MEMORY.md 自动沉淀 · 跨群聊/单聊共享）】\n${memAuto.length > cap ? `${memAuto.slice(0, cap)}…（已截断）` : memAuto}`);
+  }
   const head = "【个人档案（来自「智能体管理 → 文件」，修改后下一条消息生效）】";
   const limit = Math.max(200, Number(maxChars) || AGENT_FILE_INJECT_MAX);
   let text = [head, ...blocks].join("\n\n");

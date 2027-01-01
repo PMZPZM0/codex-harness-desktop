@@ -21,6 +21,8 @@ import { botPairing } from "../main";
 import { ensureProjectAgentsMd } from "../project-conventions";
 import { isTurnEndMethod } from "../turn-end";
 import { channelBotAgentInputPrefix, resolveChannelBotAgent } from "../agent-bots";
+import { appendAgentMemoryDigest } from "../agent-files";
+import { feishuBotIdOfBindKey } from "../../src/lib/agent-bots.mjs";
 import { broadcastHarnessEvent } from "./window-bus";
 
 /** 渠道会话归属广播：把「渠道机器人绑定的自定义智能体」告诉渲染层。
@@ -43,7 +45,7 @@ export async function broadcastChannelThreadAgents(): Promise<void> {
     if (!threadId) continue;
     /* 飞书按机器人分键（feishu:<botId>）：按各自机器人的归属智能体重播。 */
     if (key === "feishu" || key.startsWith("feishu:")) {
-      const botId = key === "feishu" ? "default" : key.slice("feishu:".length);
+      const botId = feishuBotIdOfBindKey(key) || "default";
       const route = await resolveChannelBotAgent("feishu", botId).catch(() => null);
       if (route?.agentId) broadcastChannelThreadAgent("feishu", threadId, route.agentId);
       continue;
@@ -160,7 +162,7 @@ async function recoverOverflow(threadId: string, raw: unknown, send: (text: stri
   }
 }
 
-function onTurnDone(threadId: string, send: (text: string) => void, opts: { retried?: boolean; onEnd?: () => void } = {}): () => void {
+function onTurnDone(threadId: string, send: (text: string) => void, opts: { retried?: boolean; onEnd?: (finalText?: string) => void } = {}): () => void {
   let armed = true;
   const dispose = () => {
     if (!armed) return;
@@ -178,10 +180,12 @@ function onTurnDone(threadId: string, send: (text: string) => void, opts: { retr
       }
     }
     dispose();
-    try { opts.onEnd?.(); } catch { /* 收尾钩子失败不影响正文投递 */ }
-    if (botStreamSessions.has(threadId)) return; // 流式会话负责最终回复
     const ok = event.method === "turn/completed";
     const finalText = [...(event.params?.turn?.items ?? [])].reverse().find((item: any) => item.type === "agentMessage")?.text ?? "";
+    /* 01-01：收尾钩子带上最终正文（流式会话的答复在 `answerOf()` 里，turn/completed 的 items 可能为空）。 */
+    const streamAnswer = botStreamSessions.get(threadId)?.answerOf?.() ?? "";
+    try { opts.onEnd?.(String(finalText || streamAnswer || "")); } catch { /* 收尾钩子失败不影响正文投递 */ }
+    if (botStreamSessions.has(threadId)) return; // 流式会话负责最终回复
     const text = ok ? finalText.trim() : (finalText.trim()
       ? `${finalText.trim()}\n\n⚠️ 这个回合没有正常跑完，以上是已产生的部分内容。`
       : `⚠️ Codex 的回合没有正常跑完，没有产出内容。`);
@@ -336,12 +340,18 @@ export async function handleTelegramMessage(message: { from: string; chatId: num
 }
 /** 处理飞书/钉钉/QQ 的入站消息：按渠道取网关、统一纯文本排版后回信（三个渠道共用一套流程）。
  *  sourceMessageId = 入站消息自身的 message_id（飞书用来给用户消息加 ⌨️ Typing 表情回应）。 */
-export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string, sourceMessageId?: string, botId?: string, opts?: { fromApp?: boolean }) {
-  /* 飞书按机器人分流：一个成员一个机器人（同群多机器人各自会话不串台）。
-   * 绑定键 `feishu:<botId>`、per-user 缓存键 `fs:<botId>:<from>`、人设路由按 botId 取归属。 */
+export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq", from: string, chatId: string, text: string, sourceMessageId?: string, botId?: string, opts?: { fromApp?: boolean; chatType?: string }) {
+  /* 飞书按「机器人 × 聊天」分会话（01-01：单聊/群聊各自一条线程，上下文不互串；同群多机器人也不串台）；
+   * 跨会话记忆靠 MEMORY.md 自动沉淀共享（群聊回合写、单聊回合也读得到）。
+   * 绑定键 `feishu:<botId>:<chatId>`（老数据只有 `feishu:<botId>` 仍作 fallback 读取）；人设路由按 botId 取归属。 */
   const feishuBotId = channel === "feishu" ? (String(botId ?? "").trim() || "default") : "";
-  const prefix = channel === "feishu" ? `fs:${feishuBotId}:` : { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[channel];
-  const bindKey = channel === "feishu" ? `feishu:${feishuBotId}` : channel;
+  const feishuChatType = channel === "feishu" ? String(opts?.chatType ?? "").trim() : "";
+  const feishuIsP2p = feishuChatType === "p2p";
+  const feishuChatKey = channel === "feishu" ? String(chatId ?? "").replace(/[^A-Za-z0-9._-]/g, "_") : "";
+  const prefix = channel === "feishu" ? `fs:${feishuBotId}:${feishuChatKey || "chat"}:` : { feishu: "fs:", dingtalk: "dd:", qq: "qq:" }[channel];
+  const cacheKey = channel === "feishu" ? `fs:${feishuBotId}:${feishuChatKey || from}` : prefix + from;
+  const bindKey = channel === "feishu" ? (feishuChatKey ? `feishu:${feishuBotId}:${feishuChatKey}` : `feishu:${feishuBotId}`) : channel;
+  const legacyBindKey = channel === "feishu" ? `feishu:${feishuBotId}` : "";
   const feishuGateway = feishuGatewayOf(feishuBotId);
   const gateway = { feishu: feishuGateway, dingtalk: dingtalkGateway, qq: qqGateway }[channel];
   const reply = async (content: string) => {
@@ -370,7 +380,8 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
   channelLog("info", `${channel} 收到消息（聊天 ${String(chatId).slice(0, 8)}…，${text.length} 字）`);
   // 配对门卫（09-13）：未批准的聊天先发 6 位授权码配对（等电脑端允许），其余消息只收到配对引导
   // ⛔ 12-31：飞书成员机器人互相 @ 交棒的事件（sender_type = app）不走人类配对（机器人不需要配对）。
-  const gate = opts?.fromApp ? { action: "allow" as const, message: "" } : botPairing.onChannelMessage(channel, chatId, `${channel} ${from}`, text);
+  // 01-01：飞书**单聊（chat_type=p2p）**直接放行 —— 应用「可用范围」已限定谁能私聊机器人；群聊仍需配对。
+  const gate = opts?.fromApp || feishuIsP2p ? { action: "allow" as const, message: "" } : botPairing.onChannelMessage(channel, chatId, `${channel} ${from}`, text);
   if (gate.action !== "allow") {
     channelLog("info", `${channel} 配对判定 = ${gate.action}（未批准 ⇒ 只回引导，不进会话）`);
     await reply(gate.message);
@@ -399,9 +410,9 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
   try {
     const model = await readCustomModel();
     if (!model) { clearFeishuTyping(); await reply("请先在应用里配置模型。"); return; }
-    let threadId = weixinBindings.get(prefix + from) ?? (channel === "feishu" ? (weixinBindings.get(`fs:${from}`) ?? "") : "");
+    let threadId = weixinBindings.get(cacheKey) ?? (channel === "feishu" ? (weixinBindings.get(`fs:${from}`) ?? "") : "");
     await loadBotBindings();
-    threadId = (channelBotBindings[bindKey]?.threadId ?? (channel === "feishu" ? (channelBotBindings.feishu?.threadId ?? "") : "")) || threadId;
+    threadId = (channelBotBindings[bindKey]?.threadId ?? (channel === "feishu" ? (channelBotBindings[legacyBindKey]?.threadId ?? channelBotBindings.feishu?.threadId ?? "") : "")) || threadId;
     if (threadId) {
       let resumed = false;
       for (let attempt = 0; attempt < 2 && !resumed; attempt++) {
@@ -411,7 +422,7 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
         } catch {
           if (attempt === 0) { await new Promise((r) => setTimeout(r, 800)); continue; }
           threadId = "";
-          weixinBindings.delete(prefix + from);
+          weixinBindings.delete(cacheKey);
           if (channelBotBindings[bindKey]?.threadId) { channelBotBindings[bindKey] = null; await writeBotBindings(); }
         }
       }
@@ -427,22 +438,33 @@ export async function handleChannelMessage(channel: "feishu" | "dingtalk" | "qq"
       const botConfig = await readChannelBot().catch(() => null);
       const started = await server.request("thread/start", { model: model.model, cwd: (botConfig?.workspace || app.getPath("home")), approvalPolicy: "never", sandbox: "danger-full-access", ...(model.provider === "openai-official" ? {} : { modelProvider: HARNESS_PROVIDER_ID }) }) as any;
       threadId = started.thread.id;
-      weixinBindings.set(prefix + from, threadId);
-      channelBotBindings[bindKey] = { threadId, title: `${channel} 会话 ${new Date().toLocaleDateString("zh-CN")}`, updatedAt: Date.now() };
+      weixinBindings.set(cacheKey, threadId);
+      channelBotBindings[bindKey] = { threadId, title: `${channel} 会话${feishuIsP2p ? "（私聊）" : feishuChatType ? "（群聊）" : ""} ${new Date().toLocaleDateString("zh-CN")}`, updatedAt: Date.now() };
       await writeBotBindings();
     }
-    weixinBindings.set(prefix + from, threadId);
+    weixinBindings.set(cacheKey, threadId);
     // 流式回复目标登记（09-18）：飞书/钉钉/QQ 的 sink 需要 chatId 才能发进度消息
     channelThreadChat.set(threadId, chatId);
     if (channel === "feishu") setThreadFeishuBot(threadId, feishuBotId);
     // 「进会话了但没有回复」与「没进会话」是两种毛病 ⇒ 交接这一步必须有行可查
     channelLog("info", `${channel} 已交给会话 ${String(threadId).slice(0, 8)}…（回合开始）`);
-    stopTurnWatch = onTurnDone(threadId, (text) => void reply(text), { onEnd: clearFeishuTyping });
-    /* 飞书：追问建议契约随本轮提示词下发（与桌面端同一份，模型在答复末尾输出 ```followups 围栏，
-       卡片收尾解析成可点击的追问按钮）；其他渠道不注入，避免围栏出现在纯文本回复里。 */
     const followupPrefix = channel === "feishu" ? formatInlineNotice(followupSuggestionsInstruction()) : "";
     const handoffCh = createdNewCh ? takeChannelHandoff(channel) : "";
     const routeCh = await resolveChannelBotAgent(channel, feishuBotId || undefined).catch(() => null);
+    stopTurnWatch = onTurnDone(threadId, (finalText) => void reply(finalText), {
+      onEnd: (finalText) => {
+        clearFeishuTyping();
+        /* 01-01 跨会话记忆：飞书回合结束把本轮摘要写进该智能体 MEMORY.md 的自动沉淀区（最新在前，流式/非流式都写）——
+         * 群聊里聊的，单聊回合的注入（buildAgentFilesInjection）也读得到；反之亦然。 */
+        if (channel === "feishu") {
+          void appendAgentMemoryDigest(routeCh?.agentId || "default", {
+            source: feishuIsP2p ? "飞书私聊" : "飞书群",
+            question: text,
+            answer: finalText ?? "",
+          }).catch(() => undefined);
+        }
+      },
+    });
     const agentPrefixCh = channelBotAgentInputPrefix(routeCh);
     const inputCh = `${agentPrefixCh}${followupPrefix}${handoffCh ? `${handoffCh}\n\n${text}` : text}`;
     rememberChannelTurn(threadId, inputCh, model.model);

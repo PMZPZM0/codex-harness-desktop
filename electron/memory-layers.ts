@@ -113,7 +113,9 @@ export class MemoryLayers {
       for (const name of await this.lessonFiles(dir)) lessons.push({ file: `lessons/${name}`, text: await this.readText(path.join(this.lessonsDir(dir), name)) });
       const project = { file: `project/${MEMORY_FILE}`, text: await this.readProject(workspace) };
       const background = { file: `project/${BACKGROUND_FILE}`, text: await this.readBackground(workspace) };
-      const index = buildMemoryIndex({ logs, lessons, project, background });
+      /* 用户档案（USER.md，跨项目一份）也进索引：写到 USER.md 的偏好 / 画像要能被「我的偏好」类问题召回。 */
+      const user = { file: "USER.md", text: await this.readUser() };
+      const index = buildMemoryIndex({ logs, lessons, project, background, user });
       const file = this.indexFile(dir);
       await fs.mkdir(path.dirname(file), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
@@ -150,9 +152,12 @@ export class MemoryLayers {
       } catch { return null; }
     };
     let index = await read();
-    if (!index) {
+    /* USER.md 是跨工作区的全局文件（写它时没有 workspace 可重建索引）⇒ 查询时按 `userChars` 对比，
+       变了就先重建一次再查（老索引没有该字段也重建一次，顺带补上 user 层）。 */
+    const userChars = (await this.readUser()).length;
+    if (!index || index.userChars !== userChars) {
       await this.rebuildMemoryIndex(workspace);
-      index = await read();
+      index = (await read()) ?? index;
     }
     if (!index) return "";
     return searchMemoryIndex(index, query, opts);

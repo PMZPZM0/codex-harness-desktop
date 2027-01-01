@@ -12,6 +12,7 @@ import { net } from "electron";
 import { applyPersonalizationToAgentsMd, readPersonalization, writePersonalization } from "./personalization";
 // 内置人格数据下沉到 src/lib/builtin-souls.mjs（前端引导向导共用同一真相源；⛔ 别再内联回来）
 import { BUILT_IN_SOULS, getBuiltInSoul, isBuiltInSoulSlug } from "../src/lib/builtin-souls.mjs";
+import { readAgentPresets, updateAgentPresetSoul } from "./agent-presets";
 
 export type BuiltInSoul = SkillHubSoul & { content: string };
 
@@ -57,25 +58,45 @@ export async function getSkillHubSoul(slug: string): Promise<SkillHubSoul & { co
   };
 }
 
-/** 当前生效人格（soulSlug 为空 = 默认人格） */
-export async function currentSkillHubSoul(): Promise<{ soulSlug: string; persona: string; displayName: string }> {
+/** 当前生效人格（soulSlug 为空 = 默认人格）。
+ *  `agentId` 给了就读**该智能体预设**的人格（多智能体适配，12-31）；不给 = 全局（Codex 主引擎）。 */
+export async function currentSkillHubSoul(agentId?: string): Promise<{ soulSlug: string; persona: string; displayName: string; scope: "global" | "agent"; agentId?: string }> {
+  const id = String(agentId ?? "").trim();
+  if (id) {
+    const hit = (await readAgentPresets()).find((entry) => entry.id === id);
+    const soulSlug = String(hit?.soulSlug ?? "");
+    const persona = String(hit?.persona ?? "");
+    return { soulSlug, persona, displayName: getBuiltInSoul(soulSlug)?.displayName ?? "", scope: "agent", agentId: id };
+  }
   const config = await readPersonalization();
   const soulSlug = String(config.soulSlug ?? "");
   /* 内置人格的显示名本地可算（SkillHub 远端条目名不落盘，前端显示 slug 兜底） */
   const displayName = getBuiltInSoul(soulSlug)?.displayName ?? "";
-  return { soulSlug, persona: String(config.persona ?? ""), displayName };
+  return { soulSlug, persona: String(config.persona ?? ""), displayName, scope: "global" };
 }
 
-/** 应用人格：写 personalization 并同步 $CODEX_HOME/AGENTS.md（引擎每会话重读，即生效） */
-export async function applySkillHubSoul(slug: string, codexHome: string): Promise<{ slug: string; displayName: string }> {
+/** 应用人格：全局 = 写 personalization + 同步 AGENTS.md；`agentId` = 只写该智能体预设（Codex 隐藏指令 / 群聊 / 渠道入站 / CLI 角色提示词都会带上）。 */
+export async function applySkillHubSoul(slug: string, codexHome: string, agentId?: string): Promise<{ slug: string; displayName: string }> {
   const soul = await getSkillHubSoul(slug);
+  const id = String(agentId ?? "").trim();
+  if (id) {
+    const res = await updateAgentPresetSoul(id, { soulSlug: soul.slug, persona: soul.content });
+    if (!res.ok) throw new Error(res.error ?? "应用失败");
+    return { slug: soul.slug, displayName: soul.displayName };
+  }
   await writePersonalization({ persona: soul.content, soulSlug: soul.slug });
   await applyPersonalizationToAgentsMd(await readPersonalization(), codexHome);
   return { slug: soul.slug, displayName: soul.displayName };
 }
 
-/** 还原默认人格：清空 persona 与 soulSlug */
-export async function resetSkillHubSoul(codexHome: string): Promise<void> {
+/** 还原默认人格：全局清空 personalization；`agentId` = 清空该智能体预设的人格。 */
+export async function resetSkillHubSoul(codexHome: string, agentId?: string): Promise<void> {
+  const id = String(agentId ?? "").trim();
+  if (id) {
+    const res = await updateAgentPresetSoul(id, null);
+    if (!res.ok) throw new Error(res.error ?? "还原失败");
+    return;
+  }
   await writePersonalization({ persona: "", soulSlug: "" });
   await applyPersonalizationToAgentsMd(await readPersonalization(), codexHome);
 }

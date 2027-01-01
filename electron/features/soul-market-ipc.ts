@@ -18,13 +18,16 @@ export const soulMarketFeature = defineFeature<null>({
 
     ipcHost.handle("soul-market:list", () => listSkillHubSouls());
     ipcHost.handle("soul-market:get", (_event, input: { slug: string }) => getSkillHubSoul(String(input?.slug ?? "")));
-    ipcHost.handle("soul-market:current", () => currentSkillHubSoul());
-    ipcHost.handle("soul-market:apply", async (_event, input: { slug: string | null }) => {
+    /* 12-31 多智能体适配：`agentId` 可选 —— 给了就只作用于该智能体预设（人格随其 Codex 隐藏指令 /
+       群聊 / 渠道入站 / CLI 角色提示词生效）；不给 = 全局（Codex 主引擎的 AGENTS.md）。 */
+    ipcHost.handle("soul-market:current", (_event, agentId?: string) => currentSkillHubSoul(String(agentId ?? "").trim() || undefined));
+    ipcHost.handle("soul-market:apply", async (_event, input: { slug: string | null; agentId?: string }) => {
+      const agentId = String(input?.agentId ?? "").trim() || undefined;
       if (input?.slug == null) {
-        await resetSkillHubSoul(codexHome);
+        await resetSkillHubSoul(codexHome, agentId);
         return { slug: "", displayName: "" };
       }
-      return applySkillHubSoul(String(input.slug), codexHome);
+      return applySkillHubSoul(String(input.slug), codexHome, agentId);
     });
 
     // 生命期：卸载时摘掉本域四条通道（人格数据留在 personalization.json，不随卸载销毁 —— 那是用户数据）

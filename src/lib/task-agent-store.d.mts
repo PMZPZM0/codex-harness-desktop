@@ -2,7 +2,7 @@
 export type TaskAgent =
   | { kind: "default" }
   | { kind: "cli"; id: string; name: string; bin: string }
-  | { kind: "agent"; id: string; name: string; engineCliId: string; engineName: string; description: string; agentType: string };
+  | { kind: "agent"; id: string; name: string; engineCliId: string; engineName: string; description: string; agentType: string; soulSlug?: string; persona?: string };
 
 export declare const TASK_AGENT_KEY: string;
 export declare const THREAD_AGENT_KEY: string;

@@ -25,9 +25,10 @@ export const botBindingFeature = defineFeature<null>({
     ipcHost.handle("bot-binding:get", async () => { await loadBotBindings(); return channelBotBindings; });
     ipcHost.handle("bot-binding:set", async (_e, input: { channel: string; threadId: string | null; title?: string }) => {
       await loadBotBindings();
-      /* 键：普通渠道用渠道名；飞书按机器人分键 `feishu:<botId>`（多成员各自一个机器人同群应答）。 */
+      /* 键：普通渠道用渠道名；飞书按「机器人 × 聊天」分键 `feishu:<botId>:<chatId>`（单聊/群聊各一条会话），
+       * 老格式 `feishu:<botId>` 仍接受（机器人级默认绑定）。 */
       const rawKey = String(input?.channel ?? "");
-      const key = /^feishu:[A-Za-z0-9._-]+$/.test(rawKey)
+      const key = /^feishu:[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/.test(rawKey)
         ? rawKey
         : (["wechat", "telegram", "feishu", "dingtalk", "qq"].includes(rawKey) ? rawKey : "wechat");
       if (input?.threadId) {

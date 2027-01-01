@@ -154,3 +154,15 @@
   color: var(--muted);
 }
 .agent-files-card-btn { margin-left: 2px; }
+
+/* 12-31 设置 → 记忆 → 智能体记忆面板（按智能体列个人文件 / MEMORY 自动沉淀；文件联动入口） */
+.agent-memory-panel { display: flex; flex-direction: column; gap: 10px; }
+.agent-memory-hint { font-size: 12px; line-height: 1.7; margin: 0; }
+.agent-memory-hint code { font-size: 11px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 4px; padding: 0 4px; }
+.agent-memory-toolbar { display: flex; justify-content: flex-end; }
+.agent-memory-list { display: flex; flex-direction: column; gap: 6px; }
+.agent-memory-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); padding: 8px 10px; }
+.agent-memory-icon { flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.agent-memory-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agent-memory-main strong { font-size: 12px; color: var(--text); }
+.agent-memory-main small { font-size: 11px; color: var(--muted); }

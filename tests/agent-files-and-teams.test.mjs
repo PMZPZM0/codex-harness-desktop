@@ -4,10 +4,13 @@ import fs from "node:fs";
 import {
   AGENT_FILE_INJECT_MAX,
   AGENT_FILE_SPECS,
+  AGENT_MEMORY_AUTO_HEADER,
   agentFileKindOf,
   agentFileSpecOf,
   agentFileTemplates,
+  appendAutoMemoryLine,
   buildAgentFilesInjection,
+  extractAutoMemory,
   parseFrontmatter,
   safeAgentFileRelPath,
   serializeFrontmatter,
@@ -85,6 +88,35 @@ test("注入拼装：只取 SOUL/AGENTS/PROFILE，按上限截断并标注", () 
   assert.ok(small.length <= 200);
   assert.match(small, /已截断/);
   assert.equal(buildAgentFilesInjection([{ name: "MEMORY.md", body: "x" }]), "");
+});
+
+test("跨会话记忆：自动沉淀区追加（最新在前/超限裁剪/保留用户补充）+ 注入带最近记忆", () => {
+  const tpl = agentFileTemplates("小析")["MEMORY.md"];
+  const { body } = parseFrontmatter(tpl);
+  assert.equal(extractAutoMemory(body), "");
+  let next = appendAutoMemoryLine(body, "- [01-01 09:00 · 飞书群] 用户：把报告发给甲 → 我：已发送");
+  next = appendAutoMemoryLine(next, "- [01-01 09:05 · 飞书私聊] 用户：刚才那个报告呢 → 我：已发给甲");
+  const auto = extractAutoMemory(next);
+  assert.match(auto.split("\n")[0], /飞书私聊/);
+  assert.match(auto, /飞书群/);
+  assert.match(next, /## 用户补充/);
+  /* 超 maxLines 裁旧：只留最新的 */
+  let capped = agentFileTemplates("小析")["MEMORY.md"];
+  for (let i = 1; i <= 5; i += 1) capped = appendAutoMemoryLine(capped, `- 第${i}条`, { maxLines: 3 });
+  const lines = extractAutoMemory(capped).split("\n").filter((l) => l.startsWith("- "));
+  assert.deepEqual(lines, ["- 第5条", "- 第4条", "- 第3条"]);
+  /* 注入：SOUL/AGENTS/PROFILE 之外带 MEMORY 自动沉淀；无自动段时不加 */
+  const injected = buildAgentFilesInjection([
+    { name: "SOUL.md", body: "我是小析" },
+    { name: "AGENTS.md", body: "先结论后依据" },
+    { name: "PROFILE.md", body: "擅长数据分析" },
+    { name: "MEMORY.md", body: next },
+  ]);
+  assert.match(injected, /【最近记忆（MEMORY\.md 自动沉淀 · 跨群聊\/单聊共享）】/);
+  assert.match(injected, /飞书群/);
+  assert.match(injected, /飞书私聊/);
+  const noAuto = buildAgentFilesInjection([{ name: "SOUL.md", body: "x" }, { name: "MEMORY.md", body: "## 用户补充\n- 手写" }]);
+  assert.doesNotMatch(noAuto, /最近记忆/);
 });
 
 test("团队共享：通配匹配与 ACL 判定（user/lead 恒可；member 默认可读不可改；norms/SOP 可 use；deny 优先）", () => {
@@ -188,6 +220,24 @@ test("接线：两个新域 IPC 登记、主进程注入点、智能体保存/�
   assert.match(dialog, /listAgentFiles/);
   assert.match(dialog, /writeAgentFile/);
   assert.match(dialog, /agentFilesInjection/);
+  /* 01-01 单聊 + 跨会话记忆接线 */
+  const gw = fs.readFileSync("electron/feishu-gateway.ts", "utf8");
+  assert.match(gw, /chat_type/);
+  assert.match(gw, /chatType/);
+  const inbound = fs.readFileSync("electron/features/im-inbound.ts", "utf8");
+  assert.match(inbound, /feishuIsP2p/);
+  assert.ok(inbound.includes("feishu:${feishuBotId}:${feishuChatKey}"));
+  assert.match(inbound, /appendAgentMemoryDigest/);
+  assert.match(inbound, /source: feishuIsP2p \? "飞书私聊" : "飞书群"/);
+  const af = fs.readFileSync("electron/agent-files.ts", "utf8");
+  assert.match(af, /export async function appendAgentMemoryDigest/);
+  assert.match(af, /appendAutoMemoryLine/);
+  const bindIpc = fs.readFileSync("electron/features/bot-binding-ipc.ts", "utf8");
+  assert.ok(bindIpc.includes("/^feishu:[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/.test(rawKey)"), "bot-binding 键正则需接受 feishu:<botId>:<chatId>");
+  const bindCard = fs.readFileSync("src/features/bot/BotBindCard.tsx", "utf8");
+  assert.match(bindCard, /im:message\.p2p_msg:readonly/);
+  assert.match(bindCard, /im:message\.group_at_msg:readonly/);
+  assert.match(fs.readFileSync("electron/agent-bots.ts", "utf8"), /id !== "default"/);
   const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
   assert.match(section, /AgentFilesDialog/);
   assert.match(fs.readFileSync("src/styles.css", "utf8"), /76-agent-files/);
@@ -210,4 +260,80 @@ test("接线：两个新域 IPC 登记、主进程注入点、智能体保存/�
   assert.match(setupTs, /addChatMembersByAppIds/);
   assert.match(setupTs, /members\[\]\.botId|botId/);
   assert.match(fs.readFileSync("src/styles.css", "utf8"), /77-team-setup/);
+});
+
+test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆注入与写回", async () => {
+  const { userProfilePrompt } = await import("../src/lib/user-personas.mjs");
+  const { normalizeAgentPreset, agentPresetEngineInstruction, agentPresetPersonaPrompt, agentPresetSoulBlock } = await import("../src/lib/agent-presets.mjs");
+
+  /* 用户人格 → 用户档案提示（CLI / 渠道入站等看不到 AGENTS.md 的会话共用） */
+  assert.equal(userProfilePrompt(null), "");
+  assert.equal(userProfilePrompt({}), "");
+  const profile = userProfilePrompt({ nickname: "小析", occupation: "数据分析师", wishlist: "x", habits: "先给结论", replyStyle: "结论先行", customInstructions: "中文回复" });
+  assert.match(profile, /用户档案/);
+  assert.match(profile, /小析/);
+  assert.match(profile, /数据分析师/);
+  assert.match(profile, /结论先行/);
+  assert.match(profile, /自定义指令/);
+  assert.ok(userProfilePrompt({ about: "很长".repeat(400) }, { maxChars: 300 }).length <= 320);
+
+  /* 智能体人格：预设立场（soulSlug/persona）+ 两个提示词函数都拼上人格块 */
+  const preset = normalizeAgentPreset({
+    id: "agent:t1", type: "codex", name: "数据助手", description: "做数据",
+    soulSlug: "built-in:analyst", persona: "你是数据严谨派：口径先行，数字可复算。",
+  });
+  assert.equal(preset.soulSlug, "built-in:analyst");
+  assert.match(preset.persona, /数据严谨派/);
+  assert.match(agentPresetSoulBlock(preset), /智能体人格/);
+  assert.match(agentPresetEngineInstruction(preset), /数据严谨派/);
+  assert.match(agentPresetPersonaPrompt(preset), /数据严谨派/);
+  assert.equal(agentPresetSoulBlock({ name: "x" }), "");
+  assert.doesNotMatch(agentPresetEngineInstruction({ name: "x" }), /智能体人格/);
+
+  /* 接线：主进程按智能体写人格 / 人格市场 IPC 带 agentId / UI 有应用对象切换条 */
+  const presetsTs = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(presetsTs, /export async function updateAgentPresetSoul/);
+  assert.match(presetsTs, /soulSlug: input\?\.soulSlug === undefined/);
+  const soulsTs = fs.readFileSync("electron/skillhub-souls.ts", "utf8");
+  assert.match(soulsTs, /updateAgentPresetSoul\(id, \{ soulSlug: soul\.slug, persona: soul\.content \}\)/);
+  assert.match(soulsTs, /scope: "global" \| "agent"/);
+  const soulIpc = fs.readFileSync("electron/features/soul-market-ipc.ts", "utf8");
+  assert.match(soulIpc, /input: \{ slug: string \| null; agentId\?: string \}/);
+  assert.match(soulIpc, /applySkillHubSoul\(String\(input\.slug\), codexHome, agentId\)/);
+  const soulUi = fs.readFileSync("src/features/soul-market/SoulMarketSection.tsx", "utf8");
+  assert.match(soulUi, /soul-target-tabs/);
+  assert.match(soulUi, /agentId: target/);
+  assert.match(soulUi, /全局（Codex 主引擎）/);
+  assert.match(soulUi, /CLI 引擎会话都会带上这套人格/);
+
+  /* 桌面智能体会话：绑定快照保留人格，send 实时按预设目录补全 */
+  const taskStore = fs.readFileSync("src/lib/task-agent-store.mjs", "utf8");
+  assert.match(taskStore, /persona: String\(raw\.persona \?\? ""\)/);
+  assert.match(taskStore, /agentPresetEngineInstruction\(\{ name: a\.name, description: a\.description, persona: a\.persona, soulSlug: a\.soulSlug \}\)/);
+  const sendTsx = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
+  assert.match(sendTsx, /persona: String\(\(hit as any\)\.persona \?\? ""\)/);
+  assert.match(sendTsx, /agentPresetPersonaPrompt\(\(hit as any\) \?\? \{ name: active\.name/);
+
+  /* CLI 通路：用户档案 / 智能体人格 / 个人文件 + 记忆召回注入；回合结束写回 MEMORY.md */
+  const sharedTs = fs.readFileSync("electron/cli-shared-context.ts", "utf8");
+  assert.match(sharedTs, /userProfile\?: string/);
+  assert.match(sharedTs, /agentMemory\?: string/);
+  assert.match(sharedTs, /recall\?: string/);
+  const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
+  assert.match(cliSessions, /userProfilePrompt\(await readPersonalization\(\)/);
+  assert.match(cliSessions, /readAgentFilesInjection\(workerAgentId \|\| "default"\)/);
+  assert.match(cliSessions, /agentPresetPersonaPrompt\(workerPreset\)/);
+  assert.match(cliSessions, /kinds: \["log", "project", "background", "lesson", "user"\]/);
+  assert.match(cliSessions, /appendAgentMemoryDigest\(workerAgentId \|\| "default"/);
+
+  /* 记忆设置页：智能体记忆卡片 + 面板 */
+  const memCenter = fs.readFileSync("src/features/settings-memory/MemoryCenterSection.tsx", "utf8");
+  assert.match(memCenter, /AgentMemoryPanel/);
+  assert.match(memCenter, /智能体记忆/);
+  assert.match(memCenter, /key: "agentmem"/);
+  const panel = fs.readFileSync("src/features/settings-memory/AgentMemoryPanel.tsx", "utf8");
+  assert.match(panel, /listAgentFiles\(agent\.id\)/);
+  assert.match(panel, /AgentFilesDialog/);
+  assert.match(panel, /AGENT_MEMORY_AUTO_HEADER/);
+  assert.match(fs.readFileSync("src/styles/76-agent-files.css", "utf8"), /agent-memory-row/);
 });

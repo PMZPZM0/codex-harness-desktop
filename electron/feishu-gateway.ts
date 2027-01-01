@@ -45,9 +45,9 @@ export type FeishuCardAction = {
 export type FeishuCardActionReply = { toast?: { type: "success" | "info" | "warning" | "error"; content: string } };
 
 export type FeishuEvents = {
-  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string; messageId: string; fromApp?: boolean }) => void;
+  onMessage: (message: { from: string; chatId: string; text: string; replyHint: string; messageId: string; fromApp?: boolean; chatType?: string }) => void;
   /** 飞书语音消息：上层负责下载后 ASR，避免网关耦合语音模型。 */
-  onAudio?: (message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string }) => void;
+  onAudio?: (message: { from: string; chatId: string; messageId: string; fileKey: string; replyHint: string; chatType?: string }) => void;
   /** 卡片按钮回调（card.action.trigger，长连接）：返回 toast 回显给点击者；3 秒内必须返回。 */
   onCardAction?: (action: FeishuCardAction) => Promise<FeishuCardActionReply | void> | FeishuCardActionReply | void;
   log?: (level: "info" | "error", message: string) => void;
@@ -105,6 +105,9 @@ export class FeishuGateway {
           const chatId = String(msg.chat_id ?? "");
           const messageId = String(msg.message_id ?? "");
           const from = String(data?.sender?.sender_id?.open_id ?? "飞书用户");
+          /* 01-01 单聊 + 群聊：chat_type = p2p（单聊，不需要 @）/ group（群聊，需被 @）/ topic_group。
+           * 单聊与群聊在宿主侧按 chat 分会话（不串上下文），长期记忆按智能体共享（MEMORY.md）。 */
+          const chatType = String(msg.chat_type ?? "").trim();
           /* 12-31 多机器人同群：成员机器人互相 @ 交棒时，入站 sender_type = app（企业自建应用机器人）。
            * 这类事件不走人类配对门卫（机器人之间不需要授权），由群纪律 + 活跃回合检查防乒乓。 */
           const fromApp = String(data?.sender?.sender_type ?? "").toLowerCase() === "app";
@@ -140,7 +143,7 @@ export class FeishuGateway {
               return;
             }
             this.log("info", `收到 飞书语音消息（聊天 ${chatId.slice(0, 8)}…）⇒ 转写后按文本处理`);
-            this.events.onAudio?.({ from, chatId, messageId, fileKey, replyHint: chatId });
+            this.events.onAudio?.({ from, chatId, messageId, fileKey, replyHint: chatId, chatType });
             return;
           } else {
             // 其它类型（图片/文件/卡片…）：不再静默丢弃，明确说明为什么不理
@@ -159,7 +162,7 @@ export class FeishuGateway {
             return;
           }
           this.log("info", `收到 飞书消息（聊天 ${chatId.slice(0, 8)}…，${text.length} 字）`);
-          this.events.onMessage({ from, chatId, text, replyHint: chatId, messageId, fromApp });
+          this.events.onMessage({ from, chatId, text, replyHint: chatId, messageId, fromApp, chatType });
         } catch (error: any) {
           this.log("error", `飞书消息处理异常：${error?.message ?? error}`);
         }
