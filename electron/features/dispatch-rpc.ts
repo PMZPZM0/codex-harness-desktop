@@ -27,6 +27,7 @@ import { mossVoiceList, mossVoiceSet } from "./moss-voice-tool";
 import { writeConnectors } from "../connector-store";
 import { boardsFileOf, readWorkflowBoards, writeWorkflowBoards } from "./drama-workflow-boards";
 import { saveSubAgentConfig } from "../subagent-config";
+import { saveAgentPresetsBatch } from "../agent-presets";
 import { runDelegatedTask } from "../features/delegation";
 import { runAgentMessageTool, recordComm } from "../agent-comm";
 import { aliasRecordOf } from "../session-alias";
@@ -509,6 +510,29 @@ export async function dispatchRpcCall(name: unknown, args: Record<string, unknow
     } catch (error: any) {
       return { ok: false, error: error?.message ?? String(error) };
     }
+  }
+  /* 01-01 用户令：让智能体帮忙批量创建智能体（引擎可选默认 Codex / CLI 引擎，带身份、个人文件与常用技能）。
+     执行端复用 electron/agent-presets.ts 的 saveAgentPresetsBatch（与设置页单个保存同一套校验/落盘），⛔ 不另写一份。 */
+  if (name === "agent_preset_save") {
+    const rawAgents = Array.isArray(args?.agents) ? (args.agents as Array<Record<string, unknown>>) : [];
+    if (!rawAgents.length) return { ok: false, error: "agents 必填（数组，至少 1 条；每条至少要有 name）" };
+    const res = await saveAgentPresetsBatch(rawAgents);
+    if (res.error && !res.results.length) return { ok: false, error: res.error };
+    const lines = res.results.map((row) => {
+      if (!row.ok || !row.item) return `✗ 失败：${row.error ?? "未知错误"}${row.field ? `（字段 ${row.field}）` : ""}`;
+      const what = row.created ? "已创建" : "已更新";
+      const engine = row.item.engine && row.item.engine !== "codex" ? ` · 引擎 ${row.item.engine}` : "";
+      const parts = [`✓ ${what}智能体「${row.item.name}」（${row.item.type}${engine}；id: ${row.item.id}）`];
+      if (row.filesWritten?.length) parts.push(`写入 ${row.filesWritten.join("、")}`);
+      if (row.missingSkills?.length) parts.push(`⚠ 技能库找不到：${row.missingSkills.join("、")}（已写进 AGENTS.md，但没有对应 SKILL.md）`);
+      if (row.error) parts.push(`⚠ ${row.error}`);
+      return parts.join("；");
+    });
+    const head = `批量完成：新建 ${res.created} 个，更新 ${res.updated} 个，失败 ${res.failed} 个。`;
+    return {
+      ok: res.failed === 0 || res.created + res.updated > 0,
+      output: [head, ...lines, "到主界面顶部的智能体下拉框或「设置 → 智能体管理」即可看到它们。"].join("\n"),
+    };
   }
   /* ── CLI 智能体四件套（10-31 用户令）：装没装 / 一键装 / 卸载的模型侧入口 ─────────
      ⛔ 执行端复用主进程唯一实现 cli-install.ts（同一套 npm/pip 参数数组与装完复核），

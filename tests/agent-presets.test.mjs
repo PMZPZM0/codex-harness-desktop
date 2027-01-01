@@ -190,3 +190,63 @@ test("专家团成员的机器人连接：已创建的智能体不重复展示�
   assert.match(section, /filterExpertTeamsByPresets\(snapshot\.experts, items\)/);
   assert.match(section, /<AgentTeamBotsSection teams=\{botTeams\}/);
 });
+
+/* 01-01：让智能体帮忙批量创建智能体（agent_preset_save 宿主工具 + 批量落盘 + 个人文件/常用技能）。 */
+test("常用技能段写入：追加 / 幂等 / 原位替换 / 清空删段 / 技能名归一", async () => {
+  const { upsertAgentSkillsSection, normalizeAgentSkillNames, AGENT_SKILLS_SECTION_HEAD } = await import("../src/lib/agent-presets.mjs");
+  assert.deepEqual(normalizeAgentSkillNames("a, b、a\nc"), ["a", "b", "c"]);
+  assert.deepEqual(normalizeAgentSkillNames(["x", " x ", ""]), ["x"]);
+  assert.equal(normalizeAgentSkillNames(Array.from({ length: 60 }, (_, i) => `s${i}`)).length, 40, "上限 40 个");
+
+  const base = "# 小析 · 行为规范\n\n## 职责范围\n- 做数据\n";
+  const once = upsertAgentSkillsSection(base, ["code-video", "frontend-design"]);
+  assert.ok(once.includes(AGENT_SKILLS_SECTION_HEAD));
+  assert.match(once, /- code-video\n- frontend-design/);
+  assert.equal(upsertAgentSkillsSection(once, ["code-video", "frontend-design"]), once, "重复写同内容幂等");
+
+  /* 原位替换：段在中间、后面还有别的 ## 段 → 位置不动、后面的段保留 */
+  const middle = `# 规范\n\n${AGENT_SKILLS_SECTION_HEAD}\n- old\n\n## 工作流程\n1. 先弄清目标\n`;
+  const replaced = upsertAgentSkillsSection(middle, ["new-skill"]);
+  assert.ok(replaced.indexOf(AGENT_SKILLS_SECTION_HEAD) < replaced.indexOf("## 工作流程"), "常用技能段位置不变");
+  assert.ok(!replaced.includes("- old"));
+  assert.ok(replaced.includes("- new-skill"));
+  assert.ok(replaced.includes("1. 先弄清目标"));
+
+  /* 空 skills → 删段，其余正文保留 */
+  const cleared = upsertAgentSkillsSection(replaced, []);
+  assert.ok(!cleared.includes(AGENT_SKILLS_SECTION_HEAD));
+  assert.match(cleared, /## 工作流程/);
+});
+
+test("批量创建智能体：宿主工具 agent_preset_save 接线（schema / 执行 / 网关描述 / 批量落盘与扩展写入）", () => {
+  const core = fs.readFileSync("electron/features/dispatch-core.ts", "utf8");
+  assert.match(core, /name: "agent_preset_save"/);
+  assert.match(core, /agents: \{\s*\n\s*type: "array", minItems: 1, maxItems: 20/);
+  assert.match(core, /type: \{ type: "string", enum: \["codex", "expert", "cli"\]/);
+  assert.match(core, /engine: \{ type: "string"/);
+  assert.match(core, /expertSource: \{ type: "string"/);
+  assert.match(core, /skills: \{ type: "array"/);
+  assert.match(core, /persona: \{ type: "string"/);
+
+  const rpc = fs.readFileSync("electron/features/dispatch-rpc.ts", "utf8");
+  assert.match(rpc, /if \(name === "agent_preset_save"\)/);
+  assert.match(rpc, /saveAgentPresetsBatch\(rawAgents\)/);
+  assert.match(rpc, /import \{ saveAgentPresetsBatch \} from "\.\.\/agent-presets"/);
+
+  /* 渲染层 harness_tools 描述必须列出新工具名（守卫 11i 同源要求） */
+  const seg08 = fs.readFileSync("src/features/app-state/parts/part08/01-seg.tsx", "utf8");
+  assert.ok(seg08.includes("agent_preset_save"), "harness_tools 描述列出 agent_preset_save");
+
+  /* 主进程：批量（同 name+type upsert、一次写盘、逐条校验）+ 扩展写入（files / skills / 拒覆盖 CONTACTS） */
+  const presets = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(presets, /export async function saveAgentPresetsBatch/);
+  assert.match(presets, /export async function applyAgentPresetExtras/);
+  assert.match(presets, /opts\.upsertByName !== false/);
+  assert.match(presets, /AGENT_PRESET_BATCH_MAX/);
+  assert.match(presets, /rel === "CONTACTS\.md"/);
+  assert.match(presets, /upsertAgentSkillsSection\(cur\?\.body \?\? "", skills\)/);
+  assert.match(presets, /listInstalledPluginAssets\(codexHome\)/);
+  assert.match(presets, /writeAgentFile\(agentId, rel, \{ body: String\(bodyRaw \?\? ""\) \}\)/);
+  /* ⛔ 单条保存不吃 upsertByName（保持「编辑弹窗保存」原语义） */
+  assert.match(presets, /saveAgentPreset[\s\S]{0,400}upsertByName: false/);
+});

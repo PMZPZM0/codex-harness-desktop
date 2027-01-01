@@ -265,3 +265,17 @@
   按各 CLI 形状并入插件 MCP（harness 名不可被覆盖；未核实形状的传输方式跳过：opencode 只写 harness、copilot/amp 的 stdio 跳过）；`cli-native-mcp.ts` 每次运行读取已装插件并传入。
 
 **验证**：`npm run build` 通过；`tests/cli-skill-mirror.test.mjs` 4/4、`cli-native-mcp` / `cli-session-prompt` / `files-tool` / `cli-tool-parse` 合计 29/29；`npm run check` 预检通过（exit=0）。
+
+### 7.8 让智能体帮忙批量创建智能体（2027-01-01，用户问「智能体可以批量创建吗」）
+
+**原状**：只有 `subagent_save`（子智能体）与 `expert_save`（专家 / 专家团）；「已创建的智能体」（主界面下拉框 / 智能体管理页）没有模型侧工具，也没有批量接口；智能体预设无「技能」字段（技能是全局 / 项目 / 插件共享）。
+
+**落地**：
+- 新宿主工具 **`agent_preset_save`**（`dispatch-core.ts` schema + `dispatch-rpc.ts` 执行，经 `harness_tools` 网关可达；渲染层 `01-seg.tsx` 网关描述已列名字，守卫 11i 同源）：
+  `agents` 数组 1~20 条，每条 `name`（必填）/ `description` / `type`（`codex` 默认、`cli`、`expert`）/ `engine`（`codex` 或 CLI 引擎 id，`cli_agent_list` 可查，如 `builtin-claude-code`；`type=cli` 必填）/ `expertSource`（`teamId:memberId`，`expert_list` 可查）/ `persona`（身份全文）/ `files`（覆盖个人文件 SOUL.md、AGENTS.md、PROFILE.md、MEMORY.md 等，任意 `.md`，⛔ 不可覆盖 `CONTACTS.md`）/ `skills`（常用技能名 → 写进该智能体 `AGENTS.md` 的「常用技能」段，技能库找不到的如实回报）。
+- 主进程 `electron/agent-presets.ts`：抽 `upsertPresetInList` 供单条/批量共用（⛔ 两套校验）；新增 `saveAgentPresetsBatch`（一次读盘一次写盘，逐条独立校验、失败不中断，**同名同类型默认 upsert**，单条保存仍 `upsertByName:false` 保持原语义）、`applyAgentPresetExtras`（写 `files` / `skills` → `AGENTS.md` 原位替换「常用技能」段，幂等）、`availableAgentSkillNames`（`$CODEX_HOME/skills` 启用项 + 已装插件技能）。
+- 纯函数 `src/lib/agent-presets.mjs`：`AGENT_PRESET_BATCH_MAX = 20`、`AGENT_SKILLS_SECTION_HEAD`、`normalizeAgentSkillNames`、`upsertAgentSkillsSection`（追加 / 原位替换 / 清空删段）。
+
+**验证**：`agent_preset_save` 真机（ElectronHarness 隔离 profile）调用：codex 型（含 persona / files / skills）+ cli 型（`builtin-claude-code`）创建成功、坏引擎第 3 条失败并报字段；同参数重发 → 新建 0 更新 2（幂等）；`agent-presets.json`、六个固定文件、SOUL/PROFILE 覆盖、`AGENTS.md` 常用技能段均落盘。`npm run check` 通过（`tests/agent-presets.test.mjs` 9/9；棘轮 dispatch-core 1083→1119、dispatch-rpc 1110→1133）。
+
+**说明**：`skills` 只是「常用技能」引导段（写进 AGENTS.md，被注入看到），**不是**按智能体禁用其它技能 —— Codex 引擎原生枚举 `$CODEX_HOME/skills`，无 per-agent 技能子集；CLI 智能体对应 CLI 的原生 skills 目录已由技能镜像覆盖（§7.7）。

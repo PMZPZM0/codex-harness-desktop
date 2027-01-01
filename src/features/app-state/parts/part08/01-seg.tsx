@@ -705,7 +705,7 @@ bag.deleteThreadsByCwd = deleteThreadsByCwd as typeof bag.deleteThreadsByCwd;
           + "video_generate / video_status / video_concat（视频）；video_render_html（把工作区里的 HTML/CSS 动画在**本地**渲成 MP4，零 ffmpeg）；voice_generate（配音 WAV）；"
           + "voice_announce（**立刻念一句话**给用户听，≤120 字，不必等本轮回复结束；实时语音通话中不可用）/ voice_announce_stop（立刻停止播报、清掉排队）/ voice_speak_reply（把**本条回复的正文**边写边念 —— 不是每条都念，由你判断何时值得开口）；"
           + "moss_voice_list / moss_voice_set（MOSS 音色：列通话与播报共用的音色并切换，可同时调语速 / 模型 / 开关；先 list 再 set，⛔ 别猜音色 id）；"
-          + "workflow_read / workflow_writeback（工作流看板）；expert_list / expert_save / subagent_save（专家 / 专家团 / 子智能体管理）；"
+          + "workflow_read / workflow_writeback（工作流看板）；expert_list / expert_save / subagent_save（专家 / 专家团 / 子智能体管理）；agent_preset_save（批量创建 / 更新「已创建的智能体」：可选 Codex 或 CLI 引擎，带身份、个人文件与常用技能）；"
           + "cli_agent_list / cli_agent_detect（CLI 智能体目录 / 查装没装）；cli_agent_install / cli_agent_uninstall（一键装 / 卸 CLI —— ⛔ 必须先征得用户同意再传 confirm:true）；"
           + "preview_3d（3D 模型预览：拿到 .glb/.gltf 后在应用内弹出可旋转查看的弹窗）；"
           + "media_source_search / media_source_detail / media_source_open（影视源检索 / 详情 / 直链内播）；media_preview（视频/音频/3D 统一预览）；"

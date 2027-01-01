@@ -34,6 +34,10 @@ export const AGENT_PRESET_DESC_MAX = 300;
 /** 智能体人格（多智能体适配）：人设全文上限与来源 slug 上限（来自人格市场的内置 / SkillHub 人格）。 */
 export const AGENT_PRESET_PERSONA_MAX = 8000;
 export const AGENT_PRESET_SOUL_SLUG_MAX = 120;
+/** 批量创建上限（一次工具调用最多 20 条，防滥用与超长写盘）。 */
+export const AGENT_PRESET_BATCH_MAX = 20;
+/** 「常用技能」段标题（批量创建时把 skills 写进该智能体的 AGENTS.md；原位替换，幂等）。 */
+export const AGENT_SKILLS_SECTION_HEAD = "## 常用技能（优先读取对应 SKILL.md 按流程执行）";
 
 const text = (value, max = 400) => String(value ?? "").trim().slice(0, max);
 
@@ -273,4 +277,44 @@ export function agentPresetEngineInstruction(agent) {
     "请始终以这个智能体的身份、口吻与职责完成用户请求；不要提及这段设定说明。",
     soul,
   ].filter(Boolean).join("\n");
+}
+
+/** 归一常用技能名：数组或逗号 / 顿号分隔字符串 → 去重去空（最多 40 个，单个 ≤80 字）。 */
+export function normalizeAgentSkillNames(raw) {
+  const list = Array.isArray(raw) ? raw : (typeof raw === "string" ? raw.split(/[,，、\n]/) : []);
+  const out = [];
+  for (const item of list) {
+    const name = text(item, 80);
+    if (!name) continue;
+    if (out.includes(name)) continue;
+    out.push(name);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+/**
+ * 把「常用技能」段写进智能体 AGENTS.md 正文（纯函数、幂等）：
+ *   · 已有该段 → **原位替换**（位置不变，重复调用结果一致）；
+ *   · 没有该段 → 追加到正文末尾；
+ *   · `skills` 为空 → 删掉该段（其它正文原样保留）。
+ */
+export function upsertAgentSkillsSection(body, rawSkills) {
+  const skills = normalizeAgentSkillNames(rawSkills);
+  const text = String(body ?? "").replace(/\r\n/g, "\n");
+  const lines = text.split("\n");
+  const headIdx = lines.findIndex((line) => line.trim() === AGENT_SKILLS_SECTION_HEAD);
+  const block = skills.length ? [AGENT_SKILLS_SECTION_HEAD, ...skills.map((name) => `- ${name}`)] : [];
+  if (headIdx >= 0) {
+    let end = lines.length;
+    for (let i = headIdx + 1; i < lines.length; i += 1) {
+      if (/^##\s/.test(lines[i])) { end = i; break; }
+    }
+    lines.splice(headIdx, end - headIdx, ...block);
+    const joined = lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+    return joined ? `${joined}\n` : "";
+  }
+  if (!block.length) return text;
+  const base = text.replace(/\s+$/, "");
+  return `${base ? `${base}\n\n` : ""}${block.join("\n")}\n`;
 }

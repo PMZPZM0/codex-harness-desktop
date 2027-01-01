@@ -65,3 +65,11 @@ export function agentPresetPersonaPrompt(agent: { name?: string; description?: s
 export function agentPresetEngineInstruction(agent: { name?: string; description?: string; persona?: string; soulSlug?: string } | null | undefined): string;
 /** 智能体人格块（人设全文；未应用返回空串）。 */
 export function agentPresetSoulBlock(agent: unknown): string;
+/** 批量创建上限（一次最多 20 条）。 */
+export const AGENT_PRESET_BATCH_MAX: number;
+/** 「常用技能」段标题（写进 AGENTS.md；原位替换、幂等）。 */
+export const AGENT_SKILLS_SECTION_HEAD: string;
+/** 归一常用技能名（数组或逗号/顿号分隔字符串 → 去重，最多 40 个）。 */
+export function normalizeAgentSkillNames(raw: unknown): string[];
+/** 把常用技能段写进 AGENTS.md 正文（原位替换；无旧段则追加；空列表删段）。 */
+export function upsertAgentSkillsSection(body: string, rawSkills: unknown): string;

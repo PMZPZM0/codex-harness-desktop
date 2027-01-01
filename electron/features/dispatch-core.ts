@@ -827,6 +827,43 @@ function dispatchMcpTools(): unknown[] {
         required: ["name", "systemPrompt"],
       },
     },
+    /* 01-01 用户令：让智能体帮忙批量创建智能体（引擎可选默认 Codex 或本机 CLI；带身份 / 个人文件 / 常用技能）。
+       ⛔ 执行端复用主进程唯一实现 electron/agent-presets.ts（saveAgentPresetsBatch），这里只放 schema。 */
+    {
+      name: "agent_preset_save",
+      description:
+        "批量创建或更新「已创建的智能体」（主界面顶部智能体下拉框里那些；创建后立刻出现，不用重启）。"
+        + "agents 最多 20 条；每条 name 必填，type：codex（默认，Codex 引擎）/ cli（需 engine=CLI 引擎 id，用 cli_agent_list 查）/ expert（需 expertSource=\"teamId:memberId\"，用 expert_list 查）；"
+        + "codex 型引擎默认 codex，也可填本机 CLI 引擎 id 让它走 CLI。"
+        + "persona 写身份人设；files 覆盖个人文件（如 {\"SOUL.md\":\"…\",\"AGENTS.md\":\"…\"}）；"
+        + "skills 写常用技能名数组（写进它的 AGENTS.md「常用技能」段，技能库里没有的会回报）。"
+        + "没给 id 时同名同类型即更新（幂等）；逐条返回成功 / 失败原因，失败的补好后重发那几条即可。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          agents: {
+            type: "array", minItems: 1, maxItems: 20,
+            description: "要创建 / 更新的智能体列表",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "可选：更新已有智能体时给 id（省略则按 name+type 匹配或新建）" },
+                name: { type: "string", description: "智能体名称（≤40 字）" },
+                description: { type: "string", description: "一句话职责说明" },
+                type: { type: "string", enum: ["codex", "expert", "cli"], description: "类型，缺省 codex" },
+                engine: { type: "string", description: "引擎：codex（默认）或 CLI 引擎 id（cli_agent_list 查）；type=cli 时必填" },
+                expertSource: { type: "string", description: "type=expert 时必填：\"teamId:memberId\"（expert_list 查）" },
+                persona: { type: "string", description: "身份/人格全文（说话风格、职责、底线）" },
+                files: { type: "object", description: "个人文件正文：{\"SOUL.md\":\"…\",\"AGENTS.md\":\"…\",\"PROFILE.md\":\"…\"}（任意 .md；CONTACTS.md 不可覆盖）" },
+                skills: { type: "array", items: { type: "string" }, description: "常用技能名（写进 AGENTS.md 常用技能段）" },
+              },
+              required: ["name"],
+            },
+          },
+        },
+        required: ["agents"],
+      },
+    },
     /* ── CLI 智能体四件套（10-31 用户令：「看看有没有配套工具，codex 可以新建智体、专家、专家团，
        安装 cli 智体工具」）──
        专家 / 专家团（expert_save，members≥1）/ 子智能体（subagent_save）此前已有；
