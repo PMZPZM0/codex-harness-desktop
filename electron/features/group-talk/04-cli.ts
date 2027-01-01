@@ -19,7 +19,7 @@ import { applyCliNativeMcp, prepareCliNativeMcp } from "../../cli-native-mcp";
 import { registerCliRunScope, type CliRunScope } from "../../cli-scope-registry";
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
-import { cliUsageOfEvent, mergeCliUsage, type CliUsageSnapshot } from "../../../src/lib/cli-usage.mjs";
+import { cliUsageOfEvent, finalizeCliUsage, mergeCliUsage, type CliUsageAccumulator, type CliUsageSnapshot } from "../../../src/lib/cli-usage.mjs";
 import { resolveTalkTargetEngine } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
@@ -363,7 +363,7 @@ export async function runTalkCliDirect(
     /** 12-26：流里出现过结构化事件（Claude stream-json / Codex --json）⇒ 最终正文只认已汇总的正文事件。 */
     let sawStructured = false;
     /** 01-01：CLI 输出的 token 用量（上下文容量徽标接线；各 CLI 事件流 / 最终 JSON 信封的 usage 汇总）。 */
-    let usageSnap: CliUsageSnapshot | null = null;
+    let usageSnap: CliUsageAccumulator | null = null;
     const feedUsage = (parsed: unknown) => {
       const piece = cliUsageOfEvent(parsed);
       if (piece) usageSnap = mergeCliUsage(usageSnap, piece);
@@ -580,7 +580,8 @@ export async function runTalkCliDirect(
       /* 失败时补一行"下一步"（原文照留）；成功就一个字符都不加。 */
       const hint = ok && outBase.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errBase}`, cli);
       const body = text || "（CLI 没有输出）";
-      const usage = usageSnap;
+      /* 01-01：没有单次 last 但有回合 total（部分网关 assistant.usage 全零）⇒ finalize 用累计估算并标 estimated。 */
+      const usage = finalizeCliUsage(usageSnap);
       /* 01-01：用量没认出来时留一份原始 stdout（每 CLI 一个文件、覆盖写、截断 200KB）→ userData/cli-usage-miss-<cli>.log：
          对着真实事件形状修解析器用（⛔ 不是功能路径，写盘失败静默、不影响本轮结果）。 */
       if (!usage && out.trim()) {

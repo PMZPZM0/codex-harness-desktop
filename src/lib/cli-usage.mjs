@@ -102,19 +102,21 @@ export function cliUsageOfEvent(parsed) {
       ?? bucketFrom(parsed.usage);
     if (last) return { last };
   }
-  /* ② Claude Code result：只取 contextWindow（result.usage 是回合累计，当 last 会把环顶满）；Hermes result.tokens 是本回合用量。 */
+  /* ② result 事件：窗口（Claude modelUsage[model].contextWindow）、Hermes tokens（本回合用量）、stats（Gemini / Qwen）。
+     Claude 的 `usage` 是**回合累计**（多轮工具调用求和）⇒ 只进 total，⛔ 不当 last；
+     单次上下文靠 assistant.usage，某些供应商 / 网关下它全零（01-01 用户留样实测 {"input_tokens":0,"output_tokens":0}）——
+     这时由 `finalizeCliUsage` 用 total 估算兜底并标 `estimated`。 */
   if (type === "result") {
     const window = contextWindowOf(parsed);
     const hermes = bucketFrom(parsed.tokens, "hermes");
+    const stats = hermes ? null : bucketFrom(parsed.stats);
+    const total = hermes || stats ? null : bucketFrom(parsed.usage);
     const out = {};
     if (window) out.modelContextWindow = window;
     if (hermes) out.last = hermes;
-    if (Object.keys(out).length) return out;
-    /* Claude Code 的 result.usage 是**回合累计**（多轮工具调用求和），⛔ 不能当 last 把上下文环顶满；有 Claude 特征就到此为止。 */
-    if (parsed.modelUsage || parsed.total_cost_usd != null || typeof parsed.result === "string") return null;
-    /* Gemini CLI / Qwen Code 的 result 可能带 stats（通用字段名）。 */
-    const stats = bucketFrom(parsed.stats);
-    return stats ? { last: stats } : null;
+    else if (stats) out.last = stats;
+    else if (total) out.total = total;
+    return Object.keys(out).length ? out : null;
   }
   /* ③ Codex CLI --json：turn.completed.usage（OpenAI 口径，input_tokens 已含 cached_input_tokens）。 */
   if (type === "turn.completed" || type === "turn_completed") {
@@ -131,16 +133,40 @@ export function cliUsageOfEvent(parsed) {
 }
 
 /**
- * 合并一个用量片段进累计快照（主进程在事件流里逐条喂）：
+ * 合并一个用量片段进累积器（主进程在事件流里逐条喂）：
  *   · piece.last 覆盖 last（后到的事件更新 = 更近的模型调用）；
+ *   · piece.total 覆盖 total（回合累计，Claude result.usage）；
  *   · piece.modelContextWindow 补/换窗口；
- * 返回新对象（⛔ 不改入参）；两者都没有返回 null。
+ * 返回新对象（⛔ 不改入参）；三样都没有返回 null。
  */
 export function mergeCliUsage(current, piece) {
   const next = { ...(current && typeof current === "object" ? current : {}) };
-  if (!piece || typeof piece !== "object") return Object.keys(next).length && next.last ? next : null;
-  if (piece.last && typeof piece.last === "object") next.last = piece.last;
-  const win = num(piece.modelContextWindow);
-  if (win) next.modelContextWindow = win;
-  return next.last ? next : null;
+  if (piece && typeof piece === "object") {
+    if (piece.last && typeof piece.last === "object") next.last = piece.last;
+    if (piece.total && typeof piece.total === "object") next.total = piece.total;
+    const win = num(piece.modelContextWindow);
+    if (win) next.modelContextWindow = win;
+  }
+  return next.last || next.total || next.modelContextWindow ? next : null;
+}
+
+/**
+ * 累积器 → 最终展示 / 落盘快照：
+ *   · 有单次 last ⇒ 直接用（精确：本轮最后一次模型调用的上下文规模）；
+ *   · 只有回合 total（assistant.usage 全零的网关，01-01 留样实测）⇒ last = total 并标 `estimated: true`（弹层写明「按本轮累计估算」）；
+ *   · 连 total 都没有 ⇒ null（不造假数字；渲染层保持「用量未同步」）。
+ */
+export function finalizeCliUsage(acc) {
+  if (!acc || typeof acc !== "object") return null;
+  const win = num(acc.modelContextWindow);
+  const last = acc.last && typeof acc.last === "object" ? acc.last : null;
+  const total = acc.total && typeof acc.total === "object" ? acc.total : null;
+  const shown = last ?? total;
+  if (!shown) return null;
+  return {
+    ...(win ? { modelContextWindow: win } : {}),
+    last: shown,
+    ...(last ? {} : { estimated: true }),
+    ...(total ? { total } : {}),
+  };
 }

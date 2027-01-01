@@ -321,3 +321,15 @@
 - 兜底与留样（`04-cli.ts`）：`cliUsageOfEvent` 的 `assistant` 分支改为认 `message.usage` 或顶层 `usage`、认不到不再提前 `return null`（继续走通用拾取）；`runTalkCliDirect` 结束时**若仍未认到 usage 且有 stdout**，把原始 stdout（截断 200KB）写到 `<userData>/cli-usage-miss-<cliId>.log`（每 CLI 一个文件、覆盖写、失败静默）——用户再跑一轮即可对着真实事件行修解析器。
 - 弹层不再「简洁」：`ContextUsageBadge` 加 `cliSession?: boolean`（`composer-form` 传 `isCliSessionId(thread?.id)`）；CLI 会话补「输出」「剩余」两格（有 `last` 时）并在按钮区补说明「本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）」。
 - 验证：`tests/cli-usage.test.mjs` 6/6（补 assistant 顶层 usage 用例 + 留样/弹层断言）；`npm run build` 通过；`npm run check` exit=0（0 红）。简单说：**老会话（无 usage 存档）在再跑一轮之前仍是空态——这轮之后若还空，`cli-usage-miss-builtin-claude-code.log` 会自动落盘，下一轮按真实样本修**。
+
+**追补（同日三版，用户 18:04 反馈仍 0%——留样到手，按真实形状修）**：
+- 留样 `userData/cli-usage-miss-builtin-claude-code.log`（26 行：`system:init`×1 / `assistant`×13 / `user`×10 / `result:success`×1）揭示真实形状：
+  - `assistant` 事件 `message.usage = {"input_tokens":0,"output_tokens":0}`（该环境走 gpt-6.3-astra 网关，Claude Code 流式 assistant 不填实际 usage；本机转录里单次上下文约 20.0k→21.5k 但 stdout 流没有）；
+  - `result` 事件：`usage = { input_tokens: 82878, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 844 }`（4 次模型调用累计）、`modelUsage["gpt-6.3-astra"] = { inputTokens: 82878, outputTokens: 844, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, contextWindow: 1000000, maxOutputTokens: 32000, … }`、`num_turns: 11`。
+  - 之前为空的原因：assistant 全零 → `bucketFrom` null；result 的窗口（1,000,000）被 `mergeCliUsage`「无 last 返回 null」丢弃 ⇒ `usageSnap` null。缓存命中率 0% 是真实值（网关报 `cache_read_input_tokens: 0`），不是没算。
+- `src/lib/cli-usage.mjs`（+ `.d.mts`）：`result.usage` 只进 `total`（⛔ 不冒充单次 last）；`mergeCliUsage` 保留 `{ modelContextWindow?, last?, total? }` 任一（`CliUsageAccumulator`）；新增 `finalizeCliUsage(acc)` —— 有 `last` 用 last（精确）；只有 `total` ⇒ `last = total` + `estimated: true` + 带 `total`；只有窗口无用量 ⇒ null。
+- `04-cli.ts`：`usageSnap: CliUsageAccumulator`，返回 `finalizeCliUsage(usageSnap)`（留样条件仍按「finalize 为空」）。
+- `src/lib/cli-session-store.mjs`：`normalizeCliTokenUsage` 保留 `estimated` / `total`。
+- `src/features/status/Status.tsx`：`estimated` 时明细格「已用」→「本轮累计」；说明补「该 CLI 未回传单次请求的上下文规模，此处按本轮累计输入量估算（含多轮工具调用的累计，可能高于当前上下文）」。
+- 验证：`tests/cli-usage.test.mjs` 7/7（新增真实留样形状用例）；`npm run build` 通过；真机 ElectronHarness 4/4（seed `{ modelContextWindow: 1000000, last/total: 83722, estimated: true }`：环 `aria-valuenow=8`、title「上下文 8% · 83,722 / 1,000,000 Token」、弹层「8.4万/100万（8.4% · 累计 0% 缓存）」「本轮累计 8.4% / 输出 0.1% / 剩余 91.6%」「缓存输入 0 / 82,878」+ 估算说明）；`npm run check` exit=0。
+- 边界：旧会话（此前跑过、无 usage 存档）再发一条前仍是空态（不追溯）；带真实单次 usage 的供应商（Anthropic 直连等）仍显示精确「已用」、不带估算说明；缓存命中率随供应商上报的真实 cache 字段走（当前网关恒 0）。

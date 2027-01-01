@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cliUsageOfEvent, mergeCliUsage } from "../src/lib/cli-usage.mjs";
+import { cliUsageOfEvent, finalizeCliUsage, mergeCliUsage } from "../src/lib/cli-usage.mjs";
 
 /* 01-01：CLI 智能体会话的「上下文容量」徽标一直显示 0.0万/—%（没接线）——
    解析层把各 CLI 事件流 / 最终 JSON 信封的 usage 归成引擎 tokenUsage 同口径快照。 */
@@ -31,11 +31,51 @@ test("Claude Code stream-json：assistant.message.usage 逐次更新 last（Anth
   assert.deepEqual(snap.last, { inputTokens: 5404, cachedInputTokens: 5200, outputTokens: 120, totalTokens: 5524 });
   snap = mergeCliUsage(snap, cliUsageOfEvent(result));
   assert.equal(snap.modelContextWindow, 200000);
-  /* ⛔ result.usage 是回合累计（14+1100+8200），不能顶掉 last（当前上下文规模） */
+  /* ⛔ result.usage 是回合累计（14+1100+8200），不能顶掉 last（当前上下文规模）；只进 total */
   assert.deepEqual(snap.last, { inputTokens: 5404, cachedInputTokens: 5200, outputTokens: 120, totalTokens: 5524 });
-  /* 没有 modelUsage 的旧 result 也不把累计 usage 当 last */
+  assert.deepEqual(snap.total, { inputTokens: 9314, cachedInputTokens: 8200, outputTokens: 170, totalTokens: 9484 });
+  assert.equal(snap.estimated, undefined);
+  /* 没有 modelUsage 的旧 result：usage 也只当 total，不冒充单次 last */
   const oldResult = { type: "result", subtype: "success", result: "好了", usage: { input_tokens: 14, cache_read_input_tokens: 8200, output_tokens: 170 } };
-  assert.equal(cliUsageOfEvent(oldResult), null);
+  assert.deepEqual(cliUsageOfEvent(oldResult), { total: { inputTokens: 8214, cachedInputTokens: 8200, outputTokens: 170, totalTokens: 8384 } });
+  /* finalize：有单次 last 就精确用 last（无 estimated） */
+  const fin = finalizeCliUsage({ last: snap.last, total: snap.total, modelContextWindow: 200000 });
+  assert.equal(fin.last.totalTokens, 5524);
+  assert.equal(fin.estimated, undefined);
+  assert.equal(fin.modelContextWindow, 200000);
+});
+
+test("真实 Claude Code 2.1.358 留样形状（网关代理下 assistant.usage 全零）：result.usage 累计估算兜底 + modelUsage.contextWindow", () => {
+  /* 01-01 18:04 用户机器留样：assistant 事件 message.usage = {input_tokens:0,output_tokens:0}（全零）；result 事件有累计 usage 与 modelUsage */
+  const zeroAssistant = { type: "assistant", message: { id: "msg_x", role: "assistant", model: "gpt-6.3-astra", usage: { input_tokens: 0, output_tokens: 0 }, context_management: null } };
+  assert.equal(cliUsageOfEvent(zeroAssistant), null);
+  const result = {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 11,
+    total_cost_usd: 0.348392,
+    result: "完成",
+    usage: { input_tokens: 82878, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 844 },
+    modelUsage: { "gpt-6.3-astra": { inputTokens: 82878, outputTokens: 844, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, contextWindow: 1000000, maxOutputTokens: 32000 } },
+  };
+  let acc = null;
+  acc = mergeCliUsage(acc, cliUsageOfEvent(zeroAssistant));
+  assert.equal(acc, null);
+  acc = mergeCliUsage(acc, cliUsageOfEvent(result));
+  assert.deepEqual(acc, {
+    modelContextWindow: 1000000,
+    total: { inputTokens: 82878, cachedInputTokens: 0, outputTokens: 844, totalTokens: 83722 },
+  });
+  const snap = finalizeCliUsage(acc);
+  assert.equal(snap.modelContextWindow, 1000000);
+  assert.deepEqual(snap.last, { inputTokens: 82878, cachedInputTokens: 0, outputTokens: 844, totalTokens: 83722 });
+  assert.equal(snap.estimated, true, "无单次上下文时按本轮累计估算并标 estimated");
+  assert.deepEqual(snap.total, snap.last);
+  assert.equal(Math.round((snap.last.totalTokens / snap.modelContextWindow) * 10000) / 100, 8.37);
+  /* 只有窗口没有用量（老版本/无 usage）⇒ finalize 返回 null（不造 0），但 merge 必须保住窗口片段 */
+  assert.deepEqual(mergeCliUsage(null, { modelContextWindow: 1000000 }), { modelContextWindow: 1000000 });
+  assert.equal(finalizeCliUsage({ modelContextWindow: 1000000 }), null);
 });
 
 test("Codex CLI --json：turn.completed.usage（OpenAI 口径 input_tokens 已含 cached_input_tokens）", () => {
@@ -77,7 +117,8 @@ test("mergeCliUsage：空 / 非法片段的容错（不改入参）", () => {
 
 test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染层按会话快照喂上下文徽标；CLI 会话不显引擎压缩按钮", () => {
   const cliRun = fs.readFileSync("electron/features/group-talk/04-cli.ts", "utf8");
-  assert.match(cliRun, /import \{ cliUsageOfEvent, mergeCliUsage, type CliUsageSnapshot \} from "\.\.\/\.\.\/\.\.\/src\/lib\/cli-usage\.mjs"/);
+  assert.match(cliRun, /import \{ cliUsageOfEvent, finalizeCliUsage, mergeCliUsage, type CliUsageAccumulator, type CliUsageSnapshot \} from "\.\.\/\.\.\/\.\.\/src\/lib\/cli-usage\.mjs"/);
+  assert.match(cliRun, /const usage = finalizeCliUsage\(usageSnap\);/);
   assert.match(cliRun, /feedUsage\(parsed\);\s*\n\s*\/\* 12-26：先认工具事件/);
   assert.match(cliRun, /if \(!usageSnap\) feedUsage\(tryJson\(stripAnsi\(out\)\.trim\(\)\)\)/);
   assert.match(cliRun, /\.\.\.\(usage \? \{ usage \} : \{\}\) \}\);/);
@@ -96,6 +137,9 @@ test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染
   assert.match(store, /const nextUsage = normalizeCliTokenUsage\(event\.tokenUsage\);/);
   assert.match(store, /const savedUsage = normalizeCliTokenUsage\(record\.tokenUsage\);/);
   assert.match(store, /const usageNow = normalizeCliTokenUsage\(res\?\.tokenUsage\);/);
+  /* 01-01 三版：estimated / total 要原样穿过 store 归一（不然弹层标不出「本轮累计估算」） */
+  assert.match(store, /raw\.estimated === true \? \{ estimated: true \}/);
+  assert.match(store, /const totalRaw = raw\.total && typeof raw\.total === "object"/);
 
   const part03 = fs.readFileSync("src/features/app-state/parts/part03/04-project-groups-cwd-names.tsx", "utf8");
   assert.match(part03, /const usage = state\.tokenUsage \?\? null;/);
@@ -114,6 +158,8 @@ test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染
   assert.match(status, /if \(cliSession && used != null\) \{/);
   assert.match(status, /\{ label: "剩余", value: Math\.round\(Math\.max\(0, 100 - percent\) \* 10\) \/ 10 \}/);
   assert.match(status, /本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。/);
+  assert.match(status, /cliSession && estimated \? "本轮累计" : "已用"/);
+  assert.match(status, /该 CLI 未回传单次请求的上下文规模，此处按本轮累计输入量估算/);
 
   const manifest = JSON.parse(fs.readFileSync("electron/ipc-channels.manifest.json", "utf8"));
   const flat = JSON.stringify(manifest);

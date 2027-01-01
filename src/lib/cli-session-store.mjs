@@ -41,7 +41,17 @@ function normalizeCliTokenUsage(raw) {
   };
   if (!last.inputTokens && !last.outputTokens && !last.totalTokens) return null;
   const win = Number(raw.modelContextWindow);
-  return { ...(Number.isFinite(win) && win > 0 ? { modelContextWindow: win } : {}), last };
+  const totalRaw = raw.total && typeof raw.total === "object"
+    ? { inputTokens: n(raw.total.inputTokens), cachedInputTokens: n(raw.total.cachedInputTokens), outputTokens: n(raw.total.outputTokens), totalTokens: n(raw.total.totalTokens) }
+    : null;
+  const total = totalRaw && (totalRaw.inputTokens || totalRaw.outputTokens || totalRaw.totalTokens) ? totalRaw : null;
+  return {
+    ...(Number.isFinite(win) && win > 0 ? { modelContextWindow: win } : {}),
+    last,
+    /* 01-01：last 是「本轮累计估算」（该 CLI 未回传单次上下文规模）时保留标记与累计值，弹层要写明。 */
+    ...(raw.estimated === true ? { estimated: true } : {}),
+    ...(total ? { total } : {}),
+  };
 }
 
 /** 归一一条工具调用（存档 / 实时事件共用；缺字段容错，⛔ 不为旧数据造假）。 */

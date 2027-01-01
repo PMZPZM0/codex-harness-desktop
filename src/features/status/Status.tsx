@@ -594,7 +594,8 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
     { label: "系统提示词", value: ctx(breakdownUsage?.systemPromptTokens ?? breakdownUsage?.system_prompt_tokens) },
     { label: "其他", value: ctx(breakdownUsage?.otherTokens ?? breakdownUsage?.other_tokens) },
   ].filter((entry) => entry.value != null) as { label: string; value: number }[];
-  const rows = details.length ? details : [{ label: "已用", value: Math.round(percent * 10) / 10 }];
+  const estimated = tokenUsage?.estimated === true;
+  const rows = details.length ? details : [{ label: cliSession && estimated ? "本轮累计" : "已用", value: Math.round(percent * 10) / 10 }];
   /* 01-01：CLI 会话没有引擎的六格细分（消息/MCP 工具/…），补上 CLI 给得到的「输出」「剩余」两格，别让弹层只剩一行。 */
   if (cliSession && used != null) {
     const outputTokens = Number(lastUsage?.outputTokens ?? lastUsage?.output_tokens ?? 0);
@@ -659,7 +660,7 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
             );
           })()}
           {/* 01-01：CLI 会话没有引擎压缩按钮（thread/compact/start 走引擎 thread）—— 写明原因，别让弹层看起来「被砍了」 */}
-          {cliSession ? <p className="ctx-pop-cache-note">本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。</p> : null}
+          {cliSession ? <p className="ctx-pop-cache-note">本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。{estimated ? "该 CLI 未回传单次请求的上下文规模，此处按本轮累计输入量估算（含多轮工具调用的累计，可能高于当前上下文）。" : ""}</p> : null}
         </div>
       )}
     </div>
