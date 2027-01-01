@@ -41,6 +41,11 @@ export function AgentMemoryPanel({ onNotice }: { onNotice?: (message: string) =>
       const presets: Array<{ id?: string; name?: string; type?: string; soulSlug?: string }> = await window.codex.listAgentPresets?.()
         .then((res) => (Array.isArray(res?.items) ? res.items : []))
         .catch(() => [] as Array<{ id?: string; name?: string; type?: string; soulSlug?: string }>);
+      /* 12-31：已安装的本机 CLI 智能体也有各自的个人文件 / 记忆（agents/cli_<id>/files），一并列出。 */
+      const catalog = await window.codex.listDispatchCatalog?.().catch(() => null);
+      const cliTargets = (Array.isArray((catalog as { targets?: unknown } | null)?.targets)
+        ? (catalog as { targets: Array<Record<string, unknown>> }).targets
+        : []).filter((t) => t && t.kind === "cli" && t.installed === true && String(t.key ?? ""));
       const agents: AgentRow[] = [
         { id: "default", name: "内置默认智能体", typeLabel: "Codex 引擎" },
         ...presets
@@ -51,6 +56,7 @@ export function AgentMemoryPanel({ onNotice }: { onNotice?: (message: string) =>
             typeLabel: entry.type === "cli" ? "CLI 引擎" : entry.type === "expert" ? "专家" : "Codex 引擎",
             soulSlug: String(entry.soulSlug ?? ""),
           })),
+        ...cliTargets.map((t) => ({ id: `cli:${String(t.key)}`, name: String(t.name ?? t.key), typeLabel: "CLI 智能体" })),
       ];
       const detailed = await Promise.all(agents.map(async (agent) => {
         const files: FileRow[] = await window.codex.listAgentFiles(agent.id).catch(() => [] as FileRow[]);

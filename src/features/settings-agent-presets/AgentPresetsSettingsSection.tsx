@@ -12,9 +12,12 @@
  *   · 删除智能体时，它名下的机器人转给内置默认智能体（不中断连接、不丢配置）。
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Bot, FileText, Link2, PencilLine, Plus, RefreshCw, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Bot, FileText, Link2, PencilLine, Plus, RefreshCw, Terminal, Trash2, Users } from "lucide-react";
+import { ToggleSwitch } from "../../components/SettingsWidgets";
+import { AppSelect } from "../../components/AppSelect";
 import { SettingsDialog } from "../../components/SettingsDialog";
 import { CodexAvatar } from "../../components/CodexAvatar";
+import { AgentAvatar } from "../../components/AgentAvatar";
 import { AgentPresetAvatar, AgentPresetDialog } from "../agent-presets";
 import { AgentFilesDialog } from "../agent-files";
 import { TeamSetupWizard, TeamSharedDialog } from "../team-setup";
@@ -64,8 +67,58 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   const [sharedTeam, setSharedTeam] = useState<{ id: string; name: string } | null>(null);
   const [teams, setTeams] = useState<Array<{ id: string; name: string; members: number }>>([]);
   const [busy, setBusy] = useState(false);
+  /** 12-31 已安装的本机 CLI 智能体（与内置默认 / 已创建智能体一视同仁展示：文件、机器人连接、编辑）。 */
+  const [cliRows, setCliRows] = useState<Array<{ key: string; name: string; profession: string; description: string; enabled: boolean; permissionTier: string }>>([]);
+  const [cliEditing, setCliEditing] = useState<{ key: string; name: string; description: string; enabled: boolean; permissionTier: string } | null>(null);
+  const [cliSaving, setCliSaving] = useState(false);
 
   useEffect(() => { void refreshAgentPresetContext(); }, []);
+
+  /** 读已安装的 CLI 智能体：调度目录 targets（kind=cli + installed）定「装了哪些」，listCliAgents 补名称/描述/启用/权限档。 */
+  const loadCliRows = async () => {
+    try {
+      const catalog = await window.codex.listDispatchCatalog?.().catch(() => null);
+      const targets = (Array.isArray((catalog as { targets?: unknown } | null)?.targets) ? (catalog as { targets: Array<Record<string, unknown>> }).targets : []);
+      const installed = targets.filter((t) => t && t.kind === "cli" && t.installed === true && String(t.key ?? ""));
+      if (!installed.length) { setCliRows([]); return; }
+      const details = await window.codex.listCliAgents?.().catch(() => null);
+      const byId = new Map((Array.isArray(details?.items) ? details.items : []).map((it) => [String(it.id), it]));
+      setCliRows(installed.map((t) => {
+        const key = String(t.key);
+        const hit = byId.get(key);
+        return {
+          key,
+          name: String(hit?.name || t.name || key),
+          profession: String(t.profession ?? ""),
+          description: String(hit?.description || t.description || ""),
+          enabled: hit ? hit.enabled !== false : true,
+          permissionTier: String((hit as { permissionTier?: string } | undefined)?.permissionTier || "standard"),
+        };
+      }));
+    } catch { /* 读不到就不显示 CLI 区块（不影响其它智能体管理） */ }
+  };
+  useEffect(() => { void loadCliRows(); }, []);
+
+  const saveCliEditing = async () => {
+    if (!cliEditing || cliSaving) return;
+    setCliSaving(true);
+    try {
+      const res = await window.codex.saveCliAgent({
+        id: cliEditing.key,
+        name: cliEditing.name.trim(),
+        description: cliEditing.description.trim(),
+        enabled: cliEditing.enabled,
+        permissionTier: cliEditing.permissionTier,
+      });
+      if (!res?.ok) { setNotice?.("保存失败", res?.error ?? "请稍后再试"); return; }
+      setCliEditing(null);
+      setNotice?.("已保存 CLI 智能体", `「${cliEditing.name.trim()}」的名称 / 描述 / 启用 / 权限档已更新`);
+      void loadCliRows();
+      void refreshAgentPresetContext();
+    } catch (error) {
+      setNotice?.("保存失败", String((error as Error)?.message ?? error));
+    } finally { setCliSaving(false); }
+  };
 
   const loadTeams = async () => {
     try {
@@ -83,7 +136,9 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   /* 12-26：专家团成员也可单独连接机器人（归属 id = team:<teamId>:<memberId>）——
      成员 id 与预设一起进 knownAgentIds，避免成员机器人被误收容到内置默认卡片。 */
   const teamMembers = useMemo(() => teamBotAgentsOf(snapshot.experts), [snapshot.experts]);
-  const knownIds = useMemo(() => [...presetAgentIds, ...teamMembers.map((entry) => entry.agentId)], [presetAgentIds, teamMembers]);
+  /* 12-31：本机 CLI 智能体的机器人归属 id = `cli:<cliId>`（与智能体预设 id 同列，别让它们被当孤儿收容到默认卡片）。 */
+  const cliAgentIds = useMemo(() => cliRows.map((row) => `cli:${row.key}`), [cliRows]);
+  const knownIds = useMemo(() => [...presetAgentIds, ...teamMembers.map((entry) => entry.agentId), ...cliAgentIds], [presetAgentIds, teamMembers, cliAgentIds]);
   /* 12-28：机器人连接区只显示「已创建智能体」的专家团里尚未单独建智能体的成员（已建智能体的在上方卡片里，不重复）。 */
   const botTeams = useMemo(() => filterExpertTeamsByPresets(snapshot.experts, items), [snapshot.experts, items]);
   const allBots = botCtx?.bots ?? [];
@@ -92,8 +147,9 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
   const agentNames = useMemo(() => {
     const map: Record<string, string> = { [BUILTIN_AGENT_ID]: BUILTIN_AGENT_NAME, ...presetNames };
     for (const entry of teamMembers) map[entry.agentId] = entry.name;
+    for (const row of cliRows) map[`cli:${row.key}`] = row.name;
     return map;
-  }, [presetNames, teamMembers]);
+  }, [presetNames, teamMembers, cliRows]);
 
   /** 该智能体名下的机器人（含内置默认视图里收容的老配置/孤儿机器人）。 */
   const botsOf = (agentId: string) => (botCtx ? botsOfAgent(allBots, agentId, knownIds) : []);
@@ -150,7 +206,7 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
         <div className="settings-heading-actions">
           <button type="button" className="primary-setting" onClick={() => setEditor({ mode: "create" })}><Plus size={14} />新建智能体</button>
           <button type="button" className="secondary-setting" title="选人 → 定上下级 → 建飞书群与共享文件夹" onClick={() => setWizardOpen(true)}><Users size={14} />一键组团</button>
-          <button type="button" className="icon-button" title="刷新智能体列表" onClick={() => { void refreshAgentPresetContext(); void loadTeams(); }}><RefreshCw size={14} /></button>
+          <button type="button" className="icon-button" title="刷新智能体列表" onClick={() => { void refreshAgentPresetContext(); void loadTeams(); void loadCliRows(); }}><RefreshCw size={14} /></button>
         </div>
       </div>
 
@@ -239,6 +295,69 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
         })}
       </div>
 
+      {/* 12-31 用户令：「这里没有显示已安装的 cli 智能体，更新同步一下展示，跟默认 codex 一样，文件，编辑等等那些」
+          ⇒ 已安装的本机 CLI 智能体也在本页上卡片（与内置默认 / 已创建智能体同款操作：文件 / 机器人连接 / 编辑）。 */}
+      {cliRows.length ? (
+        <>
+          <div className="agent-bots-manage-head">
+            <h3>本机 CLI 智能体（已安装）</h3>
+            <p>已安装的 CLI 智能体与内置默认智能体一视同仁：可以管理它自己的个人文件（SOUL / AGENTS / PROFILE / MEMORY）、机器人连接与配置；在主界面选中它时由该 CLI 直连执行，会话里读写同一份记忆（<code>agents/cli_&lt;id&gt;/files</code>），和内置默认 Codex 共用一套文件联动。</p>
+          </div>
+          <div className="agent-preset-list">
+            {cliRows.map((row) => {
+              const fileId = `cli:${row.key}`;
+              return (
+                <div className="agent-preset-card" key={fileId} data-cli-agent-id={row.key}>
+                  <div className="agent-preset-card-top">
+                    {/* 12-31 用户：「cli 智能体的头像呢」⇒ 与「新建智能体」同款卡通头像（按 CLI id 稳定取图，同 id 同脸） */}
+                    <AgentAvatar kind="subagent" seed={`cli:${row.key}`} size={40} />
+                    <div className="agent-preset-card-title">
+                      <strong title={row.name}>{row.name}</strong>
+                      <span className="agent-preset-tag is-type">CLI 智能体</span>
+                      {row.profession ? <span className="agent-preset-tag">{row.profession}</span> : null}
+                      {row.enabled ? null : <span className="agent-preset-tag is-warn">已停用</span>}
+                      <span className="agent-preset-tag">已安装</span>
+                    </div>
+                    <div className="agent-preset-card-actions">
+                      <button
+                        type="button"
+                        className="secondary-setting agent-files-card-btn"
+                        title={`管理「${row.name}」的个人文件（SOUL / AGENTS / PROFILE 等）`}
+                        onClick={() => setFilesAgent({ id: fileId, name: row.name })}
+                      >
+                        <FileText size={12} />文件
+                      </button>
+                      {botCtx ? (
+                        <button
+                          type="button"
+                          className="secondary-setting is-bot-action"
+                          title={`为「${row.name}」配置机器人连接`}
+                          onClick={() => setBotAgent({ id: fileId, name: row.name, engineLabel: row.name, engineIsCli: true })}
+                        >
+                          <Link2 size={12} />机器人连接
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="secondary-setting"
+                        title="编辑这个 CLI 智能体（名称 / 描述 / 启用 / 权限档）"
+                        onClick={() => setCliEditing({ key: row.key, name: row.name, description: row.description, enabled: row.enabled, permissionTier: row.permissionTier })}
+                      >
+                        <PencilLine size={12} />编辑
+                      </button>
+                    </div>
+                  </div>
+                  <div className="agent-preset-card-body">
+                    {botCtx ? <div className="agent-preset-card-bots">{renderBotChips(fileId)}</div> : null}
+                    {row.description ? <p className="agent-preset-card-desc" title={row.description}>{row.description}</p> : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+
       {items.length === 0 ? (
         <div className="subagent-empty">
           <Bot size={28} />
@@ -312,6 +431,47 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
             setNotice?.(editor.mode === "edit" ? "已保存智能体" : "已创建智能体", `「${item.name}」已保存，主界面智能体下拉框同步更新`);
           }}
         />
+      ) : null}
+
+      {cliEditing ? (
+        <SettingsDialog
+          title="编辑 CLI 智能体"
+          size="sm"
+          icon={<Terminal size={15} />}
+          onClose={() => { if (!cliSaving) setCliEditing(null); }}
+        >
+          <div className="agent-cli-edit">
+            <label className="agent-cli-edit-field">
+              <span>名称</span>
+              <input value={cliEditing.name} maxLength={40} onChange={(event) => setCliEditing({ ...cliEditing, name: event.target.value })} />
+            </label>
+            <label className="agent-cli-edit-field">
+              <span>描述（主界面切换器与派活目录里显示）</span>
+              <textarea rows={3} maxLength={300} value={cliEditing.description} onChange={(event) => setCliEditing({ ...cliEditing, description: event.target.value })} />
+            </label>
+            <div className="agent-cli-edit-field">
+              <span>派活权限档</span>
+              <AppSelect
+                ariaLabel="派活权限档"
+                value={cliEditing.permissionTier}
+                onChange={(next) => setCliEditing({ ...cliEditing, permissionTier: next })}
+                options={[
+                  { value: "safe", label: "safe · 只读" },
+                  { value: "standard", label: "standard · 可改文件（默认）" },
+                  { value: "full", label: "full · 连命令一起放行" },
+                ]}
+              />
+            </div>
+            <div className="agent-cli-edit-toggle">
+              <span>启用（关闭后不在主界面智能体下拉框与派活目录里出现）</span>
+              <ToggleSwitch checked={cliEditing.enabled} label="启用 CLI 智能体" onChange={(next) => setCliEditing({ ...cliEditing, enabled: next })} />
+            </div>
+            <div className="cli-agent-form-actions">
+              <button type="button" className="cli-agents-btn" disabled={cliSaving} onClick={() => setCliEditing(null)}>取消</button>
+              <button type="button" className="cli-agents-btn primary" disabled={cliSaving || !cliEditing.name.trim()} onClick={() => void saveCliEditing()}>{cliSaving ? "保存中…" : "保存"}</button>
+            </div>
+          </div>
+        </SettingsDialog>
       ) : null}
 
       {removing ? (

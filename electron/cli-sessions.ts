@@ -29,7 +29,7 @@ import { userProfilePrompt } from "../src/lib/user-personas.mjs";
 import { personalNormsPrompt } from "../src/lib/engineering-norms.mjs";
 import { agentPresetPersonaPrompt } from "../src/lib/agent-presets.mjs";
 import { readAgentPresets } from "./agent-presets";
-import { appendAgentMemoryDigest, readAgentFilesInjection } from "./agent-files";
+import { appendAgentMemoryDigest, ensureAgentFiles, readAgentFilesInjection } from "./agent-files";
 
 /** 会话 id 前缀（渲染层据此识别本地 CLI 会话、不走引擎 resume）。 */
 export const CLI_SESSION_PREFIX = "cli-session:";
@@ -111,6 +111,8 @@ export type CliSessionSummary = {
 };
 
 const runningSessions = new Set<string>();
+/** 已为本机 CLI 智能体补建过个人文件模板的 id（进程内缓存；删除会话不影响）。 */
+const ensuredCliFileIds = new Set<string>();
 const stoppedSessions = new Set<string>();
 
 function storeDir(): string {
@@ -382,10 +384,18 @@ export async function runCliSessionTurn(input: {
     ? (await readAgentPresets().catch(() => [])).find((entry) => entry.id === workerAgentId) ?? null
     : null;
   const effectiveRolePrompt = workerPreset ? agentPresetPersonaPrompt(workerPreset) : String(record.rolePrompt ?? "");
+  /* 12-31：本机 CLI 智能体也有一份自己的个人文件 / 记忆目录（`agents/cli_<id>/files`，与内置默认 Codex 同构）。
+     归属优先级：预设 id（CLI 引擎型「新建智能体」）> CLI 自身（`cli:<cliId>`）> default。
+     首次遇到时补建固定模板（幂等；进程内只 ensure 一次，避免每轮扫盘）。 */
+  const cliFileId = workerAgentId || `cli:${activeCli.id}`;
+  if (!ensuredCliFileIds.has(cliFileId)) {
+    ensuredCliFileIds.add(cliFileId);
+    await ensureAgentFiles(cliFileId, workerPreset?.name ?? activeCli.name).catch(() => undefined);
+  }
   const personalizationSnap = await readPersonalization().catch(() => ({} as Record<string, unknown>));
   /* 用户档案 + 个性化里的前端设计 / 后端工程 / 架构规范（与专家 / 团会话的 personalNormsBlock 同一份）。 */
   const userProfile = [userProfilePrompt(personalizationSnap), personalNormsPrompt(personalizationSnap as never)].filter(Boolean).join("\n\n");
-  const agentMemory = await readAgentFilesInjection(workerAgentId || "default").catch(() => "");
+  const agentMemory = await readAgentFilesInjection(cliFileId).catch(() => "");
   const memoryRecall = await (async (): Promise<string> => {
     try {
       /* 懒加载 main（模块体里 setPath 早于本模块 import 求值，顶层拿不到正确实例）。 */
@@ -534,7 +544,7 @@ export async function runCliSessionTurn(input: {
     /* 12-31 跨引擎记忆：CLI 回合结束把本轮摘要写进该智能体（归属预设或默认）MEMORY.md 自动沉淀区 ——
        与飞书 / 群聊回合同一份文件，Codex 引擎与 CLI 智能体的记忆互通。 */
     if (finalText.trim() && !stopped) {
-      void appendAgentMemoryDigest(workerAgentId || "default", {
+      void appendAgentMemoryDigest(cliFileId, {
         source: `CLI · ${activeCli.name}`,
         question: text,
         answer: finalText,

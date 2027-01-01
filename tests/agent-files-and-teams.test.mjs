@@ -322,10 +322,10 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
   assert.match(cliSessions, /userProfilePrompt\(personalizationSnap\)/);
   assert.match(cliSessions, /personalNormsPrompt\(personalizationSnap/);
-  assert.match(cliSessions, /readAgentFilesInjection\(workerAgentId \|\| "default"\)/);
+  assert.match(cliSessions, /readAgentFilesInjection\(cliFileId\)/);
   assert.match(cliSessions, /agentPresetPersonaPrompt\(workerPreset\)/);
   assert.match(cliSessions, /kinds: \["log", "project", "background", "lesson", "user"\]/);
-  assert.match(cliSessions, /appendAgentMemoryDigest\(workerAgentId \|\| "default"/);
+  assert.match(cliSessions, /appendAgentMemoryDigest\(cliFileId/);
 
   /* 记忆设置页：智能体记忆卡片 + 面板 */
   const memCenter = fs.readFileSync("src/features/settings-memory/MemoryCenterSection.tsx", "utf8");
@@ -370,4 +370,29 @@ test("12-31 后续两项：桌面智能体回合回写 MEMORY.md + 全局/按智
   /* 按智能体人格不再每轮拼全文（taskAgentInstruction 调用不再传 persona） */
   const callBlock = sendTsx.slice(sendTsx.indexOf("taskAgentInstruction({"), sendTsx.indexOf("taskAgentNoticeForThread(tid)"));
   assert.ok(callBlock.length > 0 && !/persona:/.test(callBlock), "桌面发送不应每轮把 persona 全文拼进任务智能体指令（改为人格注记一次）");
+});
+
+test("12-31 已安装 CLI 智能体与默认 Codex 同台展示：卡片（文件 / 机器人连接 / 编辑）+ 个人文件归属 cli:<id>", () => {
+  const section = fs.readFileSync("src/features/settings-agent-presets/AgentPresetsSettingsSection.tsx", "utf8");
+  assert.ok(section.includes("listDispatchCatalog"));
+  assert.ok(section.includes("installed === true"));
+  assert.ok(section.includes("本机 CLI 智能体（已安装）"));
+  assert.ok(section.includes("data-cli-agent-id"));
+  assert.ok(section.includes("saveCliAgent"));
+  assert.ok(section.includes("cli:${row.key}"));
+  assert.ok(section.includes("setFilesAgent({ id: fileId, name: row.name })"));
+  assert.ok(section.includes("setCliEditing"));
+  assert.ok(section.includes("setBotAgent({ id: fileId, name: row.name"));
+  const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
+  assert.ok(cliSessions.includes("const cliFileId = workerAgentId || `cli:${activeCli.id}`;"));
+  assert.ok(cliSessions.includes("readAgentFilesInjection(cliFileId)"));
+  assert.ok(cliSessions.includes("appendAgentMemoryDigest(cliFileId"));
+  assert.ok(cliSessions.includes("ensureAgentFiles(cliFileId"));
+  const panel = fs.readFileSync("src/features/settings-memory/AgentMemoryPanel.tsx", "utf8");
+  assert.ok(panel.includes("listDispatchCatalog"));
+  assert.ok(panel.includes("cli:${String(t.key)}"));
+  /* agentId → 目录名：冒号等非法字符转义（cli:<id> → agents/cli_<id>/files） */
+  const af = fs.readFileSync("electron/agent-files.ts", "utf8");
+  assert.ok(af.includes("agentDirName"));
+  assert.ok(af.includes("replace(/[^A-Za-z0-9._-]/g"));
 });
