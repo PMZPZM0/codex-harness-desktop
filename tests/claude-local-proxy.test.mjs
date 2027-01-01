@@ -14,6 +14,7 @@ import {
   claudeProxyBaseUrl,
   claudeProxyEnv,
   clearClaudeProxySettings,
+  contextBucketOfAnthropicUsage,
   ChatToAnthropicStream,
   isClaudeProxyUrl,
 } from "../src/lib/claude-local-proxy.mjs";
@@ -210,4 +211,47 @@ test("非流式 Chat JSON → Anthropic message；message → SSE 兜底序列",
   assert.equal(events.at(-1).event, "message_stop");
   assert.equal(events.filter((e) => e.event === "content_block_start").length, 2);
   assert.equal(events.find((e) => e.event === "message_delta").data.delta.stop_reason, "tool_use");
+});
+
+test("01-01 缓存命中：上游 prompt_tokens_details.cached_tokens → Anthropic cache_read_input_tokens（input_tokens 只放未命中）", () => {
+  /* 真实中转实测形状（5489 里 4724 命中）：Anthropic input 不含缓存，总输入 = 765 + 4724 = 5489 */
+  const json = {
+    model: "gpt-6.3-astra",
+    choices: [{ finish_reason: "stop", message: { role: "assistant", content: "好" } }],
+    usage: { prompt_tokens: 5489, completion_tokens: 5, total_tokens: 5494, prompt_tokens_details: { cached_tokens: 4724 } },
+  };
+  const message = chatJsonToAnthropic(json);
+  assert.equal(message.usage.input_tokens, 765);
+  assert.equal(message.usage.cache_read_input_tokens, 4724);
+  assert.equal(message.usage.output_tokens, 5);
+  assert.equal(message.usage.cache_creation_input_tokens, 0);
+  const start = parseSse(anthropicMessageToSse(message)).find((e) => e.event === "message_start");
+  assert.equal(start.data.message.usage.cache_read_input_tokens, 4724);
+  assert.equal(start.data.message.usage.input_tokens, 765);
+  assert.deepEqual(contextBucketOfAnthropicUsage(message.usage), { inputTokens: 5489, cachedInputTokens: 4724, outputTokens: 5, totalTokens: 5494 });
+
+  /* 流式：末个 chunk 的 usage 命中量也要进 message_delta 与 usageSnapshot */
+  const stream = new ChatToAnthropicStream({ model: "gpt-6.3-astra" });
+  let raw = stream.begin()
+    + stream.push({ choices: [{ delta: { content: "好" } }] })
+    + stream.push({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5489, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 4724 } } })
+    + stream.finish();
+  const delta = parseSse(raw).find((e) => e.event === "message_delta");
+  assert.equal(delta.data.usage.input_tokens, 765);
+  assert.equal(delta.data.usage.cache_read_input_tokens, 4724);
+  assert.equal(delta.data.usage.output_tokens, 5);
+  assert.deepEqual(stream.usageSnapshot(), { input_tokens: 765, output_tokens: 5, cache_read_input_tokens: 4724, cache_creation_input_tokens: 0 });
+  assert.deepEqual(contextBucketOfAnthropicUsage(stream.usageSnapshot()), { inputTokens: 5489, cachedInputTokens: 4724, outputTokens: 5, totalTokens: 5494 });
+
+  /* 原生 Anthropic usage（无 prompt_tokens）：三段原样保留，⛔ 不再二次相减 */
+  const native = chatJsonToAnthropic({ choices: [{ finish_reason: "stop", message: { content: "x" } }], usage: { input_tokens: 765, cache_read_input_tokens: 4724, cache_creation_input_tokens: 10, output_tokens: 5 } });
+  assert.equal(native.usage.input_tokens, 765);
+  assert.equal(native.usage.cache_read_input_tokens, 4724);
+  assert.equal(native.usage.cache_creation_input_tokens, 10);
+  assert.deepEqual(contextBucketOfAnthropicUsage(native.usage), { inputTokens: 5499, cachedInputTokens: 4724, outputTokens: 5, totalTokens: 5504 });
+
+  /* 无缓存字段的网关：cache 两段为 0，input_tokens = prompt_tokens */
+  const plain = chatJsonToAnthropic({ choices: [{ finish_reason: "stop", message: { content: "x" } }], usage: { prompt_tokens: 11, completion_tokens: 7 } });
+  assert.deepEqual(plain.usage, { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+  assert.equal(contextBucketOfAnthropicUsage({ input_tokens: 0, output_tokens: 0 }), null);
 });

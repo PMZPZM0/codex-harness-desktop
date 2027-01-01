@@ -20,6 +20,7 @@ import { registerCliRunScope, type CliRunScope } from "../../cli-scope-registry"
 import { cliPermissionTierOf, applyStructuredCliOutput, cliPromptCommandFor, fillCliPromptTemplate, fitCliPromptForCommandLine } from "../../../src/lib/cli-command.mjs";
 import { toolSignalsFromJson, structuredAnswerOf, isAnswerDeltaEvent } from "../../../src/lib/cli-tool-parse.mjs";
 import { cliUsageOfEvent, finalizeCliUsage, mergeCliUsage, type CliUsageAccumulator, type CliUsageSnapshot } from "../../../src/lib/cli-usage.mjs";
+import { claudeCallUsageOf } from "../../../src/lib/claude-call-usage.mjs";
 import { resolveTalkTargetEngine } from "./06-agent";
 import type { TalkMember } from "./01-channel";
 
@@ -364,9 +365,17 @@ export async function runTalkCliDirect(
     let sawStructured = false;
     /** 01-01：CLI 输出的 token 用量（上下文容量徽标接线；各 CLI 事件流 / 最终 JSON 信封的 usage 汇总）。 */
     let usageSnap: CliUsageAccumulator | null = null;
+    /* 01-01：Claude Code 的 result.usage 是整轮累计（工具循环每次重发上下文都相加）⇒ 不能当当前上下文；
+       本地代理按会话记了每次请求的单次用量，收尾时取「最后一次调用」覆盖 last（只对 claude 生效，⛔ 别拿它串到别的 CLI）。 */
+    const claudeBin = String(cli.bin ?? "").trim().split(/[\\/]/).pop() ?? "";
+    const isClaudeCli = /^claude(\.(cmd|exe|bat|ps1))?$/i.test(claudeBin) || String(cli.id ?? "") === "builtin-claude-code";
     const feedUsage = (parsed: unknown) => {
       const piece = cliUsageOfEvent(parsed);
       if (piece) usageSnap = mergeCliUsage(usageSnap, piece);
+      if (isClaudeCli && parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed as { type?: string }).type === "result") {
+        const live = claudeCallUsageOf(String((parsed as { session_id?: string }).session_id ?? ""));
+        if (live) usageSnap = mergeCliUsage(usageSnap, { last: live });
+      }
     };
     let lastProgress = "";
     /** 结构化工具标记（@@HARNESS_TOOL@@）出现过 ⇒ 不再拿 stderr 治理日志兜底造重复工具。

@@ -11,6 +11,8 @@ export declare function chatCompletionsUrl(baseUrl: string): string;
 export declare function anthropicToChatRequest(body: unknown, options?: { model?: string; stream?: boolean }): Record<string, unknown>;
 export declare function anthropicStopReasonOf(finishReason: unknown, hasTools?: boolean): string;
 export declare function chatJsonToAnthropic(json: unknown, model?: string): Record<string, unknown>;
+/** Anthropic usage → CLI 用量桶（inputTokens 总输入含缓存；全零返回 null）。 */
+export declare function contextBucketOfAnthropicUsage(usage: unknown): { inputTokens: number; cachedInputTokens: number; outputTokens: number; totalTokens: number } | null;
 export declare function anthropicMessageToSse(message: unknown): string;
 export declare function anthropicErrorBody(message: unknown): { type: "error"; error: { type: "api_error"; message: string } };
 export declare class ChatToAnthropicStream {
@@ -19,4 +21,6 @@ export declare class ChatToAnthropicStream {
   push(chunk: unknown): string;
   finish(): string;
   fail(message: unknown): string;
+  /** 本流累计到的 Anthropic 形状 usage（含缓存两段）。 */
+  usageSnapshot(): { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
 }

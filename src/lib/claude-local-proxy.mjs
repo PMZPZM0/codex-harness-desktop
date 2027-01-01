@@ -238,11 +238,68 @@ export function anthropicStopReasonOf(finishReason, hasTools = false) {
   return "end_turn";
 }
 
+/**
+ * 上游 usage → Anthropic usage（Claude Code 据此算上下文规模 / 缓存命中率）：
+ *   · OpenAI 口径（`prompt_tokens` / `completion_tokens`）：`prompt_tokens` **已含**缓存命中 ⇒
+ *     Anthropic 的 `input_tokens` 只能放「未命中」部分，`cache_read_input_tokens` 单列命中量
+ *     （Claude Code 的总输入 = input_tokens + cache_read + cache_creation）；
+ *     `prompt_tokens_details.cached_tokens` 就是命中量（01-01 实测该中转返回：5489 里 4724 命中）。
+ *   · 原生 Anthropic usage（无 `prompt_tokens`）：原样保留三段。
+ * ⛔ 旧实现只取 input/output、把 cached_tokens 丢了 ⇒ Claude Code 的 cache_read_input_tokens 恒 0、
+ *    弹层「缓存输入 0 / N」与命中率 0%（01-01 用户截图）。
+ */
 function anthropicUsageOf(usage) {
   const src = usage && typeof usage === "object" ? usage : {};
-  const input = Number(src.prompt_tokens ?? src.input_tokens ?? 0) || 0;
   const output = Number(src.completion_tokens ?? src.output_tokens ?? 0) || 0;
-  return { input_tokens: input, output_tokens: output };
+  if (src.prompt_tokens === undefined && (src.input_tokens !== undefined || src.cache_read_input_tokens !== undefined || src.cache_creation_input_tokens !== undefined)) {
+    return {
+      input_tokens: Number(src.input_tokens ?? 0) || 0,
+      output_tokens: output,
+      cache_read_input_tokens: Number(src.cache_read_input_tokens ?? 0) || 0,
+      cache_creation_input_tokens: Number(src.cache_creation_input_tokens ?? 0) || 0,
+    };
+  }
+  const total = Math.max(0, Number(src.prompt_tokens ?? src.input_tokens ?? 0) || 0);
+  const details = asObject(src.prompt_tokens_details ?? src.promptTokensDetails ?? src.input_tokens_details);
+  const read = Math.max(0, Math.min(total, Number(details.cached_tokens ?? src.cached_tokens ?? src.cache_read_input_tokens ?? 0) || 0));
+  const creation = Math.max(0, Math.min(total - read, Number(details.cache_write_tokens ?? details.cache_creation_input_tokens ?? src.cache_creation_input_tokens ?? 0) || 0));
+  return {
+    input_tokens: Math.max(0, total - read - creation),
+    output_tokens: output,
+    cache_read_input_tokens: read,
+    cache_creation_input_tokens: creation,
+  };
+}
+
+/**
+ * Anthropic usage → CLI 用量桶（与 `cli-usage.mjs` 的 `last` 同口径）：
+ *   `inputTokens` = 总输入（未命中 + 缓存读 + 缓存写），`cachedInputTokens` = 缓存读；全零返回 null。
+ *   协议桥用它把「最近一次模型调用」的上下文规模报给 CLI 会话（Claude Code 的 result.usage 是整轮累计）。
+ */
+export function contextBucketOfAnthropicUsage(usage) {
+  const src = asObject(usage);
+  const read = Math.max(0, Number(src.cache_read_input_tokens ?? src.cacheReadInputTokens ?? 0) || 0);
+  const write = Math.max(0, Number(src.cache_creation_input_tokens ?? src.cacheCreationInputTokens ?? 0) || 0);
+  const input = Math.max(0, Number(src.input_tokens ?? src.inputTokens ?? 0) || 0) + read + write;
+  const output = Math.max(0, Number(src.output_tokens ?? src.outputTokens ?? 0) || 0);
+  if (input <= 0 && output <= 0) return null;
+  return {
+    inputTokens: input,
+    cachedInputTokens: Math.min(read, input),
+    outputTokens: output,
+    totalTokens: input + output,
+  };
+}
+
+/** 取 usage 里的缓存两段（没有就返回空对象，⛔ 不凭空造 0 字段）。 */
+function cacheUsageFields(usage) {
+  const src = asObject(usage);
+  const out = {};
+  const read = Number(src.cache_read_input_tokens);
+  const create = Number(src.cache_creation_input_tokens);
+  if (Number.isFinite(read)) out.cache_read_input_tokens = read;
+  if (Number.isFinite(create)) out.cache_creation_input_tokens = create;
+  return out;
 }
 
 /** 非流式 Chat JSON 响应 → Anthropic Messages 响应。 */
@@ -297,7 +354,11 @@ export function anthropicMessageToSse(message) {
       content: [],
       stop_reason: null,
       stop_sequence: null,
-      usage: { input_tokens: Number(msg.usage?.input_tokens ?? 0) || 0, output_tokens: 0 },
+      usage: {
+        input_tokens: Number(msg.usage?.input_tokens ?? 0) || 0,
+        output_tokens: 0,
+        ...cacheUsageFields(msg.usage),
+      },
     },
   });
   const blocks = Array.isArray(msg.content) ? msg.content : [];
@@ -316,7 +377,11 @@ export function anthropicMessageToSse(message) {
   out += sseEvent("message_delta", {
     type: "message_delta",
     delta: { stop_reason: String(msg.stop_reason ?? "end_turn"), stop_sequence: null },
-    usage: { input_tokens: Number(msg.usage?.input_tokens ?? 0) || 0, output_tokens: Number(msg.usage?.output_tokens ?? 0) || 0 },
+    usage: {
+      input_tokens: Number(msg.usage?.input_tokens ?? 0) || 0,
+      output_tokens: Number(msg.usage?.output_tokens ?? 0) || 0,
+      ...cacheUsageFields(msg.usage),
+    },
   });
   out += sseEvent("message_stop", { type: "message_stop" });
   return out;
@@ -344,6 +409,18 @@ export class ChatToAnthropicStream {
     this.sawTool = false;
     this.inputTokens = 0;
     this.outputTokens = 0;
+    this.cacheReadTokens = 0;
+    this.cacheCreationTokens = 0;
+  }
+
+  /** 本流累计到的 Anthropic 形状 usage（含缓存两段；供协议桥记「最近一次调用」的上下文规模）。 */
+  usageSnapshot() {
+    return {
+      input_tokens: this.inputTokens,
+      output_tokens: this.outputTokens,
+      cache_read_input_tokens: this.cacheReadTokens,
+      cache_creation_input_tokens: this.cacheCreationTokens,
+    };
   }
 
   begin() {
@@ -421,6 +498,8 @@ export class ChatToAnthropicStream {
     const usage = anthropicUsageOf(chunk.usage);
     if (usage.input_tokens) this.inputTokens = usage.input_tokens;
     if (usage.output_tokens) this.outputTokens = usage.output_tokens;
+    if (usage.cache_read_input_tokens) this.cacheReadTokens = usage.cache_read_input_tokens;
+    if (usage.cache_creation_input_tokens) this.cacheCreationTokens = usage.cache_creation_input_tokens;
     const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : null;
     if (!choice || typeof choice !== "object") return out;
     const delta = asObject(choice.delta ?? choice.message);
@@ -492,7 +571,12 @@ export class ChatToAnthropicStream {
     out += sseEvent("message_delta", {
       type: "message_delta",
       delta: { stop_reason: anthropicStopReasonOf(this.finishReason, this.sawTool), stop_sequence: null },
-      usage: { input_tokens: this.inputTokens, output_tokens: this.outputTokens },
+      usage: {
+        input_tokens: this.inputTokens,
+        output_tokens: this.outputTokens,
+        cache_read_input_tokens: this.cacheReadTokens,
+        cache_creation_input_tokens: this.cacheCreationTokens,
+      },
     });
     out += sseEvent("message_stop", { type: "message_stop" });
     return out;

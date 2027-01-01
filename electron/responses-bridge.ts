@@ -15,7 +15,9 @@ import {
   anthropicToChatRequest,
   chatCompletionsUrl,
   chatJsonToAnthropic,
+  contextBucketOfAnthropicUsage,
 } from "../src/lib/claude-local-proxy.mjs";
+import { claudeSessionIdOfRequest, recordClaudeCallUsage } from "../src/lib/claude-call-usage.mjs";
 import { createProxyTunnelAgent, parseHttpProxy } from "./bridge-proxy";
 import { isProxyBypassHost } from "../src/lib/network-proxy.mjs";
 export { SseParser, toChatRequest, ChatStreamTranslator, chatJsonToResponses, anthropicMessagesUrl, toAnthropicRequest, AnthropicStreamTranslator, anthropicJsonToResponses };
@@ -463,6 +465,9 @@ export class ResponsesBridge {
       return res.end(JSON.stringify({ input_tokens: estimate }));
     }
     const apiKey = String(target.apiKey ?? "").trim() || incomingApiKey(req);
+    /* 01-01：Claude Code 的会话 id（metadata.user_id 里 `session_<uuid>` 或请求头）——
+       响应结束时按它记「这次请求的上下文规模」（result.usage 是整轮累计，不能当当前上下文）。 */
+    const claudeSessionId = claudeSessionIdOfRequest(req.headers as Record<string, unknown>, body);
 
     if (target.mode === "anthropic") {
       this.counters.converted += 1;
@@ -562,6 +567,8 @@ export class ResponsesBridge {
           if (finished) return;
           finished = true; disarm();
           this.log(`[bridge] ${target.label ?? ""} 完成 ${Date.now() - startedAt}ms（Anthropic 入口）`);
+          /* 01-01：记下这一次请求的真实上下文规模（含缓存命中）—— CLI 会话据此显示「已用」（不走 result 累计）。 */
+          recordClaudeCallUsage(claudeSessionId, contextBucketOfAnthropicUsage(translator.usageSnapshot()));
           try { res.write(translator.finish()); res.end(); } catch { /* ignore */ }
         });
         up.once("error", (error: Error) => {
@@ -587,6 +594,7 @@ export class ResponsesBridge {
           return res.end(JSON.stringify(anthropicErrorBody(`本机代理：上游返回无法解析的响应（${text.slice(0, 200)}）`)));
         }
         const message = chatJsonToAnthropic(json, model);
+        recordClaudeCallUsage(claudeSessionId, contextBucketOfAnthropicUsage(message.usage));
         if (wantStream) {
           res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
           res.end(anthropicMessageToSse(message));

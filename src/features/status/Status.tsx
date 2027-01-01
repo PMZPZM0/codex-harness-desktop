@@ -600,6 +600,9 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
   if (cliSession && used != null) {
     const outputTokens = Number(lastUsage?.outputTokens ?? lastUsage?.output_tokens ?? 0);
     if (outputTokens > 0) rows.push({ label: "输出", value: Math.round((outputTokens / contextWindow) * 1000) / 10 });
+    /* 01-01：「本轮累计」= 本轮所有模型调用输入之和（工具循环会多次重发上下文）；「已用」才是当前上下文（最后一次调用）。 */
+    const totalTokens = totalUsage ? Number(totalUsage.totalTokens ?? totalUsage.total_tokens ?? 0) : 0;
+    if (!estimated && totalTokens > 0) rows.push({ label: "本轮累计", value: Math.round((totalTokens / contextWindow) * 1000) / 10 });
     rows.push({ label: "剩余", value: Math.round(Math.max(0, 100 - percent) * 10) / 10 });
   }
   return (
@@ -660,7 +663,7 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
             );
           })()}
           {/* 01-01：CLI 会话没有引擎压缩按钮（thread/compact/start 走引擎 thread）—— 写明原因，别让弹层看起来「被砍了」 */}
-          {cliSession ? <p className="ctx-pop-cache-note">本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。{estimated ? "该 CLI 未回传单次请求的上下文规模，此处按本轮累计输入量估算（含多轮工具调用的累计，可能高于当前上下文）。" : ""}</p> : null}
+          {cliSession ? <p className="ctx-pop-cache-note">本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。{estimated ? "该 CLI 未回传单次请求的上下文规模，此处按本轮累计输入量估算（含多轮工具调用的累计，可能高于当前上下文）。" : "「已用」是当前上下文（最后一次模型调用）；「本轮累计」是本轮所有模型调用输入之和（工具循环会多次重发上下文）。"}</p> : null}
         </div>
       )}
     </div>
