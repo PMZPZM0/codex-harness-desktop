@@ -95,10 +95,12 @@ function contextWindowOf(result) {
 export function cliUsageOfEvent(parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const type = String(parsed.type ?? "");
-  /* ① Claude Code stream-json：assistant.message.usage = 该次模型调用的上下文用量（最后一次即当前上下文规模）。 */
-  if (type === "assistant" && parsed.message && typeof parsed.message === "object") {
-    const last = bucketFrom(parsed.message.usage);
-    return last ? { last } : null;
+  /* ① Claude Code stream-json：assistant.message.usage = 该次模型调用的上下文用量（最后一次即当前上下文规模）。
+     也兜底认顶层 usage / message 缺失的其它事件形状（认不到不直接 return null，继续走 ④ 的通用拾取）。 */
+  if (type === "assistant") {
+    const last = bucketFrom(parsed.message && typeof parsed.message === "object" ? parsed.message.usage : undefined)
+      ?? bucketFrom(parsed.usage);
+    if (last) return { last };
   }
   /* ② Claude Code result：只取 contextWindow（result.usage 是回合累计，当 last 会把环顶满）；Hermes result.tokens 是本回合用量。 */
   if (type === "result") {

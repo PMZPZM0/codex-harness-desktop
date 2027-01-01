@@ -581,6 +581,19 @@ export async function runTalkCliDirect(
       const hint = ok && outBase.trim() && !envelopeFailed ? "" : cliFailureHint(`${text}\n${errBase}`, cli);
       const body = text || "（CLI 没有输出）";
       const usage = usageSnap;
+      /* 01-01：用量没认出来时留一份原始 stdout（每 CLI 一个文件、覆盖写、截断 200KB）→ userData/cli-usage-miss-<cli>.log：
+         对着真实事件形状修解析器用（⛔ 不是功能路径，写盘失败静默、不影响本轮结果）。 */
+      if (!usage && out.trim()) {
+        try {
+          const req = require as (id: string) => any;
+          const dir = req("electron")?.app?.getPath?.("userData");
+          if (dir) {
+            const tag = String(cli.id || cli.bin || "cli").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+            req("node:fs").writeFileSync(req("node:path").join(dir, `cli-usage-miss-${tag}.log`),
+              `# cli=${cli.id || cli.bin} mode=${streamMode} exit=${exitCode ?? "null"} structured=${sawStructured} bytes=${out.length} at=${new Date().toISOString()}\n${out.slice(0, 200000)}`, "utf8");
+          }
+        } catch { /* 诊断写盘失败不影响结果 */ }
+      }
       resolve({ ok: (ok || Boolean(text)) && !envelopeFailed, text: hint ? `${body}\n\n—— ${hint}` : body, exitCode, ...(usage ? { usage } : {}) });
     };
     child.on("error", (error) => { errOut += String(error?.message ?? error); finish(false, null); });

@@ -523,7 +523,7 @@ function usageCacheRate(usage: any): number | null {
 export type UsageCounterSnapshot = { input: number; cached: number; output: number; total: number };
 
 /** 上下文用量徽标：点开看明细与最近一次压缩，可手动压缩。 */
-export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction, onCompact, running, compacting }: { tokenUsage?: any; fallbackWindow?: number; recentCompaction?: boolean; onCompact?: () => void; /** 本轮是否在跑（运行中禁止手动压缩） */ running?: boolean; /** 是否已有一个压缩在进行（禁止重复触发） */ compacting?: boolean }) {
+export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction, onCompact, running, compacting, cliSession }: { tokenUsage?: any; fallbackWindow?: number; recentCompaction?: boolean; onCompact?: () => void; /** 本轮是否在跑（运行中禁止手动压缩） */ running?: boolean; /** 是否已有一个压缩在进行（禁止重复触发） */ compacting?: boolean; /** 01-01：CLI 直连会话（不走引擎 thread：无六格细分、无引擎压缩按钮，用量来自 CLI 输出） */ cliSession?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -595,6 +595,12 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
     { label: "其他", value: ctx(breakdownUsage?.otherTokens ?? breakdownUsage?.other_tokens) },
   ].filter((entry) => entry.value != null) as { label: string; value: number }[];
   const rows = details.length ? details : [{ label: "已用", value: Math.round(percent * 10) / 10 }];
+  /* 01-01：CLI 会话没有引擎的六格细分（消息/MCP 工具/…），补上 CLI 给得到的「输出」「剩余」两格，别让弹层只剩一行。 */
+  if (cliSession && used != null) {
+    const outputTokens = Number(lastUsage?.outputTokens ?? lastUsage?.output_tokens ?? 0);
+    if (outputTokens > 0) rows.push({ label: "输出", value: Math.round((outputTokens / contextWindow) * 1000) / 10 });
+    rows.push({ label: "剩余", value: Math.round(Math.max(0, 100 - percent) * 10) / 10 });
+  }
   return (
     <div className="ctx-badge" ref={wrapRef} onMouseEnter={keep} onMouseLeave={scheduleClose}>
       <button ref={triggerRef} type="button" className="ctx-badge-btn" aria-pressed={pinned} title={used != null ? `上下文 ${Math.round(percent)}%（点击${pinned ? "收起" : "常驻"}）` : `上下文窗口 ${contextWindow.toLocaleString()} Token · 用量待同步`} aria-label="上下文容量" onClick={() => {
@@ -652,6 +658,8 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
               </button>
             );
           })()}
+          {/* 01-01：CLI 会话没有引擎压缩按钮（thread/compact/start 走引擎 thread）—— 写明原因，别让弹层看起来「被砍了」 */}
+          {cliSession ? <p className="ctx-pop-cache-note">本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。</p> : null}
         </div>
       )}
     </div>

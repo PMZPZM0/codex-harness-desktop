@@ -58,6 +58,9 @@ test("最终 JSON 信封（QwenPaw / OpenClaw 等）：顶层 usage 通用字段
   assert.deepEqual(anthropic, { last: { inputTokens: 1010, cachedInputTokens: 900, outputTokens: 5, totalTokens: 1015 } });
   const gemini = cliUsageOfEvent({ type: "result", stats: { input_tokens: 800, output_tokens: 20, total_tokens: 820 } });
   assert.deepEqual(gemini, { last: { inputTokens: 800, cachedInputTokens: 0, outputTokens: 20, totalTokens: 820 } });
+  /* assistant 事件没带 message.usage、usage 挂顶层（形状变体）也能认 */
+  const topUsage = cliUsageOfEvent({ type: "assistant", usage: { input_tokens: 100, output_tokens: 5 } });
+  assert.deepEqual(topUsage, { last: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 5, totalTokens: 105 } });
   assert.equal(cliUsageOfEvent({ type: "system", subtype: "init" }), null);
   assert.equal(cliUsageOfEvent(null), null);
   assert.equal(cliUsageOfEvent("plain text"), null);
@@ -78,6 +81,8 @@ test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染
   assert.match(cliRun, /feedUsage\(parsed\);\s*\n\s*\/\* 12-26：先认工具事件/);
   assert.match(cliRun, /if \(!usageSnap\) feedUsage\(tryJson\(stripAnsi\(out\)\.trim\(\)\)\)/);
   assert.match(cliRun, /\.\.\.\(usage \? \{ usage \} : \{\}\) \}\);/);
+  /* 01-01：用量没认出来时留样（每 CLI 一个文件），供对着真实事件形状修解析器 */
+  assert.match(cliRun, /if \(!usage && out\.trim\(\)\) \{[\s\S]{0,600}cli-usage-miss-\$\{tag\}\.log/);
 
   const sessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
   assert.match(sessions, /tokenUsage\?: CliUsageSnapshot;/);
@@ -98,10 +103,17 @@ test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染
   const openThread = fs.readFileSync("src/features/app-state/parts/part08/01-seg/open-thread.tsx", "utf8");
   assert.match(openThread, /const cliUsage = cliState\.tokenUsage \?\? null;\s*\n\s*if \(cliUsage\) bag\.persistTokenUsageSnapshot\(id, cliUsage\);/);
 
-  /* 引擎压缩按钮对 CLI 会话无意义（thread/compact/start 走引擎，CLI 会话没有引擎 thread）⇒ 不传 onCompact */
+  /* 引擎压缩按钮对 CLI 会话无意义（thread/compact/start 走引擎，CLI 会话没有引擎 thread）⇒ 不传 onCompact；
+     弹层补「输出 / 剩余」两格 + CLI 说明（别让 CLI 会话弹层只剩一行显得被砍） */
   const composer = fs.readFileSync("src/features/app-view/AppView/02-main-stage/03-composer/02-composer-form.tsx", "utf8");
   assert.match(composer, /onCompact=\{isCliSessionId\(thread\?\.id\) \? undefined : \(\) =>/);
+  assert.match(composer, /cliSession=\{isCliSessionId\(thread\?\.id\)\}/);
   assert.match(composer, /import \{ isCliSessionId \} from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/cli-session-store\.mjs";/);
+  const status = fs.readFileSync("src/features/status/Status.tsx", "utf8");
+  assert.match(status, /cliSession\?: boolean/);
+  assert.match(status, /if \(cliSession && used != null\) \{/);
+  assert.match(status, /\{ label: "剩余", value: Math\.round\(Math\.max\(0, 100 - percent\) \* 10\) \/ 10 \}/);
+  assert.match(status, /本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。/);
 
   const manifest = JSON.parse(fs.readFileSync("electron/ipc-channels.manifest.json", "utf8"));
   const flat = JSON.stringify(manifest);
