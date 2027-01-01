@@ -595,11 +595,12 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
     { label: "其他", value: ctx(breakdownUsage?.otherTokens ?? breakdownUsage?.other_tokens) },
   ].filter((entry) => entry.value != null) as { label: string; value: number }[];
   const estimated = tokenUsage?.estimated === true;
-  const rows = details.length ? details : [{ label: cliSession && estimated ? "本轮累计" : "已用", value: Math.round(percent * 10) / 10 }];
+  /* 01-01：CLI 会话的「输出」直接给 token 数（输出通常几百 token，按百万窗口折算成百分比永远四舍五入成 0%，没意义）。 */
+  const rows: { label: string; value: number; text?: string }[] = details.length ? details : [{ label: cliSession && estimated ? "本轮累计" : "已用", value: Math.round(percent * 10) / 10 }];
   /* 01-01：CLI 会话没有引擎的六格细分（消息/MCP 工具/…），补上 CLI 给得到的「输出」「剩余」两格，别让弹层只剩一行。 */
   if (cliSession && used != null) {
     const outputTokens = Number(lastUsage?.outputTokens ?? lastUsage?.output_tokens ?? 0);
-    if (outputTokens > 0) rows.push({ label: "输出", value: Math.round((outputTokens / contextWindow) * 1000) / 10 });
+    if (outputTokens > 0) rows.push({ label: "输出", value: 0, text: `${outputTokens.toLocaleString()} Token` });
     /* 01-01：「本轮累计」= 本轮所有模型调用输入之和（工具循环会多次重发上下文）；「已用」才是当前上下文（最后一次调用）。 */
     const totalTokens = totalUsage ? Number(totalUsage.totalTokens ?? totalUsage.total_tokens ?? 0) : 0;
     if (!estimated && totalTokens > 0) rows.push({ label: "本轮累计", value: Math.round((totalTokens / contextWindow) * 1000) / 10 });
@@ -632,7 +633,7 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
             {rows.map((entry) => (
               <div className="ctx-pop-cell" key={entry.label}>
                 <span className="ctx-pop-cell-label">{entry.label}</span>
-                <b className="ctx-pop-cell-value">{entry.value}%</b>
+                <b className="ctx-pop-cell-value">{entry.text ?? `${entry.value}%`}</b>
               </div>
             ))}
             {turnCacheRate != null && <div className="ctx-pop-cell"><span className="ctx-pop-cell-label">本轮缓存命中率</span><b className="ctx-pop-cell-value">{turnCacheRate}%</b></div>}
