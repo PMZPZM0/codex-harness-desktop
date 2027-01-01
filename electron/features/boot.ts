@@ -28,6 +28,8 @@ import { captureScopeOf } from "../memory-capture-scope";
 import { setSessionAliasEmitter } from "../session-alias";
 import { clearSessionPrivateMemory } from "../memory-fabric";
 import { debugMemoryCapture } from "../memory-capture-debug";
+import { agentPresetOfThread } from "../thread-agent-map";
+import { appendAgentMemoryDigest } from "../agent-files";
 import { bossMemoryWorkspace, isBossSession } from "../boss-groups/session-registry";
 import { healEngineInstall } from "../engine-install-heal";
 import { debugTurnFiles } from "../debug/turn-files-debug";
@@ -1266,6 +1268,14 @@ export async function bootApp() {
             } catch { /* 名单读不到就退回原行为（别把记忆写丢） */ }
             const enabled = await workspaceMemoryEnabled(ws);
             await memoryStore.captureTurn(threadId, buffer.user, buffer.assistant, { workspace: ws, includeWorkspace: enabled });
+            /* 12-31 桌面智能体记忆回写：会话归属某个已创建智能体时，把本轮摘要追加到它 MEMORY.md 自动沉淀区
+               （与飞书 / 群聊 / CLI 回合同一份文件；映射由渲染层经 agentfiles:bind-thread 同步）。 */
+            try {
+              const presetAgentId = await agentPresetOfThread(threadId);
+              if (presetAgentId) {
+                await appendAgentMemoryDigest(presetAgentId, { source: "桌面", question: buffer.user, answer: buffer.assistant }).catch(() => undefined);
+              }
+            } catch { /* 回写失败不影响记忆捕获 */ }
           })().catch((error: any) => sendToWindow("harness:event", { type: "memory", message: `Memory Gateway 捕获失败：${error.message}`, at: Date.now() }));
         }
         /* ⛔⛔ 10-25 用户令：「这个记忆蒸馏器又是什么玩意啊…删了，让 codex 自己蒸馏记忆」。

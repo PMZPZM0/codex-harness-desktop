@@ -11,7 +11,7 @@ description: Codex Harness Desktop 宿主的接口清单与可拓展能力。当
 
 # 宿主接口清单与可拓展能力（自动生成，勿手改）
 
-数据源：electron/ipc-channels.manifest.json（134 个能力域 / 831 个通道），由 scripts/gen-capability-skill.mjs 生成。
+数据源：electron/ipc-channels.manifest.json（134 个能力域 / 832 个通道），由 scripts/gen-capability-skill.mjs 生成。
 
 ## 怎么用
 
@@ -434,9 +434,9 @@ CLI 智能体（10-29）：把外部命令行工具（Claude Code / Codex CLI / 
 智能体预设（12-26「新建智能体」）：用户在主界面智能体下拉框或设置页「智能体管理」创建的智能体（三类：codex 默认 Codex 引擎 / expert 引用专家中心的专家 / cli 指定本机 CLI 引擎），含名称、描述、头像、专家来源与引擎；校验必填项与来源/引擎合法性后落盘 userData/agent-presets.json，主界面切换器、设置页与专家选择区域共用这一份
 通道：agentpresets:list, agentpresets:save, agentpresets:remove
 
-### agentfiles（6 通道）
+### agentfiles（7 通道）
 个人智能体文件（12-31）：每个已创建智能体一份真实 Markdown 文件目录（<userData>/agents/<agentId>/files/：SOUL/AGENTS/PROFILE/MEMORY/CONTACTS/HEARTBEAT 六个固定文件 + 自定义 .md）；frontmatter(title/summary/readWhen) 解析，注入只取 SOUL/AGENTS/PROFILE 并截断；固定文件不可删；路径安全（禁 .. / 绝对路径 / 非 .md）
-通道：agentfiles:list, agentfiles:read, agentfiles:write, agentfiles:remove, agentfiles:ensure, agentfiles:injection
+通道：agentfiles:list, agentfiles:read, agentfiles:write, agentfiles:remove, agentfiles:ensure, agentfiles:injection, agentfiles:bind-thread
 
 ### teamshared（7 通道）
 团队共享文件夹（12-31）：每个团队（TeamGroup）名下真实目录 agent-teams/<groupId>/shared/（norms/SOP/templates/archive + _acl.json 权限表 + audit.jsonl 审计）；ACL 按 主体×文件×动作（read/edit/use）判定：user/lead 恒可、路径更具体优先、同具体度 deny 优先；use=true 的规范/SOP 可自动带入上下文

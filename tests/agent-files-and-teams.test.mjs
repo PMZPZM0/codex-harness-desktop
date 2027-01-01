@@ -202,7 +202,7 @@ test("接线：两个新域 IPC 登记、主进程注入点、智能体保存/�
     assert.ok(names.has(ch), `manifest 缺 ${ch}`);
   }
   const reg = fs.readFileSync("electron/ipc-registry.ts", "utf8");
-  assert.match(reg, /prefix: "agentfiles", count: 6/);
+  assert.match(reg, /prefix: "agentfiles", count: 7/);
   assert.match(reg, /prefix: "teamshared", count: 7/);
   assert.match(reg, /prefix: "teamsetup", count: 3/);
   const comp = JSON.parse(fs.readFileSync("electron/composition.json", "utf8"));
@@ -311,8 +311,8 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   assert.match(taskStore, /persona: String\(raw\.persona \?\? ""\)/);
   assert.match(taskStore, /agentPresetEngineInstruction\(\{ name: a\.name, description: a\.description, persona: a\.persona, soulSlug: a\.soulSlug \}\)/);
   const sendTsx = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
-  assert.match(sendTsx, /persona: String\(\(hit as any\)\.persona \?\? ""\)/);
-  assert.match(sendTsx, /agentPresetPersonaPrompt\(\(hit as any\) \?\? \{ name: active\.name/);
+  assert.match(sendTsx, /agentPersona: String\(presetRow\?\.persona \?\? ""\)\.trim\(\)/);
+  assert.match(sendTsx, /agentPresetPersonaPrompt\(presetRow \?\? \{ name: active\.name/);
 
   /* CLI 通路：用户档案 / 智能体人格 / 个人文件 + 记忆召回注入；回合结束写回 MEMORY.md */
   const sharedTs = fs.readFileSync("electron/cli-shared-context.ts", "utf8");
@@ -320,7 +320,8 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   assert.match(sharedTs, /agentMemory\?: string/);
   assert.match(sharedTs, /recall\?: string/);
   const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
-  assert.match(cliSessions, /userProfilePrompt\(await readPersonalization\(\)/);
+  assert.match(cliSessions, /userProfilePrompt\(personalizationSnap\)/);
+  assert.match(cliSessions, /personalNormsPrompt\(personalizationSnap/);
   assert.match(cliSessions, /readAgentFilesInjection\(workerAgentId \|\| "default"\)/);
   assert.match(cliSessions, /agentPresetPersonaPrompt\(workerPreset\)/);
   assert.match(cliSessions, /kinds: \["log", "project", "background", "lesson", "user"\]/);
@@ -336,4 +337,37 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   assert.match(panel, /AgentFilesDialog/);
   assert.match(panel, /AGENT_MEMORY_AUTO_HEADER/);
   assert.match(fs.readFileSync("src/styles/76-agent-files.css", "utf8"), /agent-memory-row/);
+});
+
+test("12-31 后续两项：桌面智能体回合回写 MEMORY.md + 全局/按智能体人格对已开会话下次发送生效", () => {
+  /* 桌面 → 智能体映射镜像（主进程） + 回合完成回写 */
+  const mapTs = fs.readFileSync("electron/thread-agent-map.ts", "utf8");
+  assert.match(mapTs, /export async function bindThreadAgentPreset/);
+  assert.match(mapTs, /export async function agentPresetOfThread/);
+  assert.match(mapTs, /export async function clearThreadAgentBindings/);
+  assert.match(mapTs, /thread-agents\.json/);
+  const ipc = fs.readFileSync("electron/features/agent-files-ipc.ts", "utf8");
+  assert.match(ipc, /agentfiles:bind-thread/);
+  assert.match(ipc, /bindThreadAgentPreset\(String\(threadId \?\? ""\), agentId \?\? null\)/);
+  const presetsTs = fs.readFileSync("electron/agent-presets.ts", "utf8");
+  assert.match(presetsTs, /clearThreadAgentBindings\(target\)/);
+  const bootTs = fs.readFileSync("electron/features/boot.ts", "utf8");
+  assert.match(bootTs, /agentPresetOfThread\(threadId\)/);
+  assert.match(bootTs, /appendAgentMemoryDigest\(presetAgentId, \{ source: "桌面", question: buffer\.user, answer: buffer\.assistant \}\)/);
+  /* 渲染层：绑定/发送时登记主进程映射；新会话记录人格指纹 */
+  const sendTsx = fs.readFileSync("src/features/app-state/parts/part08/02-seg/send.tsx", "utf8");
+  assert.match(sendTsx, /agentFilesBindThread\?\.\(tid, picked\.id\)/);
+  assert.match(sendTsx, /agentFilesBindThread\?\.\(active\.id, boundForMap\.id\)/);
+  assert.match(sendTsx, /thread-soul-rev:\$\{active\.id\}/);
+
+  /* 人格热更新注记：指纹比较 + 三种文案（已更新 / 补发 / 还原默认）+ 新会话仅预设人格注入 */
+  assert.match(sendTsx, /thread-soul-rev:\$\{tid\}/);
+  assert.match(sendTsx, /【人格已更新（覆盖此前会话中的人格设定，从现在起按这套新人设回复）】/);
+  assert.match(sendTsx, /【人格设定（补发：本会话此前未带过人格设定；以本段为当前生效人设）】/);
+  assert.match(sendTsx, /【人格已还原默认】/);
+  assert.match(sendTsx, /currentSoulMarket\(\)/);
+  assert.match(sendTsx, /soulNotice \? formatInlineNotice\(soulNotice\) : ""/);
+  /* 按智能体人格不再每轮拼全文（taskAgentInstruction 调用不再传 persona） */
+  const callBlock = sendTsx.slice(sendTsx.indexOf("taskAgentInstruction({"), sendTsx.indexOf("taskAgentNoticeForThread(tid)"));
+  assert.ok(callBlock.length > 0 && !/persona:/.test(callBlock), "桌面发送不应每轮把 persona 全文拼进任务智能体指令（改为人格注记一次）");
 });

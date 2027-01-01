@@ -692,6 +692,8 @@ interface Window {
     ensureAgentFiles(agentId?: string, agentName?: string): Promise<{ created: string[] }>;
     /* 12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装） */
     agentFilesInjection(agentId?: string): Promise<{ text: string }>;
+    /* 12-31 桌面会话 → 智能体预设映射（主进程镜像）：渲染层绑定/发送时登记；turn/completed 按它把本轮摘要回写 agents/<id>/files/MEMORY.md */
+    agentFilesBindThread(threadId?: string, agentId?: string): Promise<{ ok: boolean }>;
     /* 12-31 团队共享文件夹：列表 + ACL（本地用户视角） */
     listTeamShared(groupId?: string): Promise<{ files: Array<{ path: string; title: string; summary: string; body: string; updatedAt: number; size: number }>; acl: { version: number; default: Array<{ subject: string; actions: Record<string, boolean> }>; rules: Array<{ path: string; subject: string; actions: Record<string, boolean> }> } }>;
     /* 12-31 团队共享文件夹：读单个 */

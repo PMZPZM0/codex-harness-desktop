@@ -190,5 +190,24 @@
 | 专家 / 专家团 / 委派子会话 | `personalNormsBlock` 已联动；人设取专家中心 | ✓ 已适配（专家人设非人格市场范畴） |
 | 定时任务 / 收件箱 / 巡检 | 与人格 / 记忆无关 | 无需适配 |
 | 新手教程 / 设置总览（HelpDialog） | 人格市场、个性化、记忆文案仍写「全局 / Codex」 | ✓ 本轮同步为多智能体 / CLI 说明 |
-| 仍需后续 | 桌面 Codex 智能体回合**回写** MEMORY.md（现在只有飞书 / 群聊 / CLI 写回；桌面侧走项目日志捕获） | 待办（需主进程知道 thread→agent 映射） |
+| 桌面 Codex 智能体回合回写 MEMORY.md | 12-31 补：主进程 thread→agent 映射镜像（`electron/thread-agent-map.ts` + `agentfiles:bind-thread`），`turn/completed` 捕获处按映射 `appendAgentMemoryDigest(source=桌面)` | ✓ 已补（见 §7.5） |
 | 仍需后续 | 飞书渠道入站未单独注入 `userProfilePrompt`（归属 Codex 引擎会话经 AGENTS.md 已有；如未来有非 AGENTS.md 渠道再补） | 观察项 |
+
+### 7.5 后续两项已落地（12-31 同轮补齐）
+
+1. **桌面 Codex 智能体回合回写 `MEMORY.md`**
+   - 新增主进程映射镜像 `electron/thread-agent-map.ts`（`<userData>/thread-agents.json`，串行写、惰性路径）：`bindThreadAgentPreset` / `agentPresetOfThread` / `clearThreadAgentBindings`。
+   - 新通道 `agentfiles:bind-thread`（agentfiles 6→7，manifest + registry + gen:ipc）；渲染层 `send()` 在已有会话每次发送时顺手登记、新会话建 thread 后立即登记。
+   - `boot.ts` 的 `turn/completed` 捕获块（在 `captureScopeOf` 非 skip、`memoryStore.captureTurn` 之后）按 `agentPresetOfThread(threadId)` 调 `appendAgentMemoryDigest(agentId, { source: "桌面", question, answer })` —— 与飞书 / 群聊 / CLI 写同一份 `agents/<id>/files/MEMORY.md`。
+   - 删除智能体时 `clearThreadAgentBindings` 清映射（避免写回已删智能体）。
+   - 边界：只对**用户直接对话**的线程回写（调度 / 内部线程被 `captureScopeOf` 跳过，不回写）。
+
+2. **全局 / 按智能体人格对已开会话生效（「人格注记」）**
+   - 原因：引擎只在会话启动时读 `$CODEX_HOME/AGENTS.md`，旧会话不会重读；按智能体人格此前是每轮拼全文（费上下文）。
+   - 渲染层 `send()` 计算「当前有效人格」（预设 `persona` 优先，否则全局 `currentSoulMarket()`）→ 指纹 `slug#len#hash` → 与 `localStorage[thread-soul-rev:<threadId>]` 比较：
+     - 指纹变了：注入一次隐藏注记「【人格已更新（覆盖此前会话中的人格设定…）】+ 新人设全文（≤6000 字）」；
+     - 旧会话首次遇到（无记录）且当前有人格：注入「【人格设定（补发…）】」一次；
+     - 当前还原为默认（原先有）：注入「【人格已还原默认】…不要再沿用旧人设」；
+     - 无变化：不注入（不再每轮重复灌全文）；新会话首条只有「预设单独人格」才注入（全局人格由 AGENTS.md 自带）；
+     - 新会话建 thread 后立即写入当前指纹（避免第二轮补发）。
+   - 结果：全局人格 / 按智能体人格 / 还原默认 在**已开会话的下一次发送**即生效。

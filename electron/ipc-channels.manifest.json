@@ -1,7 +1,7 @@
 {
   "_comment": "IPC 桥的单一真相源。加/改接口只改这里，然后跑 `npm run gen:ipc`。字段：paramsImpl=preload 实现参数（含默认值），paramsDecl=d.ts 声明参数，returns=返回类型，cast=invoke 后的 as 尾转换（没有则 null），note=显示在生成物里的备注。事件订阅等非 invoke 成员不在这里（仍在 preload.ts 手写）。",
   "generatedAt": "2026-12-14T12:04:06.013Z",
-  "count": 831,
+  "count": 832,
   "channels": [
     {
       "name": "aiMailboxSet",
@@ -1154,6 +1154,16 @@
       "invokeArgs": "agentId",
       "cast": null,
       "note": "12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装）"
+    },
+    {
+      "name": "agentFilesBindThread",
+      "channel": "agentfiles:bind-thread",
+      "paramsImpl": "threadId?: string, agentId?: string",
+      "paramsDecl": "threadId?: string, agentId?: string",
+      "returns": "Promise<{ ok: boolean }>",
+      "invokeArgs": "threadId, agentId",
+      "cast": null,
+      "note": "12-31 桌面会话 → 智能体预设映射（主进程镜像）：渲染层绑定/发送时登记；turn/completed 按它把本轮摘要回写 agents/<id>/files/MEMORY.md"
     },
     {
       "name": "listTeamShared",

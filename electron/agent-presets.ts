@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { broadcastHarnessEvent } from "./features/window-bus";
 import { readUsableCliAgents } from "./cli-agents";
 import { archiveAgentFiles, ensureAgentFiles } from "./agent-files";
+import { clearThreadAgentBindings } from "./thread-agent-map";
 import { readExpertTeams } from "./expert-teams";
 import {
   AGENT_PRESET_DESC_MAX,
@@ -142,6 +143,8 @@ export async function removeAgentPreset(id?: string): Promise<{ ok: boolean; err
     await writePresets(items.filter((entry) => entry.id !== target));
     /* 12-31：删除智能体时把它的个人文件归档到 agents/_removed/（可恢复，不直接删）。 */
     await archiveAgentFiles(target).catch(() => undefined);
+    /* 12-31：清掉桌面会话 → 该智能体的绑定镜像（否则后续回合仍会把摘要写回已删智能体的文件目录）。 */
+    await clearThreadAgentBindings(target).catch(() => undefined);
     return { ok: true };
   });
 }

@@ -272,6 +272,8 @@ contextBridge.exposeInMainWorld("codex", {
   ensureAgentFiles: (agentId?: string, agentName?: string) => __ipc("agentfiles:ensure", 0, [agentId, agentName]),
   /* 12-31 智能体文件：注入预览（SOUL/AGENTS/PROFILE 拼装） */
   agentFilesInjection: (agentId?: string) => __ipc("agentfiles:injection", 0, [agentId]),
+  /* 12-31 桌面会话 → 智能体预设映射（主进程镜像）：渲染层绑定/发送时登记；turn/completed 按它把本轮摘要回写 agents/<id>/files/MEMORY.md */
+  agentFilesBindThread: (threadId?: string, agentId?: string) => __ipc("agentfiles:bind-thread", 0, [threadId, agentId]),
   /* 12-31 团队共享文件夹：列表 + ACL（本地用户视角） */
   listTeamShared: (groupId?: string) => __ipc("teamshared:list", 0, [groupId]),
   /* 12-31 团队共享文件夹：读单个 */

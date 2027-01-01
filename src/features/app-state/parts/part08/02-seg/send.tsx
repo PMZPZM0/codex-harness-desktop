@@ -391,12 +391,14 @@ export async function send(bag: Bag, event?: FormEvent) {
     })();
     /* 12-25 任务智能体：新任务首条消息带隐藏指令（已绑定会话按其归属映射；普通旧会话为空串，
        顶栏切换不会污染已有会话）。
-       12-31 智能体人格：从预设目录**实时**补全 persona / soulSlug / description（按智能体应用人格后即刻生效，
-       不依赖 localStorage 里的旧绑定快照）。 */
-    const { taskAgentInjection, taskAgentFiles } = await (async () => {
+       12-31 智能体人格：不再每轮把人格全文拼进隐藏指令（省上下文）—— 改由「人格注记」在首条 /
+       人格变化后注入一次（soulNotice，见下）；这里只实时补全描述 / 类型，并登记主进程映射。 */
+    const { taskAgentInjection, taskAgentFiles, agentPersona, agentSoulSlug } = await (async () => {
       const tid = String(bag.thread?.id ?? "");
       const picked = tid ? getThreadAgent(tid) : getActiveTaskAgent();
       if (picked && picked.kind === "agent") {
+        /* 12-31 桌面会话 → 智能体映射的主进程镜像（记忆回写用）：已有会话每轮发送顺手补偿登记。 */
+        if (tid) void window.codex.agentFilesBindThread?.(tid, picked.id).catch(() => undefined);
         const presetRow: { id?: string; description?: string; type?: string; soulSlug?: string; persona?: string } | undefined =
           getAgentPresetsState().items.find((entry) => String(entry?.id ?? "") === picked.id);
         const base = presetRow
@@ -404,8 +406,6 @@ export async function send(bag: Bag, event?: FormEvent) {
             ...picked,
             description: String(presetRow.description ?? picked.description ?? ""),
             agentType: String(presetRow.type ?? picked.agentType ?? "codex"),
-            soulSlug: String(presetRow.soulSlug ?? ""),
-            persona: String(presetRow.persona ?? ""),
           })
           : taskAgentNoticeForThread(tid);
         /* 12-31 智能体文件联动（桌面侧读取）：新会话首条消息带上该智能体的个人档案
@@ -415,15 +415,64 @@ export async function send(bag: Bag, event?: FormEvent) {
         if (!tid || !bag.thread) {
           files = String((await window.codex.agentFilesInjection(picked.id).catch(() => ({ text: "" })))?.text ?? "").trim();
         }
-        return { taskAgentInjection: base, taskAgentFiles: files };
+        return {
+          taskAgentInjection: base,
+          taskAgentFiles: files,
+          agentPersona: String(presetRow?.persona ?? "").trim(),
+          agentSoulSlug: String(presetRow?.soulSlug ?? "").trim(),
+        };
       }
-      return { taskAgentInjection: taskAgentNoticeForThread(tid), taskAgentFiles: "" };
+      return { taskAgentInjection: taskAgentNoticeForThread(tid), taskAgentFiles: "", agentPersona: "", agentSoulSlug: "" };
+    })();
+    /* 12-31 人格热更新（已开会话）：引擎只在会话启动时读 AGENTS.md ⇒ 全局人格换了旧会话不知道；
+       按智能体人格也不该每轮重复灌全文。这里按「当前有效人格（预设 persona 优先，否则全局）」算指纹，
+       与 localStorage 按会话记录的上次人格比较：变化（含旧会话首次遇到）就注入一条隐藏注记
+       （带新人格全文，≤6000 字；还原默认则提示停用旧人设）—— 下一次发送即生效。
+       新会话首条只在「预设单独人格」时注入（全局人格由 AGENTS.md 自带，不重复）。 */
+    let currentSoulFp = "default";
+    const soulNotice = await (async () => {
+      try {
+        let slug = String(agentSoulSlug ?? "");
+        let persona = String(agentPersona ?? "");
+        const fromPreset = Boolean(persona);
+        if (!persona) {
+          const cur = await window.codex.currentSoulMarket().catch(() => null);
+          slug = String(cur?.soulSlug ?? "");
+          persona = String(cur?.persona ?? "");
+        }
+        const digest = (() => {
+          let h = 5381;
+          for (let i = 0; i < persona.length; i += 1) h = ((h << 5) + h + persona.charCodeAt(i)) >>> 0;
+          return h.toString(36);
+        })();
+        const fp = persona ? `${slug}#${persona.length}#${digest}` : "default";
+        currentSoulFp = fp;
+        const tid = String(bag.thread?.id ?? "");
+        if (!tid) {
+          if (!fromPreset) return "";
+          return `【人格设定（本智能体单独应用的人设，按此执行）】${slug ? `人格来源：${slug}\n` : ""}${persona.slice(0, 6000)}`;
+        }
+        const key = `thread-soul-rev:${tid}`;
+        let prev: string | null = null;
+        try { prev = localStorage.getItem(key); } catch { prev = null; }
+        if (prev === fp) return "";
+        try { localStorage.setItem(key, fp); } catch { /* 隐私模式 */ }
+        if (!persona) {
+          if (prev === null) return "";
+          return "【人格已还原默认】之前应用到本会话的人格设定已停用 —— 从现在起按默认风格回复，不要再沿用旧人设。";
+        }
+        const head = prev === null
+          ? "【人格设定（补发：本会话此前未带过人格设定；以本段为当前生效人设）】"
+          : "【人格已更新（覆盖此前会话中的人格设定，从现在起按这套新人设回复）】";
+        return `${head}${slug ? `人格来源：${slug}\n` : ""}${persona.slice(0, 6000)}`;
+      } catch { return ""; }
     })();
     const inlineNotices = [
       ...takeInlineNotices(String(bag.thread?.id ?? "")).map(formatInlineNotice),
       seedInjection,
       taskAgentInjection ? formatInlineNotice(taskAgentInjection) : "",
       taskAgentFiles ? formatInlineNotice(taskAgentFiles) : "",
+      soulNotice ? formatInlineNotice(soulNotice) : "",
     ].filter(Boolean).join("");
     if (bag.thread && bag.runningThreadIdsRef.current.has(bag.thread.id)) {
       // 排队消息与正常发送一样带上引用段（引用/文件/技能/上下文），渲染时解析成卡片
@@ -777,6 +826,13 @@ export async function send(bag: Bag, event?: FormEvent) {
         createdThreadId = active.id;
         /* 新任务创建：把所选 CLI 智能体绑定到这条会话（thread-agent-map，只记一次）。 */
         bindThreadAgent(active.id, getActiveTaskAgent());
+        /* 12-31：新会话首条已带上（或 AGENTS.md 已含）当前人格 ⇒ 记下指纹，避免第二轮重复补发；
+           同时把「会话 → 智能体」映射登记到主进程镜像（回合结束回写该智能体 MEMORY.md 用）。 */
+        try { if (currentSoulFp) localStorage.setItem(`thread-soul-rev:${active.id}`, currentSoulFp); } catch { /* 隐私模式 */ }
+        {
+          const boundForMap = getActiveTaskAgent();
+          if (boundForMap.kind === "agent") void window.codex.agentFilesBindThread?.(active.id, boundForMap.id).catch(() => undefined);
+        }
       }
       bag.setPrompt("");
       bag.setQuoteItem(null);
