@@ -334,9 +334,9 @@ test("12-31 多智能体 + CLI 适配：用户人格 / 智能体人格 / 记忆�
   assert.match(sharedTs, /agentMemory\?: string/);
   assert.match(sharedTs, /recall\?: string/);
   const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
-  assert.match(cliSessions, /userProfilePrompt\(personalizationSnap\)/);
+  assert.match(cliSessions, /userProfilePrompt\(personalizationSnap, \{ maxChars: 420 \}\)/);
   assert.match(cliSessions, /personalNormsPrompt\(personalizationSnap/);
-  assert.match(cliSessions, /readAgentFilesInjection\(cliFileId\)/);
+  assert.match(cliSessions, /readAgentFilesInjection\(cliFileId, \{ maxChars: 600 \}\)/);
   assert.match(cliSessions, /agentPresetPersonaPrompt\(workerPreset\)/);
   assert.match(cliSessions, /kinds: \["log", "project", "background", "lesson", "user"\]/);
   assert.match(cliSessions, /appendAgentMemoryDigest\(cliFileId/);
@@ -397,9 +397,12 @@ test("12-31 已安装 CLI 智能体与默认 Codex 同台展示：卡片（文�
   assert.ok(section.includes("setFilesAgent({ id: fileId, name: row.name })"));
   assert.ok(section.includes("setCliEditing"));
   assert.ok(section.includes("setBotAgent({ id: fileId, name: row.name"));
+  /* 01-01：页面开着时也跟随 `cli-agents-changed` 自动刷新（新装 CLI 立刻出现在「已安装」区块） */
+  assert.ok(section.includes("onHarnessEvent"));
+  assert.ok(section.includes("cli-agents-changed"));
   const cliSessions = fs.readFileSync("electron/cli-sessions.ts", "utf8");
   assert.ok(cliSessions.includes("const cliFileId = workerAgentId || `cli:${activeCli.id}`;"));
-  assert.ok(cliSessions.includes("readAgentFilesInjection(cliFileId)"));
+  assert.ok(cliSessions.includes("readAgentFilesInjection(cliFileId, { maxChars: 600 })"));
   assert.ok(cliSessions.includes("appendAgentMemoryDigest(cliFileId"));
   assert.ok(cliSessions.includes("ensureAgentFiles(cliFileId"));
   const panel = fs.readFileSync("src/features/settings-memory/AgentMemoryPanel.tsx", "utf8");

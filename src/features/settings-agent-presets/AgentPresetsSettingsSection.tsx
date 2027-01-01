@@ -98,6 +98,14 @@ export function AgentPresetsSettingsSection({ setNotice, onBack, botCtx }: Agent
     } catch { /* 读不到就不显示 CLI 区块（不影响其它智能体管理） */ }
   };
   useEffect(() => { void loadCliRows(); }, []);
+  /* 01-01（用户问「后续新装的 CLI 会同步展示吗」）：订阅主进程 `cli-agents-changed`（安装完成 / 保存 / 停用 / 卸载都会广播）
+     ⇒ 本页开着时新装的 CLI 也立刻出现在「本机 CLI 智能体（已安装）」，无需手动刷新或重进页面。 */
+  useEffect(() => {
+    const off = window.codex.onHarnessEvent?.((event: unknown) => {
+      if ((event as { type?: string } | null)?.type === "cli-agents-changed") void loadCliRows();
+    });
+    return () => { off?.(); };
+  }, []);
 
   const saveCliEditing = async () => {
     if (!cliEditing || cliSaving) return;
