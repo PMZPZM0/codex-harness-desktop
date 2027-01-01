@@ -22,6 +22,7 @@ import { buildChildSessionId, buildDispatchReceipt } from "./orca-dispatch";
 import { sendInboxMessage } from "./inbox";
 import { mergeSessionMessages } from "./session-record-merge";
 import { buildCliSharedContext } from "./cli-shared-context";
+import { ensureCliSkillMirror } from "./cli-skill-mirror";
 import { followupSuggestionsInstruction } from "../src/lib/followup-suggestions-contract.mjs";
 import { buildCliSessionPrompt, CLI_SESSION_PROMPT_MAX_OTHER, CLI_SESSION_PROMPT_MAX_WIN } from "../src/lib/cli-session-prompt.mjs";
 import { readPersonalization } from "./personalization";
@@ -398,17 +399,20 @@ export async function runCliSessionTurn(input: {
     await ensureAgentFiles(cliFileId, workerPreset?.name ?? activeCli.name).catch(() => undefined);
   }
   const personalizationSnap = await readPersonalization().catch(() => ({} as Record<string, unknown>));
-  /* 用户档案 + 个性化里的前端设计 / 后端工程 / 架构规范（与专家 / 团会话的 personalNormsBlock 同一份）。 */
-  const userProfile = [userProfilePrompt(personalizationSnap), personalNormsPrompt(personalizationSnap as never)].filter(Boolean).join("\n\n");
-  const agentMemory = await readAgentFilesInjection(cliFileId).catch(() => "");
+  /* 用户档案 + 个性化里的前端设计 / 后端工程 / 架构规范（与专家 / 团会话的 personalNormsBlock 同一份）。
+     01-01：预算按共享段配额给（Windows 共享段总帽约 3.9k：档案 420 / 记忆 600 / 召回 280，其余留给技能目录）。 */
+  const userProfile = [userProfilePrompt(personalizationSnap, { maxChars: 420 }), personalNormsPrompt(personalizationSnap as never)].filter(Boolean).join("\n\n");
+  const agentMemory = await readAgentFilesInjection(cliFileId, { maxChars: 600 }).catch(() => "");
   const memoryRecall = await (async (): Promise<string> => {
     try {
       /* 懒加载 main（模块体里 setPath 早于本模块 import 求值，顶层拿不到正确实例）。 */
       const { memoryLayers } = require("./main") as { memoryLayers?: { searchMemoryIndex?: (ws: string | undefined, q: string, o?: Record<string, unknown>) => Promise<string> } };
       const ws = String(record?.projectRoot || record?.worktree || record?.cwd || input?.cwd || "").trim();
-      return (await memoryLayers?.searchMemoryIndex?.(ws || undefined, text, { limit: 4, maxChars: 800, kinds: ["log", "project", "background", "lesson", "user"] })) ?? "";
+      return (await memoryLayers?.searchMemoryIndex?.(ws || undefined, text, { limit: 4, maxChars: 280, kinds: ["log", "project", "background", "lesson", "user"] })) ?? "";
     } catch { return ""; }
   })();
+  /* 01-01 B 项：把启用技能镜像到各 CLI 的原生 skills 目录（符号链接，节流 30s，失败静默；CLI 的 /skills 也能看到）。 */
+  await ensureCliSkillMirror().catch(() => undefined);
   /* 12-26 共享库上下文（与 Codex 引擎同一套技能 / 指令 / 插件目录；读取失败降级为空串，不影响 CLI 执行）。 */
   const sharedContext = await buildCliSharedContext({
     cwd: record.worktree || record.cwd || String(input?.cwd ?? "").trim(),

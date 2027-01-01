@@ -183,9 +183,10 @@ export async function removeAgentFile(agentId: string, rel: string): Promise<{ o
 }
 
 /** 拼装注入给模型的个人档案文本（只读固定 6 文件里的 SOUL / AGENTS / PROFILE）；没有文件返回空串。 */
-export async function readAgentFilesInjection(agentId: string): Promise<string> {
+export async function readAgentFilesInjection(agentId: string, opts?: { maxChars?: number; memoryChars?: number }): Promise<string> {
   const files = await listAgentFiles(agentId);
-  return buildAgentFilesInjection(files);
+  /* 01-01：调用方可给更小的 maxChars（CLI 共享段预算紧：610 字符左右，避免把技能目录挤出共享段）。 */
+  return buildAgentFilesInjection(files, opts);
 }
 
 /** 把 CONTACTS.md 的自动段替换为 `block`（文件不存在先按模板建）；写盘失败静默（下次再刷）。 */

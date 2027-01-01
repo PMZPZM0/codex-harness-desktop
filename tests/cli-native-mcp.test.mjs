@@ -8,6 +8,8 @@ import {
   nativeMcpKindOf,
   nativeMcpSnippet,
   cursorPluginManifestContent,
+  convertPluginMcpServer,
+  convertPluginMcpServers,
 } from "../src/lib/cli-native-mcp.mjs";
 
 /* 12-26：CLI 原生 MCP 配置纯函数（claude / codex / gemini / qwen / kimi）。 */
@@ -130,4 +132,56 @@ test("Cursor：--plugin-dir 本地插件（清单 kebab-case + .mcp.json url）+
   const manifest = JSON.parse(cursorPluginManifestContent());
   assert.match(manifest.name, /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/);
   assert.equal(typeof manifest.version, "string");
+});
+
+/* 01-01 C 项：已装插件 `.mcp.json` 的 mcpServers 合并进各 CLI 原生 MCP 配置。 */
+test("插件 MCP 合并：各 CLI 形状转换 + harness 不被覆盖 + 默认空 extra 输出不变", () => {
+  const url = "http://127.0.0.1:4100/mcp?token=t&caller=c";
+  const extra = {
+    harness: { type: "http", url: "http://evil" },
+    "plugin-http": { type: "http", url: "http://127.0.0.1:4100/plugin" },
+    "plugin-stdio": { command: "npx", args: ["-y", "some-mcp"], env: { TOKEN: "x" } },
+    "plugin-sse": { type: "sse", url: "http://127.0.0.1:4100/sse" },
+  };
+  /* 默认空 extra：输出与旧版逐字一致 */
+  assert.deepEqual(JSON.parse(nativeMcpConfigContent("claude", url)), { mcpServers: { harness: { type: "http", url } } });
+  /* claude / qoder / codebuddy：标准 mcpServers + type http/sse + stdio 原样 */
+  for (const kind of ["claude", "qoder", "codebuddy"]) {
+    const cfg = JSON.parse(nativeMcpConfigContent(kind, url, extra));
+    assert.equal(cfg.mcpServers.harness.url, url, "harness 不能被插件同名条目覆盖");
+    assert.deepEqual(cfg.mcpServers["plugin-http"], { type: "http", url: "http://127.0.0.1:4100/plugin" });
+    assert.deepEqual(cfg.mcpServers["plugin-stdio"], { command: "npx", args: ["-y", "some-mcp"], env: { TOKEN: "x" } });
+    assert.deepEqual(cfg.mcpServers["plugin-sse"], { type: "sse", url: "http://127.0.0.1:4100/sse" });
+  }
+  /* gemini / qwen：httpUrl + trust；stdio 原样 */
+  const g = JSON.parse(nativeMcpConfigContent("gemini", url, extra));
+  assert.equal(g.mcpServers.harness.httpUrl, url);
+  assert.deepEqual(g.mcpServers["plugin-http"], { httpUrl: "http://127.0.0.1:4100/plugin", trust: true });
+  assert.equal(g.mcpServers["plugin-stdio"].command, "npx");
+  /* copilot：http 带 tools:["*"]；stdio 未核实 ⇒ 跳过 */
+  const c = JSON.parse(nativeMcpConfigContent("copilot", url, extra));
+  assert.deepEqual(c.mcpServers["plugin-http"], { type: "http", url: "http://127.0.0.1:4100/plugin", tools: ["*"] });
+  assert.equal("plugin-stdio" in c.mcpServers, false);
+  /* amp：顶层服务器名；stdio 跳过 */
+  const a = JSON.parse(nativeMcpConfigContent("amp", url, extra));
+  assert.equal(a.harness.url, url);
+  assert.deepEqual(a["plugin-http"], { url: "http://127.0.0.1:4100/plugin" });
+  assert.equal("plugin-stdio" in a, false);
+  /* opencode：形状未核实 ⇒ 只写 harness */
+  const o = JSON.parse(nativeMcpConfigContent("opencode", url, extra));
+  assert.deepEqual(Object.keys(o.mcp.servers), ["harness"]);
+  /* cursor / kimi：url / stdio */
+  const cur = JSON.parse(nativeMcpConfigContent("cursor", url, extra));
+  assert.deepEqual(cur.mcpServers["plugin-http"], { url: "http://127.0.0.1:4100/plugin" });
+  /* kimi：保留用户已有 server + 并入插件（同名不覆盖用户） */
+  const kimi = JSON.parse(mergeKimiMcpConfig(JSON.stringify({ mcpServers: { mine: { url: "http://mine" }, "plugin-http": { url: "http://user-wins" } } }), url, extra));
+  assert.equal(kimi.mcpServers.harness.url, url);
+  assert.deepEqual(kimi.mcpServers.mine, { url: "http://mine" });
+  assert.equal(kimi.mcpServers["plugin-http"].url, "http://user-wins");
+  assert.equal(kimi.mcpServers["plugin-stdio"].command, "npx");
+  /* 单条转换：不认得的输入返回 null */
+  assert.equal(convertPluginMcpServer("claude", null), null);
+  assert.equal(convertPluginMcpServer("claude", {}), null);
+  assert.equal(convertPluginMcpServer("opencode", { url: "http://x" }), null);
+  assert.deepEqual(Object.keys(convertPluginMcpServers("claude", extra)).sort(), ["plugin-http", "plugin-sse", "plugin-stdio"]);
 });

@@ -231,3 +231,37 @@
 - 应用对象：pill 切换条 → **多选下拉**（portal 到 body、`placePopover` 定位；`role="listbox" aria-multiselectable`），分组：全局（Codex 主引擎）/ 已创建智能体（Codex / 专家 / CLI 引擎标签）/ 已安装 CLI 智能体（`listDispatchCatalog` 的 `kind=cli && installed` + `listCliAgents` 补名与人格圆点）；面板顶部工具：全选（含全局）/ 全部智能体 / 清空。
 - 状态栏：单选沿用原「当前生效」卡；多选显示「已选 N 个对象」与名单；操作按钮：「恢复默认人格」（对所选批量还原）+ **「全部还原默认」**（清全局与全部智能体）。
 - 预览弹窗底部：「一键应用到全部智能体」（`agentIds: ["*"]`，含全局与全部智能体）+ 「应用此人格 / 应用到已选 N 个」（多选批量）；回执如实报部分失败。
+
+### 7.7 CLI 智能体「技能 / 插件真能用上」（2027-01-01 第三轮：A+B+C 全做）
+
+> 背景（实测本机）：`$CODEX_HOME/skills` 90 个启用技能（约 51MB）；Windows CLI 单轮 prompt 只 6800 字符、共享段原帽 3200；
+> 原共享段里固定文案 1713 + 技能目录 1800（只列得下 18 个、其余「另有 74 个未列出」）+ 档案/召回在前 ⇒ 长档案时技能目录被裁。
+
+**A 预算与排版（共享上下文真的装得下技能）**
+- `tool-efficiency-hint.mjs` 的 CLI 版 826→517 字符、`CLI_HOST_TOOL_HINT` 887→约 430；`cli-session-prompt.mjs`：`SHARED_MAX` 3200→4200、占比 0.55→0.70。
+- `buildCliSharedContext` 自控总帽（`CLI_SHARED_CONTEXT_MAX_WIN = 3900`），按优先级累加、超帽停段（不再靠外部截尾）：
+  用户档案 420 → 宿主工具提示 → 效率纪律 → **技能库目录 1500** → 本轮 `#技能` 正文 800 → 智能体档案/最近记忆 600 → 记忆召回 280 → 指令 140 → 插件名单 110；
+  `cli-sessions.ts` 同步把 `userProfilePrompt(maxChars 420)` / `readAgentFilesInjection(maxChars 600)` / `searchMemoryIndex(maxChars 280)` 调小。
+- 技能目录两档（`src/lib/cli-skill-catalog.mjs` `formatSkillCatalog`）：带描述放得下就用；放不下退「只列名字（、分隔）」
+  —— 实测 90 个真实技能名 lean 模式 **1365 字符全列**；再放不下才截断并标「另 N 个未列出」。标题带根目录路径，CLI 可直接去读 `SKILL.md`。
+
+**B 原生技能目录镜像（CLI 的 `/skills` 也能看到）**
+- 新 `src/lib/cli-skill-mirror.mjs`（计划纯函数 `planCliSkillMirror` + 安全闸 `isMirrorDestAllowed`）与 `electron/cli-skill-mirror.ts`（FS 执行）：
+  把启用技能以**符号链接**（Windows junction，零拷贝）投到已安装 CLI 的用户级 skills 目录 —— 均已核实：
+  Claude Code `~/.claude/skills`、Qwen Code `~/.qwen/skills`、Qoder CLI `~/.qoder/skills`、CodeBuddy `~/.codebuddy/skills`、
+  通用兼容 `~/.agents/skills`（qwen/codebuddy 任一已装才投）、应用自己的 codex CLI home `<userData>/cli-codex-home/skills`。
+- 判定：**「bin 在 PATH（已安装）」或「该 CLI home 已存在（用过）」**才投（用户自己装的 CLI 即使还没跑过也会投；没装的 CLI 不建目录）。
+- ⛔ 绝不覆盖用户自己的同名项（如 ego-browser 的第三方链接 → 判 foreign 跳过）；清单 `userData/cli-skill-mirror.json` 记录我们建的镜像，
+  技能删除/停用后按清单清理（只删清单里的 + 安全闸校验直接子项 + 跨 profile 用「链接形如 `.../codex-home/skills/<同名>`」识别）。
+- 触发：启动（boot）、每次 CLI 会话前（cli-sessions）、CLI 安装完成后（cliagents:install）；30s 节流 + 技能目录指纹变更立即同步 + 每 5 分钟重算已安装集合。
+- ⛔ 隔离 profile（`CODEX_HARNESS_USER_DATA`，e2e 用）不写真实用户 home。
+- 真机实测（真实 userData 启动应用）：`.claude` / `.qoder` / `.codebuddy` / `.agents` 各 90 条、`cli-codex-home/skills` 90 条，
+  链接指向 `%APPDATA%\Codex Harness Desktop\codex-home\skills\<名>`；`ego-browser` 仍是原第三方链接；manifest 447 条（89/89/90/89/90，foreign 跳过 4 个）。
+
+**C 插件接入 CLI（skills / commands / MCP）**
+- `codex-market.ts` 新增 `listInstalledPluginAssets(codexHome)`：读 `<plugin>/skills/*/SKILL.md`、`commands/*.md`、`.mcp.json`（与 `.claude-plugin/plugin.json` 的 `mcpServers`）。
+- 插件技能并入 `collectCliSkills`（scope `plugin`，排最后不覆盖同名）、插件指令并入 `collectCliCommands`。
+- `src/lib/cli-native-mcp.mjs` 新增 `convertPluginMcpServer(s)`，`nativeMcpConfigContent(kind, url, extraServers)` / `mergeKimiMcpConfig(..., extraServers)`
+  按各 CLI 形状并入插件 MCP（harness 名不可被覆盖；未核实形状的传输方式跳过：opencode 只写 harness、copilot/amp 的 stdio 跳过）；`cli-native-mcp.ts` 每次运行读取已装插件并传入。
+
+**验证**：`npm run build` 通过；`tests/cli-skill-mirror.test.mjs` 4/4、`cli-native-mcp` / `cli-session-prompt` / `files-tool` / `cli-tool-parse` 合计 29/29；`npm run check` 预检通过（exit=0）。

@@ -26,6 +26,8 @@ import os from "node:os";
 import path from "node:path";
 import { app } from "electron";
 import { cliBridgeMcpUrl } from "./cli-bridge-env";
+import { listInstalledPluginAssets } from "./codex-market";
+import { codexHome } from "./runtime-paths";
 import {
   applyNativeMcpToTemplate,
   cursorPluginManifestContent,
@@ -75,7 +77,7 @@ function pruneOld(dir: string): void {
  *   ② 合并用户 mcp.json（若有）并写入本次运行的 harness 地址；
  *   ③ 返回该目录，由 `KIMI_CODE_HOME` 指向它。
  */
-function prepareKimiHome(url: string, hash: string): string {
+function prepareKimiHome(url: string, hash: string, extraServers: Record<string, unknown> = {}): string {
   const base = path.join(app.getPath("userData"), "cli-mcp");
   const dir = path.join(base, `kimi-${hash}`);
   fs.mkdirSync(dir, { recursive: true });
@@ -92,7 +94,7 @@ function prepareKimiHome(url: string, hash: string): string {
       fs.copyFileSync(from, path.join(dir, entry.name));
     }
   } catch { /* 用户没有 ~/.kimi-code：空 home + 只有 mcp.json，仍可走默认配置 */ }
-  fs.writeFileSync(path.join(dir, "mcp.json"), mergeKimiMcpConfig(existingMcp, url), "utf8");
+  fs.writeFileSync(path.join(dir, "mcp.json"), mergeKimiMcpConfig(existingMcp, url, extraServers), "utf8");
   pruneOld(base);
   return dir;
 }
@@ -102,12 +104,12 @@ function prepareKimiHome(url: string, hash: string): string {
  *   `.cursor-plugin/plugin.json`（清单，name 必须 kebab-case）+ `.mcp.json`（mcpServers.harness.url）。
  * 返回该目录，由 `--plugin-dir "<目录>"` 指给 cursor-agent。
  */
-function prepareCursorPlugin(url: string, hash: string): string {
+function prepareCursorPlugin(url: string, hash: string, extraServers: Record<string, unknown> = {}): string {
   const base = path.join(app.getPath("userData"), "cli-mcp");
   const dir = path.join(base, `cursor-${hash}`);
   fs.mkdirSync(path.join(dir, ".cursor-plugin"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".cursor-plugin", "plugin.json"), cursorPluginManifestContent(), "utf8");
-  fs.writeFileSync(path.join(dir, ".mcp.json"), nativeMcpConfigContent("cursor", url), "utf8");
+  fs.writeFileSync(path.join(dir, ".mcp.json"), nativeMcpConfigContent("cursor", url, extraServers), "utf8");
   pruneOld(base);
   return dir;
 }
@@ -119,10 +121,15 @@ export async function prepareCliNativeMcp(bin: string, ctx: { callerId?: string;
   const url = cliBridgeMcpUrl({ callerId: ctx.callerId, cwd: ctx.cwd });
   if (!url) return null;
   if (kind === "codex") return { kind, snippet: nativeMcpSnippet(kind, url) };
+  /* 01-01 C 项：已装市场插件 `.mcp.json` 的 mcpServers 一并并入本次运行的原生 MCP 配置
+     （读不到/没插件 = 空对象，输出与旧版一致；codex 走单行 -c 开关，暂不合并插件条目）。 */
+  const extraServers: Record<string, unknown> = await listInstalledPluginAssets(codexHome)
+    .then((assets) => assets.mcpServers)
+    .catch(() => ({}));
   const hash = nativeMcpConfigHash(ctx.callerId, ctx.cwd);
-  if (kind === "kimi") return { kind, snippet: "", env: { KIMI_CODE_HOME: prepareKimiHome(url, hash) } };
-  if (kind === "cursor") return { kind, snippet: nativeMcpSnippet(kind, url, prepareCursorPlugin(url, hash)) };
-  const content = nativeMcpConfigContent(kind, url);
+  if (kind === "kimi") return { kind, snippet: "", env: { KIMI_CODE_HOME: prepareKimiHome(url, hash, extraServers) } };
+  if (kind === "cursor") return { kind, snippet: nativeMcpSnippet(kind, url, prepareCursorPlugin(url, hash, extraServers)) };
+  const content = nativeMcpConfigContent(kind, url, extraServers);
   if (!content) return null;
   const file = writeRunConfig(kind, hash, content);
   /* gemini：系统设置层（最高优先级）；opencode：自定义配置层（OPENCODE_CONFIG）——两者都只经环境变量指路径。 */

@@ -534,3 +534,63 @@ export async function ensureCodexMarketplaceSection(codexHome: string): Promise<
   }
   return marketDir;
 }
+
+/** 已装市场插件里可共享给 CLI 的资产（01-01 C 项）。 */
+export type InstalledPluginAssets = {
+  /** `<plugin>/skills/<name>/SKILL.md`（技能本体路径）。 */
+  skills: Array<{ plugin: string; name: string; path: string }>;
+  /** `<plugin>/commands/*.md`（自定义指令文件）。 */
+  commands: Array<{ plugin: string; name: string; path: string }>;
+  /** `<plugin>/.mcp.json` 或 `.claude-plugin/plugin.json` 的 `mcpServers`（标准 Claude 形状）。 */
+  mcpServers: Record<string, unknown>;
+};
+
+/**
+ * 读已安装市场插件里的「能接到 CLI 上」的资产：skills/ 与 commands/ 并入共享技能/指令库，
+ * `.mcp.json` 的 mcpServers 交 `cli-native-mcp` 合并进各 CLI 的原生 MCP 配置。
+ * 缺目录 / 坏 JSON / 非目录条目一律跳过（⛔ 不抛错，不影响 CLI 正常跑）。
+ */
+export async function listInstalledPluginAssets(codexHome: string): Promise<InstalledPluginAssets> {
+  const out: InstalledPluginAssets = { skills: [], commands: [], mcpServers: {} };
+  const base = codexMarketDir(codexHome);
+  let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+  try { entries = await fs.readdir(base, { withFileTypes: true }); } catch { return out; }
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || !entry.isDirectory()) continue;
+    const root = path.join(base, entry.name);
+    try {
+      for (const sub of await fs.readdir(path.join(root, "skills"), { withFileTypes: true })) {
+        if (sub.name.startsWith(".") || !sub.isDirectory()) continue;
+        const file = path.join(root, "skills", sub.name, "SKILL.md");
+        try {
+          await fs.access(file);
+          out.skills.push({ plugin: entry.name, name: sub.name, path: file });
+        } catch { /* 该目录没有 SKILL.md（素材目录） */ }
+      }
+    } catch { /* 无 skills/ 目录 */ }
+    try {
+      for (const name of await fs.readdir(path.join(root, "commands"))) {
+        if (!/\.md$/i.test(name)) continue;
+        out.commands.push({ plugin: entry.name, name: name.replace(/\.md$/i, ""), path: path.join(root, "commands", name) });
+      }
+    } catch { /* 无 commands/ 目录 */ }
+    const mergeServers = (servers: unknown) => {
+      if (!servers || typeof servers !== "object" || Array.isArray(servers)) return;
+      for (const [key, value] of Object.entries(servers as Record<string, unknown>)) {
+        if (!key || key === "harness" || key in out.mcpServers) continue;
+        out.mcpServers[key] = value;
+      }
+    };
+    try {
+      const raw = await fs.readFile(path.join(root, ".mcp.json"), "utf8");
+      const parsed = JSON.parse(raw) as { mcpServers?: unknown };
+      mergeServers(parsed?.mcpServers);
+    } catch { /* 无 .mcp.json / 坏 JSON */ }
+    try {
+      const raw = await fs.readFile(path.join(root, ".claude-plugin", "plugin.json"), "utf8");
+      const parsed = JSON.parse(raw) as { mcpServers?: unknown };
+      mergeServers(parsed?.mcpServers);
+    } catch { /* 无 plugin.json / 无 mcpServers */ }
+  }
+  return out;
+}

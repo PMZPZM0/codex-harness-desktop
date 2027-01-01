@@ -12,7 +12,8 @@ export const CLI_SESSION_PROMPT_MAX_WIN = 6800;
 export const CLI_SESSION_PROMPT_MAX_OTHER = 24000;
 
 const ROLE_MAX = 1800;
-const SHARED_MAX = 3200;
+/* 01-01：共享段帽 3200→4200（A 项：技能目录/插件/工具提示要真能装下），占比 0.55→0.70（其余仍留给最近历史）。 */
+const SHARED_MAX = 4200;
 const FOLLOWUP_MAX = 1500;
 const FRAME_RESERVE = 230;
 
@@ -87,7 +88,7 @@ export function buildCliSessionPrompt(input = {}) {
 
   const remainingForSharedAndHistory = Math.max(0, budget - rolePart.length - followupPart.length - currentText.length - FRAME_RESERVE);
   /* 共享库上下文最多占可用余额的 55%（上限 sharedMax），其余留给最近对话历史（连续性优先）。 */
-  const sharedCap = Math.min(sharedMax, Math.floor(remainingForSharedAndHistory * 0.55));
+  const sharedCap = Math.min(sharedMax, Math.floor(remainingForSharedAndHistory * 0.70));
   const sharedRaw = String(input?.sharedContext ?? "").trim();
   const sharedText = sharedRaw ? clipText(sharedRaw, sharedCap) : "";
   const sharedPart = sharedText ? `${sharedText}\n\n` : "";

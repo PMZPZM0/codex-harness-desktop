@@ -30,6 +30,7 @@ import { clearSessionPrivateMemory } from "../memory-fabric";
 import { debugMemoryCapture } from "../memory-capture-debug";
 import { agentPresetOfThread } from "../thread-agent-map";
 import { appendAgentMemoryDigest } from "../agent-files";
+import { ensureCliSkillMirror } from "../cli-skill-mirror";
 import { bossMemoryWorkspace, isBossSession } from "../boss-groups/session-registry";
 import { healEngineInstall } from "../engine-install-heal";
 import { debugTurnFiles } from "../debug/turn-files-debug";
@@ -1565,6 +1566,8 @@ export async function bootApp() {
   void weixinGw.resume();
   void telegramGateway.resume().catch(() => undefined);
   void resumeFeishuBotsFn().catch(() => undefined);
+  /* 01-01 B 项：启动后把启用技能镜像到各 CLI 的原生 skills 目录（已安装的 CLI 才投；失败静默）。 */
+  void ensureCliSkillMirror().catch(() => undefined);
   void dingtalkGateway.resume().catch(() => undefined);
   void qqGateway.resume().catch(() => undefined);
   void wecomWebhookGateway.resume().catch(() => undefined);

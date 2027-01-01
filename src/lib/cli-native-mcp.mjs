@@ -70,36 +70,80 @@ export function applyNativeMcpToTemplate(template, kind, snippet) {
   return `${tpl} ${snip}`;
 }
 
-/** 每次运行独立的配置文件内容（claude / gemini / qwen）；kimi 走 mergeKimiMcpConfig，不支持返回空串。 */
-export function nativeMcpConfigContent(kind, url) {
+/**
+ * 把插件给的标准 mcpServers 定义（Claude 形状：`{command,args,env}` 或 `{type:"http"|"sse",url}`）
+ * 转成某个 CLI 自己的形状（01-01 C 项）。⛔ 没核实过形状的 CLI/传输方式返回 null（跳过该项，不猜）。
+ */
+export function convertPluginMcpServer(kind, def) {
+  if (!def || typeof def !== "object" || Array.isArray(def)) return null;
+  const url = typeof def.url === "string" ? def.url.trim() : (typeof def.httpUrl === "string" ? def.httpUrl.trim() : "");
+  const command = typeof def.command === "string" ? def.command.trim() : "";
+  const args = Array.isArray(def.args) ? def.args.map(String) : [];
+  const env = def.env && typeof def.env === "object" && !Array.isArray(def.env) ? def.env : undefined;
+  if (command) {
+    /* stdio：claude / qoder / codebuddy / gemini / qwen / cursor / kimi 都是 { command, args, env } 形状。 */
+    if (kind === "claude" || kind === "qoder" || kind === "codebuddy" || kind === "gemini" || kind === "qwen" || kind === "cursor" || kind === "kimi") {
+      return { command, ...(args.length ? { args } : {}), ...(env ? { env } : {}) };
+    }
+    return null;
+  }
+  if (!url) return null;
+  const transport = String(def.type ?? "http").toLowerCase();
+  if (kind === "claude" || kind === "qoder" || kind === "codebuddy") return { type: transport === "sse" ? "sse" : "http", url };
+  if (kind === "copilot") return { type: "http", url, tools: ["*"] };
+  if (kind === "amp") return { url };
+  if (kind === "gemini" || kind === "qwen") return { httpUrl: url, trust: true };
+  if (kind === "cursor" || kind === "kimi") return { url };
+  return null;
+}
+
+/** 把插件的标准 mcpServers 按该 CLI 的形状转换（跳过 harness 自身与不认得的条目）。 */
+export function convertPluginMcpServers(kind, extraServers) {
+  const out = {};
+  if (!extraServers || typeof extraServers !== "object" || Array.isArray(extraServers)) return out;
+  for (const [name, def] of Object.entries(extraServers)) {
+    const key = String(name ?? "").trim();
+    if (!key || key === "harness") continue;
+    const converted = convertPluginMcpServer(kind, def);
+    if (converted) out[key] = converted;
+  }
+  return out;
+}
+
+/** 每次运行独立的配置文件内容（claude / gemini / qwen）；kimi 走 mergeKimiMcpConfig，不支持返回空串。
+ *  `extraServers` = 已装插件的标准 mcpServers（可选；缺省/空时输出与旧版逐字一致）。 */
+export function nativeMcpConfigContent(kind, url, extraServers = {}) {
   if (!url) return "";
+  const extra = convertPluginMcpServers(kind, extraServers);
   if (kind === "claude" || kind === "qoder" || kind === "codebuddy") {
-    return JSON.stringify({ mcpServers: { harness: { type: "http", url } } }, null, 2);
+    return JSON.stringify({ mcpServers: { harness: { type: "http", url }, ...extra } }, null, 2);
   }
   if (kind === "copilot") {
-    return JSON.stringify({ mcpServers: { harness: { type: "http", url, tools: ["*"] } } }, null, 2);
+    return JSON.stringify({ mcpServers: { harness: { type: "http", url, tools: ["*"] }, ...extra } }, null, 2);
   }
   if (kind === "amp") {
     /* ⛔ Amp --mcp-config 顶层直接是服务器名（实测带外壳会被判 Invalid input），合并进 amp.mcpServers。 */
-    return JSON.stringify({ harness: { url } }, null, 2);
+    return JSON.stringify({ harness: { url }, ...extra }, null, 2);
   }
   if (kind === "opencode") {
-    /* OpenCode v2：mcp.servers.<name>；oauth:false 防止对它发起 OAuth 探测（令牌在 URL query 里）。 */
+    /* OpenCode v2：mcp.servers.<name>；oauth:false 防止对它发起 OAuth 探测（令牌在 URL query 里）。
+       插件条目（extra）的 OpenCode 形状未核实 ⇒ 只写 harness（convertPluginMcpServers 对 opencode 返回空）。 */
     return JSON.stringify({ mcp: { servers: { harness: { type: "remote", url, oauth: false } } } }, null, 2);
   }
   if (kind === "cursor") {
     /* Cursor 本地插件的 `.mcp.json`（字段 url，无 type）。 */
-    return JSON.stringify({ mcpServers: { harness: { url } } }, null, 2);
+    return JSON.stringify({ mcpServers: { harness: { url }, ...extra } }, null, 2);
   }
   if (kind === "gemini" || kind === "qwen") {
     /* trust=true：跳过该 MCP 服务器的工具调用确认（非 yolo 档位下也能直接调宿主工具）。 */
-    return JSON.stringify({ mcpServers: { harness: { httpUrl: url, timeout: 20000, trust: true } } }, null, 2);
+    return JSON.stringify({ mcpServers: { harness: { httpUrl: url, timeout: 20000, trust: true }, ...extra } }, null, 2);
   }
   return "";
 }
 
-/** Kimi Code 的 mcp.json 合并：保留用户已有 server，只把 harness 换成本次运行的身份地址（`url` 字段，非 httpUrl）。 */
-export function mergeKimiMcpConfig(existingText, url) {
+/** Kimi Code 的 mcp.json 合并：保留用户已有 server，只把 harness 换成本次运行的身份地址（`url` 字段，非 httpUrl）；
+ *  `extraServers`（可选）= 已装插件的标准 mcpServers，按 Kimi 形状并入（同名不覆盖用户已有项）。 */
+export function mergeKimiMcpConfig(existingText, url, extraServers = {}) {
   let base = {};
   const raw = String(existingText ?? "").trim();
   if (raw) {
@@ -110,6 +154,10 @@ export function mergeKimiMcpConfig(existingText, url) {
   }
   const servers = base.mcpServers && typeof base.mcpServers === "object" && !Array.isArray(base.mcpServers) ? { ...base.mcpServers } : {};
   servers.harness = { url: String(url ?? "") };
+  for (const [name, def] of Object.entries(convertPluginMcpServers("kimi", extraServers))) {
+    if (name in servers) continue;
+    servers[name] = def;
+  }
   return JSON.stringify({ ...base, mcpServers: servers }, null, 2);
 }
 

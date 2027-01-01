@@ -15,6 +15,7 @@
  */
 import { broadcastHarnessEvent } from "./window-bus";
 import { CLI_CATEGORIES, detectCliAgent, invalidateCliInstalledCache, normalizeCliBin, readCliAgents, removeCliAgent, saveCliAgent } from "../cli-agents";
+import { ensureCliSkillMirror, invalidateCliSkillMirror } from "../cli-skill-mirror";
 import { cancelCliInstall, checkCliAgentUpdates, installCliAgent, uninstallCliAgent, updateCliAgent } from "../cli-install";
 import { launchCliLogin } from "../cli-login";
 import { testCliAgent } from "../cli-test";
@@ -59,7 +60,15 @@ export const cliAgentsFeature = defineFeature<null>({
       if (result.ok) { invalidateCliInstalledCache(); broadcastHarnessEvent({ type: "cli-agents-changed" } as any); }
       return result;
     });
-    ipcHost.handle("cliagents:install", async (_event, id: string) => installCliAgent(String(id ?? "")));
+    ipcHost.handle("cliagents:install", async (_event, id: string) => {
+      const result = await installCliAgent(String(id ?? ""));
+      /* 01-01：装完 CLI 立刻把技能镜像到它的 skills 目录（用户自己装的 CLI 在首次会话前也会被投到）。 */
+      if ((result as { ok?: boolean } | null)?.ok !== false) {
+        invalidateCliSkillMirror();
+        void ensureCliSkillMirror().catch(() => undefined);
+      }
+      return result;
+    });
     ipcHost.handle("cliagents:uninstall", async (_event, id: string) => uninstallCliAgent(String(id ?? "")));
     /* 11-06：更新检查 / 一键更新 / 取消（真杀子进程）。 */
     ipcHost.handle("cliagents:check-updates", async (_event, ids?: string[]) => checkCliAgentUpdates(Array.isArray(ids) ? ids.map(String) : undefined));
