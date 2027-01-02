@@ -604,6 +604,9 @@ export function ContextUsageBadge({ tokenUsage, fallbackWindow, recentCompaction
     /* 01-01：「本轮累计」= 本轮所有模型调用输入之和（工具循环会多次重发上下文）；「已用」才是当前上下文（最后一次调用）。 */
     const totalTokens = totalUsage ? Number(totalUsage.totalTokens ?? totalUsage.total_tokens ?? 0) : 0;
     if (!estimated && totalTokens > 0) rows.push({ label: "本轮累计", value: Math.round((totalTokens / contextWindow) * 1000) / 10 });
+    /* 01-02：本轮总输出（所有模型调用输出之和，token 数）—— 与「输出」（最后一次调用）分开，多工具循环时两者差很多。 */
+    const totalOutputTokens = totalUsage ? Number(totalUsage.outputTokens ?? totalUsage.output_tokens ?? 0) : 0;
+    if (!estimated && totalOutputTokens > 0 && totalOutputTokens !== outputTokens) rows.push({ label: "本轮总输出", value: 0, text: `${totalOutputTokens.toLocaleString()} Token` });
     rows.push({ label: "剩余", value: Math.round(Math.max(0, 100 - percent) * 10) / 10 });
   }
   return (

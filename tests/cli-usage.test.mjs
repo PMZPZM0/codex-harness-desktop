@@ -159,6 +159,9 @@ test("接线：CLI 输出解析 → 主进程落盘 + finished 广播 → 渲染
   assert.match(status, /\{ label: "剩余", value: Math\.round\(Math\.max\(0, 100 - percent\) \* 10\) \/ 10 \}/);
   /* 01-01：输出格不再折算成百分比（394 / 1,000,000 = 0.04% 会显示成 0%，用户看不懂）⇒ 直接给 token 数 */
   assert.match(status, /if \(outputTokens > 0\) rows\.push\(\{ label: "输出", value: 0, text: `\$\{outputTokens\.toLocaleString\(\)\} Token` \}\);/);
+  /* 01-02：本轮总输出（所有模型调用输出之和，token 数）—— 与「输出」（最后一次调用）分两格 */
+  assert.match(status, /const totalOutputTokens = totalUsage \? Number\(totalUsage\.outputTokens \?\? totalUsage\.output_tokens \?\? 0\) : 0;/);
+  assert.match(status, /if \(!estimated && totalOutputTokens > 0 && totalOutputTokens !== outputTokens\) rows\.push\(\{ label: "本轮总输出", value: 0, text: `\$\{totalOutputTokens\.toLocaleString\(\)\} Token` \}\);/);
   assert.match(status, /<b className="ctx-pop-cell-value">\{entry\.text \?\? `\$\{entry\.value\}%`\}<\/b>/);
   assert.match(status, /本会话由本机 CLI 智能体直接执行：数字取自 CLI 本轮返回的 token 统计；上下文压缩由 CLI 自己完成（不提供引擎压缩按钮）。/);
   assert.match(status, /cliSession && estimated \? "本轮累计" : "已用"/);
